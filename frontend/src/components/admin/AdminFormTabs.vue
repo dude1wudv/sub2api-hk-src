@@ -25,7 +25,30 @@ function onKey(event: KeyboardEvent, index: number) {
 }
 </script>
 <style scoped>
-.admin-form-tabs--ink { position: relative; isolation: isolate; gap: 6px; padding: 4px; border: 1px solid rgb(var(--line)); border-radius: 16px; }
-.admin-form-tabs--ink > button { position: relative; z-index: 1; min-height: 44px; padding: 9px 14px; border: 0; border-radius: 12px; background: transparent; }
-.admin-form-tabs--ink > button[aria-selected='true'] { border: 0; background: transparent; color: rgb(var(--ink)); }
+.admin-form-tabs--ink {
+  --active-indicator-radius: var(--radius-control);
+  --active-indicator-fill: var(--atelier-surface);
+  --active-indicator-edge: var(--atelier-border-strong);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-subtle);
+}
+.admin-form-tabs--ink > button {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  color: var(--atelier-ink-secondary);
+  font-size: 0.875rem;
+}
+.admin-form-tabs--ink > button:hover { color: var(--atelier-ink); }
+.admin-form-tabs--ink > button[aria-selected='true'] { color: var(--atelier-ink); font-weight: 600; }
+.admin-form-tabs--ink > button:focus-visible { outline: 2px solid var(--atelier-focus); }
 </style>

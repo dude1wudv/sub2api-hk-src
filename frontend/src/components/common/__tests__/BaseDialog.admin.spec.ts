@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { defineComponent, h, inject, nextTick, Teleport } from 'vue'
 import BaseDialog from '../BaseDialog.vue'
 import { adminSurfaceActive } from '@/composables/adminSurface'
+import { overlayHostKey } from '@/composables/overlayHost'
 
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = ''; adminSurfaceActive.value = false })
@@ -36,6 +37,58 @@ describe('admin editor and drawer interaction', () => {
     ;(w.vm as unknown as {requestClose:()=>void}).requestClose(); await nextTick()
     document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')[1].click()
     expect(w.emitted('close')).toHaveLength(1)
+  })
+  it('suspends the editor and its teleported controls while confirming discard', async () => {
+    const OverlayControl = defineComponent({
+      setup() {
+        const host = inject(overlayHostKey)
+        return () => h(Teleport, { to: host?.value ?? 'body' }, h('button', { id: 'overlay-control' }))
+      }
+    })
+    const w = mount(BaseDialog, {
+      attachTo: document.body,
+      props: { show: true, title: 'Account', dirty: true, closeOnClickOutside: true },
+      slots: {
+        default: () => [h('input', { id: 'editor-field' }), h(OverlayControl)],
+        footer: '<button id="cancel-edit">Cancel</button>'
+      }
+    })
+    wrappers.push(w)
+    await nextTick()
+
+    const header = document.querySelector('.modal-header')!
+    const field = document.querySelector<HTMLInputElement>('#editor-field')!
+    const cancel = document.querySelector<HTMLButtonElement>('#cancel-edit')!
+    const portal = document.querySelector('#overlay-control')!
+    const overlay = document.querySelector<HTMLElement>('.modal-overlay')!
+    expect(overlay.contains(portal)).toBe(true)
+    expect(portal.closest('.modal-content')).toBeNull()
+
+    cancel.focus()
+    const editor = w.vm as unknown as { requestClose: () => void }
+    editor.requestClose()
+    await nextTick()
+    const confirmation = document.querySelector('[role="alertdialog"]')!
+    const [keep, discard] = confirmation.querySelectorAll('button')
+    expect(header.hasAttribute('inert')).toBe(true)
+    expect(field.closest('[inert]')).not.toBeNull()
+    expect(getComputedStyle(cancel.parentElement!).display).toBe('none')
+    expect(getComputedStyle(portal.parentElement!).display).toBe('none')
+    expect(document.activeElement).toBe(keep)
+    overlay.click()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }))
+    expect(document.activeElement).toBe(discard)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))
+    expect(document.activeElement).toBe(keep)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    await nextTick()
+    expect(w.emitted('close')).toBeUndefined()
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(header.hasAttribute('inert')).toBe(false)
+    expect(field.closest('[inert]')).toBeNull()
+    expect(getComputedStyle(portal.parentElement!).display).not.toBe('none')
+    expect(document.activeElement).toBe(cancel)
   })
   it('blocks Escape and close requests during save, and allows successful parent close', async () => {
     const w = dialog({dirty:true,busy:true}); await nextTick()

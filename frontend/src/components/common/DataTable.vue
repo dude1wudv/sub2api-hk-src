@@ -125,16 +125,19 @@
     class="table-wrapper"
     :class="{
       'actions-expanded': actionsExpanded,
+      'actions-unpinned': !pinActions,
       'is-scrollable': isScrollable
     }"
+    :style="{ '--select-col-width': `${selectionColumnWidth}px` }"
   >
     <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
-      <thead class="table-header bg-[var(--md-sys-color-surface-container-low)]">
+      <thead class="table-header">
         <tr>
           <th
             v-if="selectable"
             scope="col"
             class="sticky-header-cell w-11 min-w-11 px-3 py-3 text-center"
+            :class="{ 'sticky-col sticky-col-left-first': stickyFirstColumn }"
           >
             <input
               type="checkbox"
@@ -195,7 +198,7 @@
           </th>
         </tr>
       </thead>
-      <tbody class="table-body divide-y divide-gray-200 bg-[var(--md-sys-color-surface-container-lowest)] dark:divide-dark-700 dark:bg-[var(--md-sys-color-surface-container-low)]">
+      <tbody class="table-body divide-y divide-gray-200 dark:divide-dark-700">
         <!-- Loading skeleton -->
         <tr v-if="loading" v-for="i in 5" :key="i">
           <td v-if="selectable" class="w-11 min-w-11 px-3 py-4">
@@ -244,13 +247,14 @@
             :aria-selected="selectable ? isRowSelected(item.row, item.index) : undefined"
             :ref="item.measure ? measureElement : undefined"
             class="table-record-row"
-            :class="{
-              'cursor-pointer': clickableRows,
-              'bg-primary-50/40 dark:bg-primary-900/10': selectable && isRowSelected(item.row, item.index)
-            }"
+            :class="{ 'cursor-pointer': clickableRows }"
             @click="clickableRows && emit('rowClick', item.row)"
           >
-            <td v-if="selectable" class="w-11 min-w-11 px-3 py-4 text-center">
+            <td
+              v-if="selectable"
+              class="w-11 min-w-11 px-3 py-4 text-center"
+              :class="{ 'sticky-col sticky-col-left-first': stickyFirstColumn }"
+            >
               <input
                 type="checkbox"
                 class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-800"
@@ -341,10 +345,24 @@ const observeElementRectNonZero = (
 })
 
 // 检查是否可滚动
-const checkScrollable = () => {
-  if (tableWrapperRef.value) {
-    isScrollable.value = tableWrapperRef.value.scrollWidth > tableWrapperRef.value.clientWidth
-  }
+const selectionColumnWidth = ref(0)
+const pinActions = ref(true)
+
+const updateTableLayout = () => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+
+  const header = wrapper.querySelector('thead')
+  const widthOf = (selector: string) => header?.querySelector(selector)?.getBoundingClientRect().width ?? 0
+  const viewportWidth = wrapper.clientWidth
+  const selectionWidth = widthOf('.sticky-col-left-first')
+  const pinnedLeftWidth = selectionWidth + widthOf('.sticky-col-left-second, .sticky-col-left')
+  const actionsWidth = widthOf('.sticky-col-right')
+
+  selectionColumnWidth.value = selectionWidth
+  isScrollable.value = wrapper.scrollWidth > viewportWidth
+  // Leave room for the scrolling columns between the pinned edges.
+  pinActions.value = !isScrollable.value || pinnedLeftWidth + actionsWidth + 128 <= viewportWidth
 }
 
 // 检查操作列是否需要展开
@@ -412,18 +430,21 @@ const detachDesktopTableTracking = () => {
 }
 
 const attachDesktopTableTracking = () => {
-  checkScrollable()
+  const wrapper = tableWrapperRef.value
+  if (!wrapper) return
+
+  updateTableLayout()
   checkActionsColumnWidth()
-  if (tableWrapperRef.value && typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => {
-      checkScrollable()
-      checkActionsColumnWidth()
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(entries => {
+      updateTableLayout()
+      if (entries.some(entry => entry.target === wrapper)) checkActionsColumnWidth()
     })
-    resizeObserver.observe(tableWrapperRef.value)
+    resizeObserver.observe(wrapper)
+    wrapper.querySelectorAll('table, thead .sticky-col').forEach(element => resizeObserver?.observe(element))
   } else {
-    // 降级方案：不支持 ResizeObserver 时使用 window resize
     resizeHandler = () => {
-      checkScrollable()
+      updateTableLayout()
       checkActionsColumnWidth()
     }
     window.addEventListener('resize', resizeHandler)
@@ -650,14 +671,12 @@ const columnsSignature = computed(() =>
 )
 
 watch(
-  isDesktopViewport,
-  async (isDesktop) => {
+  [tableWrapperRef, columnsSignature, () => props.selectable, () => props.stickyFirstColumn, () => props.stickyActionsColumn],
+  () => {
     detachDesktopTableTracking()
-    if (!isDesktop) return
-    await nextTick()
     attachDesktopTableTracking()
   },
-  { immediate: true, flush: 'post' }
+  { flush: 'post' }
 )
 
 // 数据/列变化时重新检查滚动状态
@@ -666,7 +685,7 @@ watch(
   [() => props.data.length, columnsSignature],
   async () => {
     await nextTick()
-    checkScrollable()
+    updateTableLayout()
     checkActionsColumnWidth()
   },
   { flush: 'post' }
@@ -675,7 +694,7 @@ watch(
 // 单独监听展开状态变化，只更新滚动状态
 watch(actionsExpanded, async () => {
   await nextTick()
-  checkScrollable()
+  updateTableLayout()
 })
 
 const setSort = (key: string, order: 'asc' | 'desc') => {
@@ -862,7 +881,9 @@ const getStickyColumnClass = (column: Column, index: number) => {
 
   if (props.stickyFirstColumn) {
     // 如果第一列是勾选列，固定前两列（勾选+名称）
-    if (hasSelectColumn.value) {
+    if (props.selectable) {
+      if (index === 0) classes.push('sticky-col sticky-col-left-second')
+    } else if (hasSelectColumn.value) {
       if (index === 0) {
         classes.push('sticky-col sticky-col-left-first')
       } else if (index === 1) {
@@ -958,16 +979,20 @@ defineExpose({
 .table-record-fields :deep(.flex), .table-record-actions :deep(.flex) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .table-record-fields :deep(.truncate) { white-space: normal; overflow-wrap: anywhere; }
 .table-wrapper :deep(tbody td) { padding-block: 8px; }
-.table-record-row:hover, .table-record-row:focus-within { background-color: rgb(var(--table-hover)); }
+.table-record-row { --row-tint: transparent; }
+.table-record-row[aria-selected='true'] { --row-tint: var(--atelier-selected-row); }
+.table-record-row:hover, .table-record-row:focus-within { --row-tint: var(--atelier-hover); }
+.table-record-row, .table-record-row .sticky-col {
+  background-color: var(--atelier-surface);
+  background-image: linear-gradient(var(--row-tint), var(--row-tint));
+}
 .table-record-row > td { transition:background-color var(--motion-fast),color var(--motion-fast); }
-.table-record-row:focus-within .sticky-col { background-color:rgb(var(--table-hover)); }
 .table-record-card { transition:border-color var(--motion-fast),background-color var(--motion-fast); }
 .table-record-card:focus-within { border-color:rgb(var(--focus-ring)); }
 @media(prefers-reduced-motion:reduce) { .table-record-row > td,.table-record-card { transition:none; } }
 
 /* 表格横向滚动 */
 .table-wrapper {
-  --select-col-width: 52px; /* 勾选列宽度：px-6 (24px*2) + checkbox (16px) */
   position: relative;
   overflow-x: auto;
   overflow-y: auto;
@@ -981,16 +1006,12 @@ defineExpose({
   position: sticky;
   top: 0;
   z-index: 200;
-  background-color: rgb(var(--table-head));
-}
-
-.dark .table-wrapper .table-header {
-  background-color: rgb(var(--table-head));
+  background-color: var(--atelier-canvas);
 }
 
 /* 表体保持在表头下方 */
 .table-body {
-  background-color: rgb(var(--table-surface));
+  background-color: var(--atelier-surface);
   position: relative;
   z-index: 0;
 }
@@ -1000,11 +1021,11 @@ defineExpose({
   position: sticky;
   top: 0;
   z-index: 210; /* 必须高于所有表体内容 */
-  background-color: rgb(var(--table-head));
+  background-color: var(--atelier-canvas);
 }
 
-.dark .sticky-header-cell {
-  background-color: rgb(var(--table-head));
+.sticky-header-cell.cursor-pointer:hover {
+  background-color: var(--atelier-subtle);
 }
 
 /* Sticky 列基础样式 */
@@ -1033,27 +1054,13 @@ defineExpose({
   right: 0;
 }
 
+.actions-unpinned .sticky-col-right {
+  right: auto;
+}
+
 /* 表头 sticky 列 - 需要比普通表头单元格更高的 z-index */
 .sticky-header-cell.sticky-col {
   z-index: 220; /* 高于普通表头单元格和表体固定列 */
-}
-
-/* 表体 sticky 列背景 */
-tbody .sticky-col {
-  background-color: rgb(var(--table-surface));
-}
-
-.dark tbody .sticky-col {
-  background-color: rgb(var(--table-surface));
-}
-
-/* hover 状态保持 */
-tbody tr:hover .sticky-col {
-  background-color: rgb(var(--table-hover));
-}
-
-.dark tbody tr:hover .sticky-col {
-  background-color: rgb(var(--table-hover));
 }
 
 /* 阴影只在可滚动时显示 */
@@ -1084,7 +1091,7 @@ tbody tr:hover .sticky-col {
 }
 
 /* 操作列左侧阴影 */
-.is-scrollable .sticky-col-right::before {
+.is-scrollable:not(.actions-unpinned) .sticky-col-right::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1102,7 +1109,7 @@ tbody tr:hover .sticky-col {
   background: linear-gradient(to right, rgba(0, 0, 0, 0.35), transparent);
 }
 
-.dark .is-scrollable .sticky-col-right::before {
+.dark .is-scrollable:not(.actions-unpinned) .sticky-col-right::before {
   background: linear-gradient(to left, rgba(0, 0, 0, 0.35), transparent);
 }
 </style>

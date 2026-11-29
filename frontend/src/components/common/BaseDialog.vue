@@ -7,16 +7,24 @@
         ref="overlayRef"
         :class="{ 'admin-detail-overlay': adminSurfaceActive && presentation === 'drawer' }"
         :style="zIndexStyle"
-        :aria-labelledby="dialogId"
-        role="dialog"
-        aria-modal="true"
+        :aria-labelledby="confirmDiscard ? undefined : dialogId"
+        :role="confirmDiscard ? undefined : 'dialog'"
+        :aria-modal="confirmDiscard ? undefined : 'true'"
         @click.self="handleClose"
       >
         <div class="modal-backdrop" aria-hidden="true" />
         <!-- Modal panel -->
-        <div ref="dialogRef" :class="['modal-content', widthClasses, { 'admin-edit-modal': adminSurfaceActive && presentation === 'editor' }]" tabindex="-1" @click.stop>
+        <div
+          ref="dialogRef"
+          :class="['modal-content', widthClasses, {
+            'admin-edit-modal': adminSurfaceActive && presentation === 'editor',
+            'modal-confirming': confirmDiscard
+          }]"
+          tabindex="-1"
+          @click.stop
+        >
           <!-- Header -->
-          <div class="modal-header">
+          <div class="modal-header" :inert="confirmDiscard || undefined">
             <h3 :id="dialogId" class="modal-title">
               {{ title }}
             </h3>
@@ -33,19 +41,40 @@
           </div>
 
           <!-- Body -->
-          <div ref="modalBodyRef" class="modal-body">
+          <div ref="modalBodyRef" class="modal-body" :inert="confirmDiscard || undefined">
             <slot></slot>
           </div>
 
           <!-- Footer -->
-          <div v-if="$slots.footer" class="modal-footer">
+          <div v-if="$slots.footer" v-show="!confirmDiscard" class="modal-footer">
             <slot name="footer"></slot>
           </div>
-          <div v-if="confirmDiscard" ref="discardRef" class="admin-discard-confirm" role="alertdialog" :aria-label="zh ? '未保存的修改' : 'Unsaved changes'" aria-modal="true">
-            <p>{{ zh ? '更改尚未保存。关闭后将放弃本次修改。' : 'Your changes have not been saved. Closing will discard them.' }}</p>
-            <div><button type="button" class="btn btn-secondary" @click="keepEditing">{{ zh ? '继续编辑' : 'Keep editing' }}</button><button type="button" class="btn btn-danger" @click="discard">{{ zh ? '放弃修改' : 'Discard changes' }}</button></div>
+          <div
+            v-if="confirmDiscard"
+            ref="discardRef"
+            class="modal-footer modal-discard-confirm"
+            role="alertdialog"
+            :aria-labelledby="`${dialogId}-discard-title`"
+            :aria-describedby="`${dialogId}-discard-description`"
+            aria-modal="true"
+          >
+            <div class="modal-discard-copy">
+              <h4 :id="`${dialogId}-discard-title`">{{ zh ? '未保存的修改' : 'Unsaved changes' }}</h4>
+              <p :id="`${dialogId}-discard-description`">
+                {{ zh ? '更改尚未保存。关闭后将放弃本次修改。' : 'Your changes have not been saved. Closing will discard them.' }}
+              </p>
+            </div>
+            <div class="modal-discard-actions">
+              <button type="button" class="btn btn-secondary" @click="keepEditing">
+                {{ zh ? '继续编辑' : 'Keep editing' }}
+              </button>
+              <button type="button" class="btn btn-danger" @click="discard">
+                {{ zh ? '放弃修改' : 'Discard changes' }}
+              </button>
+            </div>
           </div>
         </div>
+        <div v-show="!confirmDiscard" ref="overlayHostRef" class="modal-overlay-host" />
       </div>
     </Transition>
   </Teleport>
@@ -70,7 +99,8 @@ const dialogId = `modal-title-${++dialogIdCounter}`
 // 焦点管理
 const dialogRef = ref<HTMLElement | null>(null)
 const overlayRef = ref<HTMLElement | null>(null)
-provide(overlayHostKey, overlayRef)
+const overlayHostRef = ref<HTMLElement | null>(null)
+provide(overlayHostKey, overlayHostRef)
 const modalBodyRef = ref<HTMLElement | null>(null)
 let previousActiveElement: HTMLElement | null = null
 
@@ -113,14 +143,26 @@ const confirmDiscard = ref(false)
 const discardRef = ref<HTMLElement | null>(null)
 let editingFocus: HTMLElement | null = null
 function requestClose() {
-  if (props.busy) return
+  if (props.busy || confirmDiscard.value) return
   if (props.dirty) {
-    editingFocus = document.activeElement as HTMLElement
+    const activeElement = document.activeElement
+    editingFocus = activeElement instanceof HTMLElement && overlayRef.value?.contains(activeElement)
+      ? activeElement
+      : null
     confirmDiscard.value = true
     void nextTick(() => discardRef.value?.querySelector('button')?.focus())
   } else emit('close')
 }
-function keepEditing() { confirmDiscard.value = false; void nextTick(() => editingFocus?.focus()) }
+function keepEditing() {
+  confirmDiscard.value = false
+  const target = editingFocus
+  editingFocus = null
+  void nextTick(() => {
+    if (!props.show || confirmDiscard.value) return
+    target?.focus({ preventScroll: true })
+    if (document.activeElement !== target) dialogRef.value?.focus({ preventScroll: true })
+  })
+}
 function discard() { confirmDiscard.value = false; emit('close') }
 defineExpose({ requestClose })
 
@@ -193,6 +235,7 @@ watch(
   () => props.show,
   async (isOpen) => {
     confirmDiscard.value = false
+    editingFocus = null
     if (isOpen) {
       // 保存当前焦点元素
       previousActiveElement = document.activeElement as HTMLElement
@@ -204,7 +247,7 @@ watch(
       if (modalBodyRef.value) {
         modalBodyRef.value.scrollTop = 0
       }
-      if (dialogRef.value) {
+      if (dialogRef.value && !confirmDiscard.value) {
         const firstFocusable = dialogRef.value.querySelector<HTMLElement>('[autofocus]:not([disabled])')
           || dialogRef.value.querySelector<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
         ;(firstFocusable || dialogRef.value).focus({ preventScroll: true })
@@ -237,6 +280,22 @@ onUnmounted(() => {
 .modal-body { min-width: 0; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
 .modal-header, .modal-footer { flex-shrink: 0; min-width: 0; }
 .modal-footer { flex-wrap: wrap; }
+.modal-overlay-host { display: contents; }
+.modal-content.modal-confirming { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.modal-discard-confirm {
+  align-items: stretch;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  border-color: var(--atelier-border-strong);
+  border-end-start-radius: calc(var(--radius-overlay) - 1px);
+  border-end-end-radius: calc(var(--radius-overlay) - 1px);
+  background: var(--atelier-subtle);
+}
+.modal-discard-copy { color: var(--atelier-ink-secondary); font-size: 0.875rem; overflow-wrap: anywhere; }
+.modal-discard-copy h4 { margin-bottom: 0.25rem; color: var(--atelier-ink); font-weight: 600; }
+.modal-discard-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.modal-discard-actions .btn { max-width: 100%; overflow-wrap: anywhere; --tw-ring-offset-color: var(--atelier-subtle); }
 .modal-close { display: inline-grid; place-items: center; flex-shrink: 0; transition-duration: var(--motion-fast, 160ms); }
 .modal-title { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-sans); }
 .modal-enter-active, .modal-leave-active { transition-duration: var(--motion-overlay, 260ms); }

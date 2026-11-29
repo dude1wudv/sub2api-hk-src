@@ -66,23 +66,101 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-dialog.portal-dialog { margin: auto; height: fit-content; color: rgb(var(--ink)); background: rgb(var(--surface)); border-color: rgb(var(--line)); font-family: var(--font-sans); opacity: 0; transition: opacity var(--motion-overlay, 260ms), display var(--motion-overlay, 260ms) allow-discrete, overlay var(--motion-overlay, 260ms) allow-discrete; }
+dialog.portal-dialog {
+  --dialog-gutter: 24px;
+  --dialog-padding: 16px;
+  box-sizing: border-box;
+  width: 32rem;
+  max-width: calc(var(--visual-width, 100vw) - 48px);
+  height: fit-content;
+  max-height: calc(var(--visual-height, 100dvh) - 48px);
+  margin: auto;
+  padding: 0;
+  /* Dropdowns teleport into the dialog beside the scrollable body. */
+  overflow: visible;
+  color: var(--atelier-ink);
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border-strong);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--atelier-shadow-md);
+  font-family: var(--font-sans);
+  opacity: 0;
+  transition: opacity var(--motion-overlay, 260ms), display var(--motion-overlay, 260ms) allow-discrete, overlay var(--motion-overlay, 260ms) allow-discrete;
+}
+dialog.portal-dialog.wide { width: 64rem; }
 dialog.portal-dialog[open] { opacity: 1; display: flex; flex-direction: column; }
-dialog.portal-dialog::backdrop { background: rgb(0 0 0 / .4); opacity: 0; transition: opacity var(--motion-overlay, 260ms), display var(--motion-overlay, 260ms) allow-discrete, overlay var(--motion-overlay, 260ms) allow-discrete; }
+dialog.portal-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+  opacity: 0;
+  transition: opacity var(--motion-overlay, 260ms), display var(--motion-overlay, 260ms) allow-discrete, overlay var(--motion-overlay, 260ms) allow-discrete;
+}
+@supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) {
+  dialog.portal-dialog::backdrop {
+    background: var(--atelier-scrim, rgb(20 23 31 / 0.24));
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+}
 dialog.portal-dialog[open]::backdrop { opacity: 1; }
-.portal-dialog-header h2 { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-sans); }
-.portal-dialog-header > button { flex-shrink: 0; }
+
+.portal-dialog-header, .portal-dialog-body, .portal-dialog-footer {
+  padding: var(--dialog-padding) var(--dialog-gutter);
+}
 .portal-dialog-header, .portal-dialog-footer { flex-shrink: 0; min-width: 0; }
+.portal-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--atelier-border);
+}
+.portal-dialog-header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 600 1.125rem/1.4 var(--font-sans);
+}
+.portal-dialog-header > button {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--atelier-ink-secondary);
+}
+.portal-dialog-header > button:hover { background: var(--atelier-hover); }
+.portal-dialog-header > button:focus-visible { outline: 2px solid var(--atelier-focus); }
 .portal-dialog-body { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.portal-dialog-footer { border-top: 1px solid var(--atelier-border); }
+.portal-dialog-footer, .portal-dialog-footer :deep(.portal-dialog-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 @starting-style {
   dialog.portal-dialog[open] { opacity: 0; }
   dialog.portal-dialog[open]::backdrop { opacity: 0; }
 }
 @media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
-  dialog.portal-dialog { max-width: calc(var(--visual-width, 100vw) - 24px); max-height: calc(var(--visual-height, 100dvh) - 24px); padding: 20px; }
-  dialog.portal-dialog.wide { width: var(--visual-width, 100vw); max-width: var(--visual-width, 100vw); height: var(--visual-height, 100dvh); max-height: var(--visual-height, 100dvh); border-radius: 0; padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)); }
+  dialog.portal-dialog {
+    --dialog-gutter: 16px;
+    --dialog-padding: 12px;
+    max-width: calc(var(--visual-width, 100vw) - 24px);
+    max-height: calc(var(--visual-height, 100dvh) - 24px);
+  }
+  dialog.portal-dialog.wide {
+    width: var(--visual-width, 100vw);
+    max-width: var(--visual-width, 100vw);
+    height: var(--visual-height, 100dvh);
+    max-height: var(--visual-height, 100dvh);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border: 0;
+    border-radius: 0;
+  }
   dialog.portal-dialog.wide .portal-dialog-body { flex: 1; }
-  .portal-dialog-header > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; margin-right: -8px; }
+  .portal-dialog-header > button { min-width: 44px; min-height: 44px; }
   dialog.portal-dialog :deep(input:not([type='checkbox']):not([type='radio'])), dialog.portal-dialog :deep(select), dialog.portal-dialog :deep(textarea) { font-size: 16px; }
   dialog.portal-dialog :deep(.portal-dialog-actions button) { min-height: 44px; }
 }
