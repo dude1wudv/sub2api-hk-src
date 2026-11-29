@@ -979,12 +979,13 @@ defineExpose({
 .table-record-fields :deep(.flex), .table-record-actions :deep(.flex) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .table-record-fields :deep(.truncate) { white-space: normal; overflow-wrap: anywhere; }
 .table-wrapper :deep(tbody td) { padding-block: 8px; }
-.table-record-row { --row-background: var(--atelier-surface); }
-.table-record-row[aria-selected='true'] { --row-background: var(--atelier-selected-row); }
-.table-record-row:hover, .table-record-row:focus-within {
-  --row-background: color-mix(in srgb, var(--atelier-surface), var(--atelier-ink) 5%);
+.table-record-row { --row-tint: transparent; }
+.table-record-row[aria-selected='true'] { --row-tint: var(--atelier-selected-row); }
+.table-record-row:hover, .table-record-row:focus-within { --row-tint: var(--atelier-hover); }
+.table-record-row, .table-record-row .sticky-col {
+  background-color: var(--atelier-surface);
+  background-image: linear-gradient(var(--row-tint), var(--row-tint));
 }
-.table-record-row, .table-record-row .sticky-col { background-color: var(--row-background); }
 .table-record-row > td { transition:background-color var(--motion-fast),color var(--motion-fast); }
 .table-record-card { transition:border-color var(--motion-fast),background-color var(--motion-fast); }
 .table-record-card:focus-within { border-color:rgb(var(--focus-ring)); }
