@@ -1078,8 +1078,27 @@ type APIKeyQueueConfig struct {
 	TimeoutSeconds int `mapstructure:"timeout_seconds"`
 }
 
+// AccountCircuitBreakerConfig 控制进程内上游账号 5xx 错误率断路器（默认关闭，可经配置开启）。
+type AccountCircuitBreakerConfig struct {
+	Enabled             bool    `mapstructure:"enabled"`
+	WindowSeconds       int     `mapstructure:"window_seconds"`
+	ErrorRate           float64 `mapstructure:"error_rate"`
+	MinRequests         int     `mapstructure:"min_requests"`
+	CooldownSeconds     int     `mapstructure:"cooldown_seconds"`
+	BackoffEnabled      bool    `mapstructure:"backoff_enabled"`
+	MaxCooldownSeconds  int     `mapstructure:"max_cooldown_seconds"`
+	ValveMinAccounts    int     `mapstructure:"valve_min_accounts"`
+	FastTripMinRequests int     `mapstructure:"fast_trip_min_requests"`
+}
+
 type GatewayConfig struct {
 	APIKeyQueue APIKeyQueueConfig `mapstructure:"api_key_queue"`
+	// AccountCircuitBreaker 上游账号 5xx 错误率无锁断路器配置（默认关闭，部署观察后可随时开启）
+	AccountCircuitBreaker AccountCircuitBreakerConfig `mapstructure:"account_circuit_breaker"`
+	// UpstreamErrorPrivacyEnabled 控制上游财务/中转商错误信息出站脱敏（默认开启，保留官方公开链接）
+	UpstreamErrorPrivacyEnabled bool `mapstructure:"upstream_error_privacy_enabled"`
+	// RetryAfterEnabled 控制网关自生成的 503/429 是否附加 Retry-After 响应头（默认开启）
+	RetryAfterEnabled bool `mapstructure:"retry_after_enabled"`
 	// UpstreamErrorProtection hides provider error details from gateway clients.
 	// It is enabled by default; disabling restores legacy passthrough behavior.
 	UpstreamErrorProtection bool `mapstructure:"upstream_error_protection"`
@@ -1738,10 +1757,22 @@ type RedisConfig struct {
 	ReadTimeoutSeconds int `mapstructure:"read_timeout_seconds"`
 	// WriteTimeoutSeconds: 写入超时，避免慢写入阻塞连接池
 	WriteTimeoutSeconds int `mapstructure:"write_timeout_seconds"`
-	// PoolSize: 连接池大小，控制最大并发连接数
+	// PoolSize: 连接池大小，控制最大并发连接数（同时作为背压阀）
 	PoolSize int `mapstructure:"pool_size"`
 	// MinIdleConns: 最小空闲连接数，保持热连接减少冷启动延迟
 	MinIdleConns int `mapstructure:"min_idle_conns"`
+	// MaxIdleConns: 空闲连接上限；0 表示不限制。突发撑大后归还超限连接时直接关闭，实现连接池收缩
+	MaxIdleConns int `mapstructure:"max_idle_conns"`
+	// PoolFIFO: 空闲连接先进先出，确保老连接能被 ConnMaxIdleTime/ConnMaxLifetime 惰性检查淘汰
+	PoolFIFO bool `mapstructure:"pool_fifo"`
+	// PoolTimeoutMS: 连接池耗尽时等待空闲连接的最长时间（毫秒），0 表示使用 go-redis 默认值
+	PoolTimeoutMS int `mapstructure:"pool_timeout_ms"`
+	// ConnMaxIdleTimeSeconds: 空闲连接最长存活时间（秒），0 表示不按空闲时间回收
+	ConnMaxIdleTimeSeconds int `mapstructure:"conn_max_idle_time_seconds"`
+	// ConnMaxLifetimeSeconds: 连接最长存活时间（秒），0 表示不限制（带 ±10% 抖动）
+	ConnMaxLifetimeSeconds int `mapstructure:"conn_max_lifetime_seconds"`
+	// PoolStatsIntervalSeconds: 连接池状态日志间隔（秒），0 表示关闭
+	PoolStatsIntervalSeconds int `mapstructure:"pool_stats_interval_seconds"`
 	// EnableTLS: 是否启用 TLS/SSL 连接
 	EnableTLS bool `mapstructure:"enable_tls"`
 }
@@ -1798,8 +1829,14 @@ type JWTConfig struct {
 	// - >0: 使用分钟配置（优先级高于 ExpireHour）
 	// - =0: 回退使用 ExpireHour（向后兼容旧配置）
 	AccessTokenExpireMinutes int `mapstructure:"access_token_expire_minutes"`
-	// RefreshTokenExpireDays: Refresh Token有效期（天），默认30天
+	// RefreshTokenExpireDays: Refresh Token滑动有效期（天），沿用既有默认30天
 	RefreshTokenExpireDays int `mapstructure:"refresh_token_expire_days"`
+	// SessionMaxLifetimeDays: 单个登录会话家族的绝对最大寿命（天），默认90天，到期须重登
+	SessionMaxLifetimeDays int `mapstructure:"session_max_lifetime_days"`
+	// RefreshLeewaySeconds: 旧 Refresh Token 轮换后的宽限重试窗口（秒），默认30秒，防止弱网响应丢失误判重放
+	RefreshLeewaySeconds int `mapstructure:"refresh_leeway_seconds"`
+	// SessionBindingMode: 会话绑定匹配模式（loose | strict | off），默认 loose（容忍切网与浏览器小版本升级）
+	SessionBindingMode string `mapstructure:"session_binding_mode"`
 	// RefreshWindowMinutes: 刷新窗口（分钟），在Access Token过期前多久开始允许刷新
 	RefreshWindowMinutes int `mapstructure:"refresh_window_minutes"`
 }
@@ -2386,8 +2423,14 @@ func setDefaults() {
 	viper.SetDefault("redis.dial_timeout_seconds", 5)
 	viper.SetDefault("redis.read_timeout_seconds", 3)
 	viper.SetDefault("redis.write_timeout_seconds", 3)
-	viper.SetDefault("redis.pool_size", 1024)
-	viper.SetDefault("redis.min_idle_conns", 128)
+	viper.SetDefault("redis.pool_size", 512)
+	viper.SetDefault("redis.min_idle_conns", 8)
+	viper.SetDefault("redis.max_idle_conns", 64)
+	viper.SetDefault("redis.pool_fifo", true)
+	viper.SetDefault("redis.pool_timeout_ms", 1000)
+	viper.SetDefault("redis.conn_max_idle_time_seconds", 300)
+	viper.SetDefault("redis.conn_max_lifetime_seconds", 1800)
+	viper.SetDefault("redis.pool_stats_interval_seconds", 60)
 	viper.SetDefault("redis.enable_tls", false)
 
 	// Batch Image queue
@@ -2473,7 +2516,10 @@ func setDefaults() {
 	viper.SetDefault("jwt.secret", "")
 	viper.SetDefault("jwt.expire_hour", 24)
 	viper.SetDefault("jwt.access_token_expire_minutes", 0) // 0 表示回退到 expire_hour
-	viper.SetDefault("jwt.refresh_token_expire_days", 30)  // 30天Refresh Token有效期
+	viper.SetDefault("jwt.refresh_token_expire_days", 30)  // 30天Refresh Token滑动有效期（沿用既有配置）
+	viper.SetDefault("jwt.session_max_lifetime_days", 90)  // 单会话家族最长90天绝对寿命
+	viper.SetDefault("jwt.refresh_leeway_seconds", 30)     // 轮换后30秒宽限重试窗口
+	viper.SetDefault("jwt.session_binding_mode", "loose")  // 宽松指纹：防切网/浏览器小版本升级误杀
 	viper.SetDefault("jwt.refresh_window_minutes", 2)      // 过期前2分钟开始允许刷新
 
 	// TOTP
@@ -2682,6 +2728,17 @@ func setDefaults() {
 	viper.SetDefault("gateway.antigravity_fallback_cooldown_minutes", 1)
 	viper.SetDefault("gateway.antigravity_extra_retries", 10)
 	viper.SetDefault("gateway.max_body_size", int64(256*1024*1024))
+	viper.SetDefault("gateway.upstream_error_privacy_enabled", true)
+	viper.SetDefault("gateway.retry_after_enabled", true)
+	viper.SetDefault("gateway.account_circuit_breaker.enabled", false)
+	viper.SetDefault("gateway.account_circuit_breaker.window_seconds", 300)
+	viper.SetDefault("gateway.account_circuit_breaker.error_rate", 0.95)
+	viper.SetDefault("gateway.account_circuit_breaker.min_requests", 5)
+	viper.SetDefault("gateway.account_circuit_breaker.cooldown_seconds", 60)
+	viper.SetDefault("gateway.account_circuit_breaker.backoff_enabled", false)
+	viper.SetDefault("gateway.account_circuit_breaker.max_cooldown_seconds", 600)
+	viper.SetDefault("gateway.account_circuit_breaker.valve_min_accounts", 3)
+	viper.SetDefault("gateway.account_circuit_breaker.fast_trip_min_requests", 5)
 	// Without explicit config or env, load() replaces this with a size derived
 	// from the memory limit (see autoRequestBodyMemoryBudget).
 	viper.SetDefault("gateway.request_body_memory_budget_bytes", defaultRequestBodyMemoryBudgetBytes)
@@ -3381,6 +3438,21 @@ func (c *Config) Validate() error {
 	}
 	if c.Redis.MinIdleConns > c.Redis.PoolSize {
 		return fmt.Errorf("redis.min_idle_conns cannot exceed redis.pool_size")
+	}
+	if c.Redis.MaxIdleConns < 0 {
+		return fmt.Errorf("redis.max_idle_conns must be non-negative")
+	}
+	if c.Redis.PoolTimeoutMS < 0 {
+		return fmt.Errorf("redis.pool_timeout_ms must be non-negative")
+	}
+	if c.Redis.ConnMaxIdleTimeSeconds < 0 {
+		return fmt.Errorf("redis.conn_max_idle_time_seconds must be non-negative")
+	}
+	if c.Redis.ConnMaxLifetimeSeconds < 0 {
+		return fmt.Errorf("redis.conn_max_lifetime_seconds must be non-negative")
+	}
+	if c.Redis.PoolStatsIntervalSeconds < 0 {
+		return fmt.Errorf("redis.pool_stats_interval_seconds must be non-negative")
 	}
 	if c.BatchImage.QueueEnabled {
 		if strings.TrimSpace(c.BatchImage.QueueReadyKey) == "" {

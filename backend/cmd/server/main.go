@@ -59,10 +59,24 @@ func main() {
 	// Parse command line flags
 	setupMode := flag.Bool("setup", false, "Run setup wizard in CLI mode")
 	showVersion := flag.Bool("version", false, "Show version information")
+	clearAdminPasskeys := flag.Bool("clear-admin-passkeys", false, "Break-glass recovery: remove all Passkeys for an admin user (requires -user-id and -confirm)")
+	targetUserID := flag.Int64("user-id", 0, "Target user ID for break-glass admin CLI commands")
+	confirmFlag := flag.Bool("confirm", false, "Confirm execution of destructive break-glass CLI commands")
 	flag.Parse()
 
 	if *showVersion {
 		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)
+		return
+	}
+
+	if *clearAdminPasskeys {
+		if err := runClearAdminPasskeysCLI(clearAdminPasskeysOptions{
+			Enabled: true,
+			UserID:  *targetUserID,
+			Confirm: *confirmFlag,
+		}); err != nil {
+			log.Fatalf("Clear admin passkeys failed: %v", err)
+		}
 		return
 	}
 

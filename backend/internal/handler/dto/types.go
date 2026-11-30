@@ -114,6 +114,7 @@ type Group struct {
 	I18n domain.GroupI18n `json:"i18n,omitempty"`
 
 	SubscriptionType          string   `json:"subscription_type"`
+	DailyResetMode            string   `json:"daily_reset_mode"`
 	DailyLimitUSD             *float64 `json:"daily_limit_usd"`
 	WeeklyLimitUSD            *float64 `json:"weekly_limit_usd"`
 	MonthlyLimitUSD           *float64 `json:"monthly_limit_usd"`
@@ -619,7 +620,7 @@ type UsageLog struct {
 	ID        int64  `json:"id"`
 	UserID    int64  `json:"user_id"`
 	APIKeyID  int64  `json:"api_key_id"`
-	AccountID int64  `json:"account_id"`
+	AccountID int64  `json:"account_id,omitempty"`
 	RequestID string `json:"request_id"`
 	Model     string `json:"model"`
 	// ResponseModel is the final model that actually answered the request. It is
@@ -805,6 +806,7 @@ type UserSubscription struct {
 	Status    string    `json:"status"`
 
 	DailyWindowStart   *time.Time `json:"daily_window_start"`
+	NextDailyResetAt   *time.Time `json:"next_daily_reset_at,omitempty"`
 	WeeklyWindowStart  *time.Time `json:"weekly_window_start"`
 	MonthlyWindowStart *time.Time `json:"monthly_window_start"`
 

@@ -431,3 +431,26 @@ func TestChatAuxiliaryUsageDTO(t *testing.T) {
 	require.Contains(t, string(raw), `"quantity":null`)
 	require.Contains(t, string(raw), `"chat_auxiliary_usage"`)
 }
+
+func TestUsageLogFromService_OmitsAccountIDForUserAndKeepsForAdmin(t *testing.T) {
+	t.Parallel()
+	log := &service.UsageLog{
+		ID:        100,
+		UserID:    20,
+		APIKeyID:  30,
+		AccountID: 42,
+		Model:     "claude-sonnet-4-5",
+	}
+
+	userDTO := UsageLogFromService(log)
+	require.Equal(t, int64(0), userDTO.AccountID)
+	userRaw, err := json.Marshal(userDTO)
+	require.NoError(t, err)
+	require.NotContains(t, string(userRaw), `"account_id"`)
+
+	adminDTO := UsageLogFromServiceAdmin(log)
+	require.Equal(t, int64(42), adminDTO.AccountID)
+	adminRaw, err := json.Marshal(adminDTO)
+	require.NoError(t, err)
+	require.Contains(t, string(adminRaw), `"account_id":42`)
+}

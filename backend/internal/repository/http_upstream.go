@@ -160,12 +160,25 @@ type openAIHTTP2FallbackState struct {
 // 6. HTTP/2 多路复用，连接上限不等于并发请求上限
 // 7. 代理变更时清空旧连接池，避免复用错误代理
 // 8. 账号并发数与连接池上限对应（账号隔离策略下）
+type upstreamAttemptObserverBox struct {
+	observer service.UpstreamAttemptObserver
+}
+
+type peekErrReader struct {
+	err error
+}
+
+func (r peekErrReader) Read([]byte) (int, error) {
+	return 0, r.err
+}
+
 type httpUpstreamService struct {
 	cfg     *config.Config                  // 全局配置
 	mu      sync.RWMutex                    // 保护 clients map 的读写锁
 	clients map[string]*upstreamClientEntry // 客户端缓存池，key 由隔离策略决定
 	// OpenAI 走 HTTP/HTTPS 代理时的 H2->H1 回退状态（key=标准化 proxyKey）
 	openAIHTTP2Fallbacks sync.Map
+	attemptObserver      atomic.Pointer[upstreamAttemptObserverBox]
 }
 
 // NewHTTPUpstream 创建通用 HTTP 上游服务
@@ -181,6 +194,54 @@ func NewHTTPUpstream(cfg *config.Config) service.HTTPUpstream {
 		cfg:     cfg,
 		clients: make(map[string]*upstreamClientEntry),
 	}
+}
+
+// SetAttemptObserver registers a side-channel upstream attempt observer (e.g. AccountCircuitBreaker).
+func (s *httpUpstreamService) SetAttemptObserver(observer service.UpstreamAttemptObserver) {
+	if s == nil {
+		return
+	}
+	if observer == nil {
+		s.attemptObserver.Store(nil)
+		return
+	}
+	s.attemptObserver.Store(&upstreamAttemptObserverBox{observer: observer})
+}
+
+func (s *httpUpstreamService) observeUpstreamAttempt(req *http.Request, accountID int64, resp *http.Response, err error) {
+	box := s.attemptObserver.Load()
+	if box == nil || req == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	ctx := req.Context()
+	if bodyObserver, ok := box.observer.(service.UpstreamAttemptBodyObserver); ok && err == nil && resp != nil &&
+		bodyObserver.WantsAttemptBody(ctx, accountID, status) {
+		bodyObserver.ObserveUpstreamAttemptBody(ctx, accountID, status, nil, peekResponseBody(resp, service.UpstreamAttemptBodyPeekLimit))
+		return
+	}
+	box.observer.ObserveUpstreamAttempt(ctx, accountID, status, err)
+}
+
+func peekResponseBody(resp *http.Response, limit int64) []byte {
+	if resp == nil || resp.Body == nil || resp.Body == http.NoBody || limit <= 0 {
+		return nil
+	}
+	original := resp.Body
+	prefix, err := io.ReadAll(io.LimitReader(original, limit))
+	var rest io.Reader = original
+	if err != nil {
+		rest = peekErrReader{err: err}
+	}
+	resp.Body = &prefixedReadCloser{
+		Reader: io.MultiReader(bytes.NewReader(prefix), rest),
+		Closer: original,
+	}
+	return prefix
 }
 
 // Do 执行 HTTP 请求
@@ -219,6 +280,7 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 	client := s.httpClientForUpstreamRequest(entry.client, req)
 	client = httpClientWithGrokAccessDeniedFallback(client)
 	resp, err := doUpstreamRequest(client, req, s.upstreamDrainTimeout())
+	s.observeUpstreamAttempt(req, accountID, resp, err)
 	if err != nil {
 		s.recordOpenAIHTTP2Failure(profile, entry.protocolMode, entry.proxyKey, err)
 		// 请求失败，立即减少计数
@@ -280,6 +342,7 @@ func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, acco
 	client := s.httpClientForUpstreamRequest(entry.client, req)
 	client = httpClientWithGrokAccessDeniedFallback(client)
 	resp, err := doUpstreamRequest(client, req, s.upstreamDrainTimeout())
+	s.observeUpstreamAttempt(req, accountID, resp, err)
 	if err != nil {
 		atomic.AddInt64(&entry.inFlight, -1)
 		atomic.StoreInt64(&entry.lastUsed, time.Now().UnixNano())

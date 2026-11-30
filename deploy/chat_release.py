@@ -34,6 +34,8 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '344_chat_auxiliary.sql': '9c05163ca0ff988bf29c021773f29e1215e778bb544785988597aa47c2113ffd',
     '350_external_quality_gpt62_models.sql': '8db623f7bff869489817faa77be39790ba7aa4a2f8071519ba2588e2b1eb0003',
     '351_charity_pool.sql': 'c4ae06dc27a694e45fc5e38126c418809e7e21685031467e3ff1857d348c3535',
+    '352_channel_monitor_v2_cache_outlier_filter.sql': '9816a26a04d673d4e88faccd11d6db514f5f1583178b46c5fd80e38f3b84adbb',
+    '353_group_daily_reset_mode.sql': '5b8a1a356068ef8aafb76cd4001c7a68f55840f6d98f2d10b0465b486d26b2e8',
 }
 
 

@@ -41,10 +41,10 @@ func StepUpSessionKey(c *gin.Context, userID int64) string {
 // 功能开关 step_up_enabled（默认关闭）关闭时中间件直接放行，行为与门控引入前一致。
 // 开启时的通过条件（全部满足）：
 //  1. 必须是 JWT 认证的真人会话——admin API key（机器凭证）一律拒绝
-//  2. 当前用户已启用 TOTP（未启用则拒绝并提示先启用 2FA）
-//  3. 当前会话在有效期内完成过 TOTP step-up 验证（POST /api/v1/user/totp/step-up）
+//  2. 当前用户可使用 TOTP 或 Passkey
+//  3. 当前会话在有效期内完成过 step-up 验证
 //
-// 失败响应使用可区分的错误码，前端据此弹出 TOTP 验证对话框后重试。
+// 失败响应使用可区分的错误码，前端据此弹出验证对话框后重试。
 func NewStepUpAuthMiddleware(
 	totpService *service.TotpService,
 	userService *service.UserService,
@@ -111,6 +111,13 @@ func MachineCredentialReason(c *gin.Context) (string, bool) {
 	}
 }
 
+var globalStepUpPasskeyChecker func(context.Context, int64) bool
+
+// SetStepUpPasskeyChecker registers the effective Passkey availability check at startup.
+func SetStepUpPasskeyChecker(checker func(context.Context, int64) bool) {
+	globalStepUpPasskeyChecker = checker
+}
+
 func enforceStepUp(c *gin.Context, grantChecker stepUpGrantChecker, userReader stepUpUserReader, settings stepUpSettingReader) bool {
 	// 功能开关关闭时直接放行（含 admin API key），恢复门控引入前的行为。
 	// settings 为 nil 时保持门控（fail-closed）：正常装配不会出现 nil。
@@ -135,9 +142,9 @@ func enforceStepUp(c *gin.Context, grantChecker stepUpGrantChecker, userReader s
 		AbortWithError(c, 500, "INTERNAL_ERROR", "Failed to load user")
 		return false
 	}
-	if !user.TotpEnabled {
+	if !user.TotpEnabled && (globalStepUpPasskeyChecker == nil || !globalStepUpPasskeyChecker(c.Request.Context(), subject.UserID)) {
 		AbortWithError(c, 403, "STEP_UP_TOTP_NOT_ENABLED",
-			"This operation requires two-factor authentication; please enable TOTP first")
+			"This operation requires two-factor authentication; please enable TOTP or register a Passkey first")
 		return false
 	}
 

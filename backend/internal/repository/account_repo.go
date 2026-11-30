@@ -4300,3 +4300,18 @@ func (r *accountRepository) ListShadowsByParent(ctx context.Context, parentID in
 	}
 	return out, nil
 }
+
+// RefreshSchedulerAccount enqueues an account_changed outbox event so the scheduler snapshot
+// re-evaluates the account after temporary cooldown expiration.
+func (r *accountRepository) RefreshSchedulerAccount(ctx context.Context, accountID int64) error {
+	if r == nil || r.sql == nil || accountID <= 0 {
+		return nil
+	}
+	_, err := r.sql.ExecContext(
+		ctx,
+		`INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload) VALUES ($1, $2, NULL, NULL)`,
+		service.SchedulerOutboxEventAccountChanged,
+		accountID,
+	)
+	return err
+}

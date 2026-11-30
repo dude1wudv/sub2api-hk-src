@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -21,6 +22,8 @@ type PasskeyHandler struct {
 	passkeys    *service.PasskeyService
 	authService *service.AuthService
 	settingSvc  *service.SettingService
+	totpService *service.TotpService
+	userService *service.UserService
 }
 
 func NewPasskeyHandler(
@@ -33,6 +36,15 @@ func NewPasskeyHandler(
 		authService: authService,
 		settingSvc:  settingService,
 	}
+}
+
+// SetStepUpDependencies injects TOTP and User services for Passkey step-up verification.
+func (h *PasskeyHandler) SetStepUpDependencies(totpService *service.TotpService, userService *service.UserService) {
+	if h == nil {
+		return
+	}
+	h.totpService = totpService
+	h.userService = userService
 }
 
 type passkeyOptionsResponse struct {
@@ -269,4 +281,132 @@ func passkeyMutationTarget(c *gin.Context) (middleware2.AuthSubject, int64, bool
 		return middleware2.AuthSubject{}, 0, false
 	}
 	return subject, credentialID, true
+}
+
+// ProvidePasskeyHandler constructs PasskeyHandler with step-up dependencies wired
+// and registers Passkey availability with the step-up middleware.
+func ProvidePasskeyHandler(
+	passkeys *service.PasskeyService,
+	authService *service.AuthService,
+	settingService *service.SettingService,
+	totpService *service.TotpService,
+	userService *service.UserService,
+) *PasskeyHandler {
+	h := NewPasskeyHandler(passkeys, authService, settingService)
+	h.SetStepUpDependencies(totpService, userService)
+	middleware2.SetStepUpPasskeyChecker(h.hasStepUpPasskey)
+	return h
+}
+
+func (h *PasskeyHandler) hasStepUpPasskey(ctx context.Context, userID int64) bool {
+	if h.settingSvc == nil || h.passkeys == nil || !h.passkeys.Enabled() {
+		return false
+	}
+	enabled, err := h.settingSvc.PasskeyEnabled(ctx)
+	if err != nil || !enabled {
+		return false
+	}
+	has, err := h.passkeys.HasPasskeys(ctx, userID)
+	return err == nil && has
+}
+
+type stepUpMethodsResponse struct {
+	TotpEnabled    bool     `json:"totp_enabled"`
+	PasskeyEnabled bool     `json:"passkey_enabled"`
+	Methods        []string `json:"methods"`
+}
+
+// StepUpMethods reports which second factors (totp, passkey) the current user can use for step-up.
+// GET /api/v1/user/step-up/methods
+func (h *PasskeyHandler) StepUpMethods(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	ctx := c.Request.Context()
+	totpOK := false
+	if h.userService != nil {
+		if user, err := h.userService.GetByID(ctx, subject.UserID); err == nil && user != nil && user.TotpEnabled {
+			totpOK = true
+		}
+	}
+	passkeyOK := h.hasStepUpPasskey(ctx, subject.UserID)
+	methods := make([]string, 0, 2)
+	if totpOK {
+		methods = append(methods, "totp")
+	}
+	if passkeyOK {
+		methods = append(methods, "passkey")
+	}
+	response.Success(c, stepUpMethodsResponse{
+		TotpEnabled:    totpOK,
+		PasskeyEnabled: passkeyOK,
+		Methods:        methods,
+	})
+}
+
+type passkeyStepUpResponse struct {
+	Verified         bool      `json:"verified"`
+	ExpiresAt        time.Time `json:"expires_at"`
+	ExpiresInSeconds int       `json:"expires_in_seconds"`
+}
+
+// StepUpBegin starts a Passkey assertion challenge for sensitive step-up authorization.
+// POST /api/v1/user/step-up/passkey/begin
+func (h *PasskeyHandler) StepUpBegin(c *gin.Context) {
+	if !h.requirePasskeysEnabled(c) {
+		return
+	}
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	options, sessionToken, err := h.passkeys.BeginStepUp(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, passkeyOptionsResponse{
+		SessionToken: sessionToken,
+		Options:      options,
+	})
+}
+
+// StepUpFinish verifies a Passkey assertion and grants the current session a step-up window.
+// POST /api/v1/user/step-up/passkey/finish
+func (h *PasskeyHandler) StepUpFinish(c *gin.Context) {
+	if !h.requirePasskeysEnabled(c) {
+		return
+	}
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	if h.totpService == nil {
+		response.InternalError(c, "Step-up service unavailable")
+		return
+	}
+	req, ok := bindPasskeyFinishRequest(c)
+	if !ok {
+		return
+	}
+	webAuthnReq := cloneRequestWithJSON(c.Request, req.Credential)
+	if err := h.passkeys.FinishStepUp(c.Request.Context(), subject.UserID, req.SessionToken, webAuthnReq); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	sessionKey := middleware2.StepUpSessionKey(c, subject.UserID)
+	ttl, err := h.totpService.GrantStepUp(c.Request.Context(), subject.UserID, sessionKey)
+	if err != nil {
+		response.InternalError(c, "Failed to store step-up grant")
+		return
+	}
+	response.Success(c, passkeyStepUpResponse{
+		Verified:         true,
+		ExpiresAt:        time.Now().UTC().Add(ttl),
+		ExpiresInSeconds: int(ttl.Seconds()),
+	})
 }

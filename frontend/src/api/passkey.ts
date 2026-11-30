@@ -158,11 +158,48 @@ async function remove(id: number, password: string): Promise<void> {
   await apiClient.delete(`/user/passkeys/${id}`, { data: { password } })
 }
 
+export interface StepUpMethodsResponse {
+  totp_enabled: boolean
+  passkey_enabled: boolean
+  methods: Array<'totp' | 'passkey'>
+}
+
+export interface PasskeyStepUpResponse {
+  verified: boolean
+  expires_at: string
+  expires_in_seconds: number
+}
+
+async function getStepUpMethods(): Promise<StepUpMethodsResponse> {
+  const { data } = await apiClient.get<StepUpMethodsResponse>('/user/step-up/methods')
+  return data
+}
+
+async function stepUp(): Promise<PasskeyStepUpResponse> {
+  requirePasskeySupport()
+  const { data: begin } = await apiClient.post<CeremonyOptionsResponse>(
+    '/user/step-up/passkey/begin'
+  )
+  const credential = await navigator.credentials.get({
+    publicKey: requestOptionsFromJSON(begin.options.publicKey)
+  })
+  if (!(credential instanceof PublicKeyCredential)) {
+    throw new Error('Passkey verification was cancelled')
+  }
+  const { data } = await apiClient.post<PasskeyStepUpResponse>('/user/step-up/passkey/finish', {
+    session_token: begin.session_token,
+    credential: serializeAssertionCredential(credential)
+  })
+  return data
+}
+
 export const passkeyAPI = {
   isSupported: () => Boolean(window.PublicKeyCredential && navigator.credentials),
   login,
   register,
   list,
   rename,
-  remove
+  remove,
+  getStepUpMethods,
+  stepUp
 }

@@ -10,7 +10,10 @@ func (s *OpenAIGatewayService) SetPluginManager(manager *PluginManager) {
 // 插件返回标准 http.Response，响应解析、错误映射、SSE 和计费仍由现有核心链处理。
 func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL string, account *Account) (response *http.Response, returnErr error) {
 	request, finish := prepareOpenAIIncompleteRequest(request)
-	defer func() { finish(response, returnErr) }()
+	defer func() {
+		releaseUpstreamRequestPayload(request, response)
+		finish(response, returnErr)
+	}()
 	if account != nil && account.Platform == PlatformMirasim {
 		signed, err := s.signMirasimRequest(request, proxyURL, account)
 		if err != nil {

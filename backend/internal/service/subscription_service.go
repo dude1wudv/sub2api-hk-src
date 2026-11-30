@@ -246,7 +246,7 @@ func (s *SubscriptionService) assignOrExtendSubscription(ctx context.Context, in
 
 	// 已有订阅，执行续期（在事务中锁定并完成所有更新）
 	if existingSub != nil {
-		if err := s.updateExistingSubscriptionTerm(ctx, existingSub.ID, validityDays, input.FixedExpiresAt, input.Notes, false); err != nil {
+		if err := s.updateExistingSubscriptionTerm(ctx, existingSub.ID, group, validityDays, input.FixedExpiresAt, input.Notes, false); err != nil {
 			return nil, false, err
 		}
 
@@ -291,6 +291,7 @@ func (s *SubscriptionService) maybeInvalidateAssignmentCaches(userID, groupID in
 func (s *SubscriptionService) updateExistingSubscriptionTerm(
 	ctx context.Context,
 	subscriptionID int64,
+	group *Group,
 	validityDays int,
 	fixedExpiresAt *time.Time,
 	notes string,
@@ -327,6 +328,8 @@ func (s *SubscriptionService) updateExistingSubscriptionTerm(
 		}
 
 		if isExpired {
+			// The locked subscription is loaded without its group.
+			existingSub.Group = group
 			renewed := renewedSubscriptionTerm(existingSub, notes, now, newExpiresAt)
 			if err := s.userSubRepo.Update(txCtx, renewed); err != nil {
 				return fmt.Errorf("renew expired subscription: %w", err)
@@ -384,8 +387,11 @@ func (s *SubscriptionService) withSubscriptionUpdateTx(ctx context.Context, fn f
 
 func renewedSubscriptionTerm(existingSub *UserSubscription, notes string, startsAt, expiresAt time.Time) *UserSubscription {
 	renewed := *existingSub
-	// 日窗口按日历日对齐（0 点刷新）；周/月窗口按订阅期限对齐（锚点为新周期起点）。
+	// calendar 模式：日窗口按日历日 0 点对齐；anchored_24h 模式：锚定新周期起点 startsAt。
 	dailyWindowStart := timezone.StartOfDay(startsAt)
+	if existingSub.effectiveDailyResetMode(nil) == DailyResetModeAnchored24h {
+		dailyWindowStart = startsAt
+	}
 	periodicWindowStart := startsAt
 	renewed.StartsAt = startsAt
 	renewed.ExpiresAt = expiresAt
@@ -530,7 +536,7 @@ func (s *SubscriptionService) assignSubscriptionWithReuse(ctx context.Context, i
 		if sub.Status == SubscriptionStatusExpired ||
 			(sub.Status != SubscriptionStatusSuspended && !sub.ExpiresAt.After(now)) {
 			validityDays := normalizeAssignValidityDays(input.ValidityDays)
-			if err := s.updateExistingSubscriptionTerm(ctx, sub.ID, validityDays, input.FixedExpiresAt, input.Notes, true); err != nil {
+			if err := s.updateExistingSubscriptionTerm(ctx, sub.ID, group, validityDays, input.FixedExpiresAt, input.Notes, true); err != nil {
 				return nil, false, err
 			}
 			s.maybeInvalidateAssignmentCaches(input.UserID, input.GroupID, false)
@@ -881,9 +887,10 @@ func (s *SubscriptionService) checkAndActivateWindowAt(ctx context.Context, sub 
 		return nil
 	}
 
-	// 日窗口锚定当天 0 点（日历日语义）；周/月窗口锚定首次使用时刻（期限对齐语义，
-	// 锚点不得早于 StartsAt，否则最后一个不完整周期会重复发放额度，见 issue #5051）。
-	return s.userSubRepo.ActivateWindows(ctx, sub.ID, timezone.StartOfDay(now), now)
+	// calendar 模式：日窗口锚定当天 0 点；anchored_24h 模式：锚定当前所在 24h 窗口起点 starts_at + k*24h。
+	// 周/月窗口锚定首次使用时刻（期限对齐语义，见 issue #5051）。
+	dailyWindowStart := sub.currentDailyWindowStartAtForGroup(nil, now)
+	return s.userSubRepo.ActivateWindows(ctx, sub.ID, dailyWindowStart, now)
 }
 
 // AdminResetQuota manually resets the daily, weekly, and/or monthly usage windows.
@@ -896,9 +903,10 @@ func (s *SubscriptionService) AdminResetQuota(ctx context.Context, subscriptionI
 		return nil, err
 	}
 	now := s.now()
-	// 日窗口锚点取当天 0 点：手动重置只清空用量，不改变“每天 0 点刷新”的节奏。
+	// calendar 模式：日窗口锚点取当天 0 点；anchored_24h 模式：锚点保持在当前 starts_at + k*24h 边界，绝不漂移到重置时刻。
 	// 周/月窗口保持锚定重置时刻（期限对齐滚动窗口语义）。
-	if err := s.userSubRepo.ResetUsageWindows(ctx, sub.ID, resetDaily, resetWeekly, resetMonthly, timezone.StartOfDay(now), now); err != nil {
+	dailyWindowStart := sub.currentDailyWindowStartAtForGroup(nil, now)
+	if err := s.userSubRepo.ResetUsageWindows(ctx, sub.ID, resetDaily, resetWeekly, resetMonthly, dailyWindowStart, now); err != nil {
 		return nil, err
 	}
 	// Invalidate L1 ristretto cache. Ristretto's Del() is asynchronous by design,
@@ -917,7 +925,7 @@ func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *Use
 	now := s.now()
 	needsInvalidateCache := false
 
-	// 日窗口重置（每天 0 点刷新，按日历日对齐）
+	// 日窗口按分组的重置模式推进。
 	if windowStart, ok := sub.automaticDailyWindowStartAt(now); ok {
 		expectedWindowStart := sub.DailyWindowStart
 		if err := s.userSubRepo.ResetDailyUsage(ctx, sub.ID, expectedWindowStart, windowStart); err != nil {
@@ -962,11 +970,15 @@ func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *Use
 }
 
 // EnsureWindowMaintenance advances expired usage windows before a request is
-// allowed to proceed. It returns a fresh database snapshot because a competing
-// request may have won one of the conditional resets.
+// allowed to proceed. It reads the current reset mode before writes and re-reads
+// the result because a competing request may have won a conditional reset.
 func (s *SubscriptionService) EnsureWindowMaintenance(ctx context.Context, sub *UserSubscription) (*UserSubscription, error) {
 	if sub == nil {
 		return nil, ErrSubscriptionNilInput
+	}
+	sub, err := s.userSubRepo.GetByID(ctx, sub.ID)
+	if err != nil {
+		return nil, err
 	}
 	if !sub.IsWindowActivated() {
 		if err := s.CheckAndActivateWindow(ctx, sub); err != nil {
@@ -1020,7 +1032,13 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription, grou
 
 	// 2. 内存中修正过期窗口的用量，确保预检查不会误拒绝用户。
 	//    调用方随后同步推进 DB 窗口，并用回读快照重新校验。
-	if sub.canAutomaticallyResetDailyAt(now) {
+	resetGroup := sub.Group
+	if resetGroup == nil {
+		resetGroup = group
+	} else if group != nil && resetGroup.EffectiveDailyResetMode() != group.EffectiveDailyResetMode() {
+		needsMaintenance = true
+	}
+	if sub.canAutomaticallyResetDailyAtForGroup(resetGroup, now) {
 		sub.DailyUsageUSD = 0
 		needsMaintenance = true
 	}

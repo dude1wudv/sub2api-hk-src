@@ -12,12 +12,58 @@ var ErrRefreshTokenNotFound = errors.New("refresh token not found")
 
 // RefreshTokenData 存储在Redis中的Refresh Token数据
 type RefreshTokenData struct {
-	UserID       int64     `json:"user_id"`
-	TokenVersion int64     `json:"token_version"`          // 用于检测密码更改后的Token失效
-	FamilyID     string    `json:"family_id"`              // Token家族ID，用于防重放攻击
-	BindingHash  string    `json:"binding_hash,omitempty"` // 会话指纹哈希（IP+UA），会话绑定开启时校验
-	CreatedAt    time.Time `json:"created_at"`
-	ExpiresAt    time.Time `json:"expires_at"`
+	UserID            int64     `json:"user_id"`
+	TokenVersion      int64     `json:"token_version"`                // 用于检测密码更改后的Token失效
+	FamilyID          string    `json:"family_id"`                    // Token家族ID，用于防重放攻击
+	BindingHash       string    `json:"binding_hash,omitempty"`       // 会话精确指纹哈希（IP+UA）
+	CoarseFingerprint string    `json:"coarse_fingerprint,omitempty"` // 粗粒度指纹（浏览器家族|OS家族|IP家族|网段哈希）
+	SessionStartedAt  time.Time `json:"session_started_at,omitempty"` // 会话首次签发时间（计算绝对寿命上限）
+	CreatedAt         time.Time `json:"created_at"`
+	ExpiresAt         time.Time `json:"expires_at"`
+
+	// 轮换墓碑字段（用于短宽限窗内的弱网/并发重试容错）
+	Consumed          bool      `json:"consumed,omitempty"`
+	ConsumedAt        time.Time `json:"consumed_at,omitempty"`
+	ConsumedByBinding string    `json:"consumed_by_binding,omitempty"`
+	ConsumedByCoarse  string    `json:"consumed_by_coarse,omitempty"`
+	LeewayReissues    int       `json:"leeway_reissues,omitempty"`
+}
+
+// SessionStart 返回会话首次签发时间；兼容升级前未写 SessionStartedAt 的旧记录。
+func (d *RefreshTokenData) SessionStart() time.Time {
+	if d == nil {
+		return time.Time{}
+	}
+	if !d.SessionStartedAt.IsZero() {
+		return d.SessionStartedAt
+	}
+	return d.CreatedAt
+}
+
+// RefreshConsumeOutcome 表示原子将活跃 Refresh Token 转为墓碑的结果。
+type RefreshConsumeOutcome uint8
+
+const (
+	RefreshConsumeMissing RefreshConsumeOutcome = iota
+	RefreshConsumeWon
+	RefreshConsumeAlready
+)
+
+// RefreshLeewayOutcome 表示宽限窗内尝试占用重发名额的结果。
+type RefreshLeewayOutcome uint8
+
+const (
+	RefreshLeewayMissing RefreshLeewayOutcome = iota
+	RefreshLeewayReserved
+	RefreshLeewayCapped
+	RefreshLeewayNotConsumed
+)
+
+// RefreshTokenAtomicStore 是可选扩展接口：支持原子将 Refresh Token 转为短宽限期墓碑
+// 并在宽限窗内原子限制重发次数，避免弱网响应丢失导致用户掉登录。
+type RefreshTokenAtomicStore interface {
+	ConsumeRefreshTokenToTombstone(ctx context.Context, tokenHash string, tombstone *RefreshTokenData, ttl time.Duration) (RefreshConsumeOutcome, error)
+	ReserveLeewayReissue(ctx context.Context, tokenHash string, maxReissues int) (RefreshLeewayOutcome, int, error)
 }
 
 // RefreshTokenCache 管理Refresh Token的Redis缓存

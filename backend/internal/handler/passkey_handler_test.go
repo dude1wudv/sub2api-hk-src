@@ -21,6 +21,14 @@ type passkeySwitchSettingRepo struct {
 	err    error
 }
 
+type stepUpPasskeyRepoStub struct {
+	service.PasskeyRepository
+}
+
+func (stepUpPasskeyRepoStub) ListByUserID(context.Context, int64) ([]service.PasskeyCredentialRecord, error) {
+	return []service.PasskeyCredentialRecord{{ID: 1}}, nil
+}
+
 type passkeyCaptchaVerifierStub struct {
 	calls int
 	proof service.TencentCaptchaProof
@@ -111,6 +119,24 @@ func TestPasskeyBeginLoginReportsSettingStoreFailure(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, recorder.Code)
 	require.NotContains(t, recorder.Body.String(), "PASSKEY_DISABLED")
+}
+
+func TestStepUpPasskeyAvailabilityFollowsRuntimeSwitch(t *testing.T) {
+	cfg := &config.Config{WebAuthn: config.WebAuthnConfig{
+		Enabled:       true,
+		RPDisplayName: "Sub2API",
+		RPID:          "sub2api.example.com",
+		RPOrigins:     []string{"https://sub2api.example.com"},
+	}}
+	settingsRepo := &passkeySwitchSettingRepo{value: "true"}
+	settings := service.NewSettingService(settingsRepo, cfg)
+	passkeys, err := service.NewPasskeyService(cfg, stepUpPasskeyRepoStub{}, nil, nil)
+	require.NoError(t, err)
+	handler := NewPasskeyHandler(passkeys, nil, settings)
+
+	require.True(t, handler.hasStepUpPasskey(context.Background(), 1))
+	settingsRepo.value = "false"
+	require.False(t, handler.hasStepUpPasskey(context.Background(), 1))
 }
 
 func newTencentProtectedPasskeyHandler(t *testing.T) (*PasskeyHandler, *passkeyCaptchaVerifierStub, *passkeyBeginSessionStoreStub) {

@@ -73,6 +73,28 @@ func TestChannelMonitorV2HistogramPercentilesAreMergedFromCounts(t *testing.T) {
 	require.Equal(t, int64(1000), *lat.P95Ms)
 }
 
+func TestChannelMonitorV2HistogramInfSentinelNotExposed(t *testing.T) {
+	inf := int64(2147483647)
+
+	// When avg <= 600s and tail falls in +Inf bucket, clamp to 600000ms instead of 2147483647ms.
+	latClamped := latencyMetric(300000*10, 10, map[int64]int64{10000: 8, inf: 2})
+	require.NotNil(t, latClamped.P50Ms)
+	require.NotNil(t, latClamped.P95Ms)
+	require.Equal(t, int64(10000), *latClamped.P50Ms)
+	require.Equal(t, int64(600000), *latClamped.P95Ms)
+
+	// When avg itself exceeds 600s (e.g., 1193.4s), surface rounded real avg instead of INT32_MAX.
+	latAvg := latencyMetric(1193400*2, 2, map[int64]int64{inf: 2})
+	require.NotNil(t, latAvg.P50Ms)
+	require.Equal(t, int64(1193400), *latAvg.P50Ms)
+	require.Equal(t, int64(1193400), *latAvg.P95Ms)
+
+	// Direct histPercentile without avg clamps +Inf to 600000ms.
+	p95 := histPercentile(map[int64]int64{inf: 1}, 0.95)
+	require.NotNil(t, p95)
+	require.Equal(t, int64(600000), *p95)
+}
+
 func TestChannelMonitorV2MetricIncludesSuccessRate(t *testing.T) {
 	acc := newMetricAccumulator()
 	acc.success, acc.errors = 80, 20
@@ -482,4 +504,55 @@ func TestChannelMonitorV2CatalogFilterClearsMultiSelectDimensions(t *testing.T) 
 	// Group seeding without multi-select uses full config allow-list.
 	require.Equal(t, []int64{3, 4}, configuredChannelMonitorV2GroupIDs(catalog, cfg))
 	require.Equal(t, []int64{3}, configuredChannelMonitorV2GroupIDs(filter, cfg))
+}
+
+func TestChannelMonitorV2IncrementalSyncAndCacheOutlierFilterSQL(t *testing.T) {
+	require.Contains(t, channelMonitorV2FactSyncSQL, "IS DISTINCT FROM")
+	require.Contains(t, channelMonitorV2FactSyncSQL, "WHERE NOT EXISTS")
+	require.Contains(t, channelMonitorV2HistogramSyncSQL, "IS DISTINCT FROM")
+
+	require.Len(t, channelMonitorV2RollupSyncs, 4)
+	metricsSync := channelMonitorV2RollupSyncs[0].sql
+	for _, needle := range []string{
+		"cache_filtered_read_tokens",
+		"cache_filtered_total_tokens",
+		"PERCENTILE_CONT(0.50)",
+		"PERCENTILE_CONT(0.75)",
+		"IS DISTINCT FROM",
+		"WHERE NOT EXISTS",
+	} {
+		require.Contains(t, metricsSync, needle)
+	}
+}
+
+func TestChannelMonitorV2MetricAccumulatorUsesOutlierFilteredCacheRate(t *testing.T) {
+	acc := newMetricAccumulator()
+	// Raw cache rate is 50% (500 / 1000), while outlier-filtered is 85% (850 / 1000 -> e.g. 510 / 600).
+	acc.addFact(channelMonitorV2Fact{
+		Success:            10,
+		Input:              400,
+		Output:             200,
+		CacheCreation:      100,
+		CacheRead:          500,
+		CacheFilteredRead:  510,
+		CacheFilteredTotal: 600,
+	})
+	m := acc.metric(5, true)
+	require.InDelta(t, 0.85, m.CacheRate, 0.0001)
+	require.Equal(t, int64(510), m.CacheRateNumerator)
+	require.Equal(t, int64(600), m.CacheRateDenominator)
+	// Raw token totals remain untouched for exact TPM/TokenCount accounting.
+	require.Equal(t, int64(1200), m.TokenCount)
+	require.Equal(t, int64(500), m.CacheReadTokens)
+
+	// When filtered totals are zero (1m fact queries or fallback), raw cache rate is used.
+	rawAcc := newMetricAccumulator()
+	rawAcc.addFact(channelMonitorV2Fact{
+		Success:       10,
+		Input:         300,
+		CacheCreation: 100,
+		CacheRead:     600,
+	})
+	rawMetric := rawAcc.metric(5, false)
+	require.InDelta(t, 0.60, rawMetric.CacheRate, 0.0001)
 }

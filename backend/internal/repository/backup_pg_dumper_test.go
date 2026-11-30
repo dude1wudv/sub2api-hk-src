@@ -6,6 +6,7 @@ import (
 	"io"
 	"os/exec"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -42,6 +43,18 @@ func expectBackupMigrationUnlock(mock sqlmock.Sqlmock) {
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_advisory_unlock($1)")).
 		WithArgs(migrationsAdvisoryLockID).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+}
+
+func TestPgDumperRestoreRunsStdinInSingleTransaction(t *testing.T) {
+	dumper, _ := newTestPgDumper(t, func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		require.Equal(t, "psql", name)
+		require.Contains(t, args, "--file=-")
+		require.Contains(t, args, "--single-transaction")
+		require.Contains(t, args, "--set=ON_ERROR_STOP=1")
+		return exec.CommandContext(ctx, "sh", "-c", "cat >/dev/null")
+	})
+
+	require.NoError(t, dumper.Restore(context.Background(), strings.NewReader("SELECT 1;\n")))
 }
 
 func TestPgDumperHoldsMigrationLockThroughReaderClose(t *testing.T) {

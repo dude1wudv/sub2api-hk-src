@@ -636,6 +636,18 @@
           >
             <div>
               <label class="input-label">{{
+                t("admin.groups.subscription.dailyResetMode")
+              }}</label>
+              <Select
+                v-model="createForm.daily_reset_mode"
+                :options="dailyResetModeOptions"
+              />
+              <p class="input-hint">
+                {{ t("admin.groups.subscription.dailyResetModeHint") }}
+              </p>
+            </div>
+            <div>
+              <label class="input-label">{{
                 t("admin.groups.subscription.dailyLimit")
               }}</label>
               <input
@@ -2280,6 +2292,18 @@
             v-if="editForm.subscription_type === 'subscription'"
             class="space-y-4 border-l-2 border-primary-200 pl-4 dark:border-primary-800"
           >
+            <div>
+              <label class="input-label">{{
+                t("admin.groups.subscription.dailyResetMode")
+              }}</label>
+              <Select
+                v-model="editForm.daily_reset_mode"
+                :options="dailyResetModeOptions"
+              />
+              <p class="input-hint">
+                {{ t("admin.groups.subscription.dailyResetModeHint") }}
+              </p>
+            </div>
             <div>
               <label class="input-label">{{
                 t("admin.groups.subscription.dailyLimit")
@@ -4301,6 +4325,7 @@ import type {
   CompositeRouteMatchType,
   GroupI18n,
   GroupPlatform,
+  DailyResetMode,
   SubscriptionType,
 } from "@/types";
 import {
@@ -4716,6 +4741,17 @@ const subscriptionTypeOptions = computed(() => [
   { value: "subscription", label: t("admin.groups.subscription.subscription") },
 ]);
 
+const dailyResetModeOptions = computed(() => [
+  {
+    value: "calendar",
+    label: t("admin.groups.subscription.dailyResetModeCalendar"),
+  },
+  {
+    value: "anchored_24h",
+    label: t("admin.groups.subscription.dailyResetModeAnchored24h"),
+  },
+]);
+
 // 降级分组选项（创建时）- 仅包含 anthropic 平台且未启用 claude_code_only 的分组
 const fallbackGroupOptions = computed(() => {
   const options: { value: number | null; label: string }[] = [
@@ -5027,6 +5063,7 @@ const createForm = reactive({
   rate_multiplier: 1.0,
   is_exclusive: false,
   subscription_type: "standard" as SubscriptionType,
+  daily_reset_mode: "calendar" as DailyResetMode,
   daily_limit_usd: null as number | null,
   weekly_limit_usd: null as number | null,
   monthly_limit_usd: null as number | null,
@@ -5397,6 +5434,7 @@ const editForm = reactive({
   is_exclusive: false,
   status: "active" as "active" | "inactive",
   subscription_type: "standard" as SubscriptionType,
+  daily_reset_mode: "calendar" as DailyResetMode,
   daily_limit_usd: null as number | null,
   weekly_limit_usd: null as number | null,
   monthly_limit_usd: null as number | null,
@@ -5882,6 +5920,7 @@ const closeCreateModal = () => {
   createForm.rate_multiplier = 1.0;
   createForm.is_exclusive = false;
   createForm.subscription_type = "standard";
+  createForm.daily_reset_mode = "calendar";
   createForm.daily_limit_usd = null;
   createForm.weekly_limit_usd = null;
   createForm.monthly_limit_usd = null;
@@ -6061,6 +6100,10 @@ const handleCreateGroup = async () => {
         createForm.model_pricing,
         createForm.platform,
       ),
+      daily_reset_mode:
+        createForm.subscription_type === "subscription"
+          ? createForm.daily_reset_mode
+          : "calendar",
       daily_limit_usd: normalizeOptionalLimit(
         createForm.daily_limit_usd as number | string | null,
       ),
@@ -6198,6 +6241,11 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.is_exclusive = group.is_exclusive;
   editForm.status = group.status;
   editForm.subscription_type = group.subscription_type || "standard";
+  editForm.daily_reset_mode =
+    group.subscription_type === "subscription" &&
+    group.daily_reset_mode === "anchored_24h"
+      ? "anchored_24h"
+      : "calendar";
   editForm.daily_limit_usd = group.daily_limit_usd;
   editForm.weekly_limit_usd = group.weekly_limit_usd;
   editForm.monthly_limit_usd = group.monthly_limit_usd;
@@ -6433,6 +6481,10 @@ const handleUpdateGroup = async () => {
         editForm.model_pricing,
         editForm.platform,
       ),
+      daily_reset_mode:
+        editForm.subscription_type === "subscription"
+          ? editForm.daily_reset_mode
+          : "calendar",
       daily_limit_usd: normalizeOptionalLimit(
         editForm.daily_limit_usd as number | string | null,
       ),
@@ -6828,6 +6880,7 @@ watch(
       createForm.is_exclusive = true;
       createForm.fallback_group_id_on_invalid_request = null;
     } else {
+      createForm.daily_reset_mode = "calendar";
       createForm.peak_rate_enabled = false;
       createForm.peak_start = "";
       createForm.peak_end = "";
@@ -6841,6 +6894,7 @@ watch(
   () => editForm.subscription_type,
   (newVal) => {
     if (newVal !== "subscription") {
+      editForm.daily_reset_mode = "calendar";
       editForm.peak_rate_enabled = false;
       editForm.peak_start = "";
       editForm.peak_end = "";
