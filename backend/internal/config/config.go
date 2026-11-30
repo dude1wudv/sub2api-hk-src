@@ -1829,8 +1829,14 @@ type JWTConfig struct {
 	// - >0: 使用分钟配置（优先级高于 ExpireHour）
 	// - =0: 回退使用 ExpireHour（向后兼容旧配置）
 	AccessTokenExpireMinutes int `mapstructure:"access_token_expire_minutes"`
-	// RefreshTokenExpireDays: Refresh Token有效期（天），默认30天
+	// RefreshTokenExpireDays: Refresh Token滑动有效期（天），沿用既有默认30天
 	RefreshTokenExpireDays int `mapstructure:"refresh_token_expire_days"`
+	// SessionMaxLifetimeDays: 单个登录会话家族的绝对最大寿命（天），默认90天，到期须重登
+	SessionMaxLifetimeDays int `mapstructure:"session_max_lifetime_days"`
+	// RefreshLeewaySeconds: 旧 Refresh Token 轮换后的宽限重试窗口（秒），默认30秒，防止弱网响应丢失误判重放
+	RefreshLeewaySeconds int `mapstructure:"refresh_leeway_seconds"`
+	// SessionBindingMode: 会话绑定匹配模式（loose | strict | off），默认 loose（容忍切网与浏览器小版本升级）
+	SessionBindingMode string `mapstructure:"session_binding_mode"`
 	// RefreshWindowMinutes: 刷新窗口（分钟），在Access Token过期前多久开始允许刷新
 	RefreshWindowMinutes int `mapstructure:"refresh_window_minutes"`
 }
@@ -2510,7 +2516,10 @@ func setDefaults() {
 	viper.SetDefault("jwt.secret", "")
 	viper.SetDefault("jwt.expire_hour", 24)
 	viper.SetDefault("jwt.access_token_expire_minutes", 0) // 0 表示回退到 expire_hour
-	viper.SetDefault("jwt.refresh_token_expire_days", 30)  // 30天Refresh Token有效期
+	viper.SetDefault("jwt.refresh_token_expire_days", 30)  // 30天Refresh Token滑动有效期（沿用既有配置）
+	viper.SetDefault("jwt.session_max_lifetime_days", 90)  // 单会话家族最长90天绝对寿命
+	viper.SetDefault("jwt.refresh_leeway_seconds", 30)     // 轮换后30秒宽限重试窗口
+	viper.SetDefault("jwt.session_binding_mode", "loose")  // 宽松指纹：防切网/浏览器小版本升级误杀
 	viper.SetDefault("jwt.refresh_window_minutes", 2)      // 过期前2分钟开始允许刷新
 
 	// TOTP
