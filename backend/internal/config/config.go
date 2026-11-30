@@ -1078,8 +1078,27 @@ type APIKeyQueueConfig struct {
 	TimeoutSeconds int `mapstructure:"timeout_seconds"`
 }
 
+// AccountCircuitBreakerConfig 控制进程内上游账号 5xx 错误率断路器（默认关闭，可经配置开启）。
+type AccountCircuitBreakerConfig struct {
+	Enabled             bool    `mapstructure:"enabled"`
+	WindowSeconds       int     `mapstructure:"window_seconds"`
+	ErrorRate           float64 `mapstructure:"error_rate"`
+	MinRequests         int     `mapstructure:"min_requests"`
+	CooldownSeconds     int     `mapstructure:"cooldown_seconds"`
+	BackoffEnabled      bool    `mapstructure:"backoff_enabled"`
+	MaxCooldownSeconds  int     `mapstructure:"max_cooldown_seconds"`
+	ValveMinAccounts    int     `mapstructure:"valve_min_accounts"`
+	FastTripMinRequests int     `mapstructure:"fast_trip_min_requests"`
+}
+
 type GatewayConfig struct {
 	APIKeyQueue APIKeyQueueConfig `mapstructure:"api_key_queue"`
+	// AccountCircuitBreaker 上游账号 5xx 错误率无锁断路器配置（默认关闭，部署观察后可随时开启）
+	AccountCircuitBreaker AccountCircuitBreakerConfig `mapstructure:"account_circuit_breaker"`
+	// UpstreamErrorPrivacyEnabled 控制上游财务/中转商错误信息出站脱敏（默认开启，保留官方公开链接）
+	UpstreamErrorPrivacyEnabled bool `mapstructure:"upstream_error_privacy_enabled"`
+	// RetryAfterEnabled 控制网关自生成的 503/429 是否附加 Retry-After 响应头（默认开启）
+	RetryAfterEnabled bool `mapstructure:"retry_after_enabled"`
 	// UpstreamErrorProtection hides provider error details from gateway clients.
 	// It is enabled by default; disabling restores legacy passthrough behavior.
 	UpstreamErrorProtection bool `mapstructure:"upstream_error_protection"`
@@ -2700,6 +2719,17 @@ func setDefaults() {
 	viper.SetDefault("gateway.antigravity_fallback_cooldown_minutes", 1)
 	viper.SetDefault("gateway.antigravity_extra_retries", 10)
 	viper.SetDefault("gateway.max_body_size", int64(256*1024*1024))
+	viper.SetDefault("gateway.upstream_error_privacy_enabled", true)
+	viper.SetDefault("gateway.retry_after_enabled", true)
+	viper.SetDefault("gateway.account_circuit_breaker.enabled", false)
+	viper.SetDefault("gateway.account_circuit_breaker.window_seconds", 300)
+	viper.SetDefault("gateway.account_circuit_breaker.error_rate", 0.95)
+	viper.SetDefault("gateway.account_circuit_breaker.min_requests", 5)
+	viper.SetDefault("gateway.account_circuit_breaker.cooldown_seconds", 60)
+	viper.SetDefault("gateway.account_circuit_breaker.backoff_enabled", false)
+	viper.SetDefault("gateway.account_circuit_breaker.max_cooldown_seconds", 600)
+	viper.SetDefault("gateway.account_circuit_breaker.valve_min_accounts", 3)
+	viper.SetDefault("gateway.account_circuit_breaker.fast_trip_min_requests", 5)
 	// Without explicit config or env, load() replaces this with a size derived
 	// from the memory limit (see autoRequestBodyMemoryBudget).
 	viper.SetDefault("gateway.request_body_memory_budget_bytes", defaultRequestBodyMemoryBudgetBytes)

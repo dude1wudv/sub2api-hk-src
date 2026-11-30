@@ -1,6 +1,8 @@
 package service
 
 import (
+	"net/http"
+
 	"github.com/Wei-Shaw/sub2api/internal/model"
 	"github.com/gin-gonic/gin"
 )
@@ -93,9 +95,12 @@ func applyErrorPassthroughRuleDetailed(
 		status, errType, errMsg = ProtectedUpstreamError(c, upstreamStatus)
 		return status, errType, errMsg, nil, true
 	}
+	if IsUpstreamErrorPrivacyEnabled() && IsUpstreamFinancialError(upstreamStatus, responseBody) {
+		return http.StatusBadGateway, "upstream_error", UpstreamUnavailableMessage, nil, true
+	}
 	status = defaultStatus
 	errType = defaultErrType
-	errMsg = defaultErrMsg
+	errMsg = ClientUpstreamErrorMessage(defaultErrMsg)
 
 	svc := getBoundErrorPassthroughService(c)
 	if svc == nil {
@@ -112,7 +117,7 @@ func applyErrorPassthroughRuleDetailed(
 		status = *rule.ResponseCode
 	}
 
-	errMsg = extractMessage(responseBody)
+	errMsg = ClientUpstreamErrorMessage(extractMessage(responseBody))
 	if !rule.PassthroughBody && rule.CustomMessage != nil {
 		errMsg = *rule.CustomMessage
 	}

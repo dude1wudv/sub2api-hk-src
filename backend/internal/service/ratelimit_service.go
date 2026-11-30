@@ -31,6 +31,7 @@ type RateLimitService struct {
 	settingService        *SettingService
 	tokenCacheInvalidator TokenCacheInvalidator
 	runtimeBlocker        AccountRuntimeBlocker
+	circuitBreaker        *AccountCircuitBreaker
 	// ollamaCloudUsageProbe is the optional Ollama Cloud usage probe scheduler
 	// injected via SetOllamaCloudUsageProbeScheduler. See
 	// ratelimit_service_ollama_429.go for how real-Ollama 429s schedule an async
@@ -152,7 +153,13 @@ func (s *RateLimitService) notifyAccountSchedulingBlocked(account *Account, unti
 }
 
 func (s *RateLimitService) notifyAccountSchedulingBlockCleared(accountID int64) {
-	if s == nil || s.runtimeBlocker == nil || accountID <= 0 {
+	if s == nil || accountID <= 0 {
+		return
+	}
+	if s.circuitBreaker != nil {
+		s.circuitBreaker.Reset(accountID)
+	}
+	if s.runtimeBlocker == nil {
 		return
 	}
 	s.runtimeBlocker.ClearAccountSchedulingBlock(accountID)
