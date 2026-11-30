@@ -1124,6 +1124,28 @@
             <PricingEntryCard v-for="(entry, index) in createForm.model_pricing" :key="index" :entry="entry" :platform="createForm.platform" hide-token-intervals enable-tier-multipliers @update="createForm.model_pricing[index] = $event" @remove="createForm.model_pricing.splice(index, 1)" />
           </div>
         </div>
+        <div
+          v-if="supportsGrokModerationRefusalPricing(createForm.platform)"
+          class="mt-4 border-t border-gray-200 pt-4 dark:border-dark-400"
+        >
+          <label for="create-grok-moderation-refusal-price" class="input-label">
+            {{ t("admin.groups.grokModerationRefusalPricing.label") }}
+          </label>
+          <input
+            id="create-grok-moderation-refusal-price"
+            v-model.number="createForm.grok_moderation_refusal_price"
+            type="number"
+            step="0.00000001"
+            min="0"
+            max="9999999999"
+            class="input"
+            placeholder="0.10"
+            aria-describedby="create-grok-moderation-refusal-price-hint"
+          />
+          <p id="create-grok-moderation-refusal-price-hint" class="input-hint">
+            {{ t("admin.groups.grokModerationRefusalPricing.hint") }}
+          </p>
+        </div>
 <div
           v-if="createForm.platform === 'grok'"
           class="border-t border-gray-200 dark:border-dark-400 pt-4 mt-4"
@@ -2781,6 +2803,28 @@
           <div class="mt-3 space-y-2">
             <PricingEntryCard v-for="(entry, index) in editForm.model_pricing" :key="index" :entry="entry" :platform="editForm.platform" hide-token-intervals enable-tier-multipliers @update="editForm.model_pricing[index] = $event" @remove="editForm.model_pricing.splice(index, 1)" />
           </div>
+        </div>
+        <div
+          v-if="supportsGrokModerationRefusalPricing(editForm.platform)"
+          class="mt-4 border-t border-gray-200 pt-4 dark:border-dark-400"
+        >
+          <label for="edit-grok-moderation-refusal-price" class="input-label">
+            {{ t("admin.groups.grokModerationRefusalPricing.label") }}
+          </label>
+          <input
+            id="edit-grok-moderation-refusal-price"
+            v-model.number="editForm.grok_moderation_refusal_price"
+            type="number"
+            step="0.00000001"
+            min="0"
+            max="9999999999"
+            class="input"
+            placeholder="0.10"
+            aria-describedby="edit-grok-moderation-refusal-price-hint"
+          />
+          <p id="edit-grok-moderation-refusal-price-hint" class="input-hint">
+            {{ t("admin.groups.grokModerationRefusalPricing.hint") }}
+          </p>
         </div>
 <div
           v-if="editForm.platform === 'grok'"
@@ -4685,6 +4729,9 @@ const exclusiveOptions = computed(() => [
   { value: "false", label: t("admin.groups.nonExclusive") },
 ]);
 
+const supportsGrokModerationRefusalPricing = (platform: GroupPlatform): boolean =>
+  platform === "grok" || platform === "composite";
+
 const platformOptions = computed(() =>
   GROUP_PLATFORM_OPTIONS.filter(
     (option) => !authStore.isSimpleMode || option.value !== "composite",
@@ -5073,6 +5120,7 @@ const createForm = reactive({
   force_openai_ultrafast: false,
   free_openai_ultrafast: false,
   model_pricing: [] as PricingFormEntry[],
+  grok_moderation_refusal_price: "" as number | "",
   // 图片生成计费配置
   allow_image_generation: false,
   allow_batch_image_generation: false,
@@ -5444,6 +5492,7 @@ const editForm = reactive({
   force_openai_ultrafast: false,
   free_openai_ultrafast: false,
   model_pricing: [] as PricingFormEntry[],
+  grok_moderation_refusal_price: "" as number | "",
   // 图片生成计费配置
   allow_image_generation: false,
   allow_batch_image_generation: false,
@@ -5947,6 +5996,7 @@ const closeCreateModal = () => {
   createForm.force_openai_ultrafast = false;
   createForm.free_openai_ultrafast = false;
   createForm.model_pricing = [];
+  createForm.grok_moderation_refusal_price = "";
   createForm.web_search_price_per_call = null;
   createForm.search_price_per_1k = null;
   createForm.audio_realtime_price_per_min = null;
@@ -6077,9 +6127,13 @@ const handleCreateGroup = async () => {
     const videoModelPrices = serializeVideoModelPrices(
       createForm.video_model_prices,
     );
+    const refusalPrice = createForm.grok_moderation_refusal_price;
     // 构建请求数据，包含模型路由配置
     const requestData = {
       ...createGroupForm,
+      grok_moderation_refusal_price: supportsGrokModerationRefusalPricing(createForm.platform)
+        ? (refusalPrice === "" ? null : refusalPrice)
+        : undefined,
       force_openai_fast: normalizeGroupOpenAIFast(
         createForm.platform,
         createForm.force_openai_fast,
@@ -6256,6 +6310,7 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.force_openai_ultrafast = group.force_openai_ultrafast ?? false;
   editForm.free_openai_ultrafast = group.free_openai_ultrafast ?? false;
   editForm.model_pricing = groupPricingFromAPI(group.model_pricing);
+  editForm.grok_moderation_refusal_price = group.grok_moderation_refusal_price ?? "";
   editForm.allow_image_generation = group.allow_image_generation ?? false;
   editForm.allow_batch_image_generation =
     group.allow_batch_image_generation ?? false;
@@ -6458,9 +6513,15 @@ const handleUpdateGroup = async () => {
 
   submitting.value = true;
   try {
+    const priceInput = editForm.grok_moderation_refusal_price;
+    const refusalPrice = priceInput === "" ? null : priceInput;
+    const refusalPriceChanged = refusalPrice !== (editingGroup.value.grok_moderation_refusal_price ?? null);
     // 转换 fallback_group_id: null -> 0 (后端使用 0 表示清除)
     const payload = {
       ...editForm,
+      grok_moderation_refusal_price: supportsGrokModerationRefusalPricing(editForm.platform) && refusalPriceChanged
+        ? refusalPrice
+        : undefined,
       force_openai_fast: normalizeGroupOpenAIFast(
         editForm.platform,
         editForm.force_openai_fast,

@@ -50,6 +50,7 @@ func cloneGroupForDuplicateTest(group *Group) *Group {
 	cloned.WeeklyLimitUSD = cloneGroupValuePointer(group.WeeklyLimitUSD)
 	cloned.MonthlyLimitUSD = cloneGroupValuePointer(group.MonthlyLimitUSD)
 	cloned.ImagePrice1K = cloneGroupValuePointer(group.ImagePrice1K)
+	cloned.GrokModerationRefusalPrice = cloneGroupValuePointer(group.GrokModerationRefusalPrice)
 	cloned.ImagePrice2K = cloneGroupValuePointer(group.ImagePrice2K)
 	cloned.ImagePrice4K = cloneGroupValuePointer(group.ImagePrice4K)
 	cloned.VideoPrice480P = cloneGroupValuePointer(group.VideoPrice480P)
@@ -143,6 +144,7 @@ func TestDuplicateGroupCopiesConfigurationDeeplyAndResetsRuntimeState(t *testing
 		ImageRateIndependent:         true,
 		ImageRateMultiplier:          1.4,
 		ImagePrice1K:                 groupDuplicateTestPointer(0.01),
+		GrokModerationRefusalPrice:   groupDuplicateTestPointer(0.0),
 		ImagePrice2K:                 groupDuplicateTestPointer(0.02),
 		ImagePrice4K:                 groupDuplicateTestPointer(0.04),
 		BatchImageDiscountMultiplier: 0.4,
@@ -212,6 +214,7 @@ func TestDuplicateGroupCopiesConfigurationDeeplyAndResetsRuntimeState(t *testing
 	require.Equal(t, source.PeakRateMultiplier, duplicate.PeakRateMultiplier)
 	require.Equal(t, source.DefaultValidityDays, duplicate.DefaultValidityDays)
 	require.Equal(t, source.ImagePrice4K, duplicate.ImagePrice4K)
+	require.Equal(t, source.GrokModerationRefusalPrice, duplicate.GrokModerationRefusalPrice)
 	require.Equal(t, source.VideoModelPrices, duplicate.VideoModelPrices)
 	require.Equal(t, source.WebSearchPricePerCall, duplicate.WebSearchPricePerCall)
 	require.Equal(t, source.FallbackGroupID, duplicate.FallbackGroupID)
@@ -242,6 +245,7 @@ func TestDuplicateGroupCopiesConfigurationDeeplyAndResetsRuntimeState(t *testing
 	duplicate.ModelAllowlist.Models[0] = "changed"
 	duplicate.ReasoningEffortMappings[0].To = "changed"
 	*duplicate.DailyLimitUSD = 999
+	*duplicate.GrokModerationRefusalPrice = 1
 	require.Equal(t, int64(13), source.ModelRouting["gpt-*"][0])
 	require.Equal(t, 0.14, source.VideoModelPrices[VideoPriceFamilyGrokImagineVideo15][VideoBillingResolution720P])
 	require.Equal(t, "claude", source.SupportedModelScopes[0])
@@ -249,6 +253,7 @@ func TestDuplicateGroupCopiesConfigurationDeeplyAndResetsRuntimeState(t *testing
 	require.Equal(t, "gpt-5.4", source.ModelAllowlist.Models[0])
 	require.Equal(t, "xhigh", source.ReasoningEffortMappings[0].To)
 	require.Equal(t, 11.0, *source.DailyLimitUSD)
+	require.Zero(t, *source.GrokModerationRefusalPrice)
 }
 
 func TestDuplicateGroupRecoversSameOperationAndScopesByAdmin(t *testing.T) {

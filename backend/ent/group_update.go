@@ -1390,6 +1390,33 @@ func (_u *GroupUpdate) AddProfitSafetyBuffer(v float64) *GroupUpdate {
 	return _u
 }
 
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (_u *GroupUpdate) SetGrokModerationRefusalPrice(v float64) *GroupUpdate {
+	_u.mutation.ResetGrokModerationRefusalPrice()
+	_u.mutation.SetGrokModerationRefusalPrice(v)
+	return _u
+}
+
+// SetNillableGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableGrokModerationRefusalPrice(v *float64) *GroupUpdate {
+	if v != nil {
+		_u.SetGrokModerationRefusalPrice(*v)
+	}
+	return _u
+}
+
+// AddGrokModerationRefusalPrice adds value to the "grok_moderation_refusal_price" field.
+func (_u *GroupUpdate) AddGrokModerationRefusalPrice(v float64) *GroupUpdate {
+	_u.mutation.AddGrokModerationRefusalPrice(v)
+	return _u
+}
+
+// ClearGrokModerationRefusalPrice clears the value of the "grok_moderation_refusal_price" field.
+func (_u *GroupUpdate) ClearGrokModerationRefusalPrice() *GroupUpdate {
+	_u.mutation.ClearGrokModerationRefusalPrice()
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdate) AddAPIKeyIDs(ids ...int64) *GroupUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -2213,6 +2240,15 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedProfitSafetyBuffer(); ok {
 		_spec.AddField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.GrokModerationRefusalPrice(); ok {
+		_spec.SetField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedGrokModerationRefusalPrice(); ok {
+		_spec.AddField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64, value)
+	}
+	if _u.mutation.GrokModerationRefusalPriceCleared() {
+		_spec.ClearField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -3968,6 +4004,33 @@ func (_u *GroupUpdateOne) AddProfitSafetyBuffer(v float64) *GroupUpdateOne {
 	return _u
 }
 
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (_u *GroupUpdateOne) SetGrokModerationRefusalPrice(v float64) *GroupUpdateOne {
+	_u.mutation.ResetGrokModerationRefusalPrice()
+	_u.mutation.SetGrokModerationRefusalPrice(v)
+	return _u
+}
+
+// SetNillableGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableGrokModerationRefusalPrice(v *float64) *GroupUpdateOne {
+	if v != nil {
+		_u.SetGrokModerationRefusalPrice(*v)
+	}
+	return _u
+}
+
+// AddGrokModerationRefusalPrice adds value to the "grok_moderation_refusal_price" field.
+func (_u *GroupUpdateOne) AddGrokModerationRefusalPrice(v float64) *GroupUpdateOne {
+	_u.mutation.AddGrokModerationRefusalPrice(v)
+	return _u
+}
+
+// ClearGrokModerationRefusalPrice clears the value of the "grok_moderation_refusal_price" field.
+func (_u *GroupUpdateOne) ClearGrokModerationRefusalPrice() *GroupUpdateOne {
+	_u.mutation.ClearGrokModerationRefusalPrice()
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdateOne) AddAPIKeyIDs(ids ...int64) *GroupUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -4821,6 +4884,15 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.AddedProfitSafetyBuffer(); ok {
 		_spec.AddField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.GrokModerationRefusalPrice(); ok {
+		_spec.SetField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedGrokModerationRefusalPrice(); ok {
+		_spec.AddField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64, value)
+	}
+	if _u.mutation.GrokModerationRefusalPriceCleared() {
+		_spec.ClearField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

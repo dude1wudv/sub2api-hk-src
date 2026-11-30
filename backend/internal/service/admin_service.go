@@ -285,6 +285,7 @@ type CreateGroupInput struct {
 	AudioRealtimePricePerMin     *float64
 	AudioTTSPricePerMillionChars *float64
 	AudioSTTPricePerHour         *float64
+	GrokModerationRefusalPrice   *float64
 	ClaudeCodeOnly               bool   // 仅允许 Claude Code 客户端
 	FallbackGroupID              *int64 // 降级分组 ID
 	// 无效请求兜底分组 ID（仅 anthropic 平台使用）
@@ -371,11 +372,13 @@ type UpdateGroupInput struct {
 	// 搜索工具单价；nil 不修改，负数清除
 	SearchPricePer1k *float64
 	// Grok Voice 显式定价；nil 表示不修改，负数表示清除
-	AudioRealtimePricePerMin     *float64
-	AudioTTSPricePerMillionChars *float64
-	AudioSTTPricePerHour         *float64
-	ClaudeCodeOnly               *bool  // 仅允许 Claude Code 客户端
-	FallbackGroupID              *int64 // 降级分组 ID
+	AudioRealtimePricePerMin        *float64
+	AudioTTSPricePerMillionChars    *float64
+	AudioSTTPricePerHour            *float64
+	GrokModerationRefusalPrice      *float64
+	ClearGrokModerationRefusalPrice bool   // explicit JSON null
+	ClaudeCodeOnly                  *bool  // 仅允许 Claude Code 客户端
+	FallbackGroupID                 *int64 // 降级分组 ID
 	// 无效请求兜底分组 ID（仅 anthropic 平台使用）
 	FallbackGroupIDOnInvalidRequest *int64
 	// 模型路由配置（仅 anthropic 平台使用）

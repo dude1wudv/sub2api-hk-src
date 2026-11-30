@@ -22,7 +22,12 @@ type Group struct {
 
 func (Group) Annotations() []schema.Annotation {
 	return []schema.Annotation{
-		entsql.Annotation{Table: "groups"},
+		entsql.Annotation{
+			Table: "groups",
+			Checks: map[string]string{
+				"groups_grok_moderation_refusal_price_valid": "grok_moderation_refusal_price >= 0 AND grok_moderation_refusal_price <= 9999999999",
+			},
+		},
 	}
 }
 
@@ -331,6 +336,10 @@ func (Group) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "decimal(10,4)"}).
 			Default(0).
 			Comment("安全缓冲，小数；与 margin 相加后从下游倍率中扣除，默认 0"),
+		field.Float("grok_moderation_refusal_price").
+			Optional().
+			Nillable().
+			SchemaType(map[string]string{dialect.Postgres: "numeric(20,8)"}),
 	}
 }
 

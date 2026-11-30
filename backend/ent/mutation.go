@@ -32614,6 +32614,8 @@ type GroupMutation struct {
 	addprofit_min_margin                    *float64
 	profit_safety_buffer                    *float64
 	addprofit_safety_buffer                 *float64
+	grok_moderation_refusal_price           *float64
+	addgrok_moderation_refusal_price        *float64
 	clearedFields                           map[string]struct{}
 	api_keys                                map[int64]struct{}
 	removedapi_keys                         map[int64]struct{}
@@ -36475,6 +36477,76 @@ func (m *GroupMutation) ResetProfitSafetyBuffer() {
 	m.addprofit_safety_buffer = nil
 }
 
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (m *GroupMutation) SetGrokModerationRefusalPrice(f float64) {
+	m.grok_moderation_refusal_price = &f
+	m.addgrok_moderation_refusal_price = nil
+}
+
+// GrokModerationRefusalPrice returns the value of the "grok_moderation_refusal_price" field in the mutation.
+func (m *GroupMutation) GrokModerationRefusalPrice() (r float64, exists bool) {
+	v := m.grok_moderation_refusal_price
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGrokModerationRefusalPrice returns the old "grok_moderation_refusal_price" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldGrokModerationRefusalPrice(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGrokModerationRefusalPrice is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGrokModerationRefusalPrice requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGrokModerationRefusalPrice: %w", err)
+	}
+	return oldValue.GrokModerationRefusalPrice, nil
+}
+
+// AddGrokModerationRefusalPrice adds f to the "grok_moderation_refusal_price" field.
+func (m *GroupMutation) AddGrokModerationRefusalPrice(f float64) {
+	if m.addgrok_moderation_refusal_price != nil {
+		*m.addgrok_moderation_refusal_price += f
+	} else {
+		m.addgrok_moderation_refusal_price = &f
+	}
+}
+
+// AddedGrokModerationRefusalPrice returns the value that was added to the "grok_moderation_refusal_price" field in this mutation.
+func (m *GroupMutation) AddedGrokModerationRefusalPrice() (r float64, exists bool) {
+	v := m.addgrok_moderation_refusal_price
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearGrokModerationRefusalPrice clears the value of the "grok_moderation_refusal_price" field.
+func (m *GroupMutation) ClearGrokModerationRefusalPrice() {
+	m.grok_moderation_refusal_price = nil
+	m.addgrok_moderation_refusal_price = nil
+	m.clearedFields[group.FieldGrokModerationRefusalPrice] = struct{}{}
+}
+
+// GrokModerationRefusalPriceCleared returns if the "grok_moderation_refusal_price" field was cleared in this mutation.
+func (m *GroupMutation) GrokModerationRefusalPriceCleared() bool {
+	_, ok := m.clearedFields[group.FieldGrokModerationRefusalPrice]
+	return ok
+}
+
+// ResetGrokModerationRefusalPrice resets all changes to the "grok_moderation_refusal_price" field.
+func (m *GroupMutation) ResetGrokModerationRefusalPrice() {
+	m.grok_moderation_refusal_price = nil
+	m.addgrok_moderation_refusal_price = nil
+	delete(m.clearedFields, group.FieldGrokModerationRefusalPrice)
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *GroupMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -36941,7 +37013,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 77)
+	fields := make([]string, 0, 78)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -37173,6 +37245,9 @@ func (m *GroupMutation) Fields() []string {
 	if m.profit_safety_buffer != nil {
 		fields = append(fields, group.FieldProfitSafetyBuffer)
 	}
+	if m.grok_moderation_refusal_price != nil {
+		fields = append(fields, group.FieldGrokModerationRefusalPrice)
+	}
 	return fields
 }
 
@@ -37335,6 +37410,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.ProfitMinMargin()
 	case group.FieldProfitSafetyBuffer:
 		return m.ProfitSafetyBuffer()
+	case group.FieldGrokModerationRefusalPrice:
+		return m.GrokModerationRefusalPrice()
 	}
 	return nil, false
 }
@@ -37498,6 +37575,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldProfitMinMargin(ctx)
 	case group.FieldProfitSafetyBuffer:
 		return m.OldProfitSafetyBuffer(ctx)
+	case group.FieldGrokModerationRefusalPrice:
+		return m.OldGrokModerationRefusalPrice(ctx)
 	}
 	return nil, fmt.Errorf("unknown Group field %s", name)
 }
@@ -38046,6 +38125,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetProfitSafetyBuffer(v)
 		return nil
+	case group.FieldGrokModerationRefusalPrice:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGrokModerationRefusalPrice(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)
 }
@@ -38138,6 +38224,9 @@ func (m *GroupMutation) AddedFields() []string {
 	if m.addprofit_safety_buffer != nil {
 		fields = append(fields, group.FieldProfitSafetyBuffer)
 	}
+	if m.addgrok_moderation_refusal_price != nil {
+		fields = append(fields, group.FieldGrokModerationRefusalPrice)
+	}
 	return fields
 }
 
@@ -38202,6 +38291,8 @@ func (m *GroupMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedProfitMinMargin()
 	case group.FieldProfitSafetyBuffer:
 		return m.AddedProfitSafetyBuffer()
+	case group.FieldGrokModerationRefusalPrice:
+		return m.AddedGrokModerationRefusalPrice()
 	}
 	return nil, false
 }
@@ -38407,6 +38498,13 @@ func (m *GroupMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddProfitSafetyBuffer(v)
 		return nil
+	case group.FieldGrokModerationRefusalPrice:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddGrokModerationRefusalPrice(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Group numeric field %s", name)
 }
@@ -38492,6 +38590,9 @@ func (m *GroupMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(group.FieldModelRouting) {
 		fields = append(fields, group.FieldModelRouting)
+	}
+	if m.FieldCleared(group.FieldGrokModerationRefusalPrice) {
+		fields = append(fields, group.FieldGrokModerationRefusalPrice)
 	}
 	return fields
 }
@@ -38584,6 +38685,9 @@ func (m *GroupMutation) ClearField(name string) error {
 		return nil
 	case group.FieldModelRouting:
 		m.ClearModelRouting()
+		return nil
+	case group.FieldGrokModerationRefusalPrice:
+		m.ClearGrokModerationRefusalPrice()
 		return nil
 	}
 	return fmt.Errorf("unknown Group nullable field %s", name)
@@ -38823,6 +38927,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldProfitSafetyBuffer:
 		m.ResetProfitSafetyBuffer()
+		return nil
+	case group.FieldGrokModerationRefusalPrice:
+		m.ResetGrokModerationRefusalPrice()
 		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)
