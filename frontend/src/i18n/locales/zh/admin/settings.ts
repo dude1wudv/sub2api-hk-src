@@ -146,8 +146,8 @@ export default {
           },
         },
       },
-      emailTabDisabledTitle: '邮箱验证未启用',
-      emailTabDisabledHint: '请在「安全与认证」选项卡中启用邮箱验证后，再配置 SMTP 设置。',
+      emailTabDisabledTitle: '注册邮箱验证未启用',
+      emailTabDisabledHint: '注册邮箱验证当前已关闭，但您仍可在此配置并测试 SMTP，以发送余额提醒、订阅到期等系统通知邮件。',
       registration: {
         title: '注册设置',
         description: '控制用户注册和验证',

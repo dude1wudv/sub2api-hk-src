@@ -1,11 +1,17 @@
 <template>
   <section id="portal-api-examples" class="portal-section portal-api-examples" aria-labelledby="portal-api-examples-title">
-    <div class="portal-section-heading"><h2 id="portal-api-examples-title">{{ text('调用示例', 'Request examples') }}</h2><div ref="protocolTabs" class="portal-api-protocols" role="group" :aria-label="text('API 协议', 'API protocol')"><ActiveIndicator :container="protocolTabs" :active-key="protocol" /><button type="button" data-active-indicator-item="openai" :aria-pressed="protocol === 'openai'" @click="protocol = 'openai'">OpenAI</button><button type="button" data-active-indicator-item="anthropic" :aria-pressed="protocol === 'anthropic'" @click="protocol = 'anthropic'">Anthropic</button></div></div>
+    <div class="portal-section-heading"><h2 id="portal-api-examples-title">{{ text('调用示例', 'Request examples') }}</h2><div ref="protocolTabs" class="portal-api-protocols" role="group" :aria-label="text('API 协议', 'API protocol')"><ActiveIndicator :container="protocolTabs" :active-key="protocol" /><button type="button" data-active-indicator-item="openai" :aria-pressed="protocol === 'openai'" @click="protocol = 'openai'">OpenAI</button><button type="button" data-active-indicator-item="anthropic" :aria-pressed="protocol === 'anthropic'" @click="protocol = 'anthropic'">Anthropic</button><button type="button" data-active-indicator-item="account" :aria-pressed="protocol === 'account'" @click="protocol = 'account'">{{ text('余额查询', 'Account') }}</button></div></div>
     <div v-if="showEndpoint !== false" class="portal-api-endpoint">
-      <span>{{ protocol === 'openai' ? 'OpenAI Base URL' : 'Anthropic Base URL' }}</span><code>{{ baseURL }}</code><button type="button" class="portal-inline-button" :aria-label="text('复制接口地址', 'Copy base URL')" @click="copyToClipboard(baseURL)"><Icon name="copy" size="sm" aria-hidden="true" /></button>
+      <span>{{ endpointLabel }}</span><code>{{ baseURL }}</code><button type="button" class="portal-inline-button" :aria-label="text('复制接口地址', 'Copy base URL')" @click="copyToClipboard(baseURL)"><Icon name="copy" size="sm" aria-hidden="true" /></button>
     </div>
-    <label class="portal-api-example-model"><span>{{ text('模型', 'Model') }}</span><input :value="model" :placeholder="text('填写当前分组支持的模型', 'A model supported by this group')" @input="$emit('update:model', ($event.target as HTMLInputElement).value)" /></label>
-    <p class="portal-api-example-note">{{ text('以下为文本消息示例。请使用所选分组支持的协议与模型；Python 和 Node.js 从 API_KEY 环境变量读取密钥。', 'Text-message examples. Use a protocol and model supported by your group. Python and Node.js read the API_KEY environment variable.') }}</p>
+    <label v-if="protocol !== 'account'" class="portal-api-example-model"><span>{{ text('模型', 'Model') }}</span><input :value="model" :placeholder="text('填写当前分组支持的模型', 'A model supported by this group')" @input="$emit('update:model', ($event.target as HTMLInputElement).value)" /></label>
+    <p class="portal-api-example-note">
+      {{
+        protocol === 'account'
+          ? text('使用任意有效 API Key 即可查询当前账号余额、订阅额度与今日用量（支持 ?timezone=Asia/Shanghai）。', 'Use any active API key to query balance, subscription quotas, and today usage (supports ?timezone=Area/City).')
+          : text('以下为文本消息示例。请使用所选分组支持的协议与模型；Python 和 Node.js 从 API_KEY 环境变量读取密钥。', 'Text-message examples. Use a protocol and model supported by your group. Python and Node.js read the API_KEY environment variable.')
+      }}
+    </p>
     <div class="portal-api-code">
       <div class="portal-api-code-toolbar"><div role="group" :aria-label="text('示例语言', 'Example language')"><button v-for="item in languages" :key="item.value" type="button" :aria-pressed="language === item.value" @click="language = item.value">{{ item.label }}</button></div><button type="button" class="portal-inline-button" @click="copyToClipboard(code)"><Icon name="copy" size="sm" aria-hidden="true" />{{ text('复制', 'Copy') }}</button></div>
       <pre><code>{{ code }}</code></pre>
@@ -20,19 +26,31 @@ import Icon from '@/components/icons/Icon.vue'
 import ActiveIndicator from '@/components/common/ActiveIndicator.vue'
 import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useClipboard } from '@/composables/useClipboard'
-const props = defineProps<{ model: string; protocol?: 'openai' | 'anthropic'; showEndpoint?: boolean }>()
-const emit = defineEmits<{ 'update:model': [value: string]; 'update:protocol': [value: 'openai' | 'anthropic'] }>()
+type ExampleProtocol = 'openai' | 'anthropic' | 'account'
+const props = defineProps<{ model: string; protocol?: ExampleProtocol; showEndpoint?: boolean }>()
+const emit = defineEmits<{ 'update:model': [value: string]; 'update:protocol': [value: ExampleProtocol] }>()
 const { locale } = useI18n()
 const text = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
 const { apiRoot, openAIBase } = usePatrickApiBase()
 const { copyToClipboard } = useClipboard()
 const protocolTabs = ref<HTMLElement | null>(null)
-const localProtocol = ref<'openai' | 'anthropic'>('openai')
-const protocol = computed({ get: () => props.protocol ?? localProtocol.value, set: (value: 'openai' | 'anthropic') => { localProtocol.value = value; emit('update:protocol', value) } })
+const localProtocol = ref<ExampleProtocol>('openai')
+const protocol = computed({ get: () => props.protocol ?? localProtocol.value, set: (value: ExampleProtocol) => { localProtocol.value = value; emit('update:protocol', value) } })
 const language = ref<'curl' | 'python' | 'nodejs'>('curl')
 const languages = [{ value: 'curl', label: 'curl' }, { value: 'python', label: 'Python' }, { value: 'nodejs', label: 'Node.js' }] as const
-const baseURL = computed(() => protocol.value === 'openai' ? openAIBase.value : apiRoot.value)
-const endpoint = computed(() => protocol.value === 'openai' ? openAIBase.value + '/chat/completions' : apiRoot.value + '/v1/messages')
+const accountEndpoint = computed(() => `${apiRoot.value}/v1/sub2api/account`)
+const endpointLabel = computed(() => {
+  if (protocol.value === 'account') return text('账户摘要端点', 'Account Summary Endpoint')
+  return protocol.value === 'openai' ? 'OpenAI Base URL' : 'Anthropic Base URL'
+})
+const baseURL = computed(() => {
+  if (protocol.value === 'account') return accountEndpoint.value
+  return protocol.value === 'openai' ? openAIBase.value : apiRoot.value
+})
+const endpoint = computed(() => {
+  if (protocol.value === 'account') return accountEndpoint.value + '?timezone=Asia/Shanghai'
+  return protocol.value === 'openai' ? openAIBase.value + '/chat/completions' : apiRoot.value + '/v1/messages'
+})
 const body = computed(() => ({
   model: props.model.trim() || 'YOUR_MODEL',
   ...(protocol.value === 'anthropic' ? { max_tokens: 512 } : {}),
@@ -40,6 +58,40 @@ const body = computed(() => ({
 }))
 function shellQuote(value: string) { return "'" + value.replace(/'/g, "'\\''") + "'" }
 const code = computed(() => {
+  if (protocol.value === 'account') {
+    if (language.value === 'curl') {
+      return [
+        'API_KEY="YOUR_API_KEY"',
+        'curl --request GET ' + shellQuote(endpoint.value) + ' \\',
+        '  --header "Authorization: Bearer $API_KEY"',
+      ].join('\n')
+    }
+    if (language.value === 'python') {
+      return [
+        'import json',
+        'import os',
+        'import urllib.request',
+        '',
+        'request = urllib.request.Request(',
+        '    ' + JSON.stringify(endpoint.value) + ',',
+        '    headers={"Authorization": "Bearer " + os.environ["API_KEY"]},',
+        '    method="GET",',
+        ')',
+        'with urllib.request.urlopen(request) as response:',
+        '    print(json.loads(response.read()))',
+      ].join('\n')
+    }
+    return [
+      'const apiKey = process.env.API_KEY;',
+      'if (!apiKey) throw new Error("Set API_KEY first");',
+      '',
+      'const response = await fetch(' + JSON.stringify(endpoint.value) + ', {',
+      '  headers: { Authorization: "Bearer " + apiKey },',
+      '});',
+      'if (!response.ok) throw new Error(await response.text());',
+      'console.log(await response.json());',
+    ].join('\n')
+  }
   const json = JSON.stringify(body.value, null, 2)
   if (language.value === 'curl') {
     return [

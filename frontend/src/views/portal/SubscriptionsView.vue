@@ -15,7 +15,7 @@ import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import { planValiditySuffix } from '@/components/payment/validity'
 import { formatPeakRateWindow, hasPeakRate, serverTimezoneLabel } from '@/utils/peak-rate'
-import { getRemainingDurationParts, isOneTimeDailyQuota } from '@/utils/subscriptionQuota'
+import { getRemainingDurationParts, isOneTimeDailyQuota, resolveDailyQuotaWindowDisplay } from '@/utils/subscriptionQuota'
 import type { CheckoutInfoResponse, SubscriptionPlan } from '@/types/payment'
 import type { UserSubscription } from '@/types'
 import PortalSubscriptionConfirm from '@/components/portal/PortalSubscriptionConfirm.vue'
@@ -113,6 +113,17 @@ function quotaTone(used: number | undefined, limit: number | undefined): 'ink' |
   return 'ink'
 }
 function resetLabel(subscription: UserSubscription, row: ReturnType<typeof quotaRows>[number]) {
+  if (row.key === 'daily') {
+    const display = resolveDailyQuotaWindowDisplay(subscription)
+    if (display) {
+      const left = getRemainingDurationParts(display.targetAt)
+      if (!left) return copy('等待周期更新', 'Waiting for period reset')
+      const duration = `${left.days}d ${left.hours}h ${left.minutes}m`
+      return display.kind === 'quotaEnds'
+        ? copy(`${duration} 后到期`, `Expires in ${duration}`)
+        : copy(`${duration} 后重置`, `Resets in ${duration}`)
+    }
+  }
   if (!row.resetsAt) return progressLoaded.value && progress.value[subscription.id] && !row.window
     ? copy('使用后开始计算周期', 'Period starts after first use')
     : copy('重置时间暂不可用', 'Reset time unavailable')

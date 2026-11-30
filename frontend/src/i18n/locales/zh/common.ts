@@ -473,8 +473,12 @@ export default {
   stepUp: {
     title: '需要二次验证',
     hint: '请输入身份验证器应用中的 6 位验证码以继续此敏感操作。',
+    passkeyHint: '请使用已绑定的通行密钥（Passkey）完成验证以继续此敏感操作。',
+    methodTotp: 'TOTP 验证码',
+    methodPasskey: '通行密钥 (Passkey)',
+    verifyWithPasskey: '使用通行密钥验证',
     verifyFailed: '验证失败，请重试',
-    notEnabled: '此操作需要开启二次验证，请先在个人资料中启用 TOTP。',
+    notEnabled: '此操作需要开启二次验证，请先在个人资料中启用 TOTP 或绑定通行密钥。',
     adminApiKeyForbidden: '管理 API Key 无法执行此操作，请使用已通过二次验证的管理员会话。'
   },
 

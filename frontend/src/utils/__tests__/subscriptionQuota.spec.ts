@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { getExpirationDateRelation, getRemainingExpiryDuration } from '../subscriptionQuota'
+import {
+  getExpirationDateRelation,
+  getRemainingExpiryDuration,
+  resolveDailyQuotaWindowDisplay
+} from '../subscriptionQuota'
 
 describe('subscription expiry timing', () => {
   it('uses local calendar dates for today and tomorrow', () => {
@@ -60,5 +64,29 @@ describe('subscription expiry timing', () => {
       unit: 'days',
       days: 2
     })
+  })
+})
+
+describe('resolveDailyQuotaWindowDisplay', () => {
+  it('prefers server next_daily_reset_at when before expires_at', () => {
+    const res = resolveDailyQuotaWindowDisplay({
+      starts_at: '2026-08-06T04:00:00Z',
+      expires_at: '2026-08-09T04:00:00Z',
+      daily_window_start: '2026-08-06T04:00:00Z',
+      next_daily_reset_at: '2026-08-07T04:00:00Z',
+      group: { daily_reset_mode: 'anchored_24h' } as any
+    })
+    expect(res).toEqual({ kind: 'reset', targetAt: new Date('2026-08-07T04:00:00Z') })
+  })
+
+  it('shows quotaEnds on the final 24h window before expiry', () => {
+    const res = resolveDailyQuotaWindowDisplay({
+      starts_at: '2026-08-06T04:00:00Z',
+      expires_at: '2026-08-09T04:00:00Z',
+      daily_window_start: '2026-08-08T04:00:00Z',
+      next_daily_reset_at: null,
+      group: { daily_reset_mode: 'anchored_24h' } as any
+    })
+    expect(res).toEqual({ kind: 'quotaEnds', targetAt: new Date('2026-08-09T04:00:00Z') })
   })
 })
