@@ -23,11 +23,12 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 358
+	candidateMigrationCount         = 359
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 )
 
 var currentOnlineFollowupMigrations = []string{
+	"354_group_grok_moderation_refusal_price.sql",
 	"353_group_daily_reset_mode.sql",
 	"352_channel_monitor_v2_cache_outlier_filter.sql",
 	"351_charity_pool.sql",
@@ -52,6 +53,7 @@ var currentOnlineFollowupMigrations = []string{
 }
 
 var postHKBaselineMigrations = []string{
+	"354_group_grok_moderation_refusal_price.sql",
 	"353_group_daily_reset_mode.sql",
 	"352_channel_monitor_v2_cache_outlier_filter.sql",
 	"351_charity_pool.sql",
@@ -93,6 +95,7 @@ var currentReleaseMigrations = []string{
 }
 
 var candidateOnlyMigrations = []string{
+	"354_group_grok_moderation_refusal_price.sql",
 	"353_group_daily_reset_mode.sql",
 	"352_channel_monitor_v2_cache_outlier_filter.sql",
 	"351_charity_pool.sql",
@@ -318,6 +321,7 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 	ctx := context.Background()
 	history := fstest.MapFS{}
 	followups := []string{
+		"354_group_grok_moderation_refusal_price.sql",
 		"353_group_daily_reset_mode.sql",
 		"352_channel_monitor_v2_cache_outlier_filter.sql",
 		"351_charity_pool.sql",
