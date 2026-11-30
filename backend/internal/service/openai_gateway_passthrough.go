@@ -62,7 +62,29 @@ func adaptOpenAIResponsesClientTools(body []byte) ([]byte, apicompat.ResponsesCl
 	return rebuilt, mapping, nil
 }
 
+var openAIResponsesClientToolMarkers = [][]byte{
+	[]byte(`"custom"`),
+	[]byte(`"custom_tool_call"`),
+	[]byte(`"custom_tool_call_output"`),
+	[]byte(`"tool_search"`),
+	[]byte(`"tool_search_call"`),
+	[]byte(`"tool_search_output"`),
+}
+
 func needsOpenAIResponsesClientToolAdaptation(body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	hasMarker := false
+	for _, marker := range openAIResponsesClientToolMarkers {
+		if bytes.Contains(body, marker) {
+			hasMarker = true
+			break
+		}
+	}
+	if !hasMarker {
+		return false
+	}
 	needsAdaptation := false
 	var visit func(gjson.Result) bool
 	visit = func(value gjson.Result) bool {
@@ -361,7 +383,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 	imageCount := 0
 	var imageOutputSizes []string
 	for {
-		actualModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
+		actualModel := strings.TrimSpace(RequestBodyTop(c, body).Get("model").String())
 		if actualModel == "" {
 			actualModel = reqModel
 		}
@@ -373,6 +395,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		if buildErr != nil {
 			return nil, buildErr
 		}
+		EvictStaleBodyTopSlots(c, body)
 
 		upstreamStart := time.Now()
 		resp, err = s.doOpenAIUpstream(upstreamReq, proxyURL, account)

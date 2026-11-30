@@ -146,8 +146,8 @@ export default {
           },
         },
       },
-      emailTabDisabledTitle: 'Email Verification Not Enabled',
-      emailTabDisabledHint: 'Enable email verification in the Security tab to configure SMTP settings.',
+      emailTabDisabledTitle: 'Registration Email Verification Disabled',
+      emailTabDisabledHint: 'Registration email verification is currently off. You can still configure and test SMTP below for balance alerts, subscription expiry, and system notifications.',
       registration: {
         title: 'Registration Settings',
         description: 'Control user registration and verification',

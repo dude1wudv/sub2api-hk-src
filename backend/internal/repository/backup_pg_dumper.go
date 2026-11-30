@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -112,10 +113,15 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		"-p", fmt.Sprintf("%d", d.cfg.Port),
 		"-U", d.cfg.User,
 		"-d", d.cfg.DBName,
+		"--no-psqlrc",
 		"--single-transaction",
+		"--set=ON_ERROR_STOP=1",
 	}
 
-	cmd := exec.CommandContext(ctx, "psql", args...)
+	cmdCtx, cancelCmd := context.WithCancel(ctx)
+	defer cancelCmd()
+
+	cmd := exec.CommandContext(cmdCtx, "psql", args...)
 	if d.cfg.Password != "" {
 		cmd.Env = append(cmd.Environ(), "PGPASSWORD="+d.cfg.Password)
 	}
@@ -123,11 +129,54 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		cmd.Env = append(cmd.Environ(), "PGSSLMODE="+d.cfg.SSLMode)
 	}
 
-	cmd.Stdin = data
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	cmd.Stderr = &output
 
-	output, err := cmd.CombinedOutput()
+	stdinPipe, err := cmd.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("%v: %s", err, string(output))
+		return fmt.Errorf("create psql stdin pipe: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdinPipe.Close()
+		return fmt.Errorf("start psql: %w", err)
+	}
+
+	type restoreStreamResult struct {
+		scanErr error
+		readErr error
+	}
+	streamDone := make(chan restoreStreamResult, 1)
+	go func() {
+		defer close(streamDone)
+		onReject := func() {
+			cancelCmd()
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+		}
+		scanErr, readErr := streamSafeRestoreSQL(data, stdinPipe, onReject, true)
+		if scanErr == nil && readErr == nil {
+			_ = stdinPipe.Close()
+		}
+		streamDone <- restoreStreamResult{scanErr: scanErr, readErr: readErr}
+	}()
+
+	err = cmd.Wait()
+	_ = stdinPipe.Close()
+	streamRes := <-streamDone
+	if streamRes.scanErr != nil {
+		return fmt.Errorf("unsafe backup SQL: %w", streamRes.scanErr)
+	}
+	if streamRes.readErr != nil {
+		return fmt.Errorf("read backup SQL: %w", streamRes.readErr)
+	}
+	if err != nil {
+		detail := pgDumpFailureDetail(output.Bytes(), d.cfg.Password)
+		if detail != "" {
+			return fmt.Errorf("%v: %s", err, detail)
+		}
+		return err
 	}
 	return nil
 }

@@ -537,7 +537,11 @@ func ProvideRateLimitService(
 	settingService *SettingService,
 	tokenCacheInvalidator TokenCacheInvalidator,
 	ollamaCloudUsage *OllamaCloudUsageService,
+	httpUpstream HTTPUpstream,
 ) *RateLimitService {
+	if cfg != nil {
+		SetUpstreamErrorPrivacyEnabled(cfg.Gateway.UpstreamErrorPrivacyEnabled)
+	}
 	svc := NewRateLimitService(accountRepo, usageRepo, cfg, geminiQuotaService, tempUnschedCache)
 	if healthCache, ok := tempUnschedCache.(OpenAIAPIKeyHealthCache); ok {
 		svc.SetOpenAIAPIKeyHealthCache(healthCache)
@@ -547,6 +551,15 @@ func ProvideRateLimitService(
 	svc.SetSettingService(settingService)
 	svc.SetTokenCacheInvalidator(tokenCacheInvalidator)
 	svc.SetOllamaCloudUsageProbeScheduler(ollamaCloudUsage)
+
+	cb := NewAccountCircuitBreaker(AccountCircuitBreakerSettingsFromConfig(cfg), svc.persistAccountCircuitTrip)
+	if refresher, ok := accountRepo.(SchedulerAccountRefresher); ok {
+		cb.SetRecoveryRefresher(refresher.RefreshSchedulerAccount)
+	}
+	svc.SetAccountCircuitBreaker(cb)
+	if observable, ok := httpUpstream.(UpstreamAttemptObservable); ok && cb.Enabled() {
+		observable.SetAttemptObserver(cb)
+	}
 	return svc
 }
 

@@ -97,6 +97,10 @@ func (Group) Fields() []ent.Field {
 		field.String("subscription_type").
 			MaxLen(20).
 			Default(domain.SubscriptionTypeStandard),
+		field.String("daily_reset_mode").
+			MaxLen(20).
+			Default(domain.DailyResetModeCalendar).
+			Comment("订阅日额度重置模式：calendar（日历日 0 点）或 anchored_24h（按 starts_at 每 24 小时）"),
 		field.Float("daily_limit_usd").
 			Optional().
 			Nillable().

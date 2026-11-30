@@ -67,6 +67,8 @@ type JWTClaims struct {
 	SessionID string `json:"sid,omitempty"`
 	// BindingHash 会话指纹哈希（IP+UA），会话绑定开启时校验；空值表示旧 token（平滑升级）。
 	BindingHash string `json:"bnd,omitempty"`
+	// CoarseFingerprint 粗粒度会话指纹（浏览器家族|OS家族|IP家族|网段哈希），用于宽松漂移容错。
+	CoarseFingerprint string `json:"bfp,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -1443,6 +1445,35 @@ func isReservedEmail(email string) bool {
 		strings.HasSuffix(normalized, DingTalkConnectSyntheticEmailDomain)
 }
 
+// SessionBindingMode 返回会话绑定匹配模式（默认 loose）。
+func (s *AuthService) SessionBindingMode() string {
+	if s == nil || s.cfg == nil {
+		return SessionBindingModeLoose
+	}
+	return normalizeSessionBindingMode(s.cfg.JWT.SessionBindingMode)
+}
+
+func (s *AuthService) sessionMaxLifetime() time.Duration {
+	days := 90
+	if s != nil && s.cfg != nil && s.cfg.JWT.SessionMaxLifetimeDays > 0 {
+		days = s.cfg.JWT.SessionMaxLifetimeDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
+func (s *AuthService) refreshLeewayWindow() time.Duration {
+	secs := 30
+	if s != nil && s.cfg != nil && s.cfg.JWT.RefreshLeewaySeconds > 0 {
+		secs = s.cfg.JWT.RefreshLeewaySeconds
+	}
+	return time.Duration(secs) * time.Second
+}
+
+const (
+	refreshTombstoneWindow  = 24 * time.Hour
+	refreshMaxLeewayReissue = 2
+)
+
 // GenerateToken 生成JWT access token
 // 使用新的access_token_expire_minutes配置项（如果配置了），否则回退到expire_hour。
 // 会话指纹（IP/UA）从 ctx 中提取（由 HTTP 入口中间件注入），缺失时生成不带绑定的 token。
@@ -1451,11 +1482,16 @@ func (s *AuthService) GenerateToken(ctx context.Context, user *User) (string, er
 	if err != nil {
 		return "", fmt.Errorf("generate session id: %w", err)
 	}
-	return s.generateAccessToken(user, sessionID, sessionBindingHashFromContext(ctx))
+	binding := SessionBindingFromContext(ctx)
+	return s.generateAccessTokenWithCoarse(user, sessionID, binding.Hash(), binding.CoarseFingerprint())
 }
 
 // generateAccessToken 生成带会话 ID 与绑定指纹的 access token。
 func (s *AuthService) generateAccessToken(user *User, sessionID, bindingHash string) (string, error) {
+	return s.generateAccessTokenWithCoarse(user, sessionID, bindingHash, "")
+}
+
+func (s *AuthService) generateAccessTokenWithCoarse(user *User, sessionID, bindingHash, coarseFingerprint string) (string, error) {
 	if err := s.CheckAdminLoginEmail(user); err != nil {
 		return "", err
 	}
@@ -1469,12 +1505,13 @@ func (s *AuthService) generateAccessToken(user *User, sessionID, bindingHash str
 	}
 
 	claims := &JWTClaims{
-		UserID:       user.ID,
-		Email:        user.Email,
-		Role:         user.Role,
-		TokenVersion: resolvedTokenVersion(user),
-		SessionID:    sessionID,
-		BindingHash:  bindingHash,
+		UserID:            user.ID,
+		Email:             user.Email,
+		Role:              user.Role,
+		TokenVersion:      resolvedTokenVersion(user),
+		SessionID:         sessionID,
+		BindingHash:       bindingHash,
+		CoarseFingerprint: coarseFingerprint,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -1739,16 +1776,17 @@ type TokenPairWithUser struct {
 // GenerateTokenPair 生成Access Token和Refresh Token对
 // familyID: 可选的Token家族ID，用于Token轮转时保持家族关系
 func (s *AuthService) GenerateTokenPair(ctx context.Context, user *User, familyID string) (*TokenPair, error) {
+	return s.generateTokenPairForSession(ctx, user, familyID, time.Time{})
+}
+
+func (s *AuthService) generateTokenPairForSession(ctx context.Context, user *User, familyID string, sessionStartedAt time.Time) (*TokenPair, error) {
 	if err := s.CheckAdminLoginEmail(user); err != nil {
 		return nil, err
 	}
-	// 检查 refreshTokenCache 是否可用
 	if s.refreshTokenCache == nil {
 		return nil, errors.New("refresh token cache not configured")
 	}
 
-	// 提前确定家族ID：作为 access token 的会话ID（sid），保证同一会话的
-	// access/refresh token 可以互相关联（单会话撤销、step-up 授权绑定）。
 	if familyID == "" {
 		familyBytes := make([]byte, 16)
 		if _, err := rand.Read(familyBytes); err != nil {
@@ -1757,14 +1795,13 @@ func (s *AuthService) GenerateTokenPair(ctx context.Context, user *User, familyI
 		familyID = hex.EncodeToString(familyBytes)
 	}
 
-	// 生成Access Token（携带会话ID与绑定指纹）
-	accessToken, err := s.generateAccessToken(user, familyID, sessionBindingHashFromContext(ctx))
+	binding := SessionBindingFromContext(ctx)
+	accessToken, err := s.generateAccessTokenWithCoarse(user, familyID, binding.Hash(), binding.CoarseFingerprint())
 	if err != nil {
 		return nil, fmt.Errorf("generate access token: %w", err)
 	}
 
-	// 生成Refresh Token
-	refreshToken, err := s.generateRefreshToken(ctx, user, familyID)
+	refreshToken, err := s.generateRefreshTokenWithSessionStart(ctx, user, familyID, sessionStartedAt)
 	if err != nil {
 		return nil, fmt.Errorf("generate refresh token: %w", err)
 	}
@@ -1778,17 +1815,17 @@ func (s *AuthService) GenerateTokenPair(ctx context.Context, user *User, familyI
 
 // generateRefreshToken 生成并存储Refresh Token
 func (s *AuthService) generateRefreshToken(ctx context.Context, user *User, familyID string) (string, error) {
-	// 生成随机Token
+	return s.generateRefreshTokenWithSessionStart(ctx, user, familyID, time.Time{})
+}
+
+func (s *AuthService) generateRefreshTokenWithSessionStart(ctx context.Context, user *User, familyID string, sessionStartedAt time.Time) (string, error) {
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
 		return "", fmt.Errorf("generate random bytes: %w", err)
 	}
 	rawToken := refreshTokenPrefix + hex.EncodeToString(tokenBytes)
-
-	// 计算Token哈希（存储哈希而非原始Token）
 	tokenHash := hashToken(rawToken)
 
-	// 如果没有提供familyID，生成新的
 	if familyID == "" {
 		familyBytes := make([]byte, 16)
 		if _, err := rand.Read(familyBytes); err != nil {
@@ -1798,57 +1835,64 @@ func (s *AuthService) generateRefreshToken(ctx context.Context, user *User, fami
 	}
 
 	now := time.Now()
-	ttl := time.Duration(s.cfg.JWT.RefreshTokenExpireDays) * 24 * time.Hour
-
-	data := &RefreshTokenData{
-		UserID:       user.ID,
-		TokenVersion: resolvedTokenVersion(user),
-		FamilyID:     familyID,
-		BindingHash:  sessionBindingHashFromContext(ctx),
-		CreatedAt:    now,
-		ExpiresAt:    now.Add(ttl),
+	if sessionStartedAt.IsZero() {
+		sessionStartedAt = now
+	}
+	expireDays := s.cfg.JWT.RefreshTokenExpireDays
+	if expireDays <= 0 {
+		expireDays = 30
+	}
+	ttl := time.Duration(expireDays) * 24 * time.Hour
+	absDeadline := sessionStartedAt.Add(s.sessionMaxLifetime())
+	expiresAt := now.Add(ttl)
+	if expiresAt.After(absDeadline) {
+		expiresAt = absDeadline
+		if rem := time.Until(absDeadline); rem > 0 {
+			ttl = rem
+		}
 	}
 
-	// 存储Token数据
+	binding := SessionBindingFromContext(ctx)
+	data := &RefreshTokenData{
+		UserID:            user.ID,
+		TokenVersion:      resolvedTokenVersion(user),
+		FamilyID:          familyID,
+		BindingHash:       binding.Hash(),
+		CoarseFingerprint: binding.CoarseFingerprint(),
+		SessionStartedAt:  sessionStartedAt,
+		CreatedAt:         now,
+		ExpiresAt:         expiresAt,
+	}
+
 	if err := s.refreshTokenCache.StoreRefreshToken(ctx, tokenHash, data, ttl); err != nil {
 		return "", fmt.Errorf("store refresh token: %w", err)
 	}
 
-	// 添加到用户Token集合
 	if err := s.refreshTokenCache.AddToUserTokenSet(ctx, user.ID, tokenHash, ttl); err != nil {
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to add token to user set: %v", err)
-		// 不影响主流程
 	}
-
-	// 添加到家族Token集合
 	if err := s.refreshTokenCache.AddToFamilyTokenSet(ctx, familyID, tokenHash, ttl); err != nil {
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to add token to family set: %v", err)
-		// 不影响主流程
 	}
 
 	return rawToken, nil
 }
 
 // RefreshTokenPair 使用Refresh Token刷新Token对
-// 实现Token轮转：每次刷新都会生成新的Refresh Token，旧Token立即失效
+// 采用先发后消费 + 短宽限窗（默认30s）重试容错 + 滑动续期（受90天绝对上限约束），
+// 防止弱网响应丢失、多标签并发刷新或切网导致用户被动掉登录。
 func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string) (*TokenPairWithUser, error) {
-	// 检查 refreshTokenCache 是否可用
 	if s.refreshTokenCache == nil {
 		return nil, ErrRefreshTokenInvalid
 	}
-
-	// 验证Token格式
 	if !strings.HasPrefix(refreshToken, refreshTokenPrefix) {
 		return nil, ErrRefreshTokenInvalid
 	}
 
 	tokenHash := hashToken(refreshToken)
-
-	// 获取Token数据
 	data, err := s.refreshTokenCache.GetRefreshToken(ctx, tokenHash)
 	if err != nil {
 		if errors.Is(err, ErrRefreshTokenNotFound) {
-			// Token不存在，可能是已被使用（Token轮转）或已过期
 			logger.LegacyPrintf("service.auth", "[Auth] Refresh token not found, possible reuse attack")
 			return nil, ErrRefreshTokenInvalid
 		}
@@ -1856,18 +1900,37 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		return nil, ErrServiceUnavailable
 	}
 
-	// 检查Token是否过期
-	if time.Now().After(data.ExpiresAt) {
-		// 删除过期Token
+	now := time.Now()
+	binding := SessionBindingFromContext(ctx)
+	mode := s.SessionBindingMode()
+	atomicStore, hasAtomic := s.refreshTokenCache.(RefreshTokenAtomicStore)
+
+	leewayRetry := false
+	if data.Consumed {
+		if !hasAtomic ||
+			data.ConsumedAt.IsZero() ||
+			now.Sub(data.ConsumedAt) > s.refreshLeewayWindow() ||
+			!binding.SameClientAndNetwork(mode, data.ConsumedByBinding, data.ConsumedByCoarse) {
+			_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
+			logger.LegacyPrintf("service.auth", "[Auth] Refresh token replay outside leeway for user %d, family revoked", data.UserID)
+			return nil, ErrRefreshTokenReused
+		}
+		leewayRetry = true
+	}
+
+	if now.After(data.ExpiresAt) {
 		_ = s.refreshTokenCache.DeleteRefreshToken(ctx, tokenHash)
 		return nil, ErrRefreshTokenExpired
 	}
 
-	// 获取用户信息
+	if sessionStart := data.SessionStart(); !sessionStart.IsZero() && now.After(sessionStart.Add(s.sessionMaxLifetime())) {
+		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
+		return nil, ErrRefreshTokenExpired
+	}
+
 	user, err := s.userRepo.GetByID(ctx, data.UserID)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
-			// 用户已删除，撤销整个Token家族
 			_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
 			return nil, ErrRefreshTokenInvalid
 		}
@@ -1875,46 +1938,82 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		return nil, ErrServiceUnavailable
 	}
 
-	// 检查用户状态
 	if !user.IsActive() {
-		// 用户被禁用，撤销整个Token家族
 		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
 		return nil, ErrUserNotActive
 	}
 
-	// 检查TokenVersion（密码更改后所有Token失效）
 	if data.TokenVersion != resolvedTokenVersion(user) {
-		// TokenVersion不匹配，撤销整个Token家族
 		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
 		return nil, ErrTokenRevoked
 	}
 
-	// 会话绑定检查：IP/UA 任一变化即撤销整个会话家族。
-	// data.BindingHash 为空表示功能开启前签发的旧会话，放行并在轮转时补齐绑定。
+	// 会话绑定检查：宽松模式下同浏览器/OS 家族允许切网并重新绑定，换客户端仍撤销整个家族。
 	if s.settingService != nil && s.settingService.IsSessionBindingEnabled(ctx) && data.BindingHash != "" {
-		if current := sessionBindingHashFromContext(ctx); current != "" && current != data.BindingHash {
+		if !binding.Matches(mode, data.BindingHash, data.CoarseFingerprint) {
+			if mode != SessionBindingModeLoose || !binding.ClientFamilyMatches(data.CoarseFingerprint) {
+				_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
+				logger.LegacyPrintf("service.auth", "[Auth] Session binding mismatch on refresh for user %d, family revoked", data.UserID)
+				return nil, ErrSessionBindingMismatch
+			}
+		}
+	}
+
+	if leewayRetry {
+		outcome, _, err := atomicStore.ReserveLeewayReissue(ctx, tokenHash, refreshMaxLeewayReissue)
+		if err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to reserve leeway reissue: %v", err)
+			return nil, ErrServiceUnavailable
+		}
+		if outcome != RefreshLeewayReserved {
 			_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
-			logger.LegacyPrintf("service.auth", "[Auth] Session binding mismatch on refresh for user %d, family revoked", data.UserID)
-			return nil, ErrSessionBindingMismatch
+			return nil, ErrRefreshTokenReused
 		}
+		pair, err := s.generateTokenPairForSession(ctx, user, data.FamilyID, data.SessionStart())
+		if err != nil {
+			return nil, err
+		}
+		return &TokenPairWithUser{TokenPair: *pair, UserRole: user.Role}, nil
 	}
 
-	// Token轮转：原子消费旧Token。并发刷新时只有一个请求能成功，
-	// 其余请求拿到 ErrRefreshTokenNotFound，避免同一个 Refresh Token 被兑换两次。
-	if _, err := s.refreshTokenCache.ConsumeRefreshToken(ctx, tokenHash); err != nil {
-		if errors.Is(err, ErrRefreshTokenNotFound) {
-			logger.LegacyPrintf("service.auth", "[Auth] Refresh token already consumed, possible reuse attack")
-			return nil, ErrRefreshTokenInvalid
-		}
-		logger.LegacyPrintf("service.auth", "[Auth] Failed to consume old refresh token: %v", err)
-		return nil, ErrServiceUnavailable
-	}
-
-	// 生成新的Token对，保持同一个家族ID
-	pair, err := s.GenerateTokenPair(ctx, user, data.FamilyID)
+	// 先发后消费：先签发并持久化新 Token 对，失败时保留旧 Token，不让瞬时抖动把用户踢下线。
+	pair, err := s.generateTokenPairForSession(ctx, user, data.FamilyID, data.SessionStart())
 	if err != nil {
 		return nil, err
 	}
+
+	if hasAtomic {
+		tombstone := *data
+		tombstone.Consumed = true
+		tombstone.ConsumedAt = now
+		tombstone.ConsumedByBinding = binding.Hash()
+		tombstone.ConsumedByCoarse = binding.CoarseFingerprint()
+		tombstoneTTL := refreshTombstoneWindow
+		if rem := time.Until(data.ExpiresAt); rem > 0 && rem < tombstoneTTL {
+			tombstoneTTL = rem
+		}
+		outcome, err := atomicStore.ConsumeRefreshTokenToTombstone(ctx, tokenHash, &tombstone, tombstoneTTL)
+		if err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to mark refresh token consumed: %v", err)
+			// 新对已签发成功，记录日志但不打断本次登录态续期
+		} else if outcome == RefreshConsumeAlready {
+			// 并发请求抢先消费：按宽限重发名额兜底，超限才撤销
+			if lo, _, lerr := atomicStore.ReserveLeewayReissue(ctx, tokenHash, refreshMaxLeewayReissue); lerr == nil && lo != RefreshLeewayReserved {
+				_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
+				return nil, ErrRefreshTokenReused
+			}
+		}
+	} else {
+		if _, err := s.refreshTokenCache.ConsumeRefreshToken(ctx, tokenHash); err != nil {
+			if errors.Is(err, ErrRefreshTokenNotFound) {
+				logger.LegacyPrintf("service.auth", "[Auth] Refresh token already consumed, possible reuse attack")
+				return nil, ErrRefreshTokenInvalid
+			}
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to consume old refresh token: %v", err)
+			return nil, ErrServiceUnavailable
+		}
+	}
+
 	return &TokenPairWithUser{
 		TokenPair: *pair,
 		UserRole:  user.Role,

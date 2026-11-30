@@ -474,8 +474,12 @@ export default {
   stepUp: {
     title: 'Two-Factor Verification Required',
     hint: 'Enter the 6-digit code from your authenticator app to continue this sensitive operation.',
+    passkeyHint: 'Verify with a registered Passkey to continue this sensitive operation.',
+    methodTotp: 'TOTP Code',
+    methodPasskey: 'Passkey',
+    verifyWithPasskey: 'Verify with Passkey',
     verifyFailed: 'Verification failed, please try again',
-    notEnabled: 'This operation requires two-factor authentication. Please enable TOTP in your profile first.',
+    notEnabled: 'This operation requires two-factor authentication. Please enable TOTP or register a Passkey in your profile first.',
     adminApiKeyForbidden: 'Admin API keys cannot perform this operation. Use a two-factor verified admin session.'
   },
 

@@ -61,6 +61,17 @@ func (p *PrereadBody) Bytes() []byte {
 	return p.body
 }
 
+// Release drops the reference to the preread request body slice so pooled
+// gin.Context / *http.Request instances and async queues cannot pin multi-MB
+// request payloads after the request chain completes or streaming commits.
+func (p *PrereadBody) Release() {
+	if p == nil {
+		return
+	}
+	p.body = nil
+	p.reader = bytes.NewReader(nil)
+}
+
 // ReadRequestBodyWithPrealloc reads request body with preallocated buffer based
 // on content length, transparently decoding any Content-Encoding the upstream
 // client used to compress the body (zstd, gzip, deflate).

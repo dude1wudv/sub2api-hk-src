@@ -200,6 +200,12 @@ const (
 	SubscriptionTypeSubscription = domain.SubscriptionTypeSubscription // 订阅模式（按限额控制）
 )
 
+// Group daily quota reset mode constants
+const (
+	DailyResetModeCalendar    = domain.DailyResetModeCalendar
+	DailyResetModeAnchored24h = domain.DailyResetModeAnchored24h
+)
+
 // Subscription status constants
 const (
 	SubscriptionStatusActive    = domain.SubscriptionStatusActive

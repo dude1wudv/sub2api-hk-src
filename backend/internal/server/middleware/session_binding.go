@@ -72,8 +72,11 @@ func enforceSessionBinding(
 		return true
 	}
 	binding := requestSessionBinding(c)
-	current := binding.Hash()
-	if current == "" || current == claims.BindingHash {
+	mode := service.SessionBindingModeLoose
+	if authService != nil {
+		mode = authService.SessionBindingMode()
+	}
+	if binding.Matches(mode, claims.BindingHash, claims.CoarseFingerprint) {
 		return true
 	}
 

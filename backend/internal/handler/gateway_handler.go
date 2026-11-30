@@ -95,6 +95,11 @@ func NewGatewayHandler(
 		umqHelper = NewUserMsgQueueHelper(userMsgQueueService, SSEPingFormatClaude, pingInterval)
 	}
 
+	if cfg != nil {
+		setGatewayRetryAfterEnabled(cfg.Gateway.RetryAfterEnabled)
+	}
+	registerCircuitRecoveryHint(gatewayService)
+
 	return &GatewayHandler{
 		gatewayService:            gatewayService,
 		openAIGatewayService:      openAIGatewayService,
@@ -1856,6 +1861,7 @@ func (h *GatewayHandler) errorResponse(c *gin.Context, status int, errType, mess
 }
 
 func (h *GatewayHandler) errorResponseWithCode(c *gin.Context, status int, errType, code, message string) {
+	setGatewayRetryAfter(c, status, errType, code, message)
 	errorObject := gin.H{"type": errType, "message": message}
 	if code != "" {
 		errorObject["code"] = code
