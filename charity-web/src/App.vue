@@ -6,7 +6,7 @@
         <div>
           <h1>{{ overview?.site_title || 'XJTU Free AI' }}</h1>
           <p class="brand-sub">
-            无需登录 · 复制即用 · 全站共享每日公益额度（按 Sub2API 折前 1× 原价计费）
+            无需登录 · 复制分组公共 Key 即可接入
           </p>
         </div>
       </div>
@@ -34,39 +34,28 @@
       公益池当前由管理员暂时关闭，请稍后再试。
     </div>
 
-    <!-- 全站每日共享总额度主看板 -->
     <section class="card hero">
       <div class="hero-top">
         <div>
           <div class="eyebrow">
-            全站今日共享池 · {{ overview?.usage_date || '加载中' }}（{{ overview?.timezone || 'Asia/Shanghai' }}）
+            共享额度剩余 · {{ overview?.usage_date || '加载中' }}
           </div>
           <div class="hero-amount">
             <span class="hero-big tabular">
-              <template v-if="overview && overview.remaining_today_usd !== null">
-                共享剩余 {{ formatQuota(overview.remaining_today_usd) }}
-              </template>
-              <template v-else>
-                已用 {{ formatQuota(overview?.used_today_usd) }}
-              </template>
+              {{ !overview ? '—' : overview.daily_budget_usd > 0 ? formatQuota(overview.remaining_today_usd) : '不限' }}
             </span>
-            <span class="hero-cap tabular">
-              <template v-if="overview && overview.daily_budget_usd > 0">
-                全站已用 {{ formatQuota(overview.used_today_usd) }} / 共享上限 {{ formatQuota(overview.daily_budget_usd) }}
-              </template>
-              <template v-else>
-                总池不设每日上限
-              </template>
+            <span v-if="overview && overview.daily_budget_usd > 0" class="hero-cap tabular">
+              上限 {{ formatQuota(overview.daily_budget_usd) }}
             </span>
           </div>
         </div>
 
         <div class="countdown-box">
           <div class="countdown-label">
-            {{ overview?.auto_rotate_daily ? '距离 00:00 重置与 Key 轮换' : '距离北京时间 00:00 额度重置' }}
+            {{ overview?.auto_rotate_daily ? '额度重置与 Key 轮换倒计时' : '额度重置倒计时' }}
           </div>
           <div class="countdown-val mono tabular">
-            {{ formatCountdown(remainingSeconds) }}
+            {{ overview ? formatCountdown(remainingSeconds) : '—' }}
           </div>
         </div>
       </div>
@@ -79,14 +68,20 @@
         />
       </div>
 
+      <p v-if="overview?.enabled && overview.pool_exhausted" class="pool-status">
+        共享额度已用完，使用共享额度的分组将在重置后恢复。
+        <template v-if="ipQuotaExhausted">当前网络的日额度也已用完。</template>
+        <template v-else-if="availableGroups.length">
+          仍有独立额度：
+          <a v-for="group in availableGroups" :key="group.id" :href="`#group-${group.id}`">{{ group.name }}</a>
+        </template>
+      </p>
+
       <div class="hero-stats">
         <div class="stat-item">
-          <span class="stat-label">当前状态</span>
-          <span class="stat-value">
-            <template v-if="!overview">加载中…</template>
-            <template v-else-if="!overview.enabled">维护暂停中</template>
-            <template v-else-if="overview.pool_exhausted">今日共享池已耗尽</template>
-            <template v-else>正常运行中</template>
+          <span class="stat-label">今日全站用量（含独立分组）</span>
+          <span class="stat-value tabular">
+            {{ overview ? formatQuota(overview.used_today_usd) : '—' }}
           </span>
         </div>
         <div class="stat-item">
@@ -103,16 +98,16 @@
           </span>
         </div>
         <div class="stat-item">
-          <span class="stat-label">计费与轮换规则</span>
-          <span class="stat-value">折前 1× 原价 · 00:00 换 Key</span>
+          <span class="stat-label">额度计价</span>
+          <span class="stat-value">折前 1× 原价</span>
         </div>
       </div>
     </section>
 
     <!-- 各公益分组卡片 -->
-    <div class="section-head">
+    <div id="groups" class="section-head">
       <h2>公益通道与今日公共 API Key</h2>
-      <p>所有通道的用量都计入总池。总池用完后，有独立额度的通道仍可用到本组上限。</p>
+      <p>所有分组的用量都计入总池。共享额度用完后，独立分组仍可用到本组上限。</p>
     </div>
 
     <div v-if="overview && overview.groups.length === 0" class="card panel">
@@ -123,6 +118,7 @@
       <article
         v-for="group in overview?.groups ?? []"
         :key="group.id"
+        :id="`group-${group.id}`"
         class="card group-card"
         :class="{ selected: selectedGroupId === group.id }"
       >
@@ -133,21 +129,23 @@
           </div>
           <div class="badges">
             <span class="pill">{{ group.platform }}</span>
-            <span class="pill" :class="group.exhausted ? 'danger' : 'ok'">
-              {{ group.exhausted ? '今日已用完' : '可用' }}
+            <span class="pill mode-pill" :class="{ independent: group.daily_limit_usd }">
+              {{ group.daily_limit_usd ? '独立额度' : '共享总池' }}
+            </span>
+            <span class="pill" :class="{ danger: overview?.enabled && group.exhausted, ok: canUseGroup(group) }">
+              {{ groupStatus(group) }}
             </span>
           </div>
         </div>
 
-        <!-- 额度进度：独立分组额度 vs 共享总池额度 -->
         <div class="quota-box">
           <div class="quota-row">
             <span>
               <template v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0">
-                本组今日配额（独立上限 {{ formatQuota(group.daily_limit_usd) }}）
+                本组独立额度
               </template>
               <template v-else>
-                不设单组上限 · 共享总池
+                本组使用共享总池
               </template>
             </span>
             <strong class="tabular">
@@ -155,7 +153,7 @@
                 {{ formatQuota(group.used_today_usd) }} / {{ formatQuota(group.daily_limit_usd) }}
               </template>
               <template v-else>
-                已用 {{ formatQuota(group.used_today_usd) }}
+                本组已用 {{ formatQuota(group.used_today_usd) }}
               </template>
             </strong>
           </div>
@@ -173,7 +171,7 @@
 
           <div class="quota-meta tabular">
             <span>
-              实际可用余额：
+              {{ group.daily_limit_usd ? '本组剩余' : '共享剩余' }}
               <strong>
                 {{ group.remaining_today_usd !== null ? formatQuota(group.remaining_today_usd) : '不限' }}
               </strong>
@@ -196,7 +194,7 @@
             <button
               type="button"
               class="btn btn-primary btn-sm"
-              :disabled="!group.public_api_key"
+              :disabled="!canUseGroup(group)"
               @click="copyValue(group.public_api_key, `已复制「${group.name}」今日公共 Key`)"
             >
               复制今日 Key
@@ -212,7 +210,8 @@
             <button
               type="button"
               class="btn btn-sm"
-              @click="selectGroupForGuide(group.id)"
+              :disabled="!canUseGroup(group)"
+              @click="selectGroupForGuide(group)"
             >
               {{ selectedGroupId === group.id ? '已选为接入示例' : '填入接入指南' }}
             </button>
@@ -274,7 +273,7 @@
               {{
                 (overview?.ip_status.daily_limit_usd ?? 0) > 0
                   ? formatQuota(overview?.ip_status.daily_limit_usd)
-                  : '不限（共享总池）'
+                  : '不限'
               }}
             </div>
           </div>
@@ -296,7 +295,7 @@
 
       <div class="card panel">
         <h3>查询 Key 实时状态</h3>
-        <p class="panel-sub">粘贴正在使用的公益 Key，立即确认是否已过期轮换以及所属通道剩余额度。</p>
+        <p class="panel-sub">粘贴正在使用的公益 Key，查看轮换状态、所属额度类型和本组剩余。</p>
         <form class="lookup-form" @submit.prevent="handleLookupKey">
           <input
             v-model="lookupInput"
@@ -322,16 +321,19 @@
               <strong v-else style="color: var(--danger)">已停用</strong>
               ）
             </div>
-            <div class="tabular" style="margin-top: 4px; color: var(--text-muted)">
-              总池剩余：{{
-                lookupResult.pool_remaining_usd !== null ? formatQuota(lookupResult.pool_remaining_usd) : '不限'
-              }}
-              · 本组今日已用：{{ formatQuota(lookupResult.group_used_today_usd) }}
-              <template v-if="lookupResult.group_daily_limit_usd">
-                / {{ formatQuota(lookupResult.group_daily_limit_usd) }}
-              </template>
-              · 本组剩余 {{ lookupResult.group_remaining_usd !== null ? formatQuota(lookupResult.group_remaining_usd) : '不限' }}
-            </div>
+            <dl class="lookup-quota tabular">
+              <div>
+                <dt>{{ lookupResult.group_daily_limit_usd ? '本组独立额度剩余' : '共享额度剩余' }}</dt>
+                <dd>{{ lookupResult.group_remaining_usd === null ? '不限' : formatQuota(lookupResult.group_remaining_usd) }}</dd>
+              </div>
+              <div>
+                <dt>本组今日已用</dt>
+                <dd>
+                  {{ formatQuota(lookupResult.group_used_today_usd) }}
+                  <template v-if="lookupResult.group_daily_limit_usd">/ {{ formatQuota(lookupResult.group_daily_limit_usd) }}</template>
+                </dd>
+              </div>
+            </dl>
           </template>
         </div>
       </div>
@@ -341,11 +343,14 @@
     <div class="section-head">
       <h2>快速接入指南</h2>
       <p>
-        当前示例通道：<strong>{{ activeGroup?.name || '默认公益通道' }}</strong> · Base URL：<code>{{ siteOrigin }}/v1</code>
+        <template v-if="activeGroup">
+          <strong>{{ activeGroup.name }}</strong> · {{ activeGroup.daily_limit_usd ? '独立额度' : '共享总池' }}
+        </template>
+        <template v-else-if="overview">当前没有可生成接入配置的分组。</template>
       </p>
     </div>
 
-    <section class="card panel">
+    <section v-if="activeGroup" class="card panel">
       <div class="tabs">
         <button
           v-for="tab in clientTabs"
@@ -375,7 +380,7 @@
     </section>
 
     <footer class="footer">
-      本站点仅用于公益与技术学习交流 · 请合理使用，避免恶意并发与自动化刷量 · 每日北京时间 00:00 重置共享额度
+      本站仅用于公益与技术学习交流 · 请合理使用，避免恶意并发与自动化刷量
     </footer>
 
     <div v-if="toastMessage" class="toast">{{ toastMessage }}</div>
@@ -388,6 +393,7 @@ import {
   fetchCharityOverview,
   lookupCharityKeyStatus,
   type CharityKeyLookupResult,
+  type CharityPublicGroup,
   type CharityPublicOverview
 } from './api'
 import {
@@ -437,15 +443,17 @@ const poolPercent = computed(() => {
   return computePercent(overview.value.used_today_usd, overview.value.daily_budget_usd)
 })
 
-const activeGroup = computed(() => {
-  const list = overview.value?.groups ?? []
-  if (list.length === 0) return null
-  return list.find((g) => g.id === selectedGroupId.value) ?? list[0]
+const ipQuotaExhausted = computed(() => {
+  const ip = overview.value?.ip_status
+  return !!ip && ip.daily_limit_usd > 0 && ip.used_today_usd >= ip.daily_limit_usd
 })
+
+const availableGroups = computed(() => (overview.value?.groups ?? []).filter(canUseGroup))
+const activeGroup = computed(() => availableGroups.value.find((group) => group.id === selectedGroupId.value) ?? availableGroups.value[0])
 
 const activeSnippet = computed(() => {
   const g = activeGroup.value
-  const sampleModel = g?.models?.[0]?.name || (g?.platform === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-5.4')
+  const sampleModel = g?.models?.[0]?.name || 'YOUR_MODEL_ID'
   return buildIntegrationSnippet(activeClient.value, siteOrigin.value, g?.public_api_key || '', sampleModel)
 })
 
@@ -479,14 +487,24 @@ function toggleModels(id: number) {
   expandedModels[id] = !expandedModels[id]
 }
 
-function selectGroupForGuide(id: number) {
-  selectedGroupId.value = id
-  const g = overview.value?.groups.find((item) => item.id === id)
-  if (g?.platform === 'anthropic') {
-    activeClient.value = 'claude_code'
-  } else if (g?.platform === 'openai') {
-    activeClient.value = 'codex'
-  }
+function canUseGroup(group: CharityPublicGroup) {
+  return !!(overview.value?.enabled && group.public_api_key && !group.exhausted && !ipQuotaExhausted.value)
+}
+
+function groupStatus(group: CharityPublicGroup) {
+  if (!overview.value?.enabled) return '服务暂停'
+  if (group.exhausted) return group.exhausted_reason === 'group_limit_exhausted' ? '独立额度已用完' : '共享额度已用完'
+  if (ipQuotaExhausted.value) return '当前网络额度已用完'
+  return group.public_api_key ? '有额度' : '等待公共 Key'
+}
+
+function setGuideGroup(group: CharityPublicGroup | undefined) {
+  selectedGroupId.value = group?.id ?? null
+  activeClient.value = group?.platform === 'anthropic' ? 'claude_code' : 'curl'
+}
+
+function selectGroupForGuide(group: CharityPublicGroup) {
+  setGuideGroup(group)
   showToast('已将该通道的今日 Key 填入下方接入指南')
 }
 
@@ -508,10 +526,10 @@ async function loadOverview() {
     overview.value = data
     remainingSeconds.value = Math.max(0, Math.floor(data.seconds_until_reset || 0))
     if (data.site_title) {
-      document.title = `${data.site_title} · 公益共享 API 池`
+      document.title = `${data.site_title} · 公益 API`
     }
-    if (selectedGroupId.value === null && data.groups.length > 0) {
-      selectedGroupId.value = data.groups[0].id
+    if (selectedGroupId.value !== (activeGroup.value?.id ?? null)) {
+      setGuideGroup(activeGroup.value)
     }
   } catch (err: unknown) {
     errorMessage.value = err instanceof Error ? err.message : '加载公益池状态失败，请稍后刷新'

@@ -26,8 +26,8 @@ var (
 	ErrCharityGroupAlreadyExists    = infraerrors.Conflict("CHARITY_GROUP_EXISTS", "该分组已加入公益池")
 	ErrCharityKeyRotated            = infraerrors.Unauthorized("CHARITY_KEY_ROTATED", "该公益 Key 已随每日轮换失效，请访问公益站复制今日最新 Key")
 	ErrCharityHostKeyNotAllowed     = infraerrors.Forbidden("CHARITY_HOST_KEY_NOT_ALLOWED", "公益域名仅允许使用公益池公共 Key")
-	ErrCharityDailyBudgetExhausted  = infraerrors.TooManyRequests("CHARITY_DAILY_BUDGET_EXHAUSTED", "今日全站公益共享额度已用完，将于北京时间 00:00 自动重置")
-	ErrCharityGroupLimitExhausted   = infraerrors.TooManyRequests("CHARITY_GROUP_LIMIT_EXHAUSTED", "该公益分组今日子额度已用完，请切换其他公益分组或等待北京时间 00:00 重置")
+	ErrCharityDailyBudgetExhausted  = infraerrors.TooManyRequests("CHARITY_DAILY_BUDGET_EXHAUSTED", "今日共享额度已用完，当前分组使用共享额度")
+	ErrCharityGroupLimitExhausted   = infraerrors.TooManyRequests("CHARITY_GROUP_LIMIT_EXHAUSTED", "当前分组的今日独立额度已用完")
 	ErrCharityIPDailyLimitExhausted = infraerrors.TooManyRequests("CHARITY_IP_DAILY_LIMIT_EXHAUSTED", "当前网络今日公益额度已达上限，将于北京时间 00:00 重置")
 	ErrCharityIPRPMExceeded         = infraerrors.TooManyRequests("CHARITY_IP_RPM_EXCEEDED", "当前网络请求过于频繁，请稍后再试")
 	ErrCharityConcurrencyExceeded   = infraerrors.TooManyRequests("CHARITY_CONCURRENCY_EXCEEDED", "公益池当前并发已满，请稍后重试")
@@ -116,6 +116,17 @@ func (g *CharityGroup) EffectiveDisplayName() string {
 // HasDailyLimit 判断是否设置了独立的分组每日子上限。
 func (g *CharityGroup) HasDailyLimit() bool {
 	return g != nil && g.DailyLimitUSD != nil && *g.DailyLimitUSD > 0
+}
+
+func (g *CharityGroup) quotaError(groupUsed float64, poolExhausted bool) *infraerrors.ApplicationError {
+	if g.HasDailyLimit() {
+		if groupUsed >= *g.DailyLimitUSD {
+			return ErrCharityGroupLimitExhausted
+		}
+	} else if poolExhausted {
+		return ErrCharityDailyBudgetExhausted
+	}
+	return nil
 }
 
 // CharityGroupDailyUsage 单个分组的当日折前用量。

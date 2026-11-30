@@ -317,6 +317,8 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	// Claude 组应因单组子上限返回 429
 	_, err := svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.1", false)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
+	require.Contains(t, infraerrors.Message(err), "「DeepSeek 公益组」")
+	require.Contains(t, infraerrors.Message(err), "https://free.xjtu.shop/#groups")
 
 	// DeepSeek 组未设独立子上限，应正常放行并共享剩余 $50 总池
 	res, err := svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.1", false)
@@ -334,13 +336,26 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	svc.RecordBilledUsage(context.Background(), "2026-11-28", deepseekGID, "10.0.0.1", 50.0)
 	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
+	require.NotContains(t, infraerrors.Message(err), "仍有日额度")
 
 	// 总池仍然用满，Claude 按自己的额度继续接收请求。
 	repo.daily["2026-11-28"][0].TotalCostUSD = 40
 	repo.daily["2026-11-28"][1].TotalCostUSD = 60
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
+	require.Contains(t, infraerrors.Message(err), "「Claude 公益组」")
+	require.Contains(t, infraerrors.Message(err), "2026-11-29 00:00 (UTC+08:00)")
 	res, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false)
 	require.NoError(t, err)
 	res.Release()
+
+	repo.settings.PerIPDailyLimitUSD = 5
+	repo.ipDaily["2026-11-28|10.0.0.2"] = &CharityIPDailyUsage{TotalCostUSD: 5}
+	svc.InvalidateSnapshot()
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
+	require.Contains(t, infraerrors.Message(err), "当前网络也已达到")
+	require.NotContains(t, infraerrors.Message(err), "仍有日额度")
 
 	// Claude 的消费继续计入总池，共享组停止，Claude 也在达到自己的上限后停止。
 	repo.daily["2026-11-28"][0].TotalCostUSD = 50

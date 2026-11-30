@@ -226,7 +226,7 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		return &CharityAdmissionResult{IsCharity: true}, ErrCharityKeyRotated
 	}
 
-	usageDate, _, _ := CharityTimeWindow(s.now(), snap.settings.RotationTimezone)
+	usageDate, nextResetAt, _ := CharityTimeWindow(s.now(), snap.settings.RotationTimezone)
 	meta := &CharityBillingMeta{
 		CharityGroupID: cg.ID,
 		GroupID:        cg.GroupID,
@@ -238,25 +238,19 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 	}
 
 	// 1. 独立额度按分组用量检查，共享额度按所有分组的用量之和检查。
-	hasDailyLimit := cg.HasDailyLimit()
-	if hasDailyLimit || snap.settings.DailyBudgetUSD > 0 {
+	if cg.HasDailyLimit() || snap.settings.DailyBudgetUSD > 0 {
 		groupCosts, loadErr := s.loadDailyGroupCosts(ctx, usageDate)
 		if loadErr != nil {
 			slog.Warn("charity: failed to load daily group costs", "error", loadErr)
 			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
 		}
-		if hasDailyLimit {
-			if groupCosts[cg.GroupID] >= *cg.DailyLimitUSD {
-				return &CharityAdmissionResult{IsCharity: true}, ErrCharityGroupLimitExhausted
-			}
-		} else {
-			var poolUsed float64
-			for _, cost := range groupCosts {
-				poolUsed += cost
-			}
-			if poolUsed >= snap.settings.DailyBudgetUSD {
-				return &CharityAdmissionResult{IsCharity: true}, ErrCharityDailyBudgetExhausted
-			}
+		var poolUsed float64
+		for _, cost := range groupCosts {
+			poolUsed += cost
+		}
+		poolExhausted := snap.settings.DailyBudgetUSD > 0 && poolUsed >= snap.settings.DailyBudgetUSD
+		if quotaErr := cg.quotaError(groupCosts[cg.GroupID], poolExhausted); quotaErr != nil {
+			return &CharityAdmissionResult{IsCharity: true}, s.describeQuotaExhaustion(ctx, quotaErr, snap, groupCosts, poolExhausted, meta, nextResetAt)
 		}
 	}
 
@@ -331,6 +325,39 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		Meta:      meta,
 		Release:   release,
 	}, nil
+}
+
+func (s *CharityService) describeQuotaExhaustion(
+	ctx context.Context, quotaErr *infraerrors.ApplicationError, snap *charitySnapshot,
+	groupCosts map[int64]float64, poolExhausted bool, meta *CharityBillingMeta, nextResetAt time.Time,
+) error {
+	message := quotaErr.Message + "。额度将于 " + nextResetAt.Format("2006-01-02 15:04 (UTC-07:00)") + " 重置。"
+	var alternatives []string
+	for _, group := range snap.groups {
+		if group.GroupID == meta.GroupID || !group.Enabled || group.GroupStatus != StatusActive ||
+			group.ActiveAPIKeyID == nil || group.ActiveAPIKey == "" || group.quotaError(groupCosts[group.GroupID], poolExhausted) != nil {
+			continue
+		}
+		alternatives = append(alternatives, "「"+group.EffectiveDisplayName()+"」")
+		if len(alternatives) == 3 {
+			break
+		}
+	}
+	if len(alternatives) > 0 {
+		if snap.settings.PerIPDailyLimitUSD > 0 && meta.ClientIP != "" {
+			ipUsed, err := s.loadDailyIPCost(ctx, meta.UsageDate, meta.ClientIP)
+			if err != nil {
+				slog.Warn("charity: failed to check daily IP cost for quota alternatives", "error", err)
+				return infraerrors.TooManyRequests(quotaErr.Reason, message)
+			}
+			if ipUsed >= snap.settings.PerIPDailyLimitUSD {
+				return infraerrors.TooManyRequests(quotaErr.Reason, message+"当前网络也已达到今日公益额度上限。")
+			}
+		}
+		message += "仍有日额度的分组包括" + strings.Join(alternatives, "、") +
+			"。前往 https://" + CharityDefaultHost + "/#groups 复制对应分组的公共 Key，并选择它支持的模型和接口。"
+	}
+	return infraerrors.TooManyRequests(quotaErr.Reason, message)
 }
 
 // RecordBilledUsage 在主账单事务提交成功后递增 Redis 今日折前消耗缓存。
@@ -896,16 +923,15 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 	for _, g := range enabledGroups {
 		u := usageByGroup[g.GroupID]
 		groupRemaining := poolRemaining
-		exhausted := poolExhausted
 		exhaustedReason := ""
+		quotaErr := g.quotaError(u.TotalCostUSD, poolExhausted)
 		if g.HasDailyLimit() {
 			gRem := roundUSD(math.Max(0, *g.DailyLimitUSD-u.TotalCostUSD))
 			groupRemaining = &gRem
-			exhausted = u.TotalCostUSD >= *g.DailyLimitUSD
-			if exhausted {
+			if quotaErr != nil {
 				exhaustedReason = "group_limit_exhausted"
 			}
-		} else if exhausted {
+		} else if quotaErr != nil {
 			exhaustedReason = "pool_exhausted"
 		}
 
@@ -930,7 +956,7 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 			PublicAPIKey:       publicKey,
 			LastRotatedDate:    g.LastRotatedDate,
 			LastRotatedAt:      g.LastRotatedAt,
-			Exhausted:          exhausted,
+			Exhausted:          quotaErr != nil,
 			ExhaustedReason:    exhaustedReason,
 			Models:             modelsByGroup[g.GroupID],
 		})

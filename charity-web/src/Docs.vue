@@ -2,7 +2,7 @@
   <div class="docs-page">
     <header class="docs-header">
       <div class="docs-header-inner">
-        <a href="/" class="brand-link"><span class="brand-mark">AI</span><span><strong>{{ siteTitle }}</strong><small>公益共享 API 池</small></span></a>
+        <a href="/" class="brand-link"><span class="brand-mark">AI</span><span><strong>{{ siteTitle }}</strong><small>公益 API</small></span></a>
         <nav><a href="/">返回公益首页</a><button type="button" class="btn btn-sm" @click="toggleTheme">{{ theme === 'dark' ? '浅色' : '深色' }}</button></nav>
       </div>
     </header>
@@ -11,11 +11,11 @@
       <aside class="docs-sidebar"><strong>使用文档</strong><nav><a v-for="section in sections" :key="section.id" :href="`#${section.id}`">{{ section.label }}</a></nav></aside>
       <main class="docs-content">
         <p class="eyebrow">free.xjtu.shop / API</p>
-        <h1>公益共享 API 接入文档</h1>
+        <h1>公益 API 接入文档</h1>
         <p class="lead">无需登录，复制当天公共 Key，通过兼容协议调用已开放的无状态推理接口。</p>
         <nav class="mobile-nav"><a v-for="section in sections" :key="section.id" :href="`#${section.id}`">{{ section.label }}</a></nav>
 
-        <section id="scope"><h2>开放范围</h2><p>公益入口只处理一次请求内完成的推理。当前文档覆盖模型发现、Chat Completions、Responses、Anthropic Messages、Gemini generateContent、embeddings，以及分组支持时的同步图片创建。</p><div class="scope-grid"><div v-for="item in scopes" :key="item.name" class="scope-card"><code>{{ item.path }}</code><strong>{{ item.name }}</strong><span>{{ item.note }}</span></div></div><p class="callout">公共 Key 每日北京时间 00:00 自动轮换。公共额度、并发、IP 频率和分组限制以首页实时状态为准。</p></section>
+        <section id="scope"><h2>开放范围</h2><p>公益入口只处理一次请求内完成的推理。当前文档覆盖模型发现、Chat Completions、Responses、Anthropic Messages、Gemini generateContent、embeddings，以及分组支持时的同步图片创建。</p><div class="scope-grid"><div v-for="item in scopes" :key="item.name" class="scope-card"><code>{{ item.path }}</code><strong>{{ item.name }}</strong><span>{{ item.note }}</span></div></div><p class="callout">额度重置、公共 Key 轮换、并发和 IP 限制以首页实时状态为准。</p></section>
 
         <section id="quickstart"><h2>快速开始</h2><ol><li>回到<a href="/">公益首页</a>，复制当前分组的公共 Key。</li><li>使用 <code>GET /v1/models</code> 查询当天真正可用的模型 ID。</li><li>选择下方示例中的协议发送一次请求，遇到 401 时回到首页复制新 Key。</li></ol><CodeBlock label="cURL · 模型发现" :value="modelsExample" :copied="copied === modelsExample" @copy="copy" /></section>
 
@@ -27,7 +27,7 @@
 
         <section id="models">
           <h2>模型与价格</h2>
-          <p>下表和首页均使用各分组的 Sub2API 折前 1× 单价。国产模型标人民币，Claude 和 GPT 标美元。每 ¥1 或 $1 都扣 1 单位共享额度，直接相加，不做汇率换算。</p>
+          <p>下表和首页均使用各分组的 Sub2API 折前 1× 单价。国产模型标人民币，Claude 和 GPT 标美元。每 ¥1 或 $1 都按 1 个额度单位累计。</p>
           <div v-if="groups.some((group) => group.models.length)" class="price-table-wrap">
             <table>
               <thead><tr><th>分组</th><th>模型</th><th>输入 / 1M</th><th>输出 / 1M</th><th>缓存读 / 1M</th></tr></thead>
@@ -47,7 +47,22 @@
           <p v-else class="callout">暂无可显示的模型，请回到首页查看实时状态。</p>
         </section>
 
-        <section id="limits"><h2>边界与排查</h2><ul><li>公益入口不开放共享公共 Key 的创建、查询或管理 API，也不开放管理员路由。</li><li>公益入口不承诺异步任务、实时流式通道或 WebSocket。请使用本页列出的单次 HTTP 请求。</li><li>如果返回 401，请检查 Key 是否是当天首页显示的公共 Key。</li><li>如果返回 403、429 或额度错误，请查看首页的总池、分组、并发和 IP 状态。</li></ul></section>
+        <section id="limits">
+          <h2>边界与排查</h2>
+          <h3>429 额度已用完</h3>
+          <ul>
+            <li><strong>共享额度用完。</strong>全站所有分组的累计用量达到共享上限，共享额度组暂停接收新请求。独立额度组可继续用到各自的上限。</li>
+            <li><strong>独立额度用完。</strong>当前分组达到自己的每日上限，该组暂停接收新请求。</li>
+          </ul>
+          <p class="callout">如果错误列出了仍有额度的分组，请到<a href="/#groups">公益首页的分组列表</a>复制对应的公共 Key。用新 Key 请求 <code>GET /v1/models</code> 确认模型，再核对分组支持的协议和接口。也可等待错误提示的额度重置时间。</p>
+          <h3>其他常见问题</h3>
+          <ul>
+            <li>如果返回 401，请检查 Key 是否是当天首页显示的公共 Key。</li>
+            <li>遇到 403 或其他 429，请按错误提示查看首页的分组、并发和 IP 状态。</li>
+            <li>公益入口不开放共享公共 Key 的创建、查询或管理 API，也不开放管理员路由。</li>
+            <li>公益入口不承诺异步任务、实时流式通道或 WebSocket。请使用本页列出的单次 HTTP 请求。</li>
+          </ul>
+        </section>
       </main>
     </div>
   </div>
