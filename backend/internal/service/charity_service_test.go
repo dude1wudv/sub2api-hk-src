@@ -411,6 +411,8 @@ func TestCharityAdmitRequest_UsesPersistedDailyUsage(t *testing.T) {
 	_, err := svc.AdmitRequest(context.Background(), key, ip, false)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
 
+	repo.groups[1].DailyLimitUSD = nil
+	svc.InvalidateSnapshot()
 	repo.daily[date] = []CharityGroupDailyUsage{{GroupID: groupID, TotalCostUSD: 100}}
 	_, err = svc.AdmitRequest(context.Background(), key, ip, false)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
