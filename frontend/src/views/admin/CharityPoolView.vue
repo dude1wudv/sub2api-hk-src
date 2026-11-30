@@ -55,7 +55,7 @@
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="card p-4">
           <div class="text-xs font-medium text-gray-500 dark:text-dark-400">
-            今日共享总池（折前 1×）
+            今日总池用量（折前 1×）
           </div>
           <div class="mt-1.5 flex items-baseline gap-2">
             <span class="text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
@@ -74,7 +74,7 @@
           </div>
           <div class="mt-1.5 text-xs text-gray-500 dark:text-dark-400">
             <template v-if="overview?.remaining_today_usd !== null && overview?.remaining_today_usd !== undefined">
-              剩余 ${{ formatMoney(overview.remaining_today_usd) }}（{{ poolProgressPercent.toFixed(1) }}%）
+              共享剩余 ${{ formatMoney(overview.remaining_today_usd) }}（{{ poolProgressPercent.toFixed(1) }}%）
             </template>
             <template v-else>
               总池不设上限
@@ -163,7 +163,7 @@
           </label>
 
           <div>
-            <label class="input-label">每日全站共享总预算（USD，0 = 不限）</label>
+            <label class="input-label">每日共享额度上限（USD，0 = 不限）</label>
             <input
               v-model.number="settingsForm.daily_budget_usd"
               type="number"
@@ -262,7 +262,7 @@
               公益专用分组与公共 Key
             </h2>
             <p class="text-xs text-gray-500 dark:text-dark-400">
-              可为特定分组设置独立每日子上限（如 Claude $50 / GPT $50），留空则不设独立上限、直接共享总池余额；点击「管理账号」即可给分组增删上游账号。
+              所有分组用量均计入总池。总池用完后，有独立额度的分组可继续用到各自上限，留空的分组暂停接收新请求。
             </p>
           </div>
           <button type="button" class="btn btn-primary text-sm" @click="openAddModal">
@@ -312,7 +312,7 @@
                   <div class="font-medium tabular-nums text-gray-900 dark:text-white">
                     ${{ formatMoney(item.used_today_usd) }}
                     <span class="text-xs font-normal text-gray-500 dark:text-dark-400">
-                      / {{ item.daily_limit_usd ? `$${formatMoney(item.daily_limit_usd)}` : '共享总池（无单组上限）' }}
+                      / {{ item.daily_limit_usd ? `$${formatMoney(item.daily_limit_usd)}（独立分组上限）` : '共享总池（无单组上限）' }}
                     </span>
                   </div>
                   <div class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">

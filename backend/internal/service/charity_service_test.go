@@ -335,6 +335,20 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
 
+	// 总池仍然用满，Claude 按自己的额度继续接收请求。
+	repo.daily["2026-11-28"][0].TotalCostUSD = 40
+	repo.daily["2026-11-28"][1].TotalCostUSD = 60
+	res, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false)
+	require.NoError(t, err)
+	res.Release()
+
+	// Claude 的消费继续计入总池，共享组停止，Claude 也在达到自己的上限后停止。
+	repo.daily["2026-11-28"][0].TotalCostUSD = 50
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
+	_, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false)
+	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
+
 	// 昨日旧轮换 Key 应返回 ErrCharityKeyRotated
 	oldKey := &APIKey{ID: 888, UserID: 999, GroupID: &deepseekGID, Key: "sk-free-old", Status: StatusAPIKeyExpired}
 	_, err = svc.AdmitRequest(context.Background(), oldKey, "10.0.0.2", false)
@@ -397,6 +411,8 @@ func TestCharityAdmitRequest_UsesPersistedDailyUsage(t *testing.T) {
 	_, err := svc.AdmitRequest(context.Background(), key, ip, false)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
 
+	repo.groups[1].DailyLimitUSD = nil
+	svc.InvalidateSnapshot()
 	repo.daily[date] = []CharityGroupDailyUsage{{GroupID: groupID, TotalCostUSD: 100}}
 	_, err = svc.AdmitRequest(context.Background(), key, ip, false)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
@@ -526,7 +542,18 @@ func TestCharityPublicOverviewUsesGroupCatalogAndUndiscountedPricing(t *testing.
 	groupRepo := charityCatalogGroupRepo{groups: map[int64]*Group{255: group, 256: otherGroup}}
 	repo := newStubCharityRepo()
 	repo.groups[1] = &CharityGroup{ID: 1, GroupID: 255, Enabled: true, GroupStatus: StatusActive}
-	repo.groups[2] = &CharityGroup{ID: 2, GroupID: 256, Enabled: true, GroupStatus: StatusActive}
+	groupLimit := 50.0
+	repo.groups[2] = &CharityGroup{
+		ID:            2,
+		GroupID:       256,
+		Enabled:       true,
+		DailyLimitUSD: &groupLimit,
+		GroupStatus:   StatusActive,
+	}
+	repo.daily["2026-11-28"] = []CharityGroupDailyUsage{
+		{GroupID: 255, TotalCostUSD: 90},
+		{GroupID: 256, TotalCostUSD: 20},
+	}
 	accounts := &modelsListAccountRepoStub{byGroup: map[int64][]Account{
 		255: {{Platform: PlatformOpenAI, Credentials: map[string]any{"model_mapping": map[string]any{
 			"deepseek-v4.1-flash": "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017": "deepseek-v4.1-flash", "no-price": "no-price",
@@ -550,13 +577,20 @@ func TestCharityPublicOverviewUsesGroupCatalogAndUndiscountedPricing(t *testing.
 	plaza := NewModelPlazaService(channels, groupRepo, nil, billing, NewModelPricingResolver(channelService, billing))
 	catalog := NewGatewayModelCatalogService(&GatewayService{accountRepo: accounts}, nil, 10)
 	svc := NewCharityService(repo, nil, nil, groupRepo, nil, nil, nil, plaza, catalog)
+	svc.nowFn = func() time.Time { return time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC) }
 
 	overview, err := svc.GetPublicOverview(t.Context(), "192.0.2.1")
 	require.NoError(t, err)
+	require.True(t, overview.PoolExhausted)
+	require.Equal(t, 110.0, overview.UsedTodayUSD)
 	require.Len(t, overview.Groups, 2)
 	for _, entry := range overview.Groups {
+		require.NotNil(t, entry.RemainingTodayUSD)
 		switch entry.GroupID {
 		case 255:
+			require.Equal(t, 0.0, *entry.RemainingTodayUSD)
+			require.True(t, entry.Exhausted)
+			require.Equal(t, "pool_exhausted", entry.ExhaustedReason)
 			require.Len(t, entry.Models, 4)
 			require.Equal(t, "deepseek-v4.1-flash", entry.Models[0].Name)
 			require.NotNil(t, entry.Models[0].InputPricePerMillion)
@@ -576,6 +610,8 @@ func TestCharityPublicOverviewUsesGroupCatalogAndUndiscountedPricing(t *testing.
 			require.NotNil(t, entry.Models[3].InputPricePerMillion)
 			require.InDelta(t, .14, *entry.Models[3].InputPricePerMillion, 1e-12)
 		case 256:
+			require.Equal(t, 30.0, *entry.RemainingTodayUSD)
+			require.False(t, entry.Exhausted)
 			require.Len(t, entry.Models, 1)
 			require.Equal(t, "gpt-5.6-sol", entry.Models[0].Name)
 			require.Equal(t, "USD", entry.Models[0].PriceCurrency)

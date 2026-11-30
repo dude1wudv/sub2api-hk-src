@@ -237,22 +237,26 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		return &CharityAdmissionResult{IsCharity: true, Meta: meta, Release: func() {}}, nil
 	}
 
-	// 1. 校验总预算 & 分组子上限（折前 TotalCost 累计）
-	if snap.settings.DailyBudgetUSD > 0 || cg.HasDailyLimit() {
+	// 1. 独立额度按分组用量检查，共享额度按所有分组的用量之和检查。
+	hasDailyLimit := cg.HasDailyLimit()
+	if hasDailyLimit || snap.settings.DailyBudgetUSD > 0 {
 		groupCosts, loadErr := s.loadDailyGroupCosts(ctx, usageDate)
 		if loadErr != nil {
 			slog.Warn("charity: failed to load daily group costs", "error", loadErr)
 			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
 		}
-		var poolUsed float64
-		for _, c := range groupCosts {
-			poolUsed += c
-		}
-		if snap.settings.DailyBudgetUSD > 0 && poolUsed >= snap.settings.DailyBudgetUSD {
-			return &CharityAdmissionResult{IsCharity: true}, ErrCharityDailyBudgetExhausted
-		}
-		if cg.HasDailyLimit() && groupCosts[cg.GroupID] >= *cg.DailyLimitUSD {
-			return &CharityAdmissionResult{IsCharity: true}, ErrCharityGroupLimitExhausted
+		if hasDailyLimit {
+			if groupCosts[cg.GroupID] >= *cg.DailyLimitUSD {
+				return &CharityAdmissionResult{IsCharity: true}, ErrCharityGroupLimitExhausted
+			}
+		} else {
+			var poolUsed float64
+			for _, cost := range groupCosts {
+				poolUsed += cost
+			}
+			if poolUsed >= snap.settings.DailyBudgetUSD {
+				return &CharityAdmissionResult{IsCharity: true}, ErrCharityDailyBudgetExhausted
+			}
 		}
 	}
 
@@ -891,26 +895,18 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 	publicGroups := make([]CharityPublicGroupView, 0, len(enabledGroups))
 	for _, g := range enabledGroups {
 		u := usageByGroup[g.GroupID]
-		var groupRemaining *float64
+		groupRemaining := poolRemaining
 		exhausted := poolExhausted
 		exhaustedReason := ""
-		if poolExhausted {
-			exhaustedReason = "pool_exhausted"
-		}
 		if g.HasDailyLimit() {
-			gRem := math.Max(0, *g.DailyLimitUSD-u.TotalCostUSD)
-			if poolRemaining != nil && *poolRemaining < gRem {
-				gRem = *poolRemaining
-			}
-			gRem = roundUSD(gRem)
+			gRem := roundUSD(math.Max(0, *g.DailyLimitUSD-u.TotalCostUSD))
 			groupRemaining = &gRem
-			if u.TotalCostUSD >= *g.DailyLimitUSD {
-				exhausted = true
+			exhausted = u.TotalCostUSD >= *g.DailyLimitUSD
+			if exhausted {
 				exhaustedReason = "group_limit_exhausted"
 			}
-		} else if poolRemaining != nil {
-			r := *poolRemaining
-			groupRemaining = &r
+		} else if exhausted {
+			exhaustedReason = "pool_exhausted"
 		}
 
 		publicKey := ""
@@ -1043,16 +1039,10 @@ func (s *CharityService) LookupPublicKeyStatus(ctx context.Context, rawKey strin
 
 	u := usageByGroup[cg.GroupID]
 	base.GroupUsedTodayUSD = roundUSD(u.TotalCostUSD)
+	base.GroupRemainingUSD = poolRem
 	if cg.HasDailyLimit() {
-		rem := math.Max(0, *cg.DailyLimitUSD-u.TotalCostUSD)
-		if poolRem != nil && *poolRem < rem {
-			rem = *poolRem
-		}
-		rem = roundUSD(rem)
+		rem := roundUSD(math.Max(0, *cg.DailyLimitUSD-u.TotalCostUSD))
 		base.GroupRemainingUSD = &rem
-	} else if poolRem != nil {
-		r := *poolRem
-		base.GroupRemainingUSD = &r
 	}
 
 	if !settings.Enabled || !cg.Enabled {
