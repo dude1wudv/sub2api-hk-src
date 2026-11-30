@@ -409,6 +409,11 @@ func (s *TotpService) VerifyStepUp(ctx context.Context, userID int64, sessionKey
 	if err := s.VerifyCode(ctx, userID, code); err != nil {
 		return 0, err
 	}
+	return s.GrantStepUp(ctx, userID, sessionKey)
+}
+
+// GrantStepUp 为已通过任意第二因子（TOTP 或 Passkey）验证的当前会话写入 step-up 授权窗口。
+func (s *TotpService) GrantStepUp(ctx context.Context, userID int64, sessionKey string) (time.Duration, error) {
 	if err := s.cache.SetStepUpGrant(ctx, userID, sessionKey, StepUpGrantTTL); err != nil {
 		return 0, fmt.Errorf("store step-up grant: %w", err)
 	}

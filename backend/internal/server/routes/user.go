@@ -78,6 +78,13 @@ func RegisterUserRoutes(
 				passkeys.PATCH("/:id", h.Passkey.Rename)
 				passkeys.DELETE("/:id", h.Passkey.Delete)
 			}
+
+			stepUp := user.Group("/step-up")
+			{
+				stepUp.GET("/methods", h.Passkey.StepUpMethods)
+				stepUp.POST("/passkey/begin", h.Passkey.StepUpBegin)
+				stepUp.POST("/passkey/finish", h.Passkey.StepUpFinish)
+			}
 		}
 
 		// API Key管理

@@ -111,6 +111,19 @@ func MachineCredentialReason(c *gin.Context) (string, bool) {
 	}
 }
 
+// stepUpPasskeyChecker 抽象用户是否已绑定 Passkey 的检查（由 PasskeyService 实现）。
+type stepUpPasskeyChecker interface {
+	HasPasskeys(ctx context.Context, userID int64) (bool, error)
+}
+
+var globalStepUpPasskeyChecker stepUpPasskeyChecker
+
+// SetStepUpPasskeyChecker 注册全局 Passkey 因子检查器，使仅绑定 Passkey 或同时绑定
+// TOTP + Passkey 的用户均可任选其一完成 step-up 二次验证。
+func SetStepUpPasskeyChecker(checker stepUpPasskeyChecker) {
+	globalStepUpPasskeyChecker = checker
+}
+
 func enforceStepUp(c *gin.Context, grantChecker stepUpGrantChecker, userReader stepUpUserReader, settings stepUpSettingReader) bool {
 	// 功能开关关闭时直接放行（含 admin API key），恢复门控引入前的行为。
 	// settings 为 nil 时保持门控（fail-closed）：正常装配不会出现 nil。
@@ -135,9 +148,15 @@ func enforceStepUp(c *gin.Context, grantChecker stepUpGrantChecker, userReader s
 		AbortWithError(c, 500, "INTERNAL_ERROR", "Failed to load user")
 		return false
 	}
-	if !user.TotpEnabled {
+	hasPasskey := false
+	if globalStepUpPasskeyChecker != nil {
+		if ok, pkErr := globalStepUpPasskeyChecker.HasPasskeys(c.Request.Context(), subject.UserID); pkErr == nil {
+			hasPasskey = ok
+		}
+	}
+	if !user.TotpEnabled && !hasPasskey {
 		AbortWithError(c, 403, "STEP_UP_TOTP_NOT_ENABLED",
-			"This operation requires two-factor authentication; please enable TOTP first")
+			"This operation requires two-factor authentication; please enable TOTP or register a Passkey first")
 		return false
 	}
 
