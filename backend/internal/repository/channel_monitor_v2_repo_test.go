@@ -505,3 +505,55 @@ func TestChannelMonitorV2CatalogFilterClearsMultiSelectDimensions(t *testing.T) 
 	require.Equal(t, []int64{3, 4}, configuredChannelMonitorV2GroupIDs(catalog, cfg))
 	require.Equal(t, []int64{3}, configuredChannelMonitorV2GroupIDs(filter, cfg))
 }
+
+func TestChannelMonitorV2IncrementalSyncAndCacheOutlierFilterSQL(t *testing.T) {
+	require.Contains(t, channelMonitorV2FactSyncSQL, "IS DISTINCT FROM")
+	require.Contains(t, channelMonitorV2FactSyncSQL, "WHERE NOT EXISTS")
+	require.Contains(t, channelMonitorV2HistogramSyncSQL, "IS DISTINCT FROM")
+
+	require.Len(t, channelMonitorV2RollupSyncs, 4)
+	metricsSync := channelMonitorV2RollupSyncs[0].sql
+	for _, needle := range []string{
+		"cache_filtered_read_tokens",
+		"cache_filtered_total_tokens",
+		"PERCENTILE_CONT(0.50)",
+		"PERCENTILE_CONT(0.75)",
+		"IS DISTINCT FROM",
+		"WHERE NOT EXISTS",
+	} {
+		require.Contains(t, metricsSync, needle)
+	}
+}
+
+func TestChannelMonitorV2MetricAccumulatorUsesOutlierFilteredCacheRate(t *testing.T) {
+	acc := newMetricAccumulator()
+	// Raw cache rate is 50% (500 / 1000), while outlier-filtered is 85% (850 / 1000 -> e.g. 510 / 600).
+	acc.addFact(channelMonitorV2Fact{
+		Success:            10,
+		Input:              400,
+		Output:             200,
+		CacheCreation:      100,
+		CacheRead:          500,
+		CacheFilteredRead:  510,
+		CacheFilteredTotal: 600,
+	})
+	m := acc.metric(5, true)
+	require.InDelta(t, 0.85, m.CacheRate, 0.0001)
+	require.Equal(t, int64(510), m.CacheRateNumerator)
+	require.Equal(t, int64(600), m.CacheRateDenominator)
+	// Raw token totals remain untouched for exact TPM/TokenCount accounting.
+	require.Equal(t, int64(1200), m.TokenCount)
+	require.Equal(t, int64(500), m.CacheReadTokens)
+
+	// When filtered totals are zero (1m fact queries or fallback), raw cache rate is used.
+	rawAcc := newMetricAccumulator()
+	rawAcc.addFact(channelMonitorV2Fact{
+		Success:       10,
+		Input:         300,
+		CacheCreation: 100,
+		CacheRead:     600,
+	})
+	rawMetric := rawAcc.metric(5, false)
+	require.InDelta(t, 0.60, rawMetric.CacheRate, 0.0001)
+}
+
