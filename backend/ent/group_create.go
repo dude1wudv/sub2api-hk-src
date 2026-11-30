@@ -1047,6 +1047,20 @@ func (_c *GroupCreate) SetNillableProfitSafetyBuffer(v *float64) *GroupCreate {
 	return _c
 }
 
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (_c *GroupCreate) SetGrokModerationRefusalPrice(v float64) *GroupCreate {
+	_c.mutation.SetGrokModerationRefusalPrice(v)
+	return _c
+}
+
+// SetNillableGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableGrokModerationRefusalPrice(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetGrokModerationRefusalPrice(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *GroupCreate) AddAPIKeyIDs(ids ...int64) *GroupCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -1977,6 +1991,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ProfitSafetyBuffer(); ok {
 		_spec.SetField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
 		_node.ProfitSafetyBuffer = value
+	}
+	if value, ok := _c.mutation.GrokModerationRefusalPrice(); ok {
+		_spec.SetField(group.FieldGrokModerationRefusalPrice, field.TypeFloat64, value)
+		_node.GrokModerationRefusalPrice = &value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -3381,6 +3399,30 @@ func (u *GroupUpsert) UpdateProfitSafetyBuffer() *GroupUpsert {
 // AddProfitSafetyBuffer adds v to the "profit_safety_buffer" field.
 func (u *GroupUpsert) AddProfitSafetyBuffer(v float64) *GroupUpsert {
 	u.Add(group.FieldProfitSafetyBuffer, v)
+	return u
+}
+
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (u *GroupUpsert) SetGrokModerationRefusalPrice(v float64) *GroupUpsert {
+	u.Set(group.FieldGrokModerationRefusalPrice, v)
+	return u
+}
+
+// UpdateGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateGrokModerationRefusalPrice() *GroupUpsert {
+	u.SetExcluded(group.FieldGrokModerationRefusalPrice)
+	return u
+}
+
+// AddGrokModerationRefusalPrice adds v to the "grok_moderation_refusal_price" field.
+func (u *GroupUpsert) AddGrokModerationRefusalPrice(v float64) *GroupUpsert {
+	u.Add(group.FieldGrokModerationRefusalPrice, v)
+	return u
+}
+
+// ClearGrokModerationRefusalPrice clears the value of the "grok_moderation_refusal_price" field.
+func (u *GroupUpsert) ClearGrokModerationRefusalPrice() *GroupUpsert {
+	u.SetNull(group.FieldGrokModerationRefusalPrice)
 	return u
 }
 
@@ -4850,6 +4892,34 @@ func (u *GroupUpsertOne) AddProfitSafetyBuffer(v float64) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateProfitSafetyBuffer() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateProfitSafetyBuffer()
+	})
+}
+
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (u *GroupUpsertOne) SetGrokModerationRefusalPrice(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetGrokModerationRefusalPrice(v)
+	})
+}
+
+// AddGrokModerationRefusalPrice adds v to the "grok_moderation_refusal_price" field.
+func (u *GroupUpsertOne) AddGrokModerationRefusalPrice(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddGrokModerationRefusalPrice(v)
+	})
+}
+
+// UpdateGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateGrokModerationRefusalPrice() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateGrokModerationRefusalPrice()
+	})
+}
+
+// ClearGrokModerationRefusalPrice clears the value of the "grok_moderation_refusal_price" field.
+func (u *GroupUpsertOne) ClearGrokModerationRefusalPrice() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearGrokModerationRefusalPrice()
 	})
 }
 
@@ -6485,6 +6555,34 @@ func (u *GroupUpsertBulk) AddProfitSafetyBuffer(v float64) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateProfitSafetyBuffer() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateProfitSafetyBuffer()
+	})
+}
+
+// SetGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field.
+func (u *GroupUpsertBulk) SetGrokModerationRefusalPrice(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetGrokModerationRefusalPrice(v)
+	})
+}
+
+// AddGrokModerationRefusalPrice adds v to the "grok_moderation_refusal_price" field.
+func (u *GroupUpsertBulk) AddGrokModerationRefusalPrice(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddGrokModerationRefusalPrice(v)
+	})
+}
+
+// UpdateGrokModerationRefusalPrice sets the "grok_moderation_refusal_price" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateGrokModerationRefusalPrice() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateGrokModerationRefusalPrice()
+	})
+}
+
+// ClearGrokModerationRefusalPrice clears the value of the "grok_moderation_refusal_price" field.
+func (u *GroupUpsertBulk) ClearGrokModerationRefusalPrice() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearGrokModerationRefusalPrice()
 	})
 }
 

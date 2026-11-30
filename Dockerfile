@@ -45,6 +45,8 @@ COPY charity-web/package.json charity-web/pnpm-lock.yaml /app/charity-web/
 RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/store \
     cd /app/charity-web && pnpm install --frozen-lockfile --prefer-offline
 COPY charity-web/ /app/charity-web/
+COPY frontend/src/components/docs/ /app/frontend/src/components/docs/
+COPY frontend/src/components/icons/Icon.vue /app/frontend/src/components/icons/Icon.vue
 RUN cd /app/charity-web && pnpm run build
 
 # Copy frontend source and build.

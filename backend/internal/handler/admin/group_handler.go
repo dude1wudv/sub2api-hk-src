@@ -41,6 +41,17 @@ func (h *GroupHandler) GetLiveCapability(c *gin.Context) {
 	response.Success(c, result)
 }
 
+// optionalPrice distinguishes omitted, null, and numeric updates.
+type optionalPrice struct {
+	set   bool
+	value *float64
+}
+
+func (f *optionalPrice) UnmarshalJSON(data []byte) error {
+	f.set = true
+	return json.Unmarshal(data, &f.value)
+}
+
 type optionalLimitField struct {
 	set   bool
 	value *float64
@@ -229,6 +240,7 @@ type CreateGroupRequest struct {
 	AudioRealtimePricePerMin        *float64                           `json:"audio_realtime_price_per_min"`
 	AudioTtsPricePerMillionChars    *float64                           `json:"audio_tts_price_per_million_chars"`
 	AudioSttPricePerHour            *float64                           `json:"audio_stt_price_per_hour"`
+	GrokModerationRefusalPrice      *float64                           `json:"grok_moderation_refusal_price"`
 	ClaudeCodeOnly                  bool                               `json:"claude_code_only"`
 	FallbackGroupID                 *int64                             `json:"fallback_group_id"`
 	FallbackGroupIDOnInvalidRequest *int64                             `json:"fallback_group_id_on_invalid_request"`
@@ -311,6 +323,7 @@ type UpdateGroupRequest struct {
 	AudioRealtimePricePerMin        *float64                           `json:"audio_realtime_price_per_min"`
 	AudioTtsPricePerMillionChars    *float64                           `json:"audio_tts_price_per_million_chars"`
 	AudioSttPricePerHour            *float64                           `json:"audio_stt_price_per_hour"`
+	GrokModerationRefusalPrice      optionalPrice                      `json:"grok_moderation_refusal_price"`
 	ClaudeCodeOnly                  *bool                              `json:"claude_code_only"`
 	FallbackGroupID                 *int64                             `json:"fallback_group_id"`
 	FallbackGroupIDOnInvalidRequest *int64                             `json:"fallback_group_id_on_invalid_request"`
@@ -722,6 +735,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		AudioRealtimePricePerMin:        req.AudioRealtimePricePerMin,
 		AudioTTSPricePerMillionChars:    req.AudioTtsPricePerMillionChars,
 		AudioSTTPricePerHour:            req.AudioSttPricePerHour,
+		GrokModerationRefusalPrice:      req.GrokModerationRefusalPrice,
 		ClaudeCodeOnly:                  req.ClaudeCodeOnly,
 		FallbackGroupID:                 req.FallbackGroupID,
 		FallbackGroupIDOnInvalidRequest: req.FallbackGroupIDOnInvalidRequest,
@@ -876,6 +890,8 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		AudioRealtimePricePerMin:        req.AudioRealtimePricePerMin,
 		AudioTTSPricePerMillionChars:    req.AudioTtsPricePerMillionChars,
 		AudioSTTPricePerHour:            req.AudioSttPricePerHour,
+		GrokModerationRefusalPrice:      req.GrokModerationRefusalPrice.value,
+		ClearGrokModerationRefusalPrice: req.GrokModerationRefusalPrice.set && req.GrokModerationRefusalPrice.value == nil,
 		ClaudeCodeOnly:                  req.ClaudeCodeOnly,
 		FallbackGroupID:                 req.FallbackGroupID,
 		FallbackGroupIDOnInvalidRequest: req.FallbackGroupIDOnInvalidRequest,

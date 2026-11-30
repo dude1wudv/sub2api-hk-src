@@ -389,6 +389,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useCharityTheme } from './useCharityTheme'
 import {
   fetchCharityOverview,
   lookupCharityKeyStatus,
@@ -418,7 +419,7 @@ const lookupInput = ref('')
 const lookupLoading = ref(false)
 const lookupResult = ref<CharityKeyLookupResult | null>(null)
 const toastMessage = ref('')
-const theme = ref<'light' | 'dark'>('light')
+const { theme, toggleTheme } = useCharityTheme()
 
 let countdownTimer: number | null = null
 let toastTimer: number | null = null
@@ -463,20 +464,6 @@ function showToast(msg: string) {
   toastTimer = window.setTimeout(() => {
     toastMessage.value = ''
   }, 2400)
-}
-
-function applyTheme(next: 'light' | 'dark') {
-  theme.value = next
-  document.documentElement.dataset.theme = next
-  try {
-    window.localStorage.setItem('charity_theme', next)
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function toggleTheme() {
-  applyTheme(theme.value === 'dark' ? 'light' : 'dark')
 }
 
 function toggleReveal(id: number) {
@@ -552,16 +539,6 @@ async function handleLookupKey() {
 }
 
 onMounted(() => {
-  try {
-    const saved = window.localStorage.getItem('charity_theme')
-    if (saved === 'dark' || saved === 'light') {
-      applyTheme(saved)
-    } else if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-      applyTheme('dark')
-    }
-  } catch {
-    // ignore
-  }
   void loadOverview()
   countdownTimer = window.setInterval(() => {
     if (remainingSeconds.value > 0) {

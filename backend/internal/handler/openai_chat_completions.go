@@ -270,7 +270,8 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		if service.GetOpsCyberPolicy(c) != nil {
 			cyberBlockBodyChat = body
 		}
-		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, cyberBlockBodyChat, clientRequestedUsageFields(c, channelMapping, reqModel, ""), service.HashUsageRequestPayload(body))
+		refusal := service.GrokSafetyRefusalUsage(c, reqModel, reqStream)
+		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil && refusal == nil, cyberBlockBodyChat, clientRequestedUsageFields(c, channelMapping, reqModel, ""), service.HashUsageRequestPayload(body))
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
@@ -325,6 +326,13 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 					).Error("openai_chat_completions.record_usage_failed", zap.Error(err))
 				}
 			})
+		}
+		if refusal != nil {
+			submitChatUsage(refusal)
+			if err != nil && !service.IsResponseCommitted(c) && !openAIForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err) {
+				h.handleStreamingAwareError(c, http.StatusForbidden, "invalid_request_error", "Request blocked by Grok safety policy", streamStarted)
+			}
+			return
 		}
 		if err != nil {
 			if result != nil && result.ImageCount > 0 {

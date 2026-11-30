@@ -36,6 +36,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '351_charity_pool.sql': 'c4ae06dc27a694e45fc5e38126c418809e7e21685031467e3ff1857d348c3535',
     '352_channel_monitor_v2_cache_outlier_filter.sql': '9816a26a04d673d4e88faccd11d6db514f5f1583178b46c5fd80e38f3b84adbb',
     '353_group_daily_reset_mode.sql': '5b8a1a356068ef8aafb76cd4001c7a68f55840f6d98f2d10b0465b486d26b2e8',
+    '354_group_grok_moderation_refusal_price.sql': 'db2d3a84db5f23d6a54bc20c484289ff6400fc70ea8d68642de6daf4ca3cb545',
 }
 
 

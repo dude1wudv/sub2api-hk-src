@@ -939,6 +939,10 @@ export default {
         finalPricePreview: '最终每秒价格预览',
         notConfigured: '未配置'
       },
+      grokModerationRefusalPricing: {
+        label: 'Grok 安全拒答收费（美元/次）',
+        hint: '适用于 Grok 文本接口明确返回的安全拒绝。留空默认扣 $0.10，填 0 关闭，填正数设置每次固定费用。'
+      },
       explicitPricing: {
         title: 'Grok 搜索与 Voice 定价',
         description: '分组级 web_search（每千次）与 Voice realtime / TTS / STT 单价（USD）。留空表示未配置。',

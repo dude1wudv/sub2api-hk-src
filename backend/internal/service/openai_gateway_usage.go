@@ -198,6 +198,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	apiKey := input.APIKey
 	user := input.User
 	account := input.Account
+	if result.GrokSafetyRefusal && (account == nil || !account.IsGrok() || grokSafetyRefusalPrice(apiKey.Group) == 0) {
+		return nil
+	}
 	subscription := input.Subscription
 	billingAccount, err := resolveCredentialAccount(ctx, s.accountRepo, account)
 	if err != nil {
@@ -363,7 +366,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 
 	// Determine billing type
-	isSubscriptionBilling := subscription != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
+	isSubscriptionBilling := !result.GrokSafetyRefusal && subscription != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
 	billingType := BillingTypeBalance
 	if isSubscriptionBilling {
 		billingType = BillingTypeSubscription
@@ -474,7 +477,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.ActualCost = cost.ActualCost
 		usageLog.LongContextBillingApplied = cost.LongContextBillingApplied
 	}
-	if result.chatAuxiliaryOnly {
+	if result.GrokSafetyRefusal || result.chatAuxiliaryOnly {
 		usageLog.RateMultiplier = 1
 	} else if result.DeepSeekToolKind != "" {
 		usageLog.RateMultiplier = 1
@@ -536,7 +539,10 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	// model rules cannot turn an empty result into a charge (or reprice a
 	// successful call).  The dashboard still applies AccountRateMultiplier to
 	// this baseline in the existing way.
-	if result.chatAuxiliaryOnly || result.DeepSeekToolKind != "" {
+	if result.GrokSafetyRefusal {
+		statsCost := 0.0
+		usageLog.AccountStatsCost = &statsCost
+	} else if result.chatAuxiliaryOnly || result.DeepSeekToolKind != "" {
 		statsCost := 0.0
 		if cost != nil {
 			statsCost = cost.TotalCost
@@ -666,6 +672,10 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 	upstreamPlatforms ...string,
 ) (*CostBreakdown, error) {
 	billingModel := firstUsageBillingModel(billingModels)
+	if result != nil && result.GrokSafetyRefusal {
+		amount := grokSafetyRefusalPrice(apiKey.Group)
+		return &CostBreakdown{TotalCost: amount, ActualCost: amount, BillingMode: string(BillingModePerRequest)}, nil
+	}
 	multiplier = groupModelRateMultiplier(apiKey.Group, billingModel, multiplier)
 	if result != nil && result.chatAuxiliaryOnly {
 		if result.ChatAuxiliaryUsage == nil {

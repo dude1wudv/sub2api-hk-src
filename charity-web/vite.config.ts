@@ -15,6 +15,10 @@ export default defineConfig({
       }
     }
   ],
+  resolve: {
+    alias: { '@docs': resolve(__dirname, '../frontend/src/components/docs') },
+    dedupe: ['vue']
+  },
   base: '/',
   build: {
     outDir,
@@ -23,6 +27,7 @@ export default defineConfig({
   },
   server: {
     port: 5175,
+    fs: { allow: [__dirname, resolve(__dirname, '../frontend/src/components')] },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8080',

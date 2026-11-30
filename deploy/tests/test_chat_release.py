@@ -55,6 +55,15 @@ class ChatReleaseTests(unittest.TestCase):
         added = {migration: release.migration_checksum(source.read_bytes())}
         self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
 
+    def test_grok_fee_migration_is_allowed_for_webhook_release(self):
+        migration = '354_group_grok_moderation_refusal_price.sql'
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration
+        before = {'353_group_daily_reset_mode.sql': 'previous'}
+        added = {migration: release.migration_checksum(source.read_bytes())}
+        self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, migration: 'modified'})
+
     def test_chat_retry_reuses_preapplied_chat_checksums_without_db_rollback(self):
         source_old = {'001_initial.sql': 'a'}
         previous_failed = {**source_old, '002_user_chat.sql': 'b'}

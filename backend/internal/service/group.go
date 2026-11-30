@@ -82,6 +82,10 @@ type Group struct {
 	AudioTTSPricePerMillionChars *float64
 	AudioSTTPricePerHour         *float64
 
+	GrokModerationRefusalPrice *float64 `json:"grok_moderation_refusal_price"`
+	// Write the nullable price only when the update explicitly supplied it.
+	GrokModerationRefusalPriceChanged bool `json:"-"`
+
 	// ModelPricing overrides channel and built-in prices for matching models.
 	// Token intervals are selected only when LongContextPricingEnabled is true.
 	LongContextPricingEnabled bool

@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"testing"
 
@@ -2544,4 +2545,52 @@ func TestAdminService_UpdateGroup_ForceOpenAIUltrafast(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, repo.updated.ForceOpenAIUltrafast)
 	})
+}
+
+func TestAdminServiceGrokModerationRefusalPrice(t *testing.T) {
+	ctx := context.Background()
+	custom, zero := 0.12500001, 0.0
+	maximum := float64(maxGrokModerationRefusalPrice)
+	for _, price := range []*float64{nil, &zero, &custom, &maximum} {
+		repo := &groupRepoStubForAdmin{}
+		svc := &adminServiceImpl{groupRepo: repo}
+		group, err := svc.CreateGroup(ctx, &CreateGroupInput{
+			Name: "grok", Platform: PlatformGrok, RateMultiplier: 1, GrokModerationRefusalPrice: price,
+		})
+		require.NoError(t, err)
+		require.Equal(t, price, group.GrokModerationRefusalPrice)
+		require.Equal(t, price, repo.created.GrokModerationRefusalPrice)
+	}
+
+	for _, test := range []struct {
+		name    string
+		input   UpdateGroupInput
+		price   *float64
+		changed bool
+	}{
+		{name: "omitted", price: &custom},
+		{name: "null", input: UpdateGroupInput{ClearGrokModerationRefusalPrice: true}, changed: true},
+		{name: "zero", input: UpdateGroupInput{GrokModerationRefusalPrice: &zero}, price: &zero, changed: true},
+		{name: "custom", input: UpdateGroupInput{GrokModerationRefusalPrice: &custom}, price: &custom, changed: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := &groupRepoStubForAdmin{getByID: &Group{ID: 1, Platform: PlatformGrok, GrokModerationRefusalPrice: &custom}}
+			svc := &adminServiceImpl{groupRepo: repo}
+			group, err := svc.UpdateGroup(ctx, 1, &test.input)
+			require.NoError(t, err)
+			require.Equal(t, test.price, group.GrokModerationRefusalPrice)
+			require.Equal(t, test.changed, repo.updated.GrokModerationRefusalPriceChanged)
+		})
+	}
+
+	for _, price := range []float64{-0.01, 0.123456789, 0.000000001, maxGrokModerationRefusalPrice + 1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		repo := &groupRepoStubForAdmin{getByID: &Group{ID: 1, Platform: PlatformGrok}}
+		svc := &adminServiceImpl{groupRepo: repo}
+		_, err := svc.CreateGroup(ctx, &CreateGroupInput{GrokModerationRefusalPrice: &price})
+		require.Equal(t, http.StatusBadRequest, infraerrors.Code(err))
+		_, err = svc.UpdateGroup(ctx, 1, &UpdateGroupInput{GrokModerationRefusalPrice: &price})
+		require.Equal(t, http.StatusBadRequest, infraerrors.Code(err))
+		require.Nil(t, repo.created)
+		require.Nil(t, repo.updated)
+	}
 }

@@ -930,7 +930,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		if service.GetOpsCyberPolicy(c) != nil {
 			cyberBlockBodyHTTP = sessionHashBody
 		}
-		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, cyberBlockBodyHTTP, clientRequestedUsageFields(c, channelMapping, reqModel, ""), service.HashUsageRequestPayload(body))
+		refusal := service.GrokSafetyRefusalUsage(c, reqModel, reqStream)
+		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil && refusal == nil, cyberBlockBodyHTTP, clientRequestedUsageFields(c, channelMapping, reqModel, ""), service.HashUsageRequestPayload(body))
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -987,6 +988,13 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					).Error("openai.record_usage_failed", zap.Error(err))
 				}
 			})
+		}
+		if refusal != nil {
+			submitResponsesUsage(refusal)
+			if err != nil && !service.IsResponseCommitted(c) && !openAIForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err) {
+				h.handleStreamingAwareError(c, http.StatusForbidden, "invalid_request_error", "Request blocked by Grok safety policy", streamStarted)
+			}
+			return
 		}
 		if err != nil {
 			if result != nil && result.ClientDisconnect {
@@ -1554,7 +1562,8 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		if service.GetOpsCyberPolicy(c) != nil {
 			cyberBlockBodyMsg = body
 		}
-		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, cyberBlockBodyMsg, clientRequestedUsageFields(c, channelMappingMsg, reqModel, ""), service.HashUsageRequestPayload(body))
+		refusal := service.GrokSafetyRefusalUsage(c, reqModel, reqStream)
+		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil && refusal == nil, cyberBlockBodyMsg, clientRequestedUsageFields(c, channelMappingMsg, reqModel, ""), service.HashUsageRequestPayload(body))
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -1611,6 +1620,13 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 					).Error("openai_messages.record_usage_failed", zap.Error(err))
 				}
 			})
+		}
+		if refusal != nil {
+			submitMessagesUsage(refusal)
+			if err != nil && !service.IsResponseCommitted(c) && !openAIForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err) {
+				h.anthropicStreamingAwareError(c, http.StatusForbidden, "invalid_request_error", "Request blocked by Grok safety policy", streamStarted)
+			}
+			return
 		}
 		if err != nil {
 			if result != nil && result.ImageCount > 0 {
@@ -3376,6 +3392,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				// 避免同一逻辑 turn 换号后重复落风控。CyberBlocked 必须在 submit 前
 				// 同步预捕获（task 闭包由 worker 池异步执行，届时 mark 已清除）。
 				defer func() {
+					service.ClearGrokSafetyRefusal(c)
 					clearCyberPolicyAttemptState(c, !cyberBlockPendingAfterFailover)
 				}()
 				releaseTurnSlots()
@@ -3400,14 +3417,23 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				turnUsageFields := turnMapping.ToUsageFields(turnRequestedModel, turnUpstreamModel)
 				cyberMarked := service.GetOpsCyberPolicy(c) != nil
-				h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, turnRequestedModel, turnErr != nil, cyberBlockBody, turnUsageFields, requestPayloadHash)
+				refusal := service.GrokSafetyRefusalUsage(c, turnRequestedModel, true)
+				h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, turnRequestedModel, turnErr != nil && refusal == nil, cyberBlockBody, turnUsageFields, requestPayloadHash)
 				cyberBlockedThisConn, cyberBlockPendingAfterFailover = advanceOpenAIWSCyberBlockState(
 					cyberBlockedThisConn,
 					cyberBlockPendingAfterFailover,
 					cyberMarked && !h.cyberPolicyLogOnly(c, apiKey),
 					turnErr,
 				)
-				if turnErr != nil {
+				if refusal != nil {
+					requestID, _ := c.Request.Context().Value(ctxkey.RequestID).(string)
+					if requestID == "" {
+						requestID = uuid.NewString()
+					}
+					refusal.RequestID = fmt.Sprintf("grok-refusal:%s:%d", requestID, turn)
+					refusal.OpenAIWSMode = true
+					result = refusal
+				} else if turnErr != nil {
 					if result == nil || (result.ImageCount <= 0 && result.Usage.InputTokens == 0 && result.Usage.OutputTokens == 0 && result.Usage.CacheReadInputTokens == 0 && result.Usage.CacheCreationInputTokens == 0) {
 						return
 					}
@@ -3440,7 +3466,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				if scheduleModel == "" {
 					scheduleModel = turnRequestedModel
 				}
-				h.gatewayService.ReportOpenAIAccountScheduleResult(account, scheduleModel, openAIForwardSucceededForScheduling(result), result.FirstTokenMs)
+				if refusal == nil {
+					h.gatewayService.ReportOpenAIAccountScheduleResult(account, scheduleModel, openAIForwardSucceededForScheduling(result), result.FirstTokenMs)
+				}
 				inboundEndpoint := GetInboundEndpoint(c)
 				upstreamEndpoint := resolveOpenAIUpstreamEndpoint(c, account, result)
 				quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
@@ -3759,7 +3787,7 @@ func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, tas
 func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Context, result *service.OpenAIForwardResult, task service.UsageRecordTask) {
 	// Money-critical bills never drop on pool overflow: media, search surcharge, voice.
 	if result != nil && (result.ImageCount > 0 || result.VideoCount > 0 ||
-		result.SearchCount > 0 || result.WebSearchCalls > 0 || result.DeepSeekToolKind != "" || result.AudioUsage != nil || result.ChatAuxiliaryUsage != nil) {
+		result.SearchCount > 0 || result.WebSearchCalls > 0 || result.DeepSeekToolKind != "" || result.AudioUsage != nil || result.ChatAuxiliaryUsage != nil || result.GrokSafetyRefusal) {
 		h.submitMandatoryUsageRecordTask(parent, task)
 		return
 	}

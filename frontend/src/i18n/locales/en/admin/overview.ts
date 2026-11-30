@@ -942,6 +942,10 @@ export default {
         finalPricePreview: 'Final per-second price preview',
         notConfigured: 'Not configured'
       },
+      grokModerationRefusalPricing: {
+        label: 'Grok safety refusal charge (USD per request)',
+        hint: 'Applies to explicit safety refusals from Grok text endpoints. Leave it blank for the $0.10 default, enter 0 to disable it, or enter a positive amount for a fixed charge.'
+      },
       explicitPricing: {
         title: 'Grok Search & Voice Pricing',
         description: 'Optional per-group prices for web_search (per 1k calls) and Voice realtime / TTS / STT (USD). Leave empty if unused.',

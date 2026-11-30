@@ -170,6 +170,8 @@ const (
 	FieldProfitMinMargin = "profit_min_margin"
 	// FieldProfitSafetyBuffer holds the string denoting the profit_safety_buffer field in the database.
 	FieldProfitSafetyBuffer = "profit_safety_buffer"
+	// FieldGrokModerationRefusalPrice holds the string denoting the grok_moderation_refusal_price field in the database.
+	FieldGrokModerationRefusalPrice = "grok_moderation_refusal_price"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -340,6 +342,7 @@ var Columns = []string{
 	FieldProfitControlEnabled,
 	FieldProfitMinMargin,
 	FieldProfitSafetyBuffer,
+	FieldGrokModerationRefusalPrice,
 }
 
 var (
@@ -844,6 +847,11 @@ func ByProfitMinMargin(opts ...sql.OrderTermOption) OrderOption {
 // ByProfitSafetyBuffer orders the results by the profit_safety_buffer field.
 func ByProfitSafetyBuffer(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProfitSafetyBuffer, opts...).ToFunc()
+}
+
+// ByGrokModerationRefusalPrice orders the results by the grok_moderation_refusal_price field.
+func ByGrokModerationRefusalPrice(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldGrokModerationRefusalPrice, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

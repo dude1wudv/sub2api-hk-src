@@ -48,3 +48,24 @@ func TestAPIKeyAuthSnapshotGroupPricingRoundtrip(t *testing.T) {
 	require.InDelta(t, inputPrice, resolved.BasePricing.InputPricePerToken, 1e-12)
 	require.InDelta(t, outputPrice, resolved.BasePricing.OutputPricePerToken, 1e-12)
 }
+
+func TestAPIKeyAuthSnapshotGrokModerationRefusalPriceRoundtrip(t *testing.T) {
+	groupID := int64(50)
+	zero, custom := 0.0, 0.125
+	for _, price := range []*float64{nil, &zero, &custom} {
+		apiKey := &APIKey{
+			ID: 82, UserID: 40, GroupID: &groupID, Key: "sk-refusal-price-roundtrip", Status: StatusActive,
+			User:  &User{ID: 40, Status: StatusActive},
+			Group: &Group{ID: groupID, Platform: PlatformGrok, Status: StatusActive, GrokModerationRefusalPrice: price},
+		}
+		svc := &APIKeyService{}
+		payload, err := json.Marshal(&APIKeyAuthCacheEntry{Snapshot: svc.snapshotFromAPIKey(context.Background(), apiKey)})
+		require.NoError(t, err)
+		var cached APIKeyAuthCacheEntry
+		require.NoError(t, json.Unmarshal(payload, &cached))
+		materialized, used, err := svc.applyAuthCacheEntry(apiKey.Key, &cached)
+		require.NoError(t, err)
+		require.True(t, used)
+		require.Equal(t, price, materialized.Group.GrokModerationRefusalPrice)
+	}
+}

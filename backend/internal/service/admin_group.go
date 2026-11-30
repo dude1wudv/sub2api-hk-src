@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -395,12 +396,29 @@ func normalizeUpdateGroupInputForSimpleMode(input *UpdateGroupInput) {
 	*input = UpdateGroupInput{Name: input.Name, Description: input.Description, I18n: input.I18n}
 }
 
+// Usage logs store each fee in NUMERIC(20,10). This whole-dollar bound also
+// keeps the fee within int64 when the charity cache scales it by 1e8.
+const maxGrokModerationRefusalPrice = 9_999_999_999
+
+func validateGrokModerationRefusalPrice(price *float64) error {
+	if price == nil {
+		return nil
+	}
+	if math.IsNaN(*price) || *price < 0 || *price > maxGrokModerationRefusalPrice || QuantizeUsageBillingAmount(*price) != *price {
+		return infraerrors.BadRequest("INVALID_GROK_MODERATION_REFUSAL_PRICE", "grok_moderation_refusal_price must be between 0 and 9999999999 with at most 8 decimal places")
+	}
+	return nil
+}
+
 func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupInput) (*Group, error) {
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && NormalizeGroupPlatform(input.Platform) == PlatformComposite {
 		return nil, infraerrors.BadRequest("SIMPLE_MODE_GROUP_NOT_BINDABLE", "composite groups are not supported in simple mode")
 	}
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
 		normalizeCreateGroupInputForSimpleMode(input)
+	}
+	if err := validateGrokModerationRefusalPrice(input.GrokModerationRefusalPrice); err != nil {
+		return nil, err
 	}
 	if input.RateMultiplier <= 0 {
 		return nil, errors.New("rate_multiplier must be > 0")
@@ -634,6 +652,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		AudioRealtimePricePerMin:        audioRealtimePricePerMin,
 		AudioTTSPricePerMillionChars:    audioTTSPricePerMillionChars,
 		AudioSTTPricePerHour:            audioSTTPricePerHour,
+		GrokModerationRefusalPrice:      input.GrokModerationRefusalPrice,
 		ClaudeCodeOnly:                  input.ClaudeCodeOnly,
 		FallbackGroupID:                 input.FallbackGroupID,
 		FallbackGroupIDOnInvalidRequest: fallbackOnInvalidRequest,
@@ -803,6 +822,10 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
 		normalizeUpdateGroupInputForSimpleMode(input)
+	}
+
+	if err := validateGrokModerationRefusalPrice(input.GrokModerationRefusalPrice); err != nil {
+		return nil, err
 	}
 
 	// 渠道缓存里存了 groupID → platform 的映射，改了平台要让它失效（见函数末尾）
@@ -1006,6 +1029,12 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.AudioSTTPricePerHour != nil {
 		group.AudioSTTPricePerHour = normalizePrice(input.AudioSTTPricePerHour)
 	}
+	if input.ClearGrokModerationRefusalPrice {
+		group.GrokModerationRefusalPrice = nil
+	} else if input.GrokModerationRefusalPrice != nil {
+		group.GrokModerationRefusalPrice = input.GrokModerationRefusalPrice
+	}
+	group.GrokModerationRefusalPriceChanged = input.ClearGrokModerationRefusalPrice || input.GrokModerationRefusalPrice != nil
 
 	// Claude Code 客户端限制
 	if input.ClaudeCodeOnly != nil {
