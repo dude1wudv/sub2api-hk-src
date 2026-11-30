@@ -1,0 +1,479 @@
+package service
+
+import (
+	"encoding/binary"
+	"strings"
+	"unicode/utf8"
+	"unsafe"
+)
+
+// Pure-Go (CGO_ENABLED=0) zero-allocation JSON shallow scanner and fast RFC 8259
+// validator used by request pre-rewrite probes and BodyTop top-level indexing.
+//
+// The contract is one-sided: a shallow probe may report "maybe" (ok=false) for
+// constructs it does not interpret directly (escapes, non-ASCII, malformed text,
+// duplicate keys), falling back to the standard decoder, but must never report
+// "no change" when the full decoder would rewrite the payload.
+
+// jsonView returns b as a read-only string without copying.
+func jsonView(b []byte) string {
+	return unsafe.String(unsafe.SliceData(b), len(b))
+}
+
+func skipJSONWhitespace(body []byte, i int) int {
+	for i < len(body) {
+		switch body[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func jsonSkipSpace(s string, i int) int {
+	for i < len(s) {
+		switch s[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+// jsonSkipString skips the string whose opening quote is s[i]. It returns the
+// index just past the closing quote and whether the content holds a backslash.
+func jsonSkipString(s string, i int) (end int, esc bool, ok bool) {
+	start := i + 1
+	j := start
+	for {
+		k := strings.IndexByte(s[j:], '"')
+		if k < 0 {
+			return len(s), esc, false
+		}
+		q := j + k
+		backslashes := 0
+		for p := q - 1; p >= start && s[p] == '\\'; p-- {
+			backslashes++
+		}
+		if backslashes&1 == 0 {
+			if !esc {
+				esc = strings.IndexByte(s[start:q], '\\') >= 0
+			}
+			return q + 1, esc, true
+		}
+		esc = true
+		j = q + 1
+	}
+}
+
+// jsonSkipValue returns the end of the JSON value starting at or after s[i].
+func jsonSkipValue(s string, i int) (end int, ok bool) {
+	i = jsonSkipSpace(s, i)
+	if i >= len(s) {
+		return i, false
+	}
+	switch s[i] {
+	case '"':
+		end, _, ok = jsonSkipString(s, i)
+		return end, ok
+	case '{', '[':
+		depth := 0
+		for i < len(s) {
+			switch s[i] {
+			case '"':
+				end, _, ok = jsonSkipString(s, i)
+				if !ok {
+					return end, false
+				}
+				i = end
+				continue
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return i + 1, true
+				}
+			}
+			i++
+		}
+		return i, false
+	}
+	j := i
+	for j < len(s) {
+		switch s[j] {
+		case ',', '}', ']', ' ', '\t', '\n', '\r':
+			return j, j > i
+		}
+		j++
+	}
+	return j, j > i
+}
+
+// jsonForEachElement calls fn with the raw text of every element of the array s.
+func jsonForEachElement(s string, fn func(elem string) bool) bool {
+	i := jsonSkipSpace(s, 0)
+	if i >= len(s) || s[i] != '[' {
+		return false
+	}
+	i++
+	for {
+		i = jsonSkipSpace(s, i)
+		if i >= len(s) {
+			return false
+		}
+		switch s[i] {
+		case ']':
+			return true
+		case ',':
+			i++
+			continue
+		}
+		end, ok := jsonSkipValue(s, i)
+		if !ok {
+			return false
+		}
+		if !fn(s[i:end]) {
+			return true
+		}
+		i = end
+	}
+}
+
+// jsonForEachMember calls fn with the raw key text (without quotes) and raw
+// value text of every member of object s. Returns false on malformed JSON or
+// escaped keys.
+func jsonForEachMember(s string, fn func(key, val string) bool) bool {
+	i := jsonSkipSpace(s, 0)
+	if i >= len(s) || s[i] != '{' {
+		return false
+	}
+	i++
+	for {
+		i = jsonSkipSpace(s, i)
+		if i >= len(s) {
+			return false
+		}
+		switch s[i] {
+		case '}':
+			return true
+		case ',':
+			i++
+			continue
+		case '"':
+		default:
+			return false
+		}
+		end, esc, ok := jsonSkipString(s, i)
+		if !ok || esc {
+			return false
+		}
+		key := s[i+1 : end-1]
+		i = jsonSkipSpace(s, end)
+		if i >= len(s) || s[i] != ':' {
+			return false
+		}
+		i = jsonSkipSpace(s, i+1)
+		vend, ok := jsonSkipValue(s, i)
+		if !ok {
+			return false
+		}
+		if !fn(key, s[i:vend]) {
+			return true
+		}
+		i = vend
+	}
+}
+
+// jsonPlainString interprets a raw JSON value as a plain ASCII string without escapes.
+func jsonPlainString(val string) (s string, ok bool) {
+	if val == "" || val[0] != '"' {
+		return "", true
+	}
+	if len(val) < 2 || val[len(val)-1] != '"' {
+		return "", false
+	}
+	s = val[1 : len(val)-1]
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' || s[i] >= utf8.RuneSelf {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+// jsonMaxDepth matches encoding/json's nesting limit.
+const jsonMaxDepth = 10000
+
+var jsonStringClass = func() (t [256]uint8) {
+	for i := 0; i < 0x20; i++ {
+		t[i] = 3
+	}
+	t['"'] = 1
+	t['\\'] = 2
+	return
+}()
+
+// validJSON is a fast pure-Go RFC 8259 validator matching encoding/json.Valid.
+func validJSON(b []byte) bool {
+	n := len(b)
+	var stackBuf [64]byte
+	stack := stackBuf[:0]
+	const (
+		sValue = iota
+		sObjFirst
+		sKey
+		sColon
+		sArrFirst
+		sAfter
+	)
+	state := sValue
+	i := 0
+	for {
+		for i < n {
+			c := b[i]
+			if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+				break
+			}
+			i++
+		}
+		if i >= n {
+			return state == sAfter && len(stack) == 0
+		}
+		c := b[i]
+		switch state {
+		case sValue:
+			switch {
+			case c == '{':
+				if len(stack) >= jsonMaxDepth {
+					return false
+				}
+				stack = append(stack, '{')
+				i++
+				state = sObjFirst
+			case c == '[':
+				if len(stack) >= jsonMaxDepth {
+					return false
+				}
+				stack = append(stack, '[')
+				i++
+				state = sArrFirst
+			case c == '"':
+				var ok bool
+				if i, ok = validJSONString(b, i+1); !ok {
+					return false
+				}
+				state = sAfter
+			case c == '-' || (c >= '0' && c <= '9'):
+				var ok bool
+				if i, ok = validJSONNumber(b, i); !ok {
+					return false
+				}
+				state = sAfter
+			case c == 't':
+				if !validJSONLiteral(b, i, "true") {
+					return false
+				}
+				i += 4
+				state = sAfter
+			case c == 'f':
+				if !validJSONLiteral(b, i, "false") {
+					return false
+				}
+				i += 5
+				state = sAfter
+			case c == 'n':
+				if !validJSONLiteral(b, i, "null") {
+					return false
+				}
+				i += 4
+				state = sAfter
+			default:
+				return false
+			}
+		case sObjFirst:
+			switch c {
+			case '}':
+				stack = stack[:len(stack)-1]
+				i++
+				state = sAfter
+			case '"':
+				var ok bool
+				if i, ok = validJSONString(b, i+1); !ok {
+					return false
+				}
+				state = sColon
+			default:
+				return false
+			}
+		case sKey:
+			if c != '"' {
+				return false
+			}
+			var ok bool
+			if i, ok = validJSONString(b, i+1); !ok {
+				return false
+			}
+			state = sColon
+		case sColon:
+			if c != ':' {
+				return false
+			}
+			i++
+			state = sValue
+		case sArrFirst:
+			if c == ']' {
+				stack = stack[:len(stack)-1]
+				i++
+				state = sAfter
+			} else {
+				state = sValue
+			}
+		case sAfter:
+			if len(stack) == 0 {
+				return false
+			}
+			if stack[len(stack)-1] == '{' {
+				switch c {
+				case ',':
+					i++
+					state = sKey
+				case '}':
+					stack = stack[:len(stack)-1]
+					i++
+				default:
+					return false
+				}
+			} else {
+				switch c {
+				case ',':
+					i++
+					state = sValue
+				case ']':
+					stack = stack[:len(stack)-1]
+					i++
+				default:
+					return false
+				}
+			}
+		}
+	}
+}
+
+func validJSONLiteral(b []byte, i int, lit string) bool {
+	return len(b)-i >= len(lit) && string(b[i:i+len(lit)]) == lit
+}
+
+const (
+	jsonStringSWARLo = uint64(0x0101010101010101)
+	jsonStringSWARHi = uint64(0x8080808080808080)
+)
+
+// skipSafeJSONStringRun advances i across bytes that are valid unescaped JSON
+// string content (0x20..0xff excluding '"' and '\\'), 8 bytes at a time via SWAR.
+func skipSafeJSONStringRun(b []byte, i int) int {
+	n := len(b)
+	if i < n && jsonStringClass[b[i]] == 0 {
+		for i+8 <= n {
+			w := binary.LittleEndian.Uint64(b[i:])
+			ctrl := (w - 0x20*jsonStringSWARLo) &^ w & jsonStringSWARHi
+			q := w ^ (0x22 * jsonStringSWARLo)
+			quote := (q - jsonStringSWARLo) &^ q & jsonStringSWARHi
+			e := w ^ (0x5c * jsonStringSWARLo)
+			esc := (e - jsonStringSWARLo) &^ e & jsonStringSWARHi
+			if (ctrl | quote | esc) != 0 {
+				break
+			}
+			i += 8
+		}
+		for i < n && jsonStringClass[b[i]] == 0 {
+			i++
+		}
+	}
+	return i
+}
+
+func validJSONString(b []byte, i int) (int, bool) {
+	n := len(b)
+	for i < n {
+		i = skipSafeJSONStringRun(b, i)
+		if i >= n {
+			return i, false
+		}
+		switch jsonStringClass[b[i]] {
+		case 1:
+			return i + 1, true
+		case 2:
+			i++
+			if i >= n {
+				return i, false
+			}
+			switch b[i] {
+			case '"', '\\', '/', 'b', 'f', 'n', 'r', 't':
+				i++
+			case 'u':
+				if n-i < 5 {
+					return i, false
+				}
+				for k := 1; k <= 4; k++ {
+					h := b[i+k]
+					if (h < '0' || h > '9') && (h < 'a' || h > 'f') && (h < 'A' || h > 'F') {
+						return i, false
+					}
+				}
+				i += 5
+			default:
+				return i, false
+			}
+		default:
+			return i, false
+		}
+	}
+	return i, false
+}
+
+func validJSONNumber(b []byte, i int) (int, bool) {
+	n := len(b)
+	if b[i] == '-' {
+		i++
+		if i >= n {
+			return i, false
+		}
+	}
+	switch {
+	case b[i] == '0':
+		i++
+	case b[i] >= '1' && b[i] <= '9':
+		for i < n && b[i] >= '0' && b[i] <= '9' {
+			i++
+		}
+	default:
+		return i, false
+	}
+	if i < n && b[i] == '.' {
+		i++
+		if i >= n || b[i] < '0' || b[i] > '9' {
+			return i, false
+		}
+		for i < n && b[i] >= '0' && b[i] <= '9' {
+			i++
+		}
+	}
+	if i < n && (b[i] == 'e' || b[i] == 'E') {
+		i++
+		if i < n && (b[i] == '+' || b[i] == '-') {
+			i++
+		}
+		if i >= n || b[i] < '0' || b[i] > '9' {
+			return i, false
+		}
+		for i < n && b[i] >= '0' && b[i] <= '9' {
+			i++
+		}
+	}
+	return i, true
+}

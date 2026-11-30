@@ -7,6 +7,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -56,6 +57,7 @@ func RejectConflictingRequestFields() gin.HandlerFunc {
 			body = doc
 		}
 		requestmodel.ResetRequestBody(c.Request, body)
+		defer releaseRequestBodyAfterChain(c)
 
 		field, conflict := requestmodel.ConflictingField(c.GetHeader("Content-Type"), body)
 		if !conflict {
@@ -67,6 +69,15 @@ func RejectConflictingRequestFields() gin.HandlerFunc {
 		writeGatewayInvalidRequest(c, http.StatusBadRequest, fmt.Sprintf("Request body declares field %.64q more than once", field))
 		c.Abort()
 	}
+}
+
+func releaseRequestBodyAfterChain(c *gin.Context) {
+	if c.Request != nil {
+		if p, ok := c.Request.Body.(*httputil.PrereadBody); ok {
+			p.Release()
+		}
+	}
+	service.ReleaseRequestBodyReferences(c)
 }
 
 // writeGatewayInvalidRequest 按入口协议输出 invalid_request_error：
