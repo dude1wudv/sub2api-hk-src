@@ -116,12 +116,17 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		"--no-psqlrc",
 		"--single-transaction",
 		"--set=ON_ERROR_STOP=1",
+		"--file=-",
 	}
 
 	cmdCtx, cancelCmd := context.WithCancel(ctx)
 	defer cancelCmd()
 
-	cmd := exec.CommandContext(cmdCtx, "psql", args...)
+	commandContext := d.commandContext
+	if commandContext == nil {
+		commandContext = exec.CommandContext
+	}
+	cmd := commandContext(cmdCtx, "psql", args...)
 	if d.cfg.Password != "" {
 		cmd.Env = append(cmd.Environ(), "PGPASSWORD="+d.cfg.Password)
 	}
