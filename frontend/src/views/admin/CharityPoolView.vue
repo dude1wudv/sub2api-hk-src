@@ -19,7 +19,7 @@
             </span>
           </div>
           <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">
-            管理独立公益域名总预算（按 Sub2API 折前 1× 原价计费，含 Fast/Ultra）、分组独立子配额、并发限流与每日北京时间 00:00 公共 Key 轮换。
+            管理公益额度、并发与公共 Key。用量按 Sub2API 折前 1× 原价累计，含 Fast/Ultra。
           </p>
         </div>
 
@@ -52,33 +52,42 @@
       </div>
 
       <!-- 实时概览指标卡 -->
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <div class="card p-4">
           <div class="text-xs font-medium text-gray-500 dark:text-dark-400">
-            今日总池用量（折前 1×）
+            全站今日用量
           </div>
-          <div class="mt-1.5 flex items-baseline gap-2">
-            <span class="text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
-              ${{ formatMoney(overview?.used_today_usd ?? 0) }}
-            </span>
-            <span class="text-sm text-gray-500 dark:text-dark-400">
-              / {{ budgetCapLabel }}
-            </span>
+          <div class="mt-1.5 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
+            {{ overview ? `$${formatMoney(overview.used_today_usd)}` : '—' }}
           </div>
-          <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
+          <div class="mt-2 text-xs text-gray-500 dark:text-dark-400">
+            所有公益分组合计，含独立额度组
+          </div>
+        </div>
+
+        <div class="card p-4">
+          <div class="text-xs font-medium text-gray-500 dark:text-dark-400">
+            今日共享剩余
+          </div>
+          <div class="mt-1.5 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
+            {{ sharedRemainingLabel }}
+          </div>
+          <div class="mt-2 text-xs text-gray-500 dark:text-dark-400">
+            共享上限 {{ sharedCapLabel }}
+          </div>
+          <div
+            v-if="sharedRemaining !== null"
+            aria-hidden="true"
+            class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700"
+          >
             <div
               class="h-full rounded-full transition-all"
-              :class="poolProgressPercent >= 95 ? 'bg-red-500' : 'bg-emerald-500'"
-              :style="{ width: `${Math.min(100, poolProgressPercent)}%` }"
+              :class="sharedProgressPercent >= 95 ? 'bg-red-500' : 'bg-emerald-500'"
+              :style="{ width: `${sharedProgressPercent}%` }"
             />
           </div>
-          <div class="mt-1.5 text-xs text-gray-500 dark:text-dark-400">
-            <template v-if="overview?.remaining_today_usd !== null && overview?.remaining_today_usd !== undefined">
-              共享剩余 ${{ formatMoney(overview.remaining_today_usd) }}（{{ poolProgressPercent.toFixed(1) }}%）
-            </template>
-            <template v-else>
-              总池不设上限
-            </template>
+          <div v-if="sharedQuotaExhausted" class="mt-1.5 text-xs text-amber-700 dark:text-amber-300">
+            共享额度组已暂停
           </div>
         </div>
 
@@ -129,7 +138,7 @@
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-semibold text-gray-900 dark:text-white">
-              全局预算、并发与域名配置
+              全局额度、并发与域名配置
             </h2>
             <p class="text-xs text-gray-500 dark:text-dark-400">
               填 0 表示对应维度不设上限；单 IP 限流可在面对校园网 NAT 或公网流量时随时热调。
@@ -262,7 +271,7 @@
               公益专用分组与公共 Key
             </h2>
             <p class="text-xs text-gray-500 dark:text-dark-400">
-              所有分组用量均计入总池。总池用完后，有独立额度的分组可继续用到各自上限，留空的分组暂停接收新请求。
+              共享剩余按所有分组的累计用量计算。达到共享上限时，共享额度组暂停接收新请求，独立额度组可用到各自的上限。
             </p>
           </div>
           <button type="button" class="btn btn-primary text-sm" @click="openAddModal">
@@ -279,7 +288,7 @@
             <thead class="bg-gray-50 dark:bg-dark-800/60">
               <tr class="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400">
                 <th class="px-4 py-3">分组 / 平台</th>
-                <th class="px-4 py-3">今日消耗 / 子上限</th>
+                <th class="px-4 py-3">额度模式与今日用量</th>
                 <th class="px-4 py-3">实时并发</th>
                 <th class="px-4 py-3">关联账号</th>
                 <th class="px-4 py-3">今日公共 Key</th>
@@ -289,7 +298,7 @@
             <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
               <tr v-for="item in groups" :key="item.id" class="hover:bg-gray-50/70 dark:hover:bg-dark-800/40">
                 <td class="px-4 py-3.5 align-top">
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="font-medium text-gray-900 dark:text-white">
                       {{ item.display_name || item.group_name }}
                     </span>
@@ -297,10 +306,10 @@
                       {{ item.group_platform }}
                     </span>
                     <span
-                      v-if="!item.enabled"
+                      v-if="!item.enabled || item.group_status !== 'active'"
                       class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
                     >
-                      已停用
+                      {{ !item.enabled ? '已停用' : '底层分组已停用' }}
                     </span>
                   </div>
                   <div class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
@@ -309,14 +318,27 @@
                 </td>
 
                 <td class="px-4 py-3.5 align-top">
+                  <div class="text-xs text-gray-500 dark:text-dark-400">
+                    {{ (item.daily_limit_usd ?? 0) > 0 ? '独立额度' : '共享额度' }}
+                  </div>
                   <div class="font-medium tabular-nums text-gray-900 dark:text-white">
                     ${{ formatMoney(item.used_today_usd) }}
-                    <span class="text-xs font-normal text-gray-500 dark:text-dark-400">
-                      / {{ item.daily_limit_usd ? `$${formatMoney(item.daily_limit_usd)}（独立分组上限）` : '共享总池（无单组上限）' }}
+                    <span
+                      v-if="item.daily_limit_usd !== null && item.daily_limit_usd > 0"
+                      class="text-xs font-normal text-gray-500 dark:text-dark-400"
+                    >
+                      / ${{ formatMoney(item.daily_limit_usd) }}
                     </span>
                   </div>
                   <div class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
                     {{ item.request_count_today }} 次请求
+                  </div>
+                  <div
+                    v-if="item.enabled && item.group_status === 'active'"
+                    class="mt-0.5 text-xs"
+                    :class="isGroupQuotaExhausted(item) ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-dark-400'"
+                  >
+                    {{ isGroupQuotaExhausted(item) ? '额度已用完 · 暂停接收新请求' : '额度未用完' }}
                   </div>
                 </td>
 
@@ -499,14 +521,14 @@
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label class="input-label">独立每日子上限（USD）</label>
+                <label class="input-label">独立每日额度（USD）</label>
                 <input
                   v-model="groupForm.daily_limit_text"
                   type="number"
                   min="0"
                   step="1"
                   class="input"
-                  placeholder="留空=共享总池"
+                  placeholder="留空或填 0 使用共享额度"
                 />
               </div>
               <div>
@@ -604,16 +626,22 @@ const primaryCharityURL = computed(() => {
   return `https://${firstHost}`
 })
 
-const budgetCapLabel = computed(() => {
-  const cap = overview.value?.settings.daily_budget_usd ?? 0
-  return cap > 0 ? `$${formatMoney(cap)}` : '不限'
+const sharedCap = computed(() => overview.value?.settings.daily_budget_usd ?? 0)
+const sharedRemaining = computed(() => overview.value?.remaining_today_usd ?? null)
+const sharedCapLabel = computed(() => {
+  if (!overview.value) return '—'
+  return sharedCap.value > 0 ? `$${formatMoney(sharedCap.value)}` : '不限'
 })
 
-const poolProgressPercent = computed(() => {
-  const cap = overview.value?.settings.daily_budget_usd ?? 0
-  const used = overview.value?.used_today_usd ?? 0
-  if (cap <= 0) return 0
-  return Math.min(100, (used / cap) * 100)
+const sharedRemainingLabel = computed(() => {
+  if (!overview.value) return '—'
+  return sharedRemaining.value === null ? '不限' : `$${formatMoney(sharedRemaining.value)}`
+})
+
+const sharedQuotaExhausted = computed(() => sharedRemaining.value === 0)
+const sharedProgressPercent = computed(() => {
+  if (sharedCap.value <= 0 || sharedRemaining.value === null) return 0
+  return Math.min(100, ((sharedCap.value - sharedRemaining.value) / sharedCap.value) * 100)
 })
 
 const availableBaseGroups = computed(() => {
@@ -624,6 +652,11 @@ const availableBaseGroups = computed(() => {
 function formatMoney(v: number): string {
   if (!Number.isFinite(v)) return '0.00'
   return v >= 1 ? v.toFixed(2) : v.toFixed(4)
+}
+
+function isGroupQuotaExhausted(group: CharityAdminGroup): boolean {
+  const limit = group.daily_limit_usd
+  return limit !== null && limit > 0 ? group.used_today_usd >= limit : sharedQuotaExhausted.value
 }
 
 function maskKey(key: string): string {
