@@ -10,37 +10,11 @@ import (
 	"unicode"
 )
 
-// safeRestoreSQLReader rejects psql client meta-commands (fail-closed outside
+// streamSafeRestoreSQL rejects psql client meta-commands (fail-closed outside
 // strings, comments, COPY stdin data, and pg_dump's standalone \restrict /
 // \unrestrict markers) as well as server-side COPY FROM/TO PROGRAM or file
 // transfers and standard_conforming_strings downgrades. Plain pg_dump output
 // still streams through unchanged.
-func safeRestoreSQLReader(data io.Reader) (io.Reader, <-chan error) {
-	return safeRestoreSQLReaderWithCancel(data, nil)
-}
-
-func safeRestoreSQLReaderWithCancel(data io.Reader, onReject func()) (*io.PipeReader, <-chan error) {
-	pr, pw := io.Pipe()
-	done := make(chan error, 1)
-	go func() {
-		defer close(done)
-		scanErr, readErr := streamSafeRestoreSQL(data, pw, onReject, false)
-		if scanErr != nil {
-			_ = pw.CloseWithError(scanErr)
-			done <- scanErr
-			return
-		}
-		if readErr != nil {
-			_ = pw.CloseWithError(readErr)
-			done <- readErr
-			return
-		}
-		_ = pw.Close()
-		done <- nil
-	}()
-	return pr, done
-}
-
 func streamSafeRestoreSQL(data io.Reader, dst io.Writer, onReject func(), ignoreBrokenPipe bool) (scanErr error, readErr error) {
 	r := bufio.NewReader(data)
 	scanner := &restoreSQLScanner{}
@@ -850,30 +824,6 @@ func isPGDollarTagCont(b byte) bool {
 	return isPGIdentStart(b) || (b >= '0' && b <= '9')
 }
 
-// pgDumpStderrTailBytes bounds how much of pg_dump's stderr is kept.
-const pgDumpStderrTailBytes = 4096
-
-// tailBuffer is an io.Writer that keeps only the last max bytes written to it. It
-// is written by the goroutine that os/exec runs for the process and read after
-// cmd.Wait has returned, which is when that goroutine is done.
-type tailBuffer struct {
-	max int
-	buf []byte
-}
-
-func (t *tailBuffer) Write(p []byte) (int, error) {
-	n := len(p)
-	if n >= t.max {
-		t.buf = append(t.buf[:0], p[n-t.max:]...)
-		return n, nil
-	}
-	if over := len(t.buf) + n - t.max; over > 0 {
-		t.buf = append(t.buf[:0], t.buf[over:]...)
-	}
-	t.buf = append(t.buf, p...)
-	return n, nil
-}
-
 var (
 	// postgres:// and postgresql:// connection URIs carry the password in the user info.
 	pgConnectionURI = regexp.MustCompile(`(?i)postgres(?:ql)?://\S+`)
@@ -911,4 +861,3 @@ func pgDumpFailureDetail(raw []byte, password string) string {
 	}
 	return strings.Join(lines, " | ")
 }
-

@@ -284,7 +284,7 @@ func passkeyMutationTarget(c *gin.Context) (middleware2.AuthSubject, int64, bool
 }
 
 // ProvidePasskeyHandler constructs PasskeyHandler with step-up dependencies wired
-// and registers PasskeyService with the global step-up middleware factor checker.
+// and registers Passkey availability with the step-up middleware.
 func ProvidePasskeyHandler(
 	passkeys *service.PasskeyService,
 	authService *service.AuthService,
@@ -294,8 +294,20 @@ func ProvidePasskeyHandler(
 ) *PasskeyHandler {
 	h := NewPasskeyHandler(passkeys, authService, settingService)
 	h.SetStepUpDependencies(totpService, userService)
-	middleware2.SetStepUpPasskeyChecker(passkeys)
+	middleware2.SetStepUpPasskeyChecker(h.hasStepUpPasskey)
 	return h
+}
+
+func (h *PasskeyHandler) hasStepUpPasskey(ctx context.Context, userID int64) bool {
+	if h.settingSvc == nil || h.passkeys == nil || !h.passkeys.Enabled() {
+		return false
+	}
+	enabled, err := h.settingSvc.PasskeyEnabled(ctx)
+	if err != nil || !enabled {
+		return false
+	}
+	has, err := h.passkeys.HasPasskeys(ctx, userID)
+	return err == nil && has
 }
 
 type stepUpMethodsResponse struct {
@@ -319,18 +331,7 @@ func (h *PasskeyHandler) StepUpMethods(c *gin.Context) {
 			totpOK = true
 		}
 	}
-	passkeyOK := false
-	passkeySettingEnabled := true
-	if h.settingSvc != nil {
-		if enabled, err := h.settingSvc.PasskeyEnabled(ctx); err != nil || !enabled {
-			passkeySettingEnabled = false
-		}
-	}
-	if h.passkeys != nil && h.passkeys.Enabled() && passkeySettingEnabled {
-		if has, err := h.passkeys.HasPasskeys(ctx, subject.UserID); err == nil && has {
-			passkeyOK = true
-		}
-	}
+	passkeyOK := h.hasStepUpPasskey(ctx, subject.UserID)
 	methods := make([]string, 0, 2)
 	if totpOK {
 		methods = append(methods, "totp")

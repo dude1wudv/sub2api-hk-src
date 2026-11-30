@@ -556,4 +556,3 @@ func TestChannelMonitorV2MetricAccumulatorUsesOutlierFilteredCacheRate(t *testin
 	rawMetric := rawAcc.metric(5, false)
 	require.InDelta(t, 0.60, rawMetric.CacheRate, 0.0001)
 }
-

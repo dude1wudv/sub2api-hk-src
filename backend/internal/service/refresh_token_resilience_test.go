@@ -11,10 +11,11 @@ import (
 )
 
 type resilientRefreshCacheStub struct {
-	mu       sync.Mutex
-	tokens   map[string]*RefreshTokenData
-	families map[string]map[string]struct{}
-	failNext bool
+	mu         sync.Mutex
+	tokens     map[string]*RefreshTokenData
+	families   map[string]map[string]struct{}
+	failNext   bool
+	consumeErr error
 }
 
 func newResilientRefreshCacheStub() *resilientRefreshCacheStub {
@@ -69,6 +70,9 @@ func (s *resilientRefreshCacheStub) ConsumeRefreshToken(_ context.Context, token
 func (s *resilientRefreshCacheStub) ConsumeRefreshTokenToTombstone(_ context.Context, tokenHash string, tombstone *RefreshTokenData, _ time.Duration) (RefreshConsumeOutcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.consumeErr != nil {
+		return RefreshConsumeMissing, s.consumeErr
+	}
 	d, ok := s.tokens[tokenHash]
 	if !ok {
 		return RefreshConsumeMissing, nil
@@ -234,6 +238,26 @@ func TestRefreshTokenAbsoluteSessionLifetimeEnforced(t *testing.T) {
 	require.ErrorIs(t, err, ErrRefreshTokenExpired)
 }
 
+func TestRefreshTokenRotationRequiresConfirmedConsumption(t *testing.T) {
+	cache := newResilientRefreshCacheStub()
+	svc, user := newTestResilientAuthService(cache)
+	ctx := context.Background()
+
+	initial, err := svc.GenerateTokenPair(ctx, user, "")
+	require.NoError(t, err)
+
+	cache.consumeErr = ErrServiceUnavailable
+	replacement, err := svc.RefreshTokenPair(ctx, initial.RefreshToken)
+	require.ErrorIs(t, err, ErrServiceUnavailable)
+	require.Nil(t, replacement)
+	require.Len(t, cache.tokens, 1)
+
+	cache.consumeErr = nil
+	replacement, err = svc.RefreshTokenPair(ctx, initial.RefreshToken)
+	require.NoError(t, err)
+	require.NotEmpty(t, replacement.RefreshToken)
+}
+
 func TestCoarseSessionBindingMatchesNetworkAndVersionDrift(t *testing.T) {
 	b1 := &SessionBinding{
 		IP:        "203.0.113.10",
@@ -246,6 +270,8 @@ func TestCoarseSessionBindingMatchesNetworkAndVersionDrift(t *testing.T) {
 	}
 	require.Equal(t, BindingMatchedAcrossIPFamily, b2.Match(SessionBindingModeLoose, b1.Hash(), b1.CoarseFingerprint()))
 	require.Equal(t, BindingMismatch, b2.Match(SessionBindingModeStrict, b1.Hash(), b1.CoarseFingerprint()))
+	require.True(t, b2.ClientFamilyMatches(b1.CoarseFingerprint()))
+	require.False(t, b2.ClientFamilyMatches(""))
 
 	// Different client family is still rejected even in loose mode.
 	b3 := &SessionBinding{

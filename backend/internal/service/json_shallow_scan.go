@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/binary"
 	"strings"
-	"unicode/utf8"
 	"unsafe"
 )
 
@@ -187,23 +186,6 @@ func jsonForEachMember(s string, fn func(key, val string) bool) bool {
 		}
 		i = vend
 	}
-}
-
-// jsonPlainString interprets a raw JSON value as a plain ASCII string without escapes.
-func jsonPlainString(val string) (s string, ok bool) {
-	if val == "" || val[0] != '"' {
-		return "", true
-	}
-	if len(val) < 2 || val[len(val)-1] != '"' {
-		return "", false
-	}
-	s = val[1 : len(val)-1]
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' || s[i] >= utf8.RuneSelf {
-			return "", false
-		}
-	}
-	return s, true
 }
 
 // jsonMaxDepth matches encoding/json's nesting limit.

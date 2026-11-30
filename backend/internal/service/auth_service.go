@@ -1486,11 +1486,6 @@ func (s *AuthService) GenerateToken(ctx context.Context, user *User) (string, er
 	return s.generateAccessTokenWithCoarse(user, sessionID, binding.Hash(), binding.CoarseFingerprint())
 }
 
-// generateAccessToken 生成带会话 ID 与绑定指纹的 access token。
-func (s *AuthService) generateAccessToken(user *User, sessionID, bindingHash string) (string, error) {
-	return s.generateAccessTokenWithCoarse(user, sessionID, bindingHash, "")
-}
-
 func (s *AuthService) generateAccessTokenWithCoarse(user *User, sessionID, bindingHash, coarseFingerprint string) (string, error) {
 	if err := s.CheckAdminLoginEmail(user); err != nil {
 		return "", err
@@ -1813,11 +1808,6 @@ func (s *AuthService) generateTokenPairForSession(ctx context.Context, user *Use
 	}, nil
 }
 
-// generateRefreshToken 生成并存储Refresh Token
-func (s *AuthService) generateRefreshToken(ctx context.Context, user *User, familyID string) (string, error) {
-	return s.generateRefreshTokenWithSessionStart(ctx, user, familyID, time.Time{})
-}
-
 func (s *AuthService) generateRefreshTokenWithSessionStart(ctx context.Context, user *User, familyID string, sessionStartedAt time.Time) (string, error) {
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
@@ -1905,17 +1895,12 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 	mode := s.SessionBindingMode()
 	atomicStore, hasAtomic := s.refreshTokenCache.(RefreshTokenAtomicStore)
 
-	leewayRetry := false
 	if data.Consumed {
-		if !hasAtomic ||
-			data.ConsumedAt.IsZero() ||
-			now.Sub(data.ConsumedAt) > s.refreshLeewayWindow() ||
-			!binding.SameClientAndNetwork(mode, data.ConsumedByBinding, data.ConsumedByCoarse) {
+		if !hasAtomic || !s.canRetryRefresh(ctx, data) {
 			_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
 			logger.LegacyPrintf("service.auth", "[Auth] Refresh token replay outside leeway for user %d, family revoked", data.UserID)
 			return nil, ErrRefreshTokenReused
 		}
-		leewayRetry = true
 	}
 
 	if now.After(data.ExpiresAt) {
@@ -1959,33 +1944,21 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		}
 	}
 
-	if leewayRetry {
-		outcome, _, err := atomicStore.ReserveLeewayReissue(ctx, tokenHash, refreshMaxLeewayReissue)
-		if err != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Failed to reserve leeway reissue: %v", err)
-			return nil, ErrServiceUnavailable
-		}
-		if outcome != RefreshLeewayReserved {
-			_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
-			return nil, ErrRefreshTokenReused
-		}
-		pair, err := s.generateTokenPairForSession(ctx, user, data.FamilyID, data.SessionStart())
-		if err != nil {
-			return nil, err
-		}
-		return &TokenPairWithUser{TokenPair: *pair, UserRole: user.Role}, nil
-	}
-
 	// 先发后消费：先签发并持久化新 Token 对，失败时保留旧 Token，不让瞬时抖动把用户踢下线。
 	pair, err := s.generateTokenPairForSession(ctx, user, data.FamilyID, data.SessionStart())
 	if err != nil {
 		return nil, err
 	}
 
-	if hasAtomic {
+	if data.Consumed {
+		if err := s.reserveRefreshLeeway(ctx, atomicStore, tokenHash, data); err != nil {
+			s.discardRefreshToken(ctx, pair.RefreshToken)
+			return nil, err
+		}
+	} else if hasAtomic {
 		tombstone := *data
 		tombstone.Consumed = true
-		tombstone.ConsumedAt = now
+		tombstone.ConsumedAt = time.Now()
 		tombstone.ConsumedByBinding = binding.Hash()
 		tombstone.ConsumedByCoarse = binding.CoarseFingerprint()
 		tombstoneTTL := refreshTombstoneWindow
@@ -1995,16 +1968,31 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		outcome, err := atomicStore.ConsumeRefreshTokenToTombstone(ctx, tokenHash, &tombstone, tombstoneTTL)
 		if err != nil {
 			logger.LegacyPrintf("service.auth", "[Auth] Failed to mark refresh token consumed: %v", err)
-			// 新对已签发成功，记录日志但不打断本次登录态续期
-		} else if outcome == RefreshConsumeAlready {
-			// 并发请求抢先消费：按宽限重发名额兜底，超限才撤销
-			if lo, _, lerr := atomicStore.ReserveLeewayReissue(ctx, tokenHash, refreshMaxLeewayReissue); lerr == nil && lo != RefreshLeewayReserved {
-				_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
-				return nil, ErrRefreshTokenReused
+			s.discardRefreshToken(ctx, pair.RefreshToken)
+			return nil, ErrServiceUnavailable
+		}
+		switch outcome {
+		case RefreshConsumeMissing:
+			s.discardRefreshToken(ctx, pair.RefreshToken)
+			return nil, ErrRefreshTokenInvalid
+		case RefreshConsumeAlready:
+			consumed, err := s.refreshTokenCache.GetRefreshToken(ctx, tokenHash)
+			switch {
+			case errors.Is(err, ErrRefreshTokenNotFound):
+				err = ErrRefreshTokenInvalid
+			case err != nil:
+				err = ErrServiceUnavailable
+			default:
+				err = s.reserveRefreshLeeway(ctx, atomicStore, tokenHash, consumed)
+			}
+			if err != nil {
+				s.discardRefreshToken(ctx, pair.RefreshToken)
+				return nil, err
 			}
 		}
 	} else {
 		if _, err := s.refreshTokenCache.ConsumeRefreshToken(ctx, tokenHash); err != nil {
+			s.discardRefreshToken(ctx, pair.RefreshToken)
 			if errors.Is(err, ErrRefreshTokenNotFound) {
 				logger.LegacyPrintf("service.auth", "[Auth] Refresh token already consumed, possible reuse attack")
 				return nil, ErrRefreshTokenInvalid
@@ -2018,6 +2006,35 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		TokenPair: *pair,
 		UserRole:  user.Role,
 	}, nil
+}
+
+func (s *AuthService) discardRefreshToken(ctx context.Context, refreshToken string) {
+	if err := s.RevokeRefreshToken(context.WithoutCancel(ctx), refreshToken); err != nil {
+		logger.LegacyPrintf("service.auth", "[Auth] Failed to discard unissued refresh token: %v", err)
+	}
+}
+
+func (s *AuthService) canRetryRefresh(ctx context.Context, data *RefreshTokenData) bool {
+	binding := SessionBindingFromContext(ctx)
+	return data.Consumed && !data.ConsumedAt.IsZero() && time.Since(data.ConsumedAt) <= s.refreshLeewayWindow() &&
+		binding.SameClientAndNetwork(s.SessionBindingMode(), data.ConsumedByBinding, data.ConsumedByCoarse)
+}
+
+func (s *AuthService) reserveRefreshLeeway(ctx context.Context, store RefreshTokenAtomicStore, tokenHash string, data *RefreshTokenData) error {
+	if !s.canRetryRefresh(ctx, data) {
+		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
+		return ErrRefreshTokenReused
+	}
+	outcome, _, err := store.ReserveLeewayReissue(ctx, tokenHash, refreshMaxLeewayReissue)
+	if err != nil {
+		logger.LegacyPrintf("service.auth", "[Auth] Failed to reserve leeway reissue: %v", err)
+		return ErrServiceUnavailable
+	}
+	if outcome != RefreshLeewayReserved {
+		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
+		return ErrRefreshTokenReused
+	}
+	return nil
 }
 
 // RevokeRefreshToken 撤销单个Refresh Token

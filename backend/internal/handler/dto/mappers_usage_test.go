@@ -454,4 +454,3 @@ func TestUsageLogFromService_OmitsAccountIDForUserAndKeepsForAdmin(t *testing.T)
 	require.NoError(t, err)
 	require.Contains(t, string(adminRaw), `"account_id":42`)
 }
-

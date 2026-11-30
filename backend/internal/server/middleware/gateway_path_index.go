@@ -1,9 +1,7 @@
 package middleware
 
 import (
-	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -557,25 +555,4 @@ func gatewayUnmatchedDiagnostic(info gatewayPathAliasInfo) bool {
 		return false
 	}
 	return isVersionRootedGatewayPath(info.Normalized)
-}
-
-func supportedGatewayPrefixes(index gatewayRouteIndex) []string {
-	prefixes := make([]string, 0, len(index.prefixSegments))
-	for segment := range index.prefixSegments {
-		prefixes = append(prefixes, segment)
-	}
-	sort.Strings(prefixes)
-	return prefixes
-}
-
-func gatewayIndexDebugString(index gatewayRouteIndex) string {
-	var builder strings.Builder
-	fmt.Fprintf(&builder, "gateway routes=%d prefix segments=%v\n", len(index.routes), supportedGatewayPrefixes(index))
-	versionRoots := make([]string, 0, len(index.versionPrefix))
-	for key := range index.versionPrefix {
-		versionRoots = append(versionRoots, key)
-	}
-	sort.Strings(versionRoots)
-	fmt.Fprintf(&builder, "version roots=%v", versionRoots)
-	return builder.String()
 }

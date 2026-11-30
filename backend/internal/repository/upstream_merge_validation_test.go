@@ -23,11 +23,13 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 356
+	candidateMigrationCount         = 358
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 )
 
 var currentOnlineFollowupMigrations = []string{
+	"353_group_daily_reset_mode.sql",
+	"352_channel_monitor_v2_cache_outlier_filter.sql",
 	"351_charity_pool.sql",
 	"350_external_quality_gpt62_models.sql",
 	"251_group_force_openai_ultrafast.sql",
@@ -50,6 +52,8 @@ var currentOnlineFollowupMigrations = []string{
 }
 
 var postHKBaselineMigrations = []string{
+	"353_group_daily_reset_mode.sql",
+	"352_channel_monitor_v2_cache_outlier_filter.sql",
 	"351_charity_pool.sql",
 	"350_external_quality_gpt62_models.sql",
 	"251_group_force_openai_ultrafast.sql",
@@ -89,6 +93,8 @@ var currentReleaseMigrations = []string{
 }
 
 var candidateOnlyMigrations = []string{
+	"353_group_daily_reset_mode.sql",
+	"352_channel_monitor_v2_cache_outlier_filter.sql",
 	"351_charity_pool.sql",
 	"350_external_quality_gpt62_models.sql",
 	"251_group_force_openai_ultrafast.sql",
@@ -312,6 +318,8 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 	ctx := context.Background()
 	history := fstest.MapFS{}
 	followups := []string{
+		"353_group_daily_reset_mode.sql",
+		"352_channel_monitor_v2_cache_outlier_filter.sql",
 		"351_charity_pool.sql",
 		"350_external_quality_gpt62_models.sql",
 		"251_group_force_openai_ultrafast.sql",

@@ -135,9 +135,6 @@ func (b *SessionBinding) SameClientAndNetwork(mode, storedHash, storedCoarse str
 
 // ClientFamilyMatches checks whether browser family and OS family match (ignoring IP drift).
 func (b *SessionBinding) ClientFamilyMatches(storedCoarse string) bool {
-	if storedCoarse == "" {
-		return true
-	}
 	stored, ok := parseCoarseFingerprint(storedCoarse)
 	if !ok {
 		return false

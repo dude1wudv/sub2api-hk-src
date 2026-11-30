@@ -194,40 +194,30 @@ func (c *refreshTokenCache) DeleteUserRefreshTokens(ctx context.Context, userID 
 	return err
 }
 
+// Keep member discovery and deletion atomic with concurrent refresh rotations.
+var deleteRefreshTokenFamilyScript = redis.NewScript(`
+local hashes = redis.call('SMEMBERS', KEYS[1])
+for _, hash in ipairs(hashes) do
+  redis.call('DEL', ARGV[1] .. hash)
+end
+return redis.call('DEL', KEYS[1])
+`)
+
 func (c *refreshTokenCache) DeleteTokenFamily(ctx context.Context, familyID string) error {
-	// Get all token hashes in this family
-	tokenHashes, err := c.GetFamilyTokenHashes(ctx, familyID)
-	if err != nil && err != redis.Nil {
-		return fmt.Errorf("get family token hashes: %w", err)
-	}
-
-	if len(tokenHashes) == 0 {
-		return nil
-	}
-
-	// Build keys to delete
-	keys := make([]string, 0, len(tokenHashes)+1)
-	for _, hash := range tokenHashes {
-		keys = append(keys, refreshTokenKey(hash))
-	}
-	keys = append(keys, tokenFamilyKey(familyID))
-
-	// Delete all keys in a pipeline
-	pipe := c.rdb.Pipeline()
-	for _, key := range keys {
-		pipe.Del(ctx, key)
-	}
-	_, err = pipe.Exec(ctx)
-	return err
+	return deleteRefreshTokenFamilyScript.Run(ctx, c.rdb, []string{tokenFamilyKey(familyID)}, refreshTokenKeyPrefix).Err()
 }
 
+// The user index also tracks other devices whose sessions may expire later.
+var addToUserRefreshTokenSetScript = redis.NewScript(`
+redis.call('SADD', KEYS[1], ARGV[1])
+if redis.call('PTTL', KEYS[1]) < tonumber(ARGV[2]) then
+  redis.call('PEXPIRE', KEYS[1], ARGV[2])
+end
+return 1
+`)
+
 func (c *refreshTokenCache) AddToUserTokenSet(ctx context.Context, userID int64, tokenHash string, ttl time.Duration) error {
-	key := userRefreshTokensKey(userID)
-	pipe := c.rdb.Pipeline()
-	pipe.SAdd(ctx, key, tokenHash)
-	pipe.Expire(ctx, key, ttl)
-	_, err := pipe.Exec(ctx)
-	return err
+	return addToUserRefreshTokenSetScript.Run(ctx, c.rdb, []string{userRefreshTokensKey(userID)}, tokenHash, max(1, ttl.Milliseconds())).Err()
 }
 
 func (c *refreshTokenCache) AddToFamilyTokenSet(ctx context.Context, familyID string, tokenHash string, ttl time.Duration) error {

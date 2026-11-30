@@ -864,8 +864,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	if parsed.OnUpstreamAccepted != nil {
 		parsed.OnUpstreamAccepted()
 	}
-	// 上游已接受且不再需要重试，提前释放 wireBody 与 BodyTop 缓存引用以降低流式期间内存峰值。
-	lastWireBody = nil
+	// 上游已接受且不再需要重试，提前释放 BodyTop 缓存引用以降低流式期间内存峰值。
 	EvictStaleBodyTopSlots(c, nil)
 
 	var usage *ClaudeUsage

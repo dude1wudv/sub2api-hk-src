@@ -73,3 +73,39 @@ func TestRefreshTokenCacheConsumeIsAtomic(t *testing.T) {
 	_, err := cache.GetRefreshToken(ctx, "hash-1")
 	require.ErrorIs(t, err, service.ErrRefreshTokenNotFound)
 }
+
+func TestRefreshTokenCacheDeletesOnlyRequestedFamily(t *testing.T) {
+	cache := newRefreshTokenCacheForTest(t)
+	ctx := context.Background()
+
+	for hash, family := range map[string]string{"previous": "current", "replacement": "current", "other-device": "other"} {
+		require.NoError(t, cache.StoreRefreshToken(ctx, hash, &service.RefreshTokenData{FamilyID: family}, time.Minute))
+		require.NoError(t, cache.AddToFamilyTokenSet(ctx, family, hash, time.Minute))
+	}
+	require.NoError(t, cache.DeleteTokenFamily(ctx, "current"))
+
+	for _, hash := range []string{"previous", "replacement"} {
+		_, err := cache.GetRefreshToken(ctx, hash)
+		require.ErrorIs(t, err, service.ErrRefreshTokenNotFound)
+	}
+	hashes, err := cache.GetFamilyTokenHashes(ctx, "current")
+	require.NoError(t, err)
+	require.Empty(t, hashes)
+	_, err = cache.GetRefreshToken(ctx, "other-device")
+	require.NoError(t, err)
+}
+
+func TestRefreshTokenCacheUserIndexKeepsLongerSessionTTL(t *testing.T) {
+	cache := newRefreshTokenCacheForTest(t)
+	ctx := context.Background()
+	const userID = int64(7)
+	require.NoError(t, cache.AddToUserTokenSet(ctx, userID, "fresh-device", time.Hour))
+	require.NoError(t, cache.AddToUserTokenSet(ctx, userID, "older-device", time.Minute))
+
+	ttl, err := cache.rdb.PTTL(ctx, userRefreshTokensKey(userID)).Result()
+	require.NoError(t, err)
+	require.Greater(t, ttl, time.Minute)
+	hashes, err := cache.GetUserTokenHashes(ctx, userID)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"fresh-device", "older-device"}, hashes)
+}

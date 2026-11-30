@@ -57,14 +57,6 @@ func withGatewayPathAliasInfo(ctx context.Context, info gatewayPathAliasInfo) co
 	return context.WithValue(ctx, gatewayPathAliasContextKey{}, info)
 }
 
-func gatewayPathAliasInfoFromContext(ctx context.Context) (gatewayPathAliasInfo, bool) {
-	if ctx == nil {
-		return gatewayPathAliasInfo{}, false
-	}
-	info, ok := ctx.Value(gatewayPathAliasContextKey{}).(gatewayPathAliasInfo)
-	return info, ok
-}
-
 type gatewayPathDiagnosticContextKey struct{}
 
 func withGatewayPathDiagnostic(ctx context.Context, info gatewayPathAliasInfo) context.Context {

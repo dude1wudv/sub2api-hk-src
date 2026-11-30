@@ -55,14 +55,6 @@ func (p *jsonSpanPatcher) replace(v gjson.Result, text string) {
 	p.add(start, end, false, text)
 }
 
-func (p *jsonSpanPatcher) insertAt(at int, text string) {
-	if at < 0 || at > len(p.doc) {
-		p.bad = true
-		return
-	}
-	p.add(at, at, false, text)
-}
-
 func (p *jsonSpanPatcher) insertAfterOpen(v gjson.Result, text string) {
 	start, end, ok := jsonResultSpan(p.doc, v)
 	if !ok || (p.doc[start] != '[' && p.doc[start] != '{') || end-start < 2 {
@@ -95,15 +87,6 @@ func (p *jsonSpanPatcher) appendMemberIn(start, end int, member string) {
 		break
 	}
 	p.add(end-1, end-1, comma, member)
-}
-
-func (p *jsonSpanPatcher) dirty() bool { return len(p.patches) > 0 }
-
-func (p *jsonSpanPatcher) applyIfValid(region gjson.Result) ([]byte, bool) {
-	if !p.dirty() || !gjson.Valid(region.Raw) {
-		return p.doc, false
-	}
-	return p.apply()
 }
 
 func (p *jsonSpanPatcher) apply() (out []byte, changed bool) {
