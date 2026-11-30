@@ -390,6 +390,7 @@ func TestAPIContracts(t *testing.T) {
 						"search_price_per_1k": null,
 						"audio_tts_price_per_million_chars": null,
 						"audio_stt_price_per_hour": null,
+						"grok_moderation_refusal_price": null,
 						"audio_realtime_price_per_min": null,
 						"allow_image_generation": false,
 						"allow_batch_image_generation": false,
