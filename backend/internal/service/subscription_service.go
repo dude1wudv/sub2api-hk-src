@@ -384,8 +384,11 @@ func (s *SubscriptionService) withSubscriptionUpdateTx(ctx context.Context, fn f
 
 func renewedSubscriptionTerm(existingSub *UserSubscription, notes string, startsAt, expiresAt time.Time) *UserSubscription {
 	renewed := *existingSub
-	// 日窗口按日历日对齐（0 点刷新）；周/月窗口按订阅期限对齐（锚点为新周期起点）。
+	// calendar 模式：日窗口按日历日 0 点对齐；anchored_24h 模式：锚定新周期起点 startsAt。
 	dailyWindowStart := timezone.StartOfDay(startsAt)
+	if existingSub.effectiveDailyResetMode(nil) == DailyResetModeAnchored24h {
+		dailyWindowStart = startsAt
+	}
 	periodicWindowStart := startsAt
 	renewed.StartsAt = startsAt
 	renewed.ExpiresAt = expiresAt
@@ -881,9 +884,10 @@ func (s *SubscriptionService) checkAndActivateWindowAt(ctx context.Context, sub 
 		return nil
 	}
 
-	// 日窗口锚定当天 0 点（日历日语义）；周/月窗口锚定首次使用时刻（期限对齐语义，
-	// 锚点不得早于 StartsAt，否则最后一个不完整周期会重复发放额度，见 issue #5051）。
-	return s.userSubRepo.ActivateWindows(ctx, sub.ID, timezone.StartOfDay(now), now)
+	// calendar 模式：日窗口锚定当天 0 点；anchored_24h 模式：锚定当前所在 24h 窗口起点 starts_at + k*24h。
+	// 周/月窗口锚定首次使用时刻（期限对齐语义，见 issue #5051）。
+	dailyWindowStart := sub.currentDailyWindowStartAtForGroup(nil, now)
+	return s.userSubRepo.ActivateWindows(ctx, sub.ID, dailyWindowStart, now)
 }
 
 // AdminResetQuota manually resets the daily, weekly, and/or monthly usage windows.
@@ -896,9 +900,10 @@ func (s *SubscriptionService) AdminResetQuota(ctx context.Context, subscriptionI
 		return nil, err
 	}
 	now := s.now()
-	// 日窗口锚点取当天 0 点：手动重置只清空用量，不改变“每天 0 点刷新”的节奏。
+	// calendar 模式：日窗口锚点取当天 0 点；anchored_24h 模式：锚点保持在当前 starts_at + k*24h 边界，绝不漂移到重置时刻。
 	// 周/月窗口保持锚定重置时刻（期限对齐滚动窗口语义）。
-	if err := s.userSubRepo.ResetUsageWindows(ctx, sub.ID, resetDaily, resetWeekly, resetMonthly, timezone.StartOfDay(now), now); err != nil {
+	dailyWindowStart := sub.currentDailyWindowStartAtForGroup(nil, now)
+	if err := s.userSubRepo.ResetUsageWindows(ctx, sub.ID, resetDaily, resetWeekly, resetMonthly, dailyWindowStart, now); err != nil {
 		return nil, err
 	}
 	// Invalidate L1 ristretto cache. Ristretto's Del() is asynchronous by design,

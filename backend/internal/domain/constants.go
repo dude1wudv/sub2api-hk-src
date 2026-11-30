@@ -99,6 +99,12 @@ const (
 	SubscriptionTypeSubscription = "subscription" // 订阅模式（按限额控制）
 )
 
+// Group daily quota reset mode constants
+const (
+	DailyResetModeCalendar    = "calendar"     // 按配置时区日历日 0 点重置
+	DailyResetModeAnchored24h = "anchored_24h" // 以订阅 starts_at 为锚点每 24 小时重置
+)
+
 // Subscription status constants
 const (
 	SubscriptionStatusActive    = "active"
