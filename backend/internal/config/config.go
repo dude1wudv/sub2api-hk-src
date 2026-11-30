@@ -1738,10 +1738,22 @@ type RedisConfig struct {
 	ReadTimeoutSeconds int `mapstructure:"read_timeout_seconds"`
 	// WriteTimeoutSeconds: 写入超时，避免慢写入阻塞连接池
 	WriteTimeoutSeconds int `mapstructure:"write_timeout_seconds"`
-	// PoolSize: 连接池大小，控制最大并发连接数
+	// PoolSize: 连接池大小，控制最大并发连接数（同时作为背压阀）
 	PoolSize int `mapstructure:"pool_size"`
 	// MinIdleConns: 最小空闲连接数，保持热连接减少冷启动延迟
 	MinIdleConns int `mapstructure:"min_idle_conns"`
+	// MaxIdleConns: 空闲连接上限；0 表示不限制。突发撑大后归还超限连接时直接关闭，实现连接池收缩
+	MaxIdleConns int `mapstructure:"max_idle_conns"`
+	// PoolFIFO: 空闲连接先进先出，确保老连接能被 ConnMaxIdleTime/ConnMaxLifetime 惰性检查淘汰
+	PoolFIFO bool `mapstructure:"pool_fifo"`
+	// PoolTimeoutMS: 连接池耗尽时等待空闲连接的最长时间（毫秒），0 表示使用 go-redis 默认值
+	PoolTimeoutMS int `mapstructure:"pool_timeout_ms"`
+	// ConnMaxIdleTimeSeconds: 空闲连接最长存活时间（秒），0 表示不按空闲时间回收
+	ConnMaxIdleTimeSeconds int `mapstructure:"conn_max_idle_time_seconds"`
+	// ConnMaxLifetimeSeconds: 连接最长存活时间（秒），0 表示不限制（带 ±10% 抖动）
+	ConnMaxLifetimeSeconds int `mapstructure:"conn_max_lifetime_seconds"`
+	// PoolStatsIntervalSeconds: 连接池状态日志间隔（秒），0 表示关闭
+	PoolStatsIntervalSeconds int `mapstructure:"pool_stats_interval_seconds"`
 	// EnableTLS: 是否启用 TLS/SSL 连接
 	EnableTLS bool `mapstructure:"enable_tls"`
 }
@@ -2386,8 +2398,14 @@ func setDefaults() {
 	viper.SetDefault("redis.dial_timeout_seconds", 5)
 	viper.SetDefault("redis.read_timeout_seconds", 3)
 	viper.SetDefault("redis.write_timeout_seconds", 3)
-	viper.SetDefault("redis.pool_size", 1024)
-	viper.SetDefault("redis.min_idle_conns", 128)
+	viper.SetDefault("redis.pool_size", 512)
+	viper.SetDefault("redis.min_idle_conns", 8)
+	viper.SetDefault("redis.max_idle_conns", 64)
+	viper.SetDefault("redis.pool_fifo", true)
+	viper.SetDefault("redis.pool_timeout_ms", 1000)
+	viper.SetDefault("redis.conn_max_idle_time_seconds", 300)
+	viper.SetDefault("redis.conn_max_lifetime_seconds", 1800)
+	viper.SetDefault("redis.pool_stats_interval_seconds", 60)
 	viper.SetDefault("redis.enable_tls", false)
 
 	// Batch Image queue
@@ -3381,6 +3399,21 @@ func (c *Config) Validate() error {
 	}
 	if c.Redis.MinIdleConns > c.Redis.PoolSize {
 		return fmt.Errorf("redis.min_idle_conns cannot exceed redis.pool_size")
+	}
+	if c.Redis.MaxIdleConns < 0 {
+		return fmt.Errorf("redis.max_idle_conns must be non-negative")
+	}
+	if c.Redis.PoolTimeoutMS < 0 {
+		return fmt.Errorf("redis.pool_timeout_ms must be non-negative")
+	}
+	if c.Redis.ConnMaxIdleTimeSeconds < 0 {
+		return fmt.Errorf("redis.conn_max_idle_time_seconds must be non-negative")
+	}
+	if c.Redis.ConnMaxLifetimeSeconds < 0 {
+		return fmt.Errorf("redis.conn_max_lifetime_seconds must be non-negative")
+	}
+	if c.Redis.PoolStatsIntervalSeconds < 0 {
+		return fmt.Errorf("redis.pool_stats_interval_seconds must be non-negative")
 	}
 	if c.BatchImage.QueueEnabled {
 		if strings.TrimSpace(c.BatchImage.QueueReadyKey) == "" {

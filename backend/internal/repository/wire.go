@@ -239,5 +239,7 @@ func ProvideSQLDB(client *ent.Client) (*sql.DB, error) {
 // 依赖：config.Config
 // 提供：*redis.Client
 func ProvideRedis(cfg *config.Config) *redis.Client {
-	return InitRedis(cfg)
+	client := InitRedis(cfg)
+	observeRedisPool(client, cfg)
+	return client
 }

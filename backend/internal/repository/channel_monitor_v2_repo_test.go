@@ -73,6 +73,28 @@ func TestChannelMonitorV2HistogramPercentilesAreMergedFromCounts(t *testing.T) {
 	require.Equal(t, int64(1000), *lat.P95Ms)
 }
 
+func TestChannelMonitorV2HistogramInfSentinelNotExposed(t *testing.T) {
+	inf := int64(2147483647)
+
+	// When avg <= 600s and tail falls in +Inf bucket, clamp to 600000ms instead of 2147483647ms.
+	latClamped := latencyMetric(300000*10, 10, map[int64]int64{10000: 8, inf: 2})
+	require.NotNil(t, latClamped.P50Ms)
+	require.NotNil(t, latClamped.P95Ms)
+	require.Equal(t, int64(10000), *latClamped.P50Ms)
+	require.Equal(t, int64(600000), *latClamped.P95Ms)
+
+	// When avg itself exceeds 600s (e.g., 1193.4s), surface rounded real avg instead of INT32_MAX.
+	latAvg := latencyMetric(1193400*2, 2, map[int64]int64{inf: 2})
+	require.NotNil(t, latAvg.P50Ms)
+	require.Equal(t, int64(1193400), *latAvg.P50Ms)
+	require.Equal(t, int64(1193400), *latAvg.P95Ms)
+
+	// Direct histPercentile without avg clamps +Inf to 600000ms.
+	p95 := histPercentile(map[int64]int64{inf: 1}, 0.95)
+	require.NotNil(t, p95)
+	require.Equal(t, int64(600000), *p95)
+}
+
 func TestChannelMonitorV2MetricIncludesSuccessRate(t *testing.T) {
 	acc := newMetricAccumulator()
 	acc.success, acc.errors = 80, 20
