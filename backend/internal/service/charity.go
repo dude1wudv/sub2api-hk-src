@@ -84,7 +84,7 @@ type CharityGroup struct {
 	DisplayName     string     `json:"display_name"`
 	Description     string     `json:"description"`
 	Enabled         bool       `json:"enabled"`
-	DailyLimitUSD   *float64   `json:"daily_limit_usd"` // nil 或 <= 0 表示不设单独子上限，共享总池
+	DailyLimitUSD   *float64   `json:"daily_limit_usd"` // nil 或 <= 0 表示不设单独子上限，使用共享总池
 	MaxConcurrency  int        `json:"max_concurrency"`
 	SortOrder       int        `json:"sort_order"`
 	ActiveAPIKeyID  *int64     `json:"active_api_key_id,omitempty"`
@@ -170,9 +170,9 @@ type CharityPublicGroupView struct {
 	Description        string               `json:"description"`
 	Platform           string               `json:"platform"`
 	Enabled            bool                 `json:"enabled"`
-	DailyLimitUSD      *float64             `json:"daily_limit_usd"` // null = 不设单组上限，共享总池
+	DailyLimitUSD      *float64             `json:"daily_limit_usd"` // null = 不设单组上限，使用共享总池
 	UsedTodayUSD       float64              `json:"used_today_usd"`
-	RemainingTodayUSD  *float64             `json:"remaining_today_usd"` // nil 表示总池不限且单组不限
+	RemainingTodayUSD  *float64             `json:"remaining_today_usd"` // 独立分组按分组上限计算，共享分组按总池计算
 	RequestCountToday  int64                `json:"request_count_today"`
 	MaxConcurrency     int                  `json:"max_concurrency"`
 	CurrentConcurrency int                  `json:"current_concurrency"`

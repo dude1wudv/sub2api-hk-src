@@ -44,7 +44,7 @@
           <div class="hero-amount">
             <span class="hero-big tabular">
               <template v-if="overview && overview.remaining_today_usd !== null">
-                剩余 {{ formatQuota(overview.remaining_today_usd) }}
+                共享剩余 {{ formatQuota(overview.remaining_today_usd) }}
               </template>
               <template v-else>
                 已用 {{ formatQuota(overview?.used_today_usd) }}
@@ -52,7 +52,7 @@
             </span>
             <span class="hero-cap tabular">
               <template v-if="overview && overview.daily_budget_usd > 0">
-                已用 {{ formatQuota(overview.used_today_usd) }} / 每日总池 {{ formatQuota(overview.daily_budget_usd) }}
+                全站已用 {{ formatQuota(overview.used_today_usd) }} / 共享上限 {{ formatQuota(overview.daily_budget_usd) }}
               </template>
               <template v-else>
                 总池不设每日上限
@@ -112,7 +112,7 @@
     <!-- 各公益分组卡片 -->
     <div class="section-head">
       <h2>公益通道与今日公共 API Key</h2>
-      <p>部分通道设有独立每日子上限，未设子上限的通道直接共享总池剩余额度</p>
+      <p>所有通道的用量都计入总池。总池用完后，有独立额度的通道仍可用到本组上限。</p>
     </div>
 
     <div v-if="overview && overview.groups.length === 0" class="card panel">
@@ -139,7 +139,7 @@
           </div>
         </div>
 
-        <!-- 额度进度：独立子上限 vs 共享总池 -->
+        <!-- 额度进度：独立分组额度 vs 共享总池额度 -->
         <div class="quota-box">
           <div class="quota-row">
             <span>
@@ -330,6 +330,7 @@
               <template v-if="lookupResult.group_daily_limit_usd">
                 / {{ formatQuota(lookupResult.group_daily_limit_usd) }}
               </template>
+              · 本组剩余 {{ lookupResult.group_remaining_usd !== null ? formatQuota(lookupResult.group_remaining_usd) : '不限' }}
             </div>
           </template>
         </div>
