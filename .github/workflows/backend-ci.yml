@@ -217,13 +217,13 @@ jobs:
         working-directory: frontend
         run: pnpm run build
       - name: Cache charity frontend dependencies
-        if: needs.changes.outputs.charity-changed == 'true'
+        if: needs.changes.outputs.charity-changed != 'false'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/charity-pnpm-store
           key: charity-pnpm-9-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('charity-web/pnpm-lock.yaml') }}
       - name: Build charity frontend
-        if: needs.changes.outputs.charity-changed == 'true'
+        if: needs.changes.outputs.charity-changed != 'false'
         working-directory: charity-web
         env:
           npm_config_store_dir: ${{ runner.temp }}/charity-pnpm-store
@@ -242,7 +242,11 @@ jobs:
       - name: Embedded charity resources test
         if: needs.changes.outputs.charity-only == 'true'
         working-directory: backend
-        run: go test -tags=embed ./internal/web -run '^TestServeEmbeddedCharityFrontend' -count=1
+        run: |
+          # The embed package also requires a dist/ match for the main console.
+          mkdir -p internal/web/dist
+          touch internal/web/dist/.keep
+          go test -tags=embed ./internal/web -run '^TestServeEmbeddedCharityFrontend' -count=1
 
   golangci-lint:
     needs: changes
