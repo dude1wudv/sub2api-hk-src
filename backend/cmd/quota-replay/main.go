@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -100,24 +99,21 @@ func run(args []string) error {
 }
 
 func runReplayTest(selection string) (report []byte, diagnostics string, err error) {
-	goName := "go"
-	if runtime.GOOS == "windows" {
-		goName += ".exe"
-	}
-	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", goName),
+	cmd := exec.Command("go",
 		"test", "-v", "-count=1", "-buildvcs=false", "-mod=readonly",
 		"./internal/service", "-run", "^TestQuotaBillingReplay$",
 		"-args", "-quota-replay="+selection)
+	// Reuse the toolchain that built this launcher, including one selected by go run.
 	cmd.Env = append(os.Environ(), "GOENV=off", "GOFLAGS=", "GOWORK=off",
-		"GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off", "GOVCS=*:off")
+		"GOTOOLCHAIN="+runtime.Version(), "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off", "GOVCS=*:off")
 	output, err := cmd.CombinedOutput()
-	var other strings.Builder
+	var other []string
 	for line := range strings.Lines(string(output)) {
 		if payload, ok := strings.CutPrefix(line, reportPrefix); ok {
 			report = []byte(strings.TrimSpace(payload))
 		} else {
-			other.WriteString(line)
+			other = append(other, line)
 		}
 	}
-	return report, strings.TrimSpace(other.String()), err
+	return report, strings.TrimSpace(strings.Join(other, "")), err
 }
