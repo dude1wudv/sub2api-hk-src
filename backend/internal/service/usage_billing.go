@@ -50,6 +50,7 @@ type UsageBillingCommand struct {
 
 	// Charity pool billing fields (pre-discount 1x TotalCost ledger).
 	CharityGroupID   int64
+	CharityAccountID int64
 	CharityUsageDate string
 	CharityCostUSD   float64
 	CharityTokens    int64
@@ -147,6 +148,9 @@ func buildUsageBillingFingerprint(c *UsageBillingCommand) string {
 	}
 	if c.CharityGroupID > 0 {
 		raw += fmt.Sprintf("|charity:%d|%s|%0.10f", c.CharityGroupID, strings.TrimSpace(c.CharityUsageDate), c.CharityCostUSD)
+	}
+	if c.CharityAccountID != 0 {
+		raw += fmt.Sprintf("|charity-account:%d", c.CharityAccountID)
 	}
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])

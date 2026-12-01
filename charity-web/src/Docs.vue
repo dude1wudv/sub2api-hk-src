@@ -5,7 +5,7 @@
     :site-name="overview?.site_title || 'XJTU Free AI'"
     home-href="/"
     console-href="/#groups"
-    console-label="获取公共 Key"
+    console-label="领取专属 Key"
     models-href="/docs?page=models"
     :legacy-sections="legacySections"
     :dark="theme === 'dark'"

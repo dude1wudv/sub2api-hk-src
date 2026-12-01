@@ -18,15 +18,31 @@ import (
 type charityResponsesTestRepo struct {
 	service.CharityRepository
 	groups     []service.CharityGroup
+	bindings   map[int64]*service.CharityAccountKeyBinding
 	quotaReads int
 }
 
+const charityTestOwnerID int64 = 73
+
 func (*charityResponsesTestRepo) GetSettings(context.Context) (*service.CharityPoolSettings, error) {
-	return &service.CharityPoolSettings{Enabled: true, DailyBudgetUSD: 100}, nil
+	owner := charityTestOwnerID
+	return &service.CharityPoolSettings{Enabled: true, DailyBudgetUSD: 100, SystemUserID: &owner}, nil
 }
 
 func (r *charityResponsesTestRepo) ListGroups(context.Context) ([]service.CharityGroup, error) {
 	return r.groups, nil
+}
+
+func (r *charityResponsesTestRepo) GetAccountKeyBindingByAPIKeyID(_ context.Context, id int64) (*service.CharityAccountKeyBinding, error) {
+	return r.bindings[id], nil
+}
+
+func charityTestKey(id, groupID int64, key string) (*service.APIKey, *service.CharityAccountKeyBinding) {
+	return &service.APIKey{ID: id, Key: key, GroupID: &groupID, UserID: charityTestOwnerID, Status: service.StatusAPIKeyActive},
+		&service.CharityAccountKeyBinding{
+			CharityAccountKey: service.CharityAccountKey{APIKeyID: id, GroupID: groupID, CharityAccountID: 5},
+			Account:           service.CharityAccount{ID: 5, Status: service.StatusActive},
+		}
 }
 
 func (r *charityResponsesTestRepo) GetDailyGroupUsage(context.Context, string) ([]service.CharityGroupDailyUsage, error) {
@@ -35,15 +51,18 @@ func (r *charityResponsesTestRepo) GetDailyGroupUsage(context.Context, string) (
 }
 
 func TestCharityResponsesAdmission(t *testing.T) {
-	gptKey := &service.APIKey{ID: 1, Key: "sk-free-test-gpt"}
-	chatKey := &service.APIKey{ID: 2, Key: "sk-free-test-chat"}
+	gptKey, gptBinding := charityTestKey(1, 20, "sk-free-test-gpt")
+	chatKey, chatBinding := charityTestKey(2, 21, "sk-free-test-chat")
 	regularKey := &service.APIKey{ID: 3, Key: "regular-test-key"}
-	repo := &charityResponsesTestRepo{groups: []service.CharityGroup{
-		{ID: 10, GroupID: 20, ActiveAPIKeyID: &gptKey.ID, Enabled: true, ResponsesOnly: true},
-		{ID: 11, GroupID: 21, ActiveAPIKeyID: &chatKey.ID, Enabled: true},
-	}}
+	repo := &charityResponsesTestRepo{
+		groups: []service.CharityGroup{
+			{ID: 10, GroupID: 20, Enabled: true, ResponsesOnly: true, GroupStatus: service.StatusActive},
+			{ID: 11, GroupID: 21, Enabled: true, GroupStatus: service.StatusActive},
+		},
+		bindings: map[int64]*service.CharityAccountKeyBinding{1: gptBinding, 2: chatBinding},
+	}
 	previous := getCharityAdmissionService()
-	SetCharityAdmissionService(service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil))
+	SetCharityAdmissionService(service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil))
 	t.Cleanup(func() { SetCharityAdmissionService(previous) })
 
 	const simple = `{"model":"gpt-test","input":"hello"}`

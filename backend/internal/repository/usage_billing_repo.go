@@ -221,6 +221,7 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 }
 
 func incrementUsageBillingCharity(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
+	usageDate := strings.TrimSpace(cmd.CharityUsageDate)
 	costUSD := cmd.CharityCostUSD
 	if costUSD < 0 {
 		costUSD = 0
@@ -239,8 +240,23 @@ func incrementUsageBillingCharity(ctx context.Context, tx *sql.Tx, cmd *service.
 			total_tokens   = charity_daily_group_usage.total_tokens + EXCLUDED.total_tokens,
 			updated_at     = NOW()
 	`
-	if _, err := tx.ExecContext(ctx, groupSQL, strings.TrimSpace(cmd.CharityUsageDate), cmd.CharityGroupID, costUSD, tokens); err != nil {
+	if _, err := tx.ExecContext(ctx, groupSQL, usageDate, cmd.CharityGroupID, costUSD, tokens); err != nil {
 		return err
+	}
+	if cmd.CharityAccountID > 0 {
+		const accountSQL = `
+			INSERT INTO charity_daily_account_usage (usage_date, charity_account_id, total_cost_usd, request_count, total_tokens, updated_at)
+			VALUES ($1::date, $2, $3, 1, $4, NOW())
+			ON CONFLICT (usage_date, charity_account_id)
+			DO UPDATE SET
+				total_cost_usd = charity_daily_account_usage.total_cost_usd + EXCLUDED.total_cost_usd,
+				request_count  = charity_daily_account_usage.request_count + 1,
+				total_tokens   = charity_daily_account_usage.total_tokens + EXCLUDED.total_tokens,
+				updated_at     = NOW()
+		`
+		if _, err := tx.ExecContext(ctx, accountSQL, usageDate, cmd.CharityAccountID, costUSD, tokens); err != nil {
+			return err
+		}
 	}
 	if clientIP := strings.TrimSpace(cmd.CharityClientIP); clientIP != "" {
 		const ipSQL = `
@@ -252,7 +268,7 @@ func incrementUsageBillingCharity(ctx context.Context, tx *sql.Tx, cmd *service.
 				request_count  = charity_daily_ip_usage.request_count + 1,
 				updated_at     = NOW()
 		`
-		if _, err := tx.ExecContext(ctx, ipSQL, strings.TrimSpace(cmd.CharityUsageDate), clientIP, costUSD); err != nil {
+		if _, err := tx.ExecContext(ctx, ipSQL, usageDate, clientIP, costUSD); err != nil {
 			return err
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -49,12 +50,12 @@ func charityIPConcKey(clientIP string) string {
 	return "charity:conc:ip:" + clientIP
 }
 
-func charityIPRPMKey(clientIP string) string {
-	return "charity:rpm:ip:" + clientIP
+func charityAccountConcKey(accountID int64) string {
+	return fmt.Sprintf("charity:conc:account:%d", accountID)
 }
 
-func charityRotationLockKey(dateKey string) string {
-	return "charity:rotate:lock:" + dateKey
+func charityIPRPMKey(clientIP string) string {
+	return "charity:rpm:ip:" + clientIP
 }
 
 func usdToScaledInt(costUSD float64) int64 {
@@ -184,40 +185,51 @@ func (c *charityCache) IncrDailyIPCost(ctx context.Context, usageDate string, cl
 }
 
 func (c *charityCache) CheckAndIncrIPRPM(ctx context.Context, clientIP string, limit int) (bool, error) {
-	if limit <= 0 || strings.TrimSpace(clientIP) == "" {
+	if strings.TrimSpace(clientIP) == "" {
+		return true, nil
+	}
+	return c.checkAndIncrRate(ctx, charityIPRPMKey(clientIP), limit, charityRPMSlotWindow)
+}
+
+func (c *charityCache) CheckAndIncrAccountRPM(ctx context.Context, accountID int64, limit int) (bool, error) {
+	return c.checkAndIncrRate(ctx, fmt.Sprintf("charity:rpm:account:%d", accountID), limit, charityRPMSlotWindow)
+}
+
+func (c *charityCache) CheckAndIncrKeyResetRateLimit(ctx context.Context, accountID int64, limit int, window time.Duration) (bool, error) {
+	return c.checkAndIncrRate(ctx, fmt.Sprintf("charity:key-reset:account:%d", accountID), limit, window)
+}
+
+func (c *charityCache) checkAndIncrRate(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
+	if limit <= 0 {
 		return true, nil
 	}
 	if c == nil || c.rdb == nil {
-		return false, errors.New("charity RPM cache unavailable")
+		return false, errors.New("charity rate limit cache unavailable")
 	}
-	nowMs := time.Now().UnixMilli()
-	windowStart := nowMs - charityRPMSlotWindow.Milliseconds()
-	member := fmt.Sprintf("%d:%d", nowMs, time.Now().UnixNano())
+	windowMs := window.Milliseconds()
+	if windowMs <= 0 {
+		return false, errors.New("charity rate limit window must be at least one millisecond")
+	}
 	const script = `
-		redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[1]))
-		local count = redis.call('ZCARD', KEYS[1])
-		if count >= tonumber(ARGV[2]) then
+		local now = redis.call('TIME')
+		local nowMs = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
+		local windowMs = tonumber(ARGV[1])
+		redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', nowMs - windowMs)
+		if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then
 			return 0
 		end
-		redis.call('ZADD', KEYS[1], tonumber(ARGV[3]), ARGV[4])
-		redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[5]))
+		redis.call('ZADD', KEYS[1], nowMs, ARGV[3])
+		redis.call('PEXPIRE', KEYS[1], windowMs)
 		return 1
 	`
-	res, err := c.rdb.Eval(ctx, script, []string{charityIPRPMKey(clientIP)},
-		windowStart,
-		limit,
-		nowMs,
-		member,
-		(charityRPMSlotWindow + 10*time.Second).Milliseconds(),
-	).Int()
+	res, err := c.rdb.Eval(ctx, script, []string{key}, windowMs, limit, uuid.NewString()).Int()
 	if err != nil {
 		return false, err
 	}
 	return res == 1, nil
 }
 
-// AcquireConcurrencySlots 原子获取公益全局 / 分组 / 单 IP 并发租约。
-// 任一维度满载时全量回滚，不残留半释放租约。
+// AcquireConcurrencySlots checks all dimensions before recording a lease.
 func (c *charityCache) AcquireConcurrencySlots(
 	ctx context.Context,
 	requestID string,
@@ -226,9 +238,11 @@ func (c *charityCache) AcquireConcurrencySlots(
 	groupLimit int,
 	clientIP string,
 	ipLimit int,
+	accountID int64,
+	accountLimit int,
 ) (bool, string, error) {
 	if c == nil || c.rdb == nil {
-		if globalLimit > 0 || groupLimit > 0 || (strings.TrimSpace(clientIP) != "" && ipLimit > 0) {
+		if globalLimit > 0 || groupLimit > 0 || accountLimit > 0 || (strings.TrimSpace(clientIP) != "" && ipLimit > 0) {
 			return false, "", errors.New("charity concurrency cache unavailable")
 		}
 		return true, "", nil
@@ -237,57 +251,38 @@ func (c *charityCache) AcquireConcurrencySlots(
 	staleBefore := nowMs - charityConcurrencySlotTT.Milliseconds()
 	ttlMs := (charityConcurrencySlotTT + time.Minute).Milliseconds()
 
-	ipKey := ""
-	if strings.TrimSpace(clientIP) != "" {
-		ipKey = charityIPConcKey(clientIP)
-	}
-
+	keys := charityConcurrencyKeys(groupID, clientIP, accountID)
 	const script = `
-		local globalKey = KEYS[1]
-		local groupKey  = KEYS[2]
-		local ipKey     = KEYS[3]
 		local reqID       = ARGV[1]
 		local nowMs       = tonumber(ARGV[2])
 		local staleBefore = tonumber(ARGV[3])
 		local ttlMs       = tonumber(ARGV[4])
-		local globalLimit = tonumber(ARGV[5])
-		local groupLimit  = tonumber(ARGV[6])
-		local ipLimit     = tonumber(ARGV[7])
-
-		redis.call('ZREMRANGEBYSCORE', globalKey, '-inf', staleBefore)
-		redis.call('ZREMRANGEBYSCORE', groupKey, '-inf', staleBefore)
-		if ipKey ~= '' then
-			redis.call('ZREMRANGEBYSCORE', ipKey, '-inf', staleBefore)
+		local reasons = {'global', 'group', 'account', 'ip'}
+		for i, key in ipairs(KEYS) do
+			if key ~= '' then
+				redis.call('ZREMRANGEBYSCORE', key, '-inf', staleBefore)
+				local limit = tonumber(ARGV[4+i])
+				if limit > 0 and redis.call('ZCARD', key) >= limit then
+					return reasons[i]
+				end
+			end
 		end
-
-		if globalLimit > 0 and redis.call('ZCARD', globalKey) >= globalLimit then
-			return 'global'
-		end
-		if groupLimit > 0 and redis.call('ZCARD', groupKey) >= groupLimit then
-			return 'group'
-		end
-		if ipKey ~= '' and ipLimit > 0 and redis.call('ZCARD', ipKey) >= ipLimit then
-			return 'ip'
-		end
-
-		redis.call('ZADD', globalKey, nowMs, reqID)
-		redis.call('PEXPIRE', globalKey, ttlMs)
-		redis.call('ZADD', groupKey, nowMs, reqID)
-		redis.call('PEXPIRE', groupKey, ttlMs)
-		if ipKey ~= '' then
-			redis.call('ZADD', ipKey, nowMs, reqID)
-			redis.call('PEXPIRE', ipKey, ttlMs)
+		for _, key in ipairs(KEYS) do
+			if key ~= '' then
+				redis.call('ZADD', key, nowMs, reqID)
+				redis.call('PEXPIRE', key, ttlMs)
+			end
 		end
 		return 'ok'
 	`
-	res, err := c.rdb.Eval(ctx, script,
-		[]string{charityGlobalConcKey(), charityGroupConcKey(groupID), ipKey},
+	res, err := c.rdb.Eval(ctx, script, keys,
 		requestID,
 		nowMs,
 		staleBefore,
 		ttlMs,
 		globalLimit,
 		groupLimit,
+		accountLimit,
 		ipLimit,
 	).Text()
 	if err != nil {
@@ -299,20 +294,63 @@ func (c *charityCache) AcquireConcurrencySlots(
 	return false, res, nil
 }
 
-func (c *charityCache) ReleaseConcurrencySlots(ctx context.Context, requestID string, groupID int64, clientIP string) error {
+func charityConcurrencyKeys(groupID int64, clientIP string, accountID int64) []string {
+	keys := []string{charityGlobalConcKey(), "", "", ""}
+	if groupID > 0 {
+		keys[1] = charityGroupConcKey(groupID)
+	}
+	if accountID > 0 {
+		keys[2] = charityAccountConcKey(accountID)
+	}
+	if strings.TrimSpace(clientIP) != "" {
+		keys[3] = charityIPConcKey(clientIP)
+	}
+	return keys
+}
+
+func (c *charityCache) ReleaseConcurrencySlots(ctx context.Context, requestID string, groupID int64, clientIP string, accountID int64) error {
 	if c == nil || c.rdb == nil || requestID == "" {
 		return nil
 	}
+	const script = `
+		for _, key in ipairs(KEYS) do
+			if key ~= '' then
+				redis.call('ZREM', key, ARGV[1])
+			end
+		end
+		return 1
+	`
+	return c.rdb.Eval(ctx, script, charityConcurrencyKeys(groupID, clientIP, accountID), requestID).Err()
+}
+
+func (c *charityCache) GetLiveAccountConcurrency(ctx context.Context, accountID int64) (int, error) {
+	counts, err := c.GetLiveAccountConcurrencies(ctx, []int64{accountID})
+	return counts[accountID], err
+}
+
+func (c *charityCache) GetLiveAccountConcurrencies(ctx context.Context, accountIDs []int64) (map[int64]int, error) {
+	out := make(map[int64]int, len(accountIDs))
+	if c == nil || c.rdb == nil || len(accountIDs) == 0 {
+		return out, nil
+	}
+	staleBefore := strconv.FormatInt(time.Now().UnixMilli()-charityConcurrencySlotTT.Milliseconds(), 10)
 	pipe := c.rdb.Pipeline()
-	pipe.ZRem(ctx, charityGlobalConcKey(), requestID)
-	if groupID > 0 {
-		pipe.ZRem(ctx, charityGroupConcKey(groupID), requestID)
+	counts := make(map[int64]*redis.IntCmd, len(accountIDs))
+	for _, id := range accountIDs {
+		if id <= 0 || counts[id] != nil {
+			continue
+		}
+		key := charityAccountConcKey(id)
+		pipe.ZRemRangeByScore(ctx, key, "-inf", staleBefore)
+		counts[id] = pipe.ZCard(ctx, key)
 	}
-	if strings.TrimSpace(clientIP) != "" {
-		pipe.ZRem(ctx, charityIPConcKey(clientIP), requestID)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, err
 	}
-	_, err := pipe.Exec(ctx)
-	return err
+	for id, count := range counts {
+		out[id] = int(count.Val())
+	}
+	return out, nil
 }
 
 func (c *charityCache) GetLiveConcurrency(ctx context.Context, groupIDs []int64) (*service.CharityLiveConcurrency, error) {
@@ -355,14 +393,4 @@ func (c *charityCache) GetLiveIPConcurrency(ctx context.Context, clientIP string
 		return 0, err
 	}
 	return int(cntCmd.Val()), nil
-}
-
-func (c *charityCache) TryAcquireRotationLock(ctx context.Context, dateKey string, ttl time.Duration) (bool, error) {
-	if c == nil || c.rdb == nil {
-		return true, nil
-	}
-	if ttl <= 0 {
-		ttl = 60 * time.Second
-	}
-	return c.rdb.SetNX(ctx, charityRotationLockKey(dateKey), time.Now().UTC().Format(time.RFC3339Nano), ttl).Result()
 }

@@ -297,7 +297,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	modelMetadataCatalog := service.NewModelMetadataCatalog()
 	modelPlazaService := service.ProvideModelPlazaService(channelRepository, groupRepository, pricingService, billingService, modelPricingResolver, modelMetadataCatalog)
 	gatewayModelCatalogService := service.ProvideGatewayModelCatalogService(gatewayService, openAIGatewayService, configConfig)
-	charityService := service.NewCharityService(charityRepository, charityCache, userRepository, groupRepository, apiKeyRepository, apiKeyService, adminService, modelPlazaService, gatewayModelCatalogService)
+	charityService := service.NewCharityService(charityRepository, charityCache, userRepository, groupRepository, apiKeyRepository, apiKeyService, adminService, modelPlazaService, gatewayModelCatalogService, settingService)
 	charityHandler := admin.NewCharityHandler(charityService)
 	upstreamBillingProbeService := service.ProvideUpstreamBillingProbeService(accountRepository, accountTestService, settingService, leaderLockCache, db)
 	openCodeGoUsageService := service.ProvideOpenCodeGoUsageService(accountRepository, httpUpstream, settingService, leaderLockCache, db)
@@ -479,7 +479,7 @@ func provideCleanup(
 	openAIAutoReset *service.OpenAIQuotaAutoResetService,
 	promptAudit *securityaudit.PromptService,
 	pluginManager *service.PluginManager,
-	charityRotation *service.CharityRotationService,
+	_ *service.CharityRotationService,
 ) func() {
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -491,12 +491,6 @@ func provideCleanup(
 		}
 
 		parallelSteps := []cleanupStep{
-			{"CharityRotationService", func() error {
-				if charityRotation != nil {
-					charityRotation.Stop()
-				}
-				return nil
-			}},
 			{"ChatService", func() error {
 				if handlers != nil && handlers.Chat != nil {
 					return handlers.Chat.Stop()

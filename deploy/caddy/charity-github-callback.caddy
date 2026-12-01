@@ -1,0 +1,9 @@
+(charity_github_callback) {
+	@charity_github_callback {
+		host {args[0]}
+		method GET
+		path /api/v1/auth/oauth/github/callback
+		expression `{query.state}.matches('^charity_[A-Za-z0-9_-]{43}$')`
+	}
+	log_skip @charity_github_callback
+}

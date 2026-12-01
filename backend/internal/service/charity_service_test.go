@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -13,14 +14,17 @@ import (
 )
 
 type stubCharityRepo struct {
-	settings   *CharityPoolSettings
-	groups     map[int64]*CharityGroup
-	nextID     int64
-	daily      map[string][]CharityGroupDailyUsage
-	ipDaily    map[string]*CharityIPDailyUsage
-	trend      []CharityDailyTrendPoint
-	dailyErr   error
-	ipDailyErr error
+	CharityAccountRepository
+	settings     *CharityPoolSettings
+	groups       map[int64]*CharityGroup
+	bindings     map[int64]*CharityAccountKeyBinding
+	accountUsage map[int64]*CharityAccountDailyUsage
+	nextID       int64
+	daily        map[string][]CharityGroupDailyUsage
+	ipDaily      map[string]*CharityIPDailyUsage
+	trend        []CharityDailyTrendPoint
+	dailyErr     error
+	ipDailyErr   error
 }
 
 func newStubCharityRepo() *stubCharityRepo {
@@ -30,17 +34,38 @@ func newStubCharityRepo() *stubCharityRepo {
 			Enabled:          true,
 			DailyBudgetUSD:   100.0,
 			MaxConcurrency:   20,
-			AutoRotateDaily:  true,
 			RotationTimezone: CharityDefaultTimezone,
 			SiteTitle:        "XJTU Free AI",
 			HostAllowlist:    []string{"free.xjtu.shop"},
 			SystemUserID:     &sysUID,
 		},
-		groups:  map[int64]*CharityGroup{},
-		nextID:  1,
-		daily:   map[string][]CharityGroupDailyUsage{},
-		ipDaily: map[string]*CharityIPDailyUsage{},
+		groups:       map[int64]*CharityGroup{},
+		bindings:     map[int64]*CharityAccountKeyBinding{},
+		accountUsage: map[int64]*CharityAccountDailyUsage{},
+		nextID:       1,
+		daily:        map[string][]CharityGroupDailyUsage{},
+		ipDaily:      map[string]*CharityIPDailyUsage{},
 	}
+}
+
+func (r *stubCharityRepo) bindKey(keyID, groupID, accountID int64) *CharityAccountKeyBinding {
+	binding := &CharityAccountKeyBinding{
+		CharityAccountKey: CharityAccountKey{CharityAccountID: accountID, GroupID: groupID, APIKeyID: keyID},
+		Account:           CharityAccount{ID: accountID, Status: StatusActive, GitHubCreatedAt: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)},
+	}
+	r.bindings[keyID] = binding
+	return binding
+}
+
+func (r *stubCharityRepo) GetAccountKeyBindingByAPIKeyID(_ context.Context, keyID int64) (*CharityAccountKeyBinding, error) {
+	return r.bindings[keyID], nil
+}
+
+func (r *stubCharityRepo) GetDailyAccountUsage(_ context.Context, date string, accountID int64) (*CharityAccountDailyUsage, error) {
+	if usage := r.accountUsage[accountID]; usage != nil {
+		return usage, nil
+	}
+	return &CharityAccountDailyUsage{UsageDate: date, CharityAccountID: accountID}, nil
 }
 
 func (r *stubCharityRepo) GetSettings(context.Context) (*CharityPoolSettings, error) {
@@ -82,15 +107,6 @@ func (r *stubCharityRepo) GetGroupByGroupID(_ context.Context, gid int64) (*Char
 	}
 	return nil, ErrCharityGroupNotFound
 }
-func (r *stubCharityRepo) GetGroupByActiveAPIKeyID(_ context.Context, keyID int64) (*CharityGroup, error) {
-	for _, g := range r.groups {
-		if g.ActiveAPIKeyID != nil && *g.ActiveAPIKeyID == keyID {
-			cp := *g
-			return &cp, nil
-		}
-	}
-	return nil, ErrCharityGroupNotFound
-}
 func (r *stubCharityRepo) CreateGroup(_ context.Context, g *CharityGroup) (*CharityGroup, error) {
 	cp := *g
 	cp.ID = r.nextID
@@ -112,20 +128,6 @@ func (r *stubCharityRepo) UpdateGroup(_ context.Context, g *CharityGroup) (*Char
 	cur.SortOrder = g.SortOrder
 	return r.GetGroupByID(context.Background(), g.ID)
 }
-func (r *stubCharityRepo) DeleteGroup(_ context.Context, id int64) error {
-	delete(r.groups, id)
-	return nil
-}
-func (r *stubCharityRepo) SetActiveAPIKey(_ context.Context, id int64, keyID *int64, rotatedDate string, rotatedAt time.Time) error {
-	cur, ok := r.groups[id]
-	if !ok {
-		return ErrCharityGroupNotFound
-	}
-	cur.ActiveAPIKeyID = keyID
-	cur.LastRotatedDate = rotatedDate
-	cur.LastRotatedAt = &rotatedAt
-	return nil
-}
 func (r *stubCharityRepo) GetDailyGroupUsage(_ context.Context, usageDate string) ([]CharityGroupDailyUsage, error) {
 	return r.daily[usageDate], r.dailyErr
 }
@@ -143,26 +145,27 @@ func (r *stubCharityRepo) GetDailyTrend(context.Context, int) ([]CharityDailyTre
 }
 
 type stubCharityCache struct {
+	CharityCache
 	groupCosts     map[string]map[int64]float64
 	ipCosts        map[string]float64
 	rpmCount       map[string]int
 	globalSlot     map[string]bool
 	groupSlot      map[int64]map[string]bool
+	accountSlot    map[int64]map[string]bool
 	ipSlot         map[string]map[string]bool
-	rotLocks       map[string]bool
 	rpmErr         error
 	concurrencyErr error
 }
 
 func newStubCharityCache() *stubCharityCache {
 	return &stubCharityCache{
-		groupCosts: map[string]map[int64]float64{},
-		ipCosts:    map[string]float64{},
-		rpmCount:   map[string]int{},
-		globalSlot: map[string]bool{},
-		groupSlot:  map[int64]map[string]bool{},
-		ipSlot:     map[string]map[string]bool{},
-		rotLocks:   map[string]bool{},
+		groupCosts:  map[string]map[int64]float64{},
+		ipCosts:     map[string]float64{},
+		rpmCount:    map[string]int{},
+		globalSlot:  map[string]bool{},
+		groupSlot:   map[int64]map[string]bool{},
+		accountSlot: map[int64]map[string]bool{},
+		ipSlot:      map[string]map[string]bool{},
 	}
 }
 
@@ -218,7 +221,11 @@ func (c *stubCharityCache) CheckAndIncrIPRPM(_ context.Context, ip string, limit
 	c.rpmCount[ip]++
 	return true, nil
 }
-func (c *stubCharityCache) AcquireConcurrencySlots(_ context.Context, reqID string, globalLimit int, gid int64, groupLimit int, ip string, ipLimit int) (bool, string, error) {
+func (c *stubCharityCache) CheckAndIncrAccountRPM(ctx context.Context, accountID int64, limit int) (bool, error) {
+	return c.CheckAndIncrIPRPM(ctx, strconv.FormatInt(accountID, 10), limit)
+}
+
+func (c *stubCharityCache) AcquireConcurrencySlots(_ context.Context, reqID string, globalLimit int, gid int64, groupLimit int, ip string, ipLimit int, accountID int64, accountLimit int) (bool, string, error) {
 	if c.concurrencyErr != nil {
 		return false, "", c.concurrencyErr
 	}
@@ -228,6 +235,9 @@ func (c *stubCharityCache) AcquireConcurrencySlots(_ context.Context, reqID stri
 	if groupLimit > 0 && len(c.groupSlot[gid]) >= groupLimit {
 		return false, "group", nil
 	}
+	if accountLimit > 0 && len(c.accountSlot[accountID]) >= accountLimit {
+		return false, "account", nil
+	}
 	if ip != "" && ipLimit > 0 && len(c.ipSlot[ip]) >= ipLimit {
 		return false, "ip", nil
 	}
@@ -236,6 +246,10 @@ func (c *stubCharityCache) AcquireConcurrencySlots(_ context.Context, reqID stri
 		c.groupSlot[gid] = map[string]bool{}
 	}
 	c.groupSlot[gid][reqID] = true
+	if c.accountSlot[accountID] == nil {
+		c.accountSlot[accountID] = map[string]bool{}
+	}
+	c.accountSlot[accountID][reqID] = true
 	if ip != "" {
 		if c.ipSlot[ip] == nil {
 			c.ipSlot[ip] = map[string]bool{}
@@ -244,10 +258,11 @@ func (c *stubCharityCache) AcquireConcurrencySlots(_ context.Context, reqID stri
 	}
 	return true, "", nil
 }
-func (c *stubCharityCache) ReleaseConcurrencySlots(_ context.Context, reqID string, gid int64, ip string) error {
+func (c *stubCharityCache) ReleaseConcurrencySlots(_ context.Context, reqID string, gid int64, ip string, accountID int64) error {
 	delete(c.globalSlot, reqID)
 	delete(c.groupSlot[gid], reqID)
 	delete(c.ipSlot[ip], reqID)
+	delete(c.accountSlot[accountID], reqID)
 	return nil
 }
 func (c *stubCharityCache) GetLiveConcurrency(_ context.Context, gids []int64) (*CharityLiveConcurrency, error) {
@@ -260,18 +275,10 @@ func (c *stubCharityCache) GetLiveConcurrency(_ context.Context, gids []int64) (
 func (c *stubCharityCache) GetLiveIPConcurrency(_ context.Context, ip string) (int, error) {
 	return len(c.ipSlot[ip]), nil
 }
-func (c *stubCharityCache) TryAcquireRotationLock(_ context.Context, dateKey string, _ time.Duration) (bool, error) {
-	if c.rotLocks[dateKey] {
-		return false, nil
-	}
-	c.rotLocks[dateKey] = true
-	return true, nil
-}
-
 func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	repo := newStubCharityRepo()
 	cache := newStubCharityCache()
-	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil)
+	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil, nil)
 	fixedNow := time.Date(2026, 11, 28, 10, 0, 0, 0, time.FixedZone("CST", 8*3600))
 	svc.nowFn = func() time.Time { return fixedNow }
 
@@ -282,28 +289,22 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	deepseekGID := int64(20)
 
 	repo.groups[1] = &CharityGroup{
-		ID:              1,
-		GroupID:         claudeGID,
-		DisplayName:     "Claude 公益组",
-		Enabled:         true,
-		DailyLimitUSD:   &claudeLimit,
-		MaxConcurrency:  2,
-		ActiveAPIKeyID:  &claudeKeyID,
-		ActiveAPIKey:    "sk-free-claude",
-		LastRotatedDate: "2026-11-28",
-		GroupStatus:     StatusActive,
+		ID:             1,
+		GroupID:        claudeGID,
+		DisplayName:    "Claude 公益组",
+		Enabled:        true,
+		DailyLimitUSD:  &claudeLimit,
+		MaxConcurrency: 2,
+		GroupStatus:    StatusActive,
 	}
 	repo.groups[2] = &CharityGroup{
-		ID:              2,
-		GroupID:         deepseekGID,
-		DisplayName:     "DeepSeek 公益组",
-		Enabled:         true,
-		DailyLimitUSD:   nil, // 不设单独子上限，共享总池
-		MaxConcurrency:  0,
-		ActiveAPIKeyID:  &deepseekKeyID,
-		ActiveAPIKey:    "sk-free-deepseek",
-		LastRotatedDate: "2026-11-28",
-		GroupStatus:     StatusActive,
+		ID:             2,
+		GroupID:        deepseekGID,
+		DisplayName:    "DeepSeek 公益组",
+		Enabled:        true,
+		DailyLimitUSD:  nil, // 不设单独子上限，共享总池
+		MaxConcurrency: 0,
+		GroupStatus:    StatusActive,
 	}
 
 	// Claude 组已用 $50（触及单组子上限），但总池才用 $50 / $100
@@ -311,6 +312,8 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 		{UsageDate: "2026-11-28", GroupID: claudeGID, TotalCostUSD: 50.0, RequestCount: 10},
 	}
 
+	repo.bindKey(claudeKeyID, claudeGID, 1)
+	repo.bindKey(deepseekKeyID, deepseekGID, 1)
 	claudeKey := &APIKey{ID: claudeKeyID, UserID: 999, GroupID: &claudeGID, Key: "sk-free-claude", Status: StatusAPIKeyActive}
 	deepseekKey := &APIKey{ID: deepseekKeyID, UserID: 999, GroupID: &deepseekGID, Key: "sk-free-deepseek", Status: StatusAPIKeyActive}
 
@@ -364,10 +367,10 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	_, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
 
-	// 昨日旧轮换 Key 应返回 ErrCharityKeyRotated
+	// 旧公共 Key 已失效
 	oldKey := &APIKey{ID: 888, UserID: 999, GroupID: &deepseekGID, Key: "sk-free-old", Status: StatusAPIKeyExpired}
 	_, err = svc.AdmitRequest(context.Background(), oldKey, "10.0.0.2", false, nil)
-	require.ErrorIs(t, err, ErrCharityKeyRotated)
+	require.ErrorIs(t, err, ErrCharityKeyRevoked)
 }
 
 func TestCharityAdmitRequest_ConcurrencyAndIPLimits(t *testing.T) {
@@ -376,7 +379,7 @@ func TestCharityAdmitRequest_ConcurrencyAndIPLimits(t *testing.T) {
 	repo.settings.PerIPMaxConcurrency = 1
 	repo.settings.PerIPRPMLimit = 2
 	cache := newStubCharityCache()
-	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil)
+	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	gid := int64(10)
 	kid := int64(101)
@@ -385,10 +388,9 @@ func TestCharityAdmitRequest_ConcurrencyAndIPLimits(t *testing.T) {
 		GroupID:        gid,
 		Enabled:        true,
 		MaxConcurrency: 2,
-		ActiveAPIKeyID: &kid,
-		ActiveAPIKey:   "sk-free-test",
 		GroupStatus:    StatusActive,
 	}
+	repo.bindKey(kid, gid, 1)
 	key := &APIKey{ID: kid, UserID: 999, GroupID: &gid, Key: "sk-free-test", Status: StatusAPIKeyActive}
 
 	r1, err := svc.AdmitRequest(context.Background(), key, "1.2.3.4", false, nil)
@@ -409,14 +411,81 @@ func TestCharityAdmitRequest_ConcurrencyAndIPLimits(t *testing.T) {
 	r2.Release()
 }
 
+func TestCharityAdmitRequest_SharesAccountLimitsAcrossKeysAndIPs(t *testing.T) {
+	ctx := t.Context()
+	repo := newStubCharityRepo()
+	repo.settings.PerAccountDailyLimitUSD = 5
+	repo.settings.PerAccountMaxConcurrency = 1
+	repo.settings.PerAccountRPMLimit = 3
+	repo.settings.MinGitHubAccountAgeDays = 30
+	cache := newStubCharityCache()
+	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil, nil)
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	svc.nowFn = func() time.Time { return now }
+
+	first := &APIKey{ID: 101, UserID: 999, GroupID: new(int64(10))}
+	second := &APIKey{ID: 102, UserID: 999, GroupID: new(int64(20))}
+	repo.groups[1] = &CharityGroup{ID: 1, GroupID: 10, Enabled: true, GroupStatus: StatusActive}
+	repo.groups[2] = &CharityGroup{ID: 2, GroupID: 20, Enabled: true, GroupStatus: StatusActive}
+	repo.bindKey(first.ID, *first.GroupID, 4)
+	secondBinding := repo.bindKey(second.ID, *second.GroupID, 4)
+
+	secondBinding.Account.GitHubCreatedAt = now.AddDate(0, 0, -29)
+	_, err := svc.AdmitRequest(ctx, second, "192.0.2.2", true, nil)
+	require.ErrorIs(t, err, ErrCharityAccountTooNew)
+	secondBinding.Account.BypassAgeCheck = true
+	secondBinding.Account.Status = CharityAccountBanned
+	_, err = svc.AdmitRequest(ctx, second, "192.0.2.2", true, nil)
+	require.ErrorIs(t, err, ErrCharityAccountBanned)
+	secondBinding.Account.Status = StatusActive
+	discovery, err := svc.AdmitRequest(ctx, second, "192.0.2.2", true, nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, discovery.Meta.CharityAccountID)
+	require.Empty(t, cache.rpmCount)
+
+	inFlight, err := svc.AdmitRequest(ctx, first, "192.0.2.1", false, nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, inFlight.Meta.CharityAccountID)
+	_, err = svc.AdmitRequest(ctx, second, "192.0.2.2", false, nil)
+	require.ErrorIs(t, err, ErrCharityAccountConcurrencyExceeded)
+	inFlight.Release()
+	inFlight.Release()
+
+	next, err := svc.AdmitRequest(ctx, second, "192.0.2.2", false, nil)
+	require.NoError(t, err)
+	next.Release()
+	_, err = svc.AdmitRequest(ctx, first, "192.0.2.1", false, nil)
+	require.ErrorIs(t, err, ErrCharityAccountRPMExceeded)
+
+	repo.accountUsage[4] = &CharityAccountDailyUsage{TotalCostUSD: 5}
+	for _, key := range []*APIKey{first, second} {
+		_, err := svc.AdmitRequest(ctx, key, "192.0.2.8", false, nil)
+		require.ErrorIs(t, err, ErrCharityAccountDailyLimitExhausted)
+	}
+
+	secondBinding.Account.DailyLimitUSDOverride = new(8.0)
+	secondBinding.Account.RPMLimitOverride = new(0)
+	next, err = svc.AdmitRequest(ctx, second, "192.0.2.2", false, nil)
+	require.NoError(t, err)
+	next.Release()
+	repo.accountUsage[4].TotalCostUSD = 8
+	_, err = svc.AdmitRequest(ctx, second, "192.0.2.2", false, nil)
+	require.ErrorIs(t, err, ErrCharityAccountDailyLimitExhausted)
+	secondBinding.Account.DailyLimitUSDOverride = new(0.0)
+	next, err = svc.AdmitRequest(ctx, second, "192.0.2.2", false, nil)
+	require.NoError(t, err)
+	next.Release()
+}
+
 func TestCharityAdmitRequest_UsesPersistedDailyUsage(t *testing.T) {
 	repo := newStubCharityRepo()
 	cache := newStubCharityCache()
-	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil)
+	svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil, nil)
 	svc.nowFn = func() time.Time { return time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC) }
 	groupID, keyID := int64(10), int64(101)
 	groupLimit := 50.0
-	repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, DailyLimitUSD: &groupLimit, ActiveAPIKeyID: &keyID, GroupStatus: StatusActive}
+	repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, DailyLimitUSD: &groupLimit, GroupStatus: StatusActive}
+	repo.bindKey(keyID, groupID, 1)
 	key := &APIKey{ID: keyID, UserID: 999, GroupID: &groupID, Key: "sk-free-test"}
 	date, ip := "2026-11-28", "10.0.0.1"
 	cache.groupCosts[date] = map[int64]float64{groupID: 0}
@@ -465,8 +534,9 @@ func TestCharityAdmitRequest_LimitChecksUnavailable(t *testing.T) {
 			cache := newStubCharityCache()
 			tt.setup(repo, cache)
 			groupID, keyID := int64(10), int64(101)
-			repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, ActiveAPIKeyID: &keyID, GroupStatus: StatusActive}
-			svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil)
+			repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, GroupStatus: StatusActive}
+			svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil, nil)
+			repo.bindKey(keyID, groupID, 1)
 			key := &APIKey{ID: keyID, UserID: 999, GroupID: &groupID, Key: "sk-free-test"}
 			_, err := svc.AdmitRequest(context.Background(), key, "10.0.0.1", false, nil)
 			require.Equal(t, http.StatusServiceUnavailable, infraerrors.Code(err))
@@ -478,8 +548,9 @@ func TestCharityAdmitRequest_LimitChecksUnavailable(t *testing.T) {
 func TestCharityAdmitRequest_ConfiguredLimitsRequireCache(t *testing.T) {
 	repo := newStubCharityRepo()
 	groupID, keyID := int64(10), int64(101)
-	repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, ActiveAPIKeyID: &keyID, GroupStatus: StatusActive}
-	svc := NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil)
+	repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, GroupStatus: StatusActive}
+	svc := NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	repo.bindKey(keyID, groupID, 1)
 	key := &APIKey{ID: keyID, UserID: 999, GroupID: &groupID, Key: "sk-free-test"}
 	_, err := svc.AdmitRequest(context.Background(), key, "10.0.0.1", false, nil)
 	require.Equal(t, "CHARITY_CONCURRENCY_CHECK_FAILED", infraerrors.Reason(err))
@@ -591,10 +662,10 @@ func TestCharityPublicOverviewUsesGroupCatalogAndUndiscountedPricing(t *testing.
 	billing := NewBillingService(&config.Config{}, nil)
 	plaza := NewModelPlazaService(channels, groupRepo, nil, billing, NewModelPricingResolver(channelService, billing))
 	catalog := NewGatewayModelCatalogService(&GatewayService{accountRepo: accounts}, nil, 10)
-	svc := NewCharityService(repo, nil, nil, groupRepo, nil, nil, nil, plaza, catalog)
+	svc := NewCharityService(repo, nil, nil, groupRepo, nil, nil, nil, plaza, catalog, nil)
 	svc.nowFn = func() time.Time { return time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC) }
 
-	overview, err := svc.GetPublicOverview(t.Context(), "192.0.2.1")
+	overview, err := svc.GetPublicOverview(t.Context(), "192.0.2.1", nil)
 	require.NoError(t, err)
 	require.True(t, overview.PoolExhausted)
 	require.Equal(t, 110.0, overview.UsedTodayUSD)

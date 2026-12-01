@@ -199,6 +199,48 @@ func TestUsageBillingRepositoryApplyBatch_MatchesSequentialApply(t *testing.T) {
 	require.Equal(t, service.StatusAPIKeyQuotaExhausted, batchState.keyAStatus)
 }
 
+func TestUsageBillingRepositoryApplyBatch_CharityAccountLedger(t *testing.T) {
+	ctx := context.Background()
+	client := testEntClient(t)
+	repo := NewUsageBillingRepository(client, integrationDB)
+	fixture := newBatchBillingFixture(t, client, 10)
+	group := mustCreateGroup(t, client, &service.Group{Name: "charity-usage-" + uuid.NewString()})
+	var charityAccountID int64
+	require.NoError(t, integrationDB.QueryRowContext(ctx, `
+		INSERT INTO charity_accounts (github_user_id, github_login, github_created_at)
+		VALUES ($1, $2, NOW()) RETURNING id`, time.Now().UnixNano(), "test-"+uuid.NewString()).Scan(&charityAccountID))
+	const usageDate = "2026-12-01"
+	cmds := fixture.commands(uuid.NewString(), []batchBillingStep{{key: 'A', account: 'P'}, {key: 'B', account: 'Q'}})
+	for _, cmd := range cmds {
+		cmd.CharityGroupID = group.ID
+		cmd.CharityAccountID = charityAccountID
+		cmd.CharityUsageDate = usageDate
+		cmd.CharityCostUSD = 0.25
+		cmd.CharityTokens = 50
+	}
+
+	result, err := repo.Apply(ctx, cmds[0])
+	require.NoError(t, err)
+	require.True(t, result.Applied)
+	outcomes, err := repo.ApplyBatch(ctx, cmds)
+	require.NoError(t, err)
+	require.False(t, outcomes[0].Result.Applied)
+	require.True(t, outcomes[1].Result.Applied)
+
+	var cost float64
+	var requests, tokens int64
+	require.NoError(t, integrationDB.QueryRowContext(ctx, `
+		SELECT total_cost_usd, request_count, total_tokens FROM charity_daily_account_usage
+		WHERE usage_date = $1::date AND charity_account_id = $2`, usageDate, charityAccountID).Scan(&cost, &requests, &tokens))
+	require.Equal(t, 0.5, cost)
+	require.EqualValues(t, 2, requests)
+	require.EqualValues(t, 100, tokens)
+
+	var balance float64
+	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT balance FROM users WHERE id = $1", fixture.userID).Scan(&balance))
+	require.Equal(t, 10.0, balance)
+}
+
 func TestUsageBillingRepositoryApplyBatch_DuplicateAndConflictingRequests(t *testing.T) {
 	ctx := context.Background()
 	client := testEntClient(t)

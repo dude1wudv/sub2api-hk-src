@@ -55,7 +55,7 @@ describe('charity-web utils', () => {
 
   it('uses placeholder credentials and a model placeholder for an unconfirmed guide', () => {
     const snippet = buildIntegrationSnippet('curl', 'https://charity.example/', '', '', true)
-    expect(snippet).toContain('Authorization: Bearer YOUR_PUBLIC_KEY')
+    expect(snippet).toContain('Authorization: Bearer YOUR_PERSONAL_KEY')
     expect(snippet).toContain('"model":"YOUR_MODEL_ID"')
   })
 

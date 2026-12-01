@@ -6,14 +6,26 @@
         <div>
           <h1>{{ overview?.site_title || 'XJTU Free AI' }}</h1>
           <p class="brand-sub">
-            无需登录 · 阅读使用说明后获取公共 Key
+            GitHub 登录后按分组领取专属 Key
           </p>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <template v-if="account">
+          <span class="account-badge">
+            <img v-if="account.github_avatar_url" :src="account.github_avatar_url" alt="" referrerpolicy="no-referrer" />
+            <span>@{{ account.github_login }}</span>
+          </span>
+          <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="handleLogout">
+            退出登录
+          </button>
+        </template>
+        <a v-else-if="overview?.github_oauth_ready" :href="charityGitHubLoginURL" class="btn btn-primary btn-sm">
+          GitHub 登录
+        </a>
         <a href="/docs" class="btn btn-sm">使用文档</a>
-        <button type="button" class="btn btn-sm" :disabled="loading" @click="loadOverview">
+        <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="loadOverview">
           {{ loading ? '刷新中…' : '刷新状态' }}
         </button>
         <button type="button" class="btn btn-sm" @click="toggleTheme">
@@ -28,6 +40,9 @@
 
     <div v-if="errorMessage" class="alert-banner">
       {{ errorMessage }}
+    </div>
+    <div v-if="authErrorMessage" class="alert-banner" role="alert">
+      {{ authErrorMessage }}
     </div>
 
     <div v-if="overview && !overview.enabled" class="alert-banner">
@@ -51,9 +66,7 @@
         </div>
 
         <div class="countdown-box">
-          <div class="countdown-label">
-            {{ overview?.auto_rotate_daily ? '额度重置与 Key 轮换倒计时' : '额度重置倒计时' }}
-          </div>
+          <div class="countdown-label">额度重置倒计时</div>
           <div class="countdown-val mono tabular">
             {{ overview ? formatCountdown(remainingSeconds) : '—' }}
           </div>
@@ -71,9 +84,11 @@
       <p v-if="overview?.enabled && overview.pool_exhausted" class="pool-status">
         共享额度已用完，使用共享额度的分组将在重置后恢复。
         <template v-if="ipQuotaExhausted">当前网络的日额度也已用完。</template>
-        <template v-else-if="availableGroups.length">
+        <template v-else-if="availableGroups.some((group) => group.daily_limit_usd)">
           仍有独立额度：
-          <a v-for="group in availableGroups" :key="group.id" :href="`#group-${group.id}`">{{ group.name }}</a>
+          <template v-for="group in availableGroups" :key="group.id">
+            <a v-if="group.daily_limit_usd" :href="`#group-${group.id}`">{{ group.name }}</a>
+          </template>
         </template>
       </p>
 
@@ -104,9 +119,60 @@
       </div>
     </section>
 
+    <section v-if="overview && accountLimits" class="card panel account-panel">
+      <h3>我的公益账户与今日限额</h3>
+      <p class="panel-sub">
+        同一账号的所有分组 Key 共用日额度、并发和每分钟请求上限。
+      </p>
+      <div v-if="account" class="account-details">
+        <span>GitHub 注册于 {{ formatDate(account.github_created_at) }}</span>
+        <span class="pill" :class="{ ok: accountEligible, danger: !accountEligible }">{{ accountStatus }}</span>
+        <span v-if="account.status === 'banned' && account.ban_reason">{{ account.ban_reason }}</span>
+      </div>
+      <p v-else class="panel-sub">
+        {{ overview.github_oauth_ready ? '使用 GitHub 登录后即可按组领取专属 Key。' : '暂未开放 GitHub 登录。' }}
+        <template v-if="overview.min_github_account_age_days > 0">
+          GitHub 账号须注册满 {{ overview.min_github_account_age_days }} 天。
+        </template>
+      </p>
+      <div class="kv-list tabular">
+        <div class="kv-item">
+          <div class="kv-k">{{ account ? '今日已用 / 账号日限额' : '默认每号日限额' }}</div>
+          <div class="kv-v">
+            <template v-if="account">{{ formatQuota(account.used_today_usd) }} / </template>
+            {{ accountLimits.daily_limit_usd > 0 ? formatQuota(accountLimits.daily_limit_usd) : '不限' }}
+          </div>
+          <div
+            v-if="account && accountLimits.daily_limit_usd > 0"
+            class="progress-track thin"
+            role="progressbar"
+            aria-label="账号日额度使用比例"
+            :aria-valuenow="Math.round(accountPercent)"
+          >
+            <div class="progress-fill" :class="{ warn: accountPercent >= 90 }" :style="{ width: `${accountPercent}%` }" />
+          </div>
+        </div>
+        <div class="kv-item">
+          <div class="kv-k">{{ account ? '实时并发 / 账号并发上限' : '默认每号并发上限' }}</div>
+          <div class="kv-v">
+            <template v-if="account">{{ account.current_concurrency }} / </template>
+            {{ accountLimits.max_concurrency > 0 ? accountLimits.max_concurrency : '不限' }}
+          </div>
+        </div>
+        <div class="kv-item">
+          <div class="kv-k">{{ account ? '账号速率上限（RPM）' : '默认每号速率上限（RPM）' }}</div>
+          <div class="kv-v">{{ accountLimits.rpm_limit > 0 ? `${accountLimits.rpm_limit} 次/分` : '不限' }}</div>
+        </div>
+        <div v-if="account" class="kv-item">
+          <div class="kv-k">账号今日请求</div>
+          <div class="kv-v">{{ account.request_count_today.toLocaleString() }} 次</div>
+        </div>
+      </div>
+    </section>
+
     <!-- 各公益分组卡片 -->
     <div id="groups" class="section-head">
-      <h2>公益通道与今日公共 API Key</h2>
+      <h2>公益通道与专属 API Key</h2>
       <p>所有分组的用量都计入总池。共享额度用完后，独立分组仍可用到本组上限。</p>
     </div>
 
@@ -133,7 +199,7 @@
             <span class="pill mode-pill" :class="{ independent: group.daily_limit_usd }">
               {{ group.daily_limit_usd ? '独立额度' : '共享总池' }}
             </span>
-            <span class="pill" :class="{ danger: overview?.enabled && group.exhausted, ok: canUseGroup(group) }">
+            <span class="pill" :class="{ danger: group.exhausted, ok: canCallGroup(group) }">
               {{ groupStatus(group) }}
             </span>
           </div>
@@ -184,39 +250,48 @@
           </div>
         </div>
 
-        <!-- 今日公共 API Key -->
         <div class="key-box">
-          <div class="key-line">
-            <code class="key-value">
-              {{ isKeyRevealed(group) ? group.public_api_key : maskAPIKey(group.public_api_key) }}
-            </code>
-          </div>
-          <div class="key-actions">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="!canUseGroup(group)"
-              @click="requestKeyAction(group, 'copy')"
-            >
-              复制今日 Key
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="!group.public_api_key"
-              @click="requestKeyAction(group, 'reveal')"
-            >
-              {{ isKeyRevealed(group) ? '隐藏' : '显示完整 Key' }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="!canUseGroup(group)"
-              @click="requestKeyAction(group, 'guide')"
-            >
-              {{ selectedGroupId === group.id && hasReadKeyInstructions(group) ? '已选为接入示例' : '填入接入指南' }}
-            </button>
-          </div>
+          <template v-if="!account">
+            <a v-if="overview?.github_oauth_ready" :href="charityGitHubLoginURL" class="btn btn-sm">
+              使用 GitHub 登录领取专属 Key
+            </a>
+            <p v-else class="panel-sub">暂未开放 GitHub 登录</p>
+          </template>
+          <p v-else-if="!accountEligible" class="panel-sub">{{ accountStatus }}，无法管理本组 Key。</p>
+          <p v-else-if="!overview?.enabled || !group.enabled" class="panel-sub">当前暂停管理本组 Key。</p>
+          <button
+            v-else-if="!group.user_api_key"
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="loading || accountBusy"
+            @click="requestKeyAction(group, 'claim')"
+          >
+            领取本组专属 Key
+          </button>
+          <template v-else>
+            <div class="key-line">
+              <code class="key-value">
+                {{ revealedKeys[group.group_id] ? group.user_api_key : maskAPIKey(group.user_api_key) }}
+              </code>
+            </div>
+            <p v-if="group.user_api_key_created_at" class="key-created">
+              签发于 {{ formatDate(group.user_api_key_created_at) }}
+            </p>
+            <div class="key-actions">
+              <button type="button" class="btn btn-primary btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'copy')">
+                复制 Key
+              </button>
+              <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'reveal')">
+                {{ revealedKeys[group.group_id] ? '隐藏' : '显示完整 Key' }}
+              </button>
+              <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'guide')">
+                {{ guideKeyGroupId === group.group_id ? '已填入接入指南' : '填入接入指南' }}
+              </button>
+              <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'reset')">
+                重置 Key
+              </button>
+            </div>
+          </template>
         </div>
 
         <!-- 可用模型与折前 1x 单价 -->
@@ -296,13 +371,16 @@
 
       <div class="card panel">
         <h3>查询 Key 实时状态</h3>
-        <p class="panel-sub">粘贴正在使用的公益 Key，查看轮换状态、所属额度类型和本组剩余。</p>
+        <p class="panel-sub">粘贴公益专属 Key，查看有效状态、分组额度和所属账号用量。</p>
         <form class="lookup-form" @submit.prevent="handleLookupKey">
           <input
             v-model="lookupInput"
             type="text"
             class="input mono"
             placeholder="sk-free-..."
+            aria-label="公益专属 Key"
+            autocomplete="off"
+            spellcheck="false"
           />
           <button type="submit" class="btn btn-primary" :disabled="lookupLoading || !lookupInput.trim()">
             {{ lookupLoading ? '查询中…' : '查询' }}
@@ -311,15 +389,15 @@
 
         <div v-if="lookupResult" class="lookup-result">
           <template v-if="!lookupResult.found">
-            未找到该公益 Key，请确认是否已复制正确，或上方直接获取今日新 Key。
+            未找到该公益 Key，请检查是否已完整复制，或登录后查看该分组的专属 Key。
           </template>
           <template v-else>
             <div>
               <strong>{{ lookupResult.group_name }}</strong>
               （状态：
-              <strong v-if="lookupResult.status === 'active'" style="color: var(--accent-text)">今日有效</strong>
-              <strong v-else-if="lookupResult.status === 'rotated_expired'" style="color: var(--warn)">已轮换失效，请复制上方今日新 Key</strong>
-              <strong v-else style="color: var(--danger)">已停用</strong>
+              <strong :class="lookupResult.status === 'active' ? 'status-ok' : 'status-danger'">
+                {{ keyLookupLabels[lookupResult.status] }}
+              </strong>
               ）
             </div>
             <dl class="lookup-quota tabular">
@@ -327,6 +405,21 @@
                 <dt>{{ lookupResult.group_daily_limit_usd ? '本组独立额度剩余' : '共享额度剩余' }}</dt>
                 <dd>{{ lookupResult.group_remaining_usd === null ? '不限' : formatQuota(lookupResult.group_remaining_usd) }}</dd>
               </div>
+              <template v-if="lookupResult.account_used_today_usd != null">
+                <div>
+                  <dt>账号日额度剩余</dt>
+                  <dd>
+                    {{ lookupResult.account_remaining_usd == null ? '不限' : formatQuota(lookupResult.account_remaining_usd) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>账号今日已用 / 日限额</dt>
+                  <dd>
+                    {{ formatQuota(lookupResult.account_used_today_usd) }} /
+                    {{ lookupResult.account_daily_limit_usd ? formatQuota(lookupResult.account_daily_limit_usd) : '不限' }}
+                  </dd>
+                </div>
+              </template>
               <div>
                 <dt>本组今日已用</dt>
                 <dd>
@@ -356,8 +449,8 @@
         {{ responsesOnlyInstructions }}
         <a href="/docs?page=responses#responses">查看 Responses 文档</a>
       </p>
-      <p v-if="!hasReadKeyInstructions(activeGroup)" class="panel-sub">
-        示例使用占位符。确认阅读后，此处会填入当前分组的公共 Key。
+      <p v-if="!activeGuideKey" class="panel-sub">
+        示例使用占位符。领取本组专属 Key 后，可选择「填入接入指南」。
       </p>
       <div class="tabs">
         <button
@@ -384,7 +477,8 @@
         <button
           type="button"
           class="btn btn-sm"
-          @click="copyValue(activeSnippet, '已复制接入配置')"
+          :disabled="!!activeGuideKey && (loading || accountBusy)"
+          @click="copySnippet"
         >
           复制代码片段
         </button>
@@ -401,16 +495,21 @@
       aria-labelledby="key-instructions-title"
       @cancel.prevent="dismissKeyInstructions"
     >
-      <h3 id="key-instructions-title" tabindex="-1" autofocus>公共 Key 使用说明</h3>
+      <h3 id="key-instructions-title" tabindex="-1" autofocus>
+        {{ pendingKeyAction?.action === 'reset' ? '重置专属 Key' : '专属 Key 使用说明' }}
+      </h3>
       <p class="panel-sub">{{ pendingGroup?.name }}</p>
-      <ul>
-        <li v-for="instruction in publicKeyInstructions" :key="instruction">{{ instruction }}</li>
+      <p v-if="pendingKeyAction?.action === 'reset'" class="status-danger">
+        重置后，旧 Key 会立即失效。请用新 Key 更新正在使用的客户端。
+      </p>
+      <ul v-else>
+        <li v-for="instruction in personalKeyInstructions" :key="instruction">{{ instruction }}</li>
         <template v-if="pendingGroup?.responses_only">
           <li>{{ responsesOnlyInstructions }}</li>
           <li>{{ responsesRequestInstructions }}</li>
         </template>
       </ul>
-      <p class="instruction-links">
+      <p v-if="pendingKeyAction?.action !== 'reset'" class="instruction-links">
         <a href="/docs?page=quick-start#quickstart" target="_blank" rel="noopener">完整使用文档（新标签页）</a>
         <a
           v-if="pendingGroup?.responses_only"
@@ -433,14 +532,14 @@
       </p>
       <label class="read-confirmation">
         <input v-model="readConfirmed" type="checkbox" />
-        我已阅读并理解以上说明
+        {{ pendingKeyAction?.action === 'reset' ? '我确认旧 Key 将立即失效' : '我已阅读并理解以上说明' }}
       </label>
       <div class="dialog-actions">
         <button type="button" class="btn btn-sm" @click="dismissKeyInstructions">取消</button>
         <button
           type="button"
           class="btn btn-primary btn-sm"
-          :disabled="!readConfirmed || !pendingGroup?.public_api_key"
+          :disabled="!readConfirmed || !pendingGroup || loading || accountBusy"
           @click="confirmKeyInstructions"
         >
           {{ keyActionLabels[pendingKeyAction?.action ?? 'copy'] }}
@@ -457,13 +556,17 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useCharityTheme } from './useCharityTheme'
 import {
   codexContextInstructions,
-  publicKeyInstructions,
+  personalKeyInstructions,
   responsesOnlyInstructions,
   responsesRequestInstructions
 } from './charityDocs'
 import {
+  charityGitHubLoginURL,
+  claimCharityGroupKey,
   fetchCharityOverview,
+  logoutCharity,
   lookupCharityKeyStatus,
+  resetCharityGroupKey,
   type CharityKeyLookupResult,
   type CharityPublicGroup,
   type CharityPublicOverview
@@ -478,21 +581,42 @@ import {
   type IntegrationClient
 } from './utils'
 
-type KeyAction = 'copy' | 'reveal' | 'guide'
+type KeyAction = 'claim' | 'copy' | 'reveal' | 'guide' | 'copySnippet' | 'reset'
 
 const keyActionLabels: Record<KeyAction, string> = {
+  claim: '确认并领取 Key',
   copy: '确认并复制 Key',
   reveal: '确认并显示 Key',
-  guide: '确认并填入指南'
+  guide: '确认并填入指南',
+  copySnippet: '确认并复制代码',
+  reset: '确认重置 Key'
+}
+
+const authErrorLabels: Record<string, string> = {
+  oauth_unavailable: '暂未开放 GitHub 登录，请稍后再试。',
+  oauth_failed: 'GitHub 登录失败，请重新授权。',
+  login_expired: '登录已过期，请重新使用 GitHub 登录。',
+  account_too_new: 'GitHub 账号注册时间不足，请达到首页的注册天数要求后再试。',
+  account_banned: '该公益账号已封禁，无法领取或使用专属 Key。'
+}
+
+const keyLookupLabels: Record<CharityKeyLookupResult['status'], string> = {
+  active: '有效',
+  revoked: '已重置作废或吊销',
+  banned: '账号已封禁',
+  disabled: '分组已停用',
+  not_found: '未找到'
 }
 
 const overview = ref<CharityPublicOverview | null>(null)
 const loading = ref(false)
+const accountBusy = ref(false)
 const errorMessage = ref('')
+const authErrorMessage = ref('')
 const remainingSeconds = ref(0)
 const selectedGroupId = ref<number | null>(null)
+const guideKeyGroupId = ref<number | null>(null)
 const revealedKeys = reactive<Record<number, boolean>>({})
-const confirmedGroupProtocols = reactive(new Map<number, boolean>())
 const keyInstructionsDialog = ref<HTMLDialogElement | null>(null)
 const pendingKeyAction = ref<{ groupId: number; action: KeyAction } | null>(null)
 const readConfirmed = ref(false)
@@ -527,13 +651,25 @@ const poolPercent = computed(() => {
   return computePercent(overview.value.used_today_usd, overview.value.daily_budget_usd)
 })
 
+const account = computed(() => overview.value?.account ?? null)
+const accountLimits = computed(() => account.value ?? overview.value?.default_account_limits)
+const accountEligible = computed(() => account.value?.status === 'active' && account.value.eligible)
+const accountPercent = computed(() => account.value ? computePercent(account.value.used_today_usd, account.value.daily_limit_usd) : 0)
+const accountStatus = computed(() => {
+  if (account.value?.status === 'banned') return '账号已封禁'
+  if (accountEligible.value) return '符合领取资格'
+  const minDays = overview.value?.min_github_account_age_days ?? 0
+  return minDays > 0 ? `GitHub 账号注册未满 ${minDays} 天` : '当前账号暂不符合领取资格'
+})
+
 const ipQuotaExhausted = computed(() => {
   const ip = overview.value?.ip_status
   return !!ip && ip.daily_limit_usd > 0 && ip.used_today_usd >= ip.daily_limit_usd
 })
 
-const availableGroups = computed(() => (overview.value?.groups ?? []).filter(canUseGroup))
-const activeGroup = computed(() => availableGroups.value.find((group) => group.id === selectedGroupId.value) ?? availableGroups.value[0])
+const availableGroups = computed(() => (overview.value?.groups ?? []).filter(canCallGroup))
+const guideGroups = computed(() => (overview.value?.groups ?? []).filter((group) => group.enabled))
+const activeGroup = computed(() => guideGroups.value.find((group) => group.id === selectedGroupId.value) ?? guideGroups.value[0])
 
 const availableClientTabs = computed(() => (
   activeGroup.value?.responses_only ? clientTabs.filter((tab) => tab.id !== 'claude_code') : clientTabs
@@ -541,12 +677,15 @@ const availableClientTabs = computed(() => (
 const activeClient = computed(() => (
   availableClientTabs.value.some((tab) => tab.id === selectedClient.value) ? selectedClient.value : 'curl'
 ))
-const pendingGroup = computed(() => overview.value?.groups.find((group) => group.id === pendingKeyAction.value?.groupId))
+const pendingGroup = computed(() => overview.value?.groups.find((group) => group.group_id === pendingKeyAction.value?.groupId))
+const activeGuideKey = computed(() => {
+  const group = activeGroup.value
+  return group && canManageKey(group) && guideKeyGroupId.value === group.group_id ? group.user_api_key ?? '' : ''
+})
 
 const activeSnippet = computed(() => {
   const group = activeGroup.value
-  const key = group && hasReadKeyInstructions(group) ? group.public_api_key : ''
-  return buildIntegrationSnippet(activeClient.value, siteOrigin.value, key, group?.models[0]?.name ?? '', group?.responses_only)
+  return buildIntegrationSnippet(activeClient.value, siteOrigin.value, activeGuideKey.value, group?.models[0]?.name ?? '', group?.responses_only)
 })
 
 function showToast(msg: string) {
@@ -557,24 +696,18 @@ function showToast(msg: string) {
   }, 2400)
 }
 
-function hasReadKeyInstructions(group: CharityPublicGroup) {
-  return confirmedGroupProtocols.get(group.id) === (group.responses_only === true)
-}
-
-function isKeyRevealed(group: CharityPublicGroup) {
-  return !!(group.public_api_key && revealedKeys[group.id] && hasReadKeyInstructions(group))
+function formatDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })
 }
 
 async function requestKeyAction(group: CharityPublicGroup, action: KeyAction) {
-  if (action === 'reveal' && isKeyRevealed(group)) {
-    revealedKeys[group.id] = false
+  if (!canManageKey(group) || loading.value || accountBusy.value) return
+  if (action === 'reveal' && revealedKeys[group.group_id]) {
+    delete revealedKeys[group.group_id]
     return
   }
-  if (action !== 'copy' && hasReadKeyInstructions(group)) {
-    performKeyAction(group, action)
-    return
-  }
-  pendingKeyAction.value = { groupId: group.id, action }
+  pendingKeyAction.value = { groupId: group.group_id, action }
   readConfirmed.value = false
   await nextTick()
   const dialog = keyInstructionsDialog.value
@@ -587,47 +720,80 @@ function dismissKeyInstructions() {
   readConfirmed.value = false
 }
 
-function confirmKeyInstructions() {
+async function confirmKeyInstructions() {
   const group = pendingGroup.value
   const action = pendingKeyAction.value?.action
-  if (!readConfirmed.value || !group?.public_api_key || !action) return
-  confirmedGroupProtocols.set(group.id, group.responses_only === true)
+  if (!readConfirmed.value || !group || !action || !canManageKey(group) || loading.value || accountBusy.value) return
   dismissKeyInstructions()
-  performKeyAction(group, action)
+  if (action === 'claim' || action === 'reset') {
+    await changeGroupKey(group, action)
+    return
+  }
+  if (!group.user_api_key) return
+  if (action === 'reveal') {
+    revealedKeys[group.group_id] = true
+  } else if (action === 'guide') {
+    setGuideGroup(group)
+    guideKeyGroupId.value = group.group_id
+    showToast('已将本组专属 Key 填入下方接入指南')
+  } else if (action === 'copySnippet') {
+    if (activeGroup.value?.group_id === group.group_id && activeGuideKey.value) {
+      await copyValue(activeSnippet.value, '已复制接入配置')
+    }
+  } else {
+    await copyValue(group.user_api_key, `已复制「${group.name}」专属 Key`)
+  }
 }
 
-function performKeyAction(group: CharityPublicGroup, action: KeyAction) {
-  if (action === 'reveal') {
-    revealedKeys[group.id] = !!group.public_api_key
-    return
+function copySnippet() {
+  if (activeGroup.value && activeGuideKey.value) {
+    void requestKeyAction(activeGroup.value, 'copySnippet')
+  } else {
+    void copyValue(activeSnippet.value, '已复制接入配置')
   }
-  if (!canUseGroup(group)) return
-  if (action === 'guide') {
-    setGuideGroup(group)
-    showToast('已将该通道的今日 Key 填入下方接入指南')
-    return
+}
+
+async function changeGroupKey(group: CharityPublicGroup, action: 'claim' | 'reset') {
+  accountBusy.value = true
+  errorMessage.value = ''
+  try {
+    const changeKey = action === 'claim' ? claimCharityGroupKey : resetCharityGroupKey
+    const key = await changeKey(group.group_id)
+    group.user_api_key = key.api_key
+    group.user_api_key_created_at = key.created_at
+    hideGroupKey(group.group_id)
+    if (action === 'reset') clearLookup()
+    showToast(action === 'claim' ? '已领取本组专属 Key' : '已重置本组 Key，旧 Key 已失效')
+  } catch (err: unknown) {
+    errorMessage.value = err instanceof Error ? err.message : '操作失败，请刷新状态后重试。'
+    await refreshAfterAccountError()
+  } finally {
+    accountBusy.value = false
   }
-  void copyValue(group.public_api_key, `已复制「${group.name}」今日公共 Key`)
 }
 
 function toggleModels(id: number) {
   expandedModels[id] = !expandedModels[id]
 }
 
-function canUseGroup(group: CharityPublicGroup) {
-  return !!(overview.value?.enabled && group.public_api_key && !group.exhausted && !ipQuotaExhausted.value)
+function canManageKey(group: CharityPublicGroup) {
+  return accountEligible.value && overview.value?.enabled && group.enabled
+}
+
+function canCallGroup(group: CharityPublicGroup) {
+  return !!(overview.value?.enabled && group.enabled && !group.exhausted && !ipQuotaExhausted.value)
 }
 
 function groupStatus(group: CharityPublicGroup) {
-  if (!overview.value?.enabled) return '服务暂停'
+  if (!overview.value?.enabled || !group.enabled) return '服务暂停'
   if (group.exhausted) return group.exhausted_reason === 'group_limit_exhausted' ? '独立额度已用完' : '共享额度已用完'
   if (ipQuotaExhausted.value) return '当前网络额度已用完'
-  return group.public_api_key ? '有额度' : '等待公共 Key'
+  return '有额度'
 }
 
 function setGuideGroup(group: CharityPublicGroup | undefined) {
   selectedGroupId.value = group?.id ?? null
-  selectedClient.value = group?.platform === 'anthropic' && !group.responses_only ? 'claude_code' : 'curl'
+  selectedClient.value = group?.responses_only ? 'codex' : group?.platform === 'anthropic' ? 'claude_code' : 'curl'
 }
 
 async function copyValue(value: string, successText: string) {
@@ -640,19 +806,48 @@ async function copyValue(value: string, successText: string) {
   }
 }
 
+function hideGroupKey(groupId: number) {
+  delete revealedKeys[groupId]
+  if (guideKeyGroupId.value === groupId) guideKeyGroupId.value = null
+}
+
+function clearLookup() {
+  lookupInput.value = ''
+  lookupResult.value = null
+}
+
+function applyOverview(data: CharityPublicOverview) {
+  const previous = overview.value
+  const changedAccount = previous?.account?.github_login !== data.account?.github_login
+  if (changedAccount) clearLookup()
+  for (const group of previous?.groups ?? []) {
+    const updatedGroup = data.groups.find((item) => item.group_id === group.group_id)
+    if (changedAccount || !data.account?.eligible || data.account.status !== 'active' || !data.enabled ||
+        !updatedGroup?.enabled || updatedGroup.user_api_key !== group.user_api_key ||
+        updatedGroup.responses_only !== group.responses_only) {
+      hideGroupKey(group.group_id)
+    }
+  }
+  overview.value = data
+  remainingSeconds.value = Math.max(0, Math.floor(data.seconds_until_reset || 0))
+  if (data.site_title) document.title = `${data.site_title} · 公益 API`
+  if (selectedGroupId.value !== (activeGroup.value?.id ?? null)) setGuideGroup(activeGroup.value)
+}
+
+async function refreshAfterAccountError() {
+  try {
+    applyOverview(await fetchCharityOverview())
+  } catch {
+    errorMessage.value += ' 刷新状态失败，请稍后重试。'
+  }
+}
+
 async function loadOverview() {
+  if (loading.value || accountBusy.value) return
   loading.value = true
   errorMessage.value = ''
   try {
-    const data = await fetchCharityOverview()
-    overview.value = data
-    remainingSeconds.value = Math.max(0, Math.floor(data.seconds_until_reset || 0))
-    if (data.site_title) {
-      document.title = `${data.site_title} · 公益 API`
-    }
-    if (selectedGroupId.value !== (activeGroup.value?.id ?? null)) {
-      setGuideGroup(activeGroup.value)
-    }
+    applyOverview(await fetchCharityOverview())
   } catch (err: unknown) {
     errorMessage.value = err instanceof Error ? err.message : '加载公益池状态失败，请稍后刷新'
   } finally {
@@ -660,12 +855,40 @@ async function loadOverview() {
   }
 }
 
+async function handleLogout() {
+  if (loading.value || accountBusy.value) return
+  accountBusy.value = true
+  errorMessage.value = ''
+  try {
+    await logoutCharity()
+    const current = overview.value
+    if (current) {
+      applyOverview({
+        ...current,
+        account: null,
+        groups: current.groups.map((group) => ({ ...group, user_api_key: null, user_api_key_created_at: null }))
+      })
+    }
+    dismissKeyInstructions()
+    authErrorMessage.value = ''
+  } catch (err: unknown) {
+    errorMessage.value = err instanceof Error ? err.message : '退出登录失败，请重试。'
+    await refreshAfterAccountError()
+    return
+  } finally {
+    accountBusy.value = false
+  }
+  await loadOverview()
+}
+
 async function handleLookupKey() {
   const key = lookupInput.value.trim()
-  if (!key) return
+  if (!key || lookupLoading.value) return
   lookupLoading.value = true
+  lookupResult.value = null
   try {
-    lookupResult.value = await lookupCharityKeyStatus(key)
+    const result = await lookupCharityKeyStatus(key)
+    if (lookupInput.value.trim() === key) lookupResult.value = result
   } catch (err: unknown) {
     showToast(err instanceof Error ? err.message : '查询失败')
   } finally {
@@ -674,12 +897,18 @@ async function handleLookupKey() {
 }
 
 onMounted(() => {
+  const url = new URL(window.location.href)
+  const authError = url.searchParams.get('auth_error')
+  if (authError !== null) {
+    authErrorMessage.value = Object.hasOwn(authErrorLabels, authError) ? authErrorLabels[authError] : authErrorLabels.oauth_failed
+    url.searchParams.delete('auth_error')
+    window.history.replaceState(window.history.state, '', url)
+  }
   void loadOverview()
   countdownTimer = window.setInterval(() => {
     if (remainingSeconds.value > 0) {
       remainingSeconds.value -= 1
-    } else if (overview.value) {
-      void loadOverview()
+      if (remainingSeconds.value === 0) void loadOverview()
     }
   }, 1000)
 })

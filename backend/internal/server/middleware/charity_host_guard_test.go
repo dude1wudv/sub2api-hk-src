@@ -1,10 +1,12 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -93,11 +95,12 @@ func TestCharityHostGuard_IsolatesMainSiteAndServesCharitySPA(t *testing.T) {
 }
 
 func TestCharityKeyRequiresCharityHostBeforeAdmission(t *testing.T) {
-	key := &service.APIKey{ID: 123, Key: "sk-free-test"}
-	repo := &charityResponsesTestRepo{groups: []service.CharityGroup{
-		{ID: 1, GroupID: 2, ActiveAPIKeyID: &key.ID, Enabled: true},
-	}}
-	svc := service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil)
+	key, binding := charityTestKey(123, 2, "sk-free-test")
+	repo := &charityResponsesTestRepo{
+		groups:   []service.CharityGroup{{ID: 1, GroupID: 2, Enabled: true, GroupStatus: service.StatusActive}},
+		bindings: map[int64]*service.CharityAccountKeyBinding{key.ID: binding},
+	}
+	svc := service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	previous := getCharityAdmissionService()
 	SetCharityAdmissionService(svc)
 	t.Cleanup(func() { SetCharityAdmissionService(previous) })
@@ -123,4 +126,70 @@ func TestCharityKeyRequiresCharityHostBeforeAdmission(t *testing.T) {
 	r.ServeHTTP(dedicated, httptest.NewRequest(http.MethodGet, "https://free.xjtu.shop/v1/models", nil))
 	require.Equal(t, http.StatusOK, dedicated.Code)
 	require.Zero(t, repo.quotaReads)
+}
+
+func TestCharityHostAllowsOnlyAccountRoutes(t *testing.T) {
+	router := gin.New()
+	router.Use(CharityHostGuard(nil, nil))
+	router.NoRoute(func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	for _, tc := range []struct {
+		method, path string
+		expected     int
+	}{
+		{http.MethodGet, "/api/v1/charity/auth/github/start", 204},
+		{http.MethodGet, "/api/v1/charity/auth/callback", 204},
+		{http.MethodPost, "/api/v1/charity/auth/logout", 204},
+		{http.MethodPost, "/api/v1/charity/keys/claim", 204},
+		{http.MethodPost, "/api/v1/charity/keys/123/reset", 204},
+		{http.MethodGet, "/api/v1/charity/keys/claim", 404},
+		{http.MethodPost, "/api/v1/charity/keys/123/group/reset", 404},
+		{http.MethodGet, "/api/v1/auth/oauth/github/callback", 404},
+		{http.MethodGet, "/api/v1/admin/charity/accounts", 404},
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(tc.method, "https://free.xjtu.shop"+tc.path, nil))
+		require.Equal(t, tc.expected, w.Code, "%s %s", tc.method, tc.path)
+	}
+}
+
+func TestCharityGatewayAuthRejectsOldAndCachedRevokedKeys(t *testing.T) {
+	cfg := &config.Config{RunMode: config.RunModeStandard}
+	key, binding := charityTestKey(123, 2, "sk-free-test")
+	key.User = &service.User{ID: charityTestOwnerID, Status: service.StatusActive}
+	key.Group = &service.Group{ID: 2, Status: service.StatusActive}
+	repo := &charityResponsesTestRepo{
+		groups:   []service.CharityGroup{{ID: 1, GroupID: 2, Enabled: true, GroupStatus: service.StatusActive}},
+		bindings: map[int64]*service.CharityAccountKeyBinding{key.ID: binding},
+	}
+	charity := service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	previous := getCharityAdmissionService()
+	SetCharityAdmissionService(charity)
+	t.Cleanup(func() { SetCharityAdmissionService(previous) })
+	keys := service.NewAPIKeyService(fakeAPIKeyRepo{getByKey: func(context.Context, string) (*service.APIKey, error) {
+		return key, nil
+	}}, nil, nil, nil, nil, nil, cfg)
+	for _, tt := range []struct {
+		name string
+		auth gin.HandlerFunc
+	}{
+		{"standard", gin.HandlerFunc(NewAPIKeyAuthMiddleware(keys, nil, cfg))},
+		{"google", APIKeyAuthWithSubscriptionGoogle(keys, nil, cfg)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			router := gin.New()
+			router.Use(CharityHostGuard(charity, nil))
+			router.GET("/v1/models", tt.auth, func(c *gin.Context) { c.Status(http.StatusOK) })
+			for _, status := range []string{service.StatusAPIKeyExpired, service.StatusAPIKeyActive} {
+				key.Status = status
+				delete(repo.bindings, key.ID)
+				req := httptest.NewRequest(http.MethodGet, "https://free.xjtu.shop/v1/models", nil)
+				req.Header.Set("Authorization", "Bearer "+key.Key)
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, req)
+				require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
+				require.Contains(t, w.Body.String(), "CHARITY_KEY_REVOKED")
+				require.NotContains(t, w.Body.String(), key.Key)
+			}
+		})
+	}
 }

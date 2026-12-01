@@ -42,7 +42,7 @@ func TestMigrationCatalogPreservesBoth251FilesAndAppendsGPT62(t *testing.T) {
 	names, err := fs.Glob(FS, "*.sql")
 	require.NoError(t, err)
 	sort.Strings(names)
-	require.Len(t, names, 362)
+	require.Len(t, names, 363)
 	require.Contains(t, names, "252_channel_pricing_ultrafast_multiplier.sql")
 	require.Equal(t, []string{
 		"349_group_usage_rollup_retention_nonblocking.sql",
@@ -54,7 +54,8 @@ func TestMigrationCatalogPreservesBoth251FilesAndAppendsGPT62(t *testing.T) {
 		"355_api_key_downstream_portal.sql",
 		"356_add_ops_error_logs_api_key_time_index_notx.sql",
 		"357_charity_group_responses_only.sql",
-	}, names[len(names)-9:])
+		"358_charity_github_accounts.sql",
+	}, names[len(names)-10:])
 	require.Contains(t, names, "251_group_force_openai_ultrafast.sql")
 	require.Contains(t, names, "251_group_usage_rollup_nonblocking_build.sql")
 }

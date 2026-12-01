@@ -111,7 +111,10 @@ func ProvideBatchImageCleanupService(repo BatchImageRepository, accountRepo Acco
 	return svc
 }
 
-// ProvideCharityRotationService 绑定公益池计费钩子到双网关并启动每日 00:00 Key 轮换协程。
+// CharityRotationService anchors charity billing hook registration in the startup graph.
+type CharityRotationService struct{}
+
+// ProvideCharityRotationService registers charity billing with both gateways.
 func ProvideCharityRotationService(
 	charityService *CharityService,
 	gatewayService *GatewayService,
@@ -123,9 +126,7 @@ func ProvideCharityRotationService(
 	if openAIGatewayService != nil {
 		openAIGatewayService.SetCharityService(charityService)
 	}
-	svc := NewCharityRotationService(charityService)
-	svc.Start()
-	return svc
+	return &CharityRotationService{}
 }
 
 // ProvideOpenAIOAuthService creates OpenAIOAuthService with privacy/account enrichment support.
