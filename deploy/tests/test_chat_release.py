@@ -80,6 +80,15 @@ class ChatReleaseTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             release.migration_allowlist(before, {**before, **added, migrations[0]: 'modified'})
 
+    def test_charity_responses_migration_is_allowed_for_webhook_release(self):
+        migration = '357_charity_group_responses_only.sql'
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration
+        before = {'356_add_ops_error_logs_api_key_time_index_notx.sql': 'previous'}
+        added = {migration: release.migration_checksum(source.read_bytes())}
+        self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, migration: 'modified'})
+
     def test_chat_retry_reuses_preapplied_chat_checksums_without_db_rollback(self):
         source_old = {'001_initial.sql': 'a'}
         previous_failed = {**source_old, '002_user_chat.sql': 'b'}
