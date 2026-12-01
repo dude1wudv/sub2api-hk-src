@@ -416,14 +416,9 @@ class Release:
         if staging.exists():
             shutil.rmtree(staging)
         staging.mkdir(mode=0o700)
-        # This target reuses exactly the cached frontend stage embedded above.
-        builder = image + '-frontend'
-        self.run(['docker', 'build', '--progress=plain', '--target', 'frontend-builder', '-t', builder, str(self.src)])
-        frontend_container = self.run(['docker', 'create', builder])
-        try:
-            self.run(['docker', 'cp', frontend_container + ':/app/backend/internal/web/dist/.', str(staging)])
-        finally:
-            self.run(['docker', 'rm', frontend_container])
+        # Export the same asset stage copied into the Go image.
+        self.run(['docker', 'build', '--progress=plain', '--target', 'frontend-assets',
+                  '--output', 'type=local,dest=' + str(staging), str(self.src)])
         assets = {path.relative_to(staging).as_posix(): digest(path.read_bytes()) for path in staging.rglob('*') if path.is_file()}
         require(all(name in assets for name in ('index.html', 'chat-app/index.html', 'chat-app/LICENSE')) and
                 any(name.startswith('chat-app/static/js/') for name in assets), 'Build is missing chat bundle/license')
