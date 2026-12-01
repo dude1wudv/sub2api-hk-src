@@ -23,11 +23,13 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 361
+	candidateMigrationCount         = 362
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
+	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 )
 
 var currentOnlineFollowupMigrations = []string{
+	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
 	"355_api_key_downstream_portal.sql",
 	"354_group_grok_moderation_refusal_price.sql",
@@ -55,6 +57,7 @@ var currentOnlineFollowupMigrations = []string{
 }
 
 var postHKBaselineMigrations = []string{
+	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
 	"355_api_key_downstream_portal.sql",
 	"354_group_grok_moderation_refusal_price.sql",
@@ -99,6 +102,7 @@ var currentReleaseMigrations = []string{
 }
 
 var candidateOnlyMigrations = []string{
+	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
 	"355_api_key_downstream_portal.sql",
 	"354_group_grok_moderation_refusal_price.sql",
@@ -327,6 +331,7 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 	ctx := context.Background()
 	history := fstest.MapFS{}
 	followups := []string{
+		charityResponsesOnlyMigration,
 		"356_add_ops_error_logs_api_key_time_index_notx.sql",
 		"355_api_key_downstream_portal.sql",
 		"354_group_grok_moderation_refusal_price.sql",
