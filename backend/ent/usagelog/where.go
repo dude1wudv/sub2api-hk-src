@@ -235,6 +235,16 @@ func AccountRateMultiplier(v float64) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldAccountRateMultiplier, v))
 }
 
+// DownstreamRateMultiplier applies equality check predicate on the "downstream_rate_multiplier" field. It's identical to DownstreamRateMultiplierEQ.
+func DownstreamRateMultiplier(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamCost applies equality check predicate on the "downstream_cost" field. It's identical to DownstreamCostEQ.
+func DownstreamCost(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldDownstreamCost, v))
+}
+
 // BillingType applies equality check predicate on the "billing_type" field. It's identical to BillingTypeEQ.
 func BillingType(v int8) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldBillingType, v))
@@ -1838,6 +1848,106 @@ func AccountRateMultiplierIsNil() predicate.UsageLog {
 // AccountRateMultiplierNotNil applies the NotNil predicate on the "account_rate_multiplier" field.
 func AccountRateMultiplierNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldAccountRateMultiplier))
+}
+
+// DownstreamRateMultiplierEQ applies the EQ predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierEQ(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierNEQ applies the NEQ predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierNEQ(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierIn applies the In predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierIn(vs ...float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldDownstreamRateMultiplier, vs...))
+}
+
+// DownstreamRateMultiplierNotIn applies the NotIn predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierNotIn(vs ...float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldDownstreamRateMultiplier, vs...))
+}
+
+// DownstreamRateMultiplierGT applies the GT predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierGT(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierGTE applies the GTE predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierGTE(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierLT applies the LT predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierLT(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierLTE applies the LTE predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierLTE(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierIsNil applies the IsNil predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldDownstreamRateMultiplier))
+}
+
+// DownstreamRateMultiplierNotNil applies the NotNil predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldDownstreamRateMultiplier))
+}
+
+// DownstreamCostEQ applies the EQ predicate on the "downstream_cost" field.
+func DownstreamCostEQ(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldDownstreamCost, v))
+}
+
+// DownstreamCostNEQ applies the NEQ predicate on the "downstream_cost" field.
+func DownstreamCostNEQ(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldDownstreamCost, v))
+}
+
+// DownstreamCostIn applies the In predicate on the "downstream_cost" field.
+func DownstreamCostIn(vs ...float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldDownstreamCost, vs...))
+}
+
+// DownstreamCostNotIn applies the NotIn predicate on the "downstream_cost" field.
+func DownstreamCostNotIn(vs ...float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldDownstreamCost, vs...))
+}
+
+// DownstreamCostGT applies the GT predicate on the "downstream_cost" field.
+func DownstreamCostGT(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldDownstreamCost, v))
+}
+
+// DownstreamCostGTE applies the GTE predicate on the "downstream_cost" field.
+func DownstreamCostGTE(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldDownstreamCost, v))
+}
+
+// DownstreamCostLT applies the LT predicate on the "downstream_cost" field.
+func DownstreamCostLT(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldDownstreamCost, v))
+}
+
+// DownstreamCostLTE applies the LTE predicate on the "downstream_cost" field.
+func DownstreamCostLTE(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldDownstreamCost, v))
+}
+
+// DownstreamCostIsNil applies the IsNil predicate on the "downstream_cost" field.
+func DownstreamCostIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldDownstreamCost))
+}
+
+// DownstreamCostNotNil applies the NotNil predicate on the "downstream_cost" field.
+func DownstreamCostNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldDownstreamCost))
 }
 
 // BillingTypeEQ applies the EQ predicate on the "billing_type" field.

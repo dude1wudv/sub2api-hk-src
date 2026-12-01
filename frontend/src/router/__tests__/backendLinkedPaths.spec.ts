@@ -17,6 +17,7 @@ const backendLinkedPaths = [
   '/auth/callback',
   '/auth/landing',
   '/model-plaza',
+  '/d/test-downstream-slug',
 ]
 
 describe('backend linked frontend paths', () => {

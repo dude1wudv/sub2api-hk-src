@@ -4,6 +4,7 @@ export interface UsageRouteFilters {
   start: string
   end: string
   key: string
+  keyScope?: string
   group: string
   model: string
   requestType: string
@@ -15,7 +16,7 @@ export interface UsageRouteFilters {
 }
 
 const fields = {
-  start: 'start_date', end: 'end_date', key: 'api_key_id', group: 'group_id', model: 'model',
+  start: 'start_date', end: 'end_date', key: 'api_key_id', keyScope: 'key_scope', group: 'group_id', model: 'model',
   requestType: 'request_type', billingType: 'billing_type', billingMode: 'billing_mode',
   compaction: 'compaction', status: 'status_code', category: 'category',
 } as const
@@ -45,6 +46,10 @@ export function parseUsageRoute(query: LocationQuery, defaults: UsageRouteFilter
     if (!/^[1-9]\d*$/.test(filters[field]) || !Number.isSafeInteger(Number(filters[field]))) filters[field] = ''
   }
   if (!['', 'sync', 'stream', 'ws_v2', 'live', 'cyber'].includes(filters.requestType)) filters.requestType = ''
+  if (!['', 'all', 'downstream', 'self'].includes(filters.keyScope ?? '')) {
+    if ('keyScope' in defaults) filters.keyScope = defaults.keyScope
+    else delete filters.keyScope
+  }
   if (!['', '0', '1'].includes(filters.billingType)) filters.billingType = ''
   if (!['', 'token', 'per_request', 'image', 'video'].includes(filters.billingMode)) filters.billingMode = ''
   if (!['', 'true', 'false'].includes(filters.compaction)) filters.compaction = ''
@@ -54,7 +59,7 @@ export function parseUsageRoute(query: LocationQuery, defaults: UsageRouteFilter
 
 export function usageFiltersQuery(filters: UsageRouteFilters): LocationQueryRaw {
   return Object.fromEntries(Object.entries(fields).flatMap(([field, param]) => {
-    const value = filters[field as keyof UsageRouteFilters].trim()
+    const value = String(filters[field as keyof UsageRouteFilters] ?? '').trim()
     return value ? [[param, value]] : []
   }))
 }

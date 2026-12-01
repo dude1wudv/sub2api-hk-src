@@ -4,7 +4,7 @@ import App from './App.vue'
 import router from './router'
 import i18n, { initI18n } from './i18n'
 import { useAppStore } from '@/stores/app'
-import { updateFavicon } from '@/utils/branding'
+import { updateDownstreamBranding, updateFavicon } from '@/utils/branding'
 import { initHkFrontend } from './hk/bootstrap'
 import './style.css'
 
@@ -22,10 +22,14 @@ async function bootstrap() {
   appStore.initFromInjectedConfig()
 
   // Set document title immediately after config is loaded
-  if (appStore.siteName && appStore.siteName !== 'Sub2API') {
-    document.title = `${appStore.siteName} - AI API Gateway`
+  if (router.resolve(router.options.history.location).meta.whiteLabel) {
+    updateDownstreamBranding()
+  } else {
+    if (appStore.siteName && appStore.siteName !== 'Sub2API') {
+      document.title = `${appStore.siteName} - AI API Gateway`
+    }
+    updateFavicon(appStore.siteLogo)
   }
-  updateFavicon(appStore.siteLogo)
 
   await initI18n()
 

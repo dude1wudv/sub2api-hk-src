@@ -910,6 +910,7 @@ var ProviderSet = wire.NewSet(
 	NewUserService,
 	NewMCPOAuthService,
 	ProvideAPIKeyService,
+	NewDownstreamPortalService,
 	NewWorkbenchIntegrationService,
 	ProvideAPIKeyAuthCacheInvalidator,
 	ProvideAuthCacheInvalidationWorker,

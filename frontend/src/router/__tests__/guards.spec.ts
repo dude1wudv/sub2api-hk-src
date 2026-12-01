@@ -65,6 +65,8 @@ function simulateGuard(
   toMeta: Record<string, any>,
   authState: MockAuthState
 ): string | null {
+  if (toMeta.whiteLabel === true) return null
+
   const requiresAuth = toMeta.requiresAuth !== false
   const requiresAdmin = toMeta.requiresAdmin === true
 
@@ -514,6 +516,18 @@ describe('路由守卫逻辑', () => {
         hasPendingAuthSession: true,
       }
       const redirect = simulateGuard('/register', { requiresAuth: false }, authState)
+      expect(redirect).toBeNull()
+    })
+
+    it('unauthenticated: /d/:slug downstream portal is allowed with whiteLabel isolation', () => {
+      const authState: MockAuthState = {
+        isAuthenticated: false,
+        isAdmin: false,
+        isSimpleMode: false,
+        backendModeEnabled: true,
+        hasPendingAuthSession: false,
+      }
+      const redirect = simulateGuard('/d/my-client-slug', { requiresAuth: false, whiteLabel: true }, authState)
       expect(redirect).toBeNull()
     })
 

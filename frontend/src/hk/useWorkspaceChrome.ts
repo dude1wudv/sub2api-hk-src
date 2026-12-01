@@ -41,7 +41,8 @@ export function useWorkspaceChrome(): WorkspaceChrome {
     && route.path.startsWith('/custom/')
     && !adminSettingsStore.loaded
     && adminSettingsStore.customMenuItems.length === 0)
-  const userSurface = computed(() => route.path !== '/setup' && !adminCustomPending.value && !usesAdminShell(route))
+  const isWhiteLabel = computed(() => Boolean(route.meta.whiteLabel))
+  const userSurface = computed(() => !isWhiteLabel.value && route.path !== '/setup' && !adminCustomPending.value && !usesAdminShell(route))
   const brandName = computed(() => userSurface.value ? 'patrickapi' : appStore.siteName)
 
   watch(() => usesAdminShell(route), (active) => {

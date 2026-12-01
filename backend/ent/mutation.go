@@ -135,65 +135,75 @@ const (
 // APIKeyMutation represents an operation that mutates the APIKey nodes in the graph.
 type APIKeyMutation struct {
 	config
-	op                             Op
-	typ                            string
-	id                             *int64
-	created_at                     *time.Time
-	updated_at                     *time.Time
-	deleted_at                     *time.Time
-	key                            *string
-	name                           *string
-	routing_group_ids              *[]int64
-	appendrouting_group_ids        []int64
-	anthropic_cache_ttl_mode       *string
-	concurrency_limit              *int
-	addconcurrency_limit           *int
-	status                         *string
-	last_used_at                   *time.Time
-	ip_whitelist                   *[]string
-	appendip_whitelist             []string
-	ip_blacklist                   *[]string
-	appendip_blacklist             []string
-	quota                          *float64
-	addquota                       *float64
-	quota_used                     *float64
-	addquota_used                  *float64
-	expires_at                     *time.Time
-	rate_limit_5h                  *float64
-	addrate_limit_5h               *float64
-	rate_limit_1d                  *float64
-	addrate_limit_1d               *float64
-	rate_limit_7d                  *float64
-	addrate_limit_7d               *float64
-	usage_5h                       *float64
-	addusage_5h                    *float64
-	usage_1d                       *float64
-	addusage_1d                    *float64
-	usage_7d                       *float64
-	addusage_7d                    *float64
-	window_5h_start                *time.Time
-	window_1d_start                *time.Time
-	window_7d_start                *time.Time
-	clearedFields                  map[string]struct{}
-	user                           *int64
-	cleareduser                    bool
-	group                          *int64
-	clearedgroup                   bool
-	usage_logs                     map[int64]struct{}
-	removedusage_logs              map[int64]struct{}
-	clearedusage_logs              bool
-	workbench_credentials          map[int64]struct{}
-	removedworkbench_credentials   map[int64]struct{}
-	clearedworkbench_credentials   bool
-	workbench_launch_grants        map[int64]struct{}
-	removedworkbench_launch_grants map[int64]struct{}
-	clearedworkbench_launch_grants bool
-	chat_credentials               map[int64]struct{}
-	removedchat_credentials        map[int64]struct{}
-	clearedchat_credentials        bool
-	done                           bool
-	oldValue                       func(context.Context) (*APIKey, error)
-	predicates                     []predicate.APIKey
+	op                               Op
+	typ                              string
+	id                               *int64
+	created_at                       *time.Time
+	updated_at                       *time.Time
+	deleted_at                       *time.Time
+	key                              *string
+	name                             *string
+	routing_group_ids                *[]int64
+	appendrouting_group_ids          []int64
+	anthropic_cache_ttl_mode         *string
+	concurrency_limit                *int
+	addconcurrency_limit             *int
+	status                           *string
+	last_used_at                     *time.Time
+	ip_whitelist                     *[]string
+	appendip_whitelist               []string
+	ip_blacklist                     *[]string
+	appendip_blacklist               []string
+	quota                            *float64
+	addquota                         *float64
+	quota_used                       *float64
+	addquota_used                    *float64
+	expires_at                       *time.Time
+	rate_limit_5h                    *float64
+	addrate_limit_5h                 *float64
+	rate_limit_1d                    *float64
+	addrate_limit_1d                 *float64
+	rate_limit_7d                    *float64
+	addrate_limit_7d                 *float64
+	usage_5h                         *float64
+	addusage_5h                      *float64
+	usage_1d                         *float64
+	addusage_1d                      *float64
+	usage_7d                         *float64
+	addusage_7d                      *float64
+	window_5h_start                  *time.Time
+	window_1d_start                  *time.Time
+	window_7d_start                  *time.Time
+	downstream_enabled               *bool
+	downstream_slug                  *string
+	downstream_title                 *string
+	downstream_username              *string
+	downstream_password_hash         *string
+	downstream_credential_version    *int
+	adddownstream_credential_version *int
+	downstream_rate_multiplier       *float64
+	adddownstream_rate_multiplier    *float64
+	downstream_since                 *time.Time
+	clearedFields                    map[string]struct{}
+	user                             *int64
+	cleareduser                      bool
+	group                            *int64
+	clearedgroup                     bool
+	usage_logs                       map[int64]struct{}
+	removedusage_logs                map[int64]struct{}
+	clearedusage_logs                bool
+	workbench_credentials            map[int64]struct{}
+	removedworkbench_credentials     map[int64]struct{}
+	clearedworkbench_credentials     bool
+	workbench_launch_grants          map[int64]struct{}
+	removedworkbench_launch_grants   map[int64]struct{}
+	clearedworkbench_launch_grants   bool
+	chat_credentials                 map[int64]struct{}
+	removedchat_credentials          map[int64]struct{}
+	clearedchat_credentials          bool
+	done                             bool
+	oldValue                         func(context.Context) (*APIKey, error)
+	predicates                       []predicate.APIKey
 }
 
 var _ ent.Mutation = (*APIKeyMutation)(nil)
@@ -1588,6 +1598,360 @@ func (m *APIKeyMutation) ResetWindow7dStart() {
 	delete(m.clearedFields, apikey.FieldWindow7dStart)
 }
 
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (m *APIKeyMutation) SetDownstreamEnabled(b bool) {
+	m.downstream_enabled = &b
+}
+
+// DownstreamEnabled returns the value of the "downstream_enabled" field in the mutation.
+func (m *APIKeyMutation) DownstreamEnabled() (r bool, exists bool) {
+	v := m.downstream_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamEnabled returns the old "downstream_enabled" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamEnabled: %w", err)
+	}
+	return oldValue.DownstreamEnabled, nil
+}
+
+// ResetDownstreamEnabled resets all changes to the "downstream_enabled" field.
+func (m *APIKeyMutation) ResetDownstreamEnabled() {
+	m.downstream_enabled = nil
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (m *APIKeyMutation) SetDownstreamSlug(s string) {
+	m.downstream_slug = &s
+}
+
+// DownstreamSlug returns the value of the "downstream_slug" field in the mutation.
+func (m *APIKeyMutation) DownstreamSlug() (r string, exists bool) {
+	v := m.downstream_slug
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamSlug returns the old "downstream_slug" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamSlug(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamSlug is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamSlug requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamSlug: %w", err)
+	}
+	return oldValue.DownstreamSlug, nil
+}
+
+// ClearDownstreamSlug clears the value of the "downstream_slug" field.
+func (m *APIKeyMutation) ClearDownstreamSlug() {
+	m.downstream_slug = nil
+	m.clearedFields[apikey.FieldDownstreamSlug] = struct{}{}
+}
+
+// DownstreamSlugCleared returns if the "downstream_slug" field was cleared in this mutation.
+func (m *APIKeyMutation) DownstreamSlugCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldDownstreamSlug]
+	return ok
+}
+
+// ResetDownstreamSlug resets all changes to the "downstream_slug" field.
+func (m *APIKeyMutation) ResetDownstreamSlug() {
+	m.downstream_slug = nil
+	delete(m.clearedFields, apikey.FieldDownstreamSlug)
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (m *APIKeyMutation) SetDownstreamTitle(s string) {
+	m.downstream_title = &s
+}
+
+// DownstreamTitle returns the value of the "downstream_title" field in the mutation.
+func (m *APIKeyMutation) DownstreamTitle() (r string, exists bool) {
+	v := m.downstream_title
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamTitle returns the old "downstream_title" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamTitle(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamTitle is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamTitle requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamTitle: %w", err)
+	}
+	return oldValue.DownstreamTitle, nil
+}
+
+// ResetDownstreamTitle resets all changes to the "downstream_title" field.
+func (m *APIKeyMutation) ResetDownstreamTitle() {
+	m.downstream_title = nil
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (m *APIKeyMutation) SetDownstreamUsername(s string) {
+	m.downstream_username = &s
+}
+
+// DownstreamUsername returns the value of the "downstream_username" field in the mutation.
+func (m *APIKeyMutation) DownstreamUsername() (r string, exists bool) {
+	v := m.downstream_username
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamUsername returns the old "downstream_username" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamUsername(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamUsername is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamUsername requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamUsername: %w", err)
+	}
+	return oldValue.DownstreamUsername, nil
+}
+
+// ResetDownstreamUsername resets all changes to the "downstream_username" field.
+func (m *APIKeyMutation) ResetDownstreamUsername() {
+	m.downstream_username = nil
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (m *APIKeyMutation) SetDownstreamPasswordHash(s string) {
+	m.downstream_password_hash = &s
+}
+
+// DownstreamPasswordHash returns the value of the "downstream_password_hash" field in the mutation.
+func (m *APIKeyMutation) DownstreamPasswordHash() (r string, exists bool) {
+	v := m.downstream_password_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamPasswordHash returns the old "downstream_password_hash" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamPasswordHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamPasswordHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamPasswordHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamPasswordHash: %w", err)
+	}
+	return oldValue.DownstreamPasswordHash, nil
+}
+
+// ResetDownstreamPasswordHash resets all changes to the "downstream_password_hash" field.
+func (m *APIKeyMutation) ResetDownstreamPasswordHash() {
+	m.downstream_password_hash = nil
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (m *APIKeyMutation) SetDownstreamCredentialVersion(i int) {
+	m.downstream_credential_version = &i
+	m.adddownstream_credential_version = nil
+}
+
+// DownstreamCredentialVersion returns the value of the "downstream_credential_version" field in the mutation.
+func (m *APIKeyMutation) DownstreamCredentialVersion() (r int, exists bool) {
+	v := m.downstream_credential_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamCredentialVersion returns the old "downstream_credential_version" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamCredentialVersion(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamCredentialVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamCredentialVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamCredentialVersion: %w", err)
+	}
+	return oldValue.DownstreamCredentialVersion, nil
+}
+
+// AddDownstreamCredentialVersion adds i to the "downstream_credential_version" field.
+func (m *APIKeyMutation) AddDownstreamCredentialVersion(i int) {
+	if m.adddownstream_credential_version != nil {
+		*m.adddownstream_credential_version += i
+	} else {
+		m.adddownstream_credential_version = &i
+	}
+}
+
+// AddedDownstreamCredentialVersion returns the value that was added to the "downstream_credential_version" field in this mutation.
+func (m *APIKeyMutation) AddedDownstreamCredentialVersion() (r int, exists bool) {
+	v := m.adddownstream_credential_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDownstreamCredentialVersion resets all changes to the "downstream_credential_version" field.
+func (m *APIKeyMutation) ResetDownstreamCredentialVersion() {
+	m.downstream_credential_version = nil
+	m.adddownstream_credential_version = nil
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (m *APIKeyMutation) SetDownstreamRateMultiplier(f float64) {
+	m.downstream_rate_multiplier = &f
+	m.adddownstream_rate_multiplier = nil
+}
+
+// DownstreamRateMultiplier returns the value of the "downstream_rate_multiplier" field in the mutation.
+func (m *APIKeyMutation) DownstreamRateMultiplier() (r float64, exists bool) {
+	v := m.downstream_rate_multiplier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamRateMultiplier returns the old "downstream_rate_multiplier" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamRateMultiplier(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamRateMultiplier is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamRateMultiplier requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamRateMultiplier: %w", err)
+	}
+	return oldValue.DownstreamRateMultiplier, nil
+}
+
+// AddDownstreamRateMultiplier adds f to the "downstream_rate_multiplier" field.
+func (m *APIKeyMutation) AddDownstreamRateMultiplier(f float64) {
+	if m.adddownstream_rate_multiplier != nil {
+		*m.adddownstream_rate_multiplier += f
+	} else {
+		m.adddownstream_rate_multiplier = &f
+	}
+}
+
+// AddedDownstreamRateMultiplier returns the value that was added to the "downstream_rate_multiplier" field in this mutation.
+func (m *APIKeyMutation) AddedDownstreamRateMultiplier() (r float64, exists bool) {
+	v := m.adddownstream_rate_multiplier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDownstreamRateMultiplier resets all changes to the "downstream_rate_multiplier" field.
+func (m *APIKeyMutation) ResetDownstreamRateMultiplier() {
+	m.downstream_rate_multiplier = nil
+	m.adddownstream_rate_multiplier = nil
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (m *APIKeyMutation) SetDownstreamSince(t time.Time) {
+	m.downstream_since = &t
+}
+
+// DownstreamSince returns the value of the "downstream_since" field in the mutation.
+func (m *APIKeyMutation) DownstreamSince() (r time.Time, exists bool) {
+	v := m.downstream_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamSince returns the old "downstream_since" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldDownstreamSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamSince: %w", err)
+	}
+	return oldValue.DownstreamSince, nil
+}
+
+// ClearDownstreamSince clears the value of the "downstream_since" field.
+func (m *APIKeyMutation) ClearDownstreamSince() {
+	m.downstream_since = nil
+	m.clearedFields[apikey.FieldDownstreamSince] = struct{}{}
+}
+
+// DownstreamSinceCleared returns if the "downstream_since" field was cleared in this mutation.
+func (m *APIKeyMutation) DownstreamSinceCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldDownstreamSince]
+	return ok
+}
+
+// ResetDownstreamSince resets all changes to the "downstream_since" field.
+func (m *APIKeyMutation) ResetDownstreamSince() {
+	m.downstream_since = nil
+	delete(m.clearedFields, apikey.FieldDownstreamSince)
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *APIKeyMutation) ClearUser() {
 	m.cleareduser = true
@@ -1892,7 +2256,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 26)
+	fields := make([]string, 0, 34)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1971,6 +2335,30 @@ func (m *APIKeyMutation) Fields() []string {
 	if m.window_7d_start != nil {
 		fields = append(fields, apikey.FieldWindow7dStart)
 	}
+	if m.downstream_enabled != nil {
+		fields = append(fields, apikey.FieldDownstreamEnabled)
+	}
+	if m.downstream_slug != nil {
+		fields = append(fields, apikey.FieldDownstreamSlug)
+	}
+	if m.downstream_title != nil {
+		fields = append(fields, apikey.FieldDownstreamTitle)
+	}
+	if m.downstream_username != nil {
+		fields = append(fields, apikey.FieldDownstreamUsername)
+	}
+	if m.downstream_password_hash != nil {
+		fields = append(fields, apikey.FieldDownstreamPasswordHash)
+	}
+	if m.downstream_credential_version != nil {
+		fields = append(fields, apikey.FieldDownstreamCredentialVersion)
+	}
+	if m.downstream_rate_multiplier != nil {
+		fields = append(fields, apikey.FieldDownstreamRateMultiplier)
+	}
+	if m.downstream_since != nil {
+		fields = append(fields, apikey.FieldDownstreamSince)
+	}
 	return fields
 }
 
@@ -2031,6 +2419,22 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.Window1dStart()
 	case apikey.FieldWindow7dStart:
 		return m.Window7dStart()
+	case apikey.FieldDownstreamEnabled:
+		return m.DownstreamEnabled()
+	case apikey.FieldDownstreamSlug:
+		return m.DownstreamSlug()
+	case apikey.FieldDownstreamTitle:
+		return m.DownstreamTitle()
+	case apikey.FieldDownstreamUsername:
+		return m.DownstreamUsername()
+	case apikey.FieldDownstreamPasswordHash:
+		return m.DownstreamPasswordHash()
+	case apikey.FieldDownstreamCredentialVersion:
+		return m.DownstreamCredentialVersion()
+	case apikey.FieldDownstreamRateMultiplier:
+		return m.DownstreamRateMultiplier()
+	case apikey.FieldDownstreamSince:
+		return m.DownstreamSince()
 	}
 	return nil, false
 }
@@ -2092,6 +2496,22 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldWindow1dStart(ctx)
 	case apikey.FieldWindow7dStart:
 		return m.OldWindow7dStart(ctx)
+	case apikey.FieldDownstreamEnabled:
+		return m.OldDownstreamEnabled(ctx)
+	case apikey.FieldDownstreamSlug:
+		return m.OldDownstreamSlug(ctx)
+	case apikey.FieldDownstreamTitle:
+		return m.OldDownstreamTitle(ctx)
+	case apikey.FieldDownstreamUsername:
+		return m.OldDownstreamUsername(ctx)
+	case apikey.FieldDownstreamPasswordHash:
+		return m.OldDownstreamPasswordHash(ctx)
+	case apikey.FieldDownstreamCredentialVersion:
+		return m.OldDownstreamCredentialVersion(ctx)
+	case apikey.FieldDownstreamRateMultiplier:
+		return m.OldDownstreamRateMultiplier(ctx)
+	case apikey.FieldDownstreamSince:
+		return m.OldDownstreamSince(ctx)
 	}
 	return nil, fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2283,6 +2703,62 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetWindow7dStart(v)
 		return nil
+	case apikey.FieldDownstreamEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamEnabled(v)
+		return nil
+	case apikey.FieldDownstreamSlug:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamSlug(v)
+		return nil
+	case apikey.FieldDownstreamTitle:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamTitle(v)
+		return nil
+	case apikey.FieldDownstreamUsername:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamUsername(v)
+		return nil
+	case apikey.FieldDownstreamPasswordHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamPasswordHash(v)
+		return nil
+	case apikey.FieldDownstreamCredentialVersion:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamCredentialVersion(v)
+		return nil
+	case apikey.FieldDownstreamRateMultiplier:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamRateMultiplier(v)
+		return nil
+	case apikey.FieldDownstreamSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamSince(v)
+		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
 }
@@ -2318,6 +2794,12 @@ func (m *APIKeyMutation) AddedFields() []string {
 	if m.addusage_7d != nil {
 		fields = append(fields, apikey.FieldUsage7d)
 	}
+	if m.adddownstream_credential_version != nil {
+		fields = append(fields, apikey.FieldDownstreamCredentialVersion)
+	}
+	if m.adddownstream_rate_multiplier != nil {
+		fields = append(fields, apikey.FieldDownstreamRateMultiplier)
+	}
 	return fields
 }
 
@@ -2344,6 +2826,10 @@ func (m *APIKeyMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedUsage1d()
 	case apikey.FieldUsage7d:
 		return m.AddedUsage7d()
+	case apikey.FieldDownstreamCredentialVersion:
+		return m.AddedDownstreamCredentialVersion()
+	case apikey.FieldDownstreamRateMultiplier:
+		return m.AddedDownstreamRateMultiplier()
 	}
 	return nil, false
 }
@@ -2416,6 +2902,20 @@ func (m *APIKeyMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddUsage7d(v)
 		return nil
+	case apikey.FieldDownstreamCredentialVersion:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDownstreamCredentialVersion(v)
+		return nil
+	case apikey.FieldDownstreamRateMultiplier:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDownstreamRateMultiplier(v)
+		return nil
 	}
 	return fmt.Errorf("unknown APIKey numeric field %s", name)
 }
@@ -2453,6 +2953,12 @@ func (m *APIKeyMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(apikey.FieldWindow7dStart) {
 		fields = append(fields, apikey.FieldWindow7dStart)
+	}
+	if m.FieldCleared(apikey.FieldDownstreamSlug) {
+		fields = append(fields, apikey.FieldDownstreamSlug)
+	}
+	if m.FieldCleared(apikey.FieldDownstreamSince) {
+		fields = append(fields, apikey.FieldDownstreamSince)
 	}
 	return fields
 }
@@ -2497,6 +3003,12 @@ func (m *APIKeyMutation) ClearField(name string) error {
 		return nil
 	case apikey.FieldWindow7dStart:
 		m.ClearWindow7dStart()
+		return nil
+	case apikey.FieldDownstreamSlug:
+		m.ClearDownstreamSlug()
+		return nil
+	case apikey.FieldDownstreamSince:
+		m.ClearDownstreamSince()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey nullable field %s", name)
@@ -2583,6 +3095,30 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldWindow7dStart:
 		m.ResetWindow7dStart()
+		return nil
+	case apikey.FieldDownstreamEnabled:
+		m.ResetDownstreamEnabled()
+		return nil
+	case apikey.FieldDownstreamSlug:
+		m.ResetDownstreamSlug()
+		return nil
+	case apikey.FieldDownstreamTitle:
+		m.ResetDownstreamTitle()
+		return nil
+	case apikey.FieldDownstreamUsername:
+		m.ResetDownstreamUsername()
+		return nil
+	case apikey.FieldDownstreamPasswordHash:
+		m.ResetDownstreamPasswordHash()
+		return nil
+	case apikey.FieldDownstreamCredentialVersion:
+		m.ResetDownstreamCredentialVersion()
+		return nil
+	case apikey.FieldDownstreamRateMultiplier:
+		m.ResetDownstreamRateMultiplier()
+		return nil
+	case apikey.FieldDownstreamSince:
+		m.ResetDownstreamSince()
 		return nil
 	}
 	return fmt.Errorf("unknown APIKey field %s", name)
@@ -57064,96 +57600,100 @@ func (m *UsageCleanupTaskMutation) ResetEdge(name string) error {
 // UsageLogMutation represents an operation that mutates the UsageLog nodes in the graph.
 type UsageLogMutation struct {
 	config
-	op                           Op
-	typ                          string
-	id                           *int64
-	request_id                   *string
-	model                        *string
-	requested_model              *string
-	upstream_model               *string
-	upstream_response_model      *string
-	upstream_model_mismatch      *bool
-	channel_id                   *int64
-	addchannel_id                *int64
-	model_mapping_chain          *string
-	billing_tier                 *string
-	billing_mode                 *string
-	input_tokens                 *int
-	addinput_tokens              *int
-	output_tokens                *int
-	addoutput_tokens             *int
-	input_tokens_estimated       *bool
-	cache_read_tokens_estimated  *bool
-	usage_estimation_reason      *string
-	output_tokens_estimated      *bool
-	cache_creation_tokens        *int
-	addcache_creation_tokens     *int
-	cache_read_tokens            *int
-	addcache_read_tokens         *int
-	cache_creation_5m_tokens     *int
-	addcache_creation_5m_tokens  *int
-	cache_creation_1h_tokens     *int
-	addcache_creation_1h_tokens  *int
-	cache_creation_30m_tokens    *int
-	addcache_creation_30m_tokens *int
-	cache_creation_12h_tokens    *int
-	addcache_creation_12h_tokens *int
-	input_cost                   *float64
-	addinput_cost                *float64
-	output_cost                  *float64
-	addoutput_cost               *float64
-	cache_creation_cost          *float64
-	addcache_creation_cost       *float64
-	cache_read_cost              *float64
-	addcache_read_cost           *float64
-	total_cost                   *float64
-	addtotal_cost                *float64
-	actual_cost                  *float64
-	addactual_cost               *float64
-	rate_multiplier              *float64
-	addrate_multiplier           *float64
-	long_context_billing_applied *bool
-	account_rate_multiplier      *float64
-	addaccount_rate_multiplier   *float64
-	billing_type                 *int8
-	addbilling_type              *int8
-	stream                       *bool
-	duration_ms                  *int
-	addduration_ms               *int
-	first_token_ms               *int
-	addfirst_token_ms            *int
-	user_agent                   *string
-	ip_address                   *string
-	image_count                  *int
-	addimage_count               *int
-	image_size                   *string
-	image_input_size             *string
-	image_output_size            *string
-	image_size_source            *string
-	image_size_breakdown         *map[string]int
-	chat_auxiliary_usage         *jsontext.Value
-	appendchat_auxiliary_usage   jsontext.Value
-	video_count                  *int
-	addvideo_count               *int
-	video_resolution             *string
-	video_duration_seconds       *int
-	addvideo_duration_seconds    *int
-	cache_ttl_overridden         *bool
-	created_at                   *time.Time
-	clearedFields                map[string]struct{}
-	user                         *int64
-	cleareduser                  bool
-	api_key                      *int64
-	clearedapi_key               bool
-	account                      *int64
-	clearedaccount               bool
-	group                        *int64
-	clearedgroup                 bool
-	subscription                 *int64
-	clearedsubscription          bool
-	done                         bool
-	oldValue                     func(context.Context) (*UsageLog, error)
-	predicates                   []predicate.UsageLog
+	op                            Op
+	typ                           string
+	id                            *int64
+	request_id                    *string
+	model                         *string
+	requested_model               *string
+	upstream_model                *string
+	upstream_response_model       *string
+	upstream_model_mismatch       *bool
+	channel_id                    *int64
+	addchannel_id                 *int64
+	model_mapping_chain           *string
+	billing_tier                  *string
+	billing_mode                  *string
+	input_tokens                  *int
+	addinput_tokens               *int
+	output_tokens                 *int
+	addoutput_tokens              *int
+	input_tokens_estimated        *bool
+	cache_read_tokens_estimated   *bool
+	usage_estimation_reason       *string
+	output_tokens_estimated       *bool
+	cache_creation_tokens         *int
+	addcache_creation_tokens      *int
+	cache_read_tokens             *int
+	addcache_read_tokens          *int
+	cache_creation_5m_tokens      *int
+	addcache_creation_5m_tokens   *int
+	cache_creation_1h_tokens      *int
+	addcache_creation_1h_tokens   *int
+	cache_creation_30m_tokens     *int
+	addcache_creation_30m_tokens  *int
+	cache_creation_12h_tokens     *int
+	addcache_creation_12h_tokens  *int
+	input_cost                    *float64
+	addinput_cost                 *float64
+	output_cost                   *float64
+	addoutput_cost                *float64
+	cache_creation_cost           *float64
+	addcache_creation_cost        *float64
+	cache_read_cost               *float64
+	addcache_read_cost            *float64
+	total_cost                    *float64
+	addtotal_cost                 *float64
+	actual_cost                   *float64
+	addactual_cost                *float64
+	rate_multiplier               *float64
+	addrate_multiplier            *float64
+	long_context_billing_applied  *bool
+	account_rate_multiplier       *float64
+	addaccount_rate_multiplier    *float64
+	downstream_rate_multiplier    *float64
+	adddownstream_rate_multiplier *float64
+	downstream_cost               *float64
+	adddownstream_cost            *float64
+	billing_type                  *int8
+	addbilling_type               *int8
+	stream                        *bool
+	duration_ms                   *int
+	addduration_ms                *int
+	first_token_ms                *int
+	addfirst_token_ms             *int
+	user_agent                    *string
+	ip_address                    *string
+	image_count                   *int
+	addimage_count                *int
+	image_size                    *string
+	image_input_size              *string
+	image_output_size             *string
+	image_size_source             *string
+	image_size_breakdown          *map[string]int
+	chat_auxiliary_usage          *jsontext.Value
+	appendchat_auxiliary_usage    jsontext.Value
+	video_count                   *int
+	addvideo_count                *int
+	video_resolution              *string
+	video_duration_seconds        *int
+	addvideo_duration_seconds     *int
+	cache_ttl_overridden          *bool
+	created_at                    *time.Time
+	clearedFields                 map[string]struct{}
+	user                          *int64
+	cleareduser                   bool
+	api_key                       *int64
+	clearedapi_key                bool
+	account                       *int64
+	clearedaccount                bool
+	group                         *int64
+	clearedgroup                  bool
+	subscription                  *int64
+	clearedsubscription           bool
+	done                          bool
+	oldValue                      func(context.Context) (*UsageLog, error)
+	predicates                    []predicate.UsageLog
 }
 
 var _ ent.Mutation = (*UsageLogMutation)(nil)
@@ -59035,6 +59575,146 @@ func (m *UsageLogMutation) ResetAccountRateMultiplier() {
 	delete(m.clearedFields, usagelog.FieldAccountRateMultiplier)
 }
 
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (m *UsageLogMutation) SetDownstreamRateMultiplier(f float64) {
+	m.downstream_rate_multiplier = &f
+	m.adddownstream_rate_multiplier = nil
+}
+
+// DownstreamRateMultiplier returns the value of the "downstream_rate_multiplier" field in the mutation.
+func (m *UsageLogMutation) DownstreamRateMultiplier() (r float64, exists bool) {
+	v := m.downstream_rate_multiplier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamRateMultiplier returns the old "downstream_rate_multiplier" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldDownstreamRateMultiplier(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamRateMultiplier is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamRateMultiplier requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamRateMultiplier: %w", err)
+	}
+	return oldValue.DownstreamRateMultiplier, nil
+}
+
+// AddDownstreamRateMultiplier adds f to the "downstream_rate_multiplier" field.
+func (m *UsageLogMutation) AddDownstreamRateMultiplier(f float64) {
+	if m.adddownstream_rate_multiplier != nil {
+		*m.adddownstream_rate_multiplier += f
+	} else {
+		m.adddownstream_rate_multiplier = &f
+	}
+}
+
+// AddedDownstreamRateMultiplier returns the value that was added to the "downstream_rate_multiplier" field in this mutation.
+func (m *UsageLogMutation) AddedDownstreamRateMultiplier() (r float64, exists bool) {
+	v := m.adddownstream_rate_multiplier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearDownstreamRateMultiplier clears the value of the "downstream_rate_multiplier" field.
+func (m *UsageLogMutation) ClearDownstreamRateMultiplier() {
+	m.downstream_rate_multiplier = nil
+	m.adddownstream_rate_multiplier = nil
+	m.clearedFields[usagelog.FieldDownstreamRateMultiplier] = struct{}{}
+}
+
+// DownstreamRateMultiplierCleared returns if the "downstream_rate_multiplier" field was cleared in this mutation.
+func (m *UsageLogMutation) DownstreamRateMultiplierCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldDownstreamRateMultiplier]
+	return ok
+}
+
+// ResetDownstreamRateMultiplier resets all changes to the "downstream_rate_multiplier" field.
+func (m *UsageLogMutation) ResetDownstreamRateMultiplier() {
+	m.downstream_rate_multiplier = nil
+	m.adddownstream_rate_multiplier = nil
+	delete(m.clearedFields, usagelog.FieldDownstreamRateMultiplier)
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (m *UsageLogMutation) SetDownstreamCost(f float64) {
+	m.downstream_cost = &f
+	m.adddownstream_cost = nil
+}
+
+// DownstreamCost returns the value of the "downstream_cost" field in the mutation.
+func (m *UsageLogMutation) DownstreamCost() (r float64, exists bool) {
+	v := m.downstream_cost
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDownstreamCost returns the old "downstream_cost" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldDownstreamCost(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDownstreamCost is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDownstreamCost requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDownstreamCost: %w", err)
+	}
+	return oldValue.DownstreamCost, nil
+}
+
+// AddDownstreamCost adds f to the "downstream_cost" field.
+func (m *UsageLogMutation) AddDownstreamCost(f float64) {
+	if m.adddownstream_cost != nil {
+		*m.adddownstream_cost += f
+	} else {
+		m.adddownstream_cost = &f
+	}
+}
+
+// AddedDownstreamCost returns the value that was added to the "downstream_cost" field in this mutation.
+func (m *UsageLogMutation) AddedDownstreamCost() (r float64, exists bool) {
+	v := m.adddownstream_cost
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearDownstreamCost clears the value of the "downstream_cost" field.
+func (m *UsageLogMutation) ClearDownstreamCost() {
+	m.downstream_cost = nil
+	m.adddownstream_cost = nil
+	m.clearedFields[usagelog.FieldDownstreamCost] = struct{}{}
+}
+
+// DownstreamCostCleared returns if the "downstream_cost" field was cleared in this mutation.
+func (m *UsageLogMutation) DownstreamCostCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldDownstreamCost]
+	return ok
+}
+
+// ResetDownstreamCost resets all changes to the "downstream_cost" field.
+func (m *UsageLogMutation) ResetDownstreamCost() {
+	m.downstream_cost = nil
+	m.adddownstream_cost = nil
+	delete(m.clearedFields, usagelog.FieldDownstreamCost)
+}
+
 // SetBillingType sets the "billing_type" field.
 func (m *UsageLogMutation) SetBillingType(i int8) {
 	m.billing_type = &i
@@ -60147,7 +60827,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 54)
+	fields := make([]string, 0, 56)
 	if m.user != nil {
 		fields = append(fields, usagelog.FieldUserID)
 	}
@@ -60255,6 +60935,12 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.account_rate_multiplier != nil {
 		fields = append(fields, usagelog.FieldAccountRateMultiplier)
+	}
+	if m.downstream_rate_multiplier != nil {
+		fields = append(fields, usagelog.FieldDownstreamRateMultiplier)
+	}
+	if m.downstream_cost != nil {
+		fields = append(fields, usagelog.FieldDownstreamCost)
 	}
 	if m.billing_type != nil {
 		fields = append(fields, usagelog.FieldBillingType)
@@ -60390,6 +61076,10 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.LongContextBillingApplied()
 	case usagelog.FieldAccountRateMultiplier:
 		return m.AccountRateMultiplier()
+	case usagelog.FieldDownstreamRateMultiplier:
+		return m.DownstreamRateMultiplier()
+	case usagelog.FieldDownstreamCost:
+		return m.DownstreamCost()
 	case usagelog.FieldBillingType:
 		return m.BillingType()
 	case usagelog.FieldStream:
@@ -60507,6 +61197,10 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldLongContextBillingApplied(ctx)
 	case usagelog.FieldAccountRateMultiplier:
 		return m.OldAccountRateMultiplier(ctx)
+	case usagelog.FieldDownstreamRateMultiplier:
+		return m.OldDownstreamRateMultiplier(ctx)
+	case usagelog.FieldDownstreamCost:
+		return m.OldDownstreamCost(ctx)
 	case usagelog.FieldBillingType:
 		return m.OldBillingType(ctx)
 	case usagelog.FieldStream:
@@ -60804,6 +61498,20 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAccountRateMultiplier(v)
 		return nil
+	case usagelog.FieldDownstreamRateMultiplier:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamRateMultiplier(v)
+		return nil
+	case usagelog.FieldDownstreamCost:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDownstreamCost(v)
+		return nil
 	case usagelog.FieldBillingType:
 		v, ok := value.(int8)
 		if !ok {
@@ -60989,6 +61697,12 @@ func (m *UsageLogMutation) AddedFields() []string {
 	if m.addaccount_rate_multiplier != nil {
 		fields = append(fields, usagelog.FieldAccountRateMultiplier)
 	}
+	if m.adddownstream_rate_multiplier != nil {
+		fields = append(fields, usagelog.FieldDownstreamRateMultiplier)
+	}
+	if m.adddownstream_cost != nil {
+		fields = append(fields, usagelog.FieldDownstreamCost)
+	}
 	if m.addbilling_type != nil {
 		fields = append(fields, usagelog.FieldBillingType)
 	}
@@ -61049,6 +61763,10 @@ func (m *UsageLogMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedRateMultiplier()
 	case usagelog.FieldAccountRateMultiplier:
 		return m.AddedAccountRateMultiplier()
+	case usagelog.FieldDownstreamRateMultiplier:
+		return m.AddedDownstreamRateMultiplier()
+	case usagelog.FieldDownstreamCost:
+		return m.AddedDownstreamCost()
 	case usagelog.FieldBillingType:
 		return m.AddedBillingType()
 	case usagelog.FieldDurationMs:
@@ -61189,6 +61907,20 @@ func (m *UsageLogMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddAccountRateMultiplier(v)
 		return nil
+	case usagelog.FieldDownstreamRateMultiplier:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDownstreamRateMultiplier(v)
+		return nil
+	case usagelog.FieldDownstreamCost:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDownstreamCost(v)
+		return nil
 	case usagelog.FieldBillingType:
 		v, ok := value.(int8)
 		if !ok {
@@ -61272,6 +62004,12 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	if m.FieldCleared(usagelog.FieldAccountRateMultiplier) {
 		fields = append(fields, usagelog.FieldAccountRateMultiplier)
 	}
+	if m.FieldCleared(usagelog.FieldDownstreamRateMultiplier) {
+		fields = append(fields, usagelog.FieldDownstreamRateMultiplier)
+	}
+	if m.FieldCleared(usagelog.FieldDownstreamCost) {
+		fields = append(fields, usagelog.FieldDownstreamCost)
+	}
 	if m.FieldCleared(usagelog.FieldDurationMs) {
 		fields = append(fields, usagelog.FieldDurationMs)
 	}
@@ -61354,6 +62092,12 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldAccountRateMultiplier:
 		m.ClearAccountRateMultiplier()
+		return nil
+	case usagelog.FieldDownstreamRateMultiplier:
+		m.ClearDownstreamRateMultiplier()
+		return nil
+	case usagelog.FieldDownstreamCost:
+		m.ClearDownstreamCost()
 		return nil
 	case usagelog.FieldDurationMs:
 		m.ClearDurationMs()
@@ -61506,6 +62250,12 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldAccountRateMultiplier:
 		m.ResetAccountRateMultiplier()
+		return nil
+	case usagelog.FieldDownstreamRateMultiplier:
+		m.ResetDownstreamRateMultiplier()
+		return nil
+	case usagelog.FieldDownstreamCost:
+		m.ResetDownstreamCost()
 		return nil
 	case usagelog.FieldBillingType:
 		m.ResetBillingType()

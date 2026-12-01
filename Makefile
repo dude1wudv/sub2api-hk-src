@@ -6,6 +6,11 @@ FRONTEND_CRITICAL_VITEST := \
 	src/views/auth/__tests__/MCPOAuthAuthorizeView.spec.ts \
 	src/views/auth/__tests__/MCPLoginRedirect.spec.ts \
 	src/router/__tests__/mcp-route.spec.ts \
+	src/router/__tests__/backendLinkedPaths.spec.ts \
+	src/router/__tests__/guards.spec.ts \
+	src/views/downstream/__tests__/DownstreamPortalView.spec.ts \
+	src/components/portal/__tests__/PortalUsageAnalytics.spec.ts \
+	src/views/portal/__tests__/usageRoute.spec.ts \
 	src/utils/__tests__/featureFlags.spec.ts \
 	src/i18n/__tests__/localeKeyCompleteness.spec.ts \
 	src/api/__tests__/client.spec.ts \

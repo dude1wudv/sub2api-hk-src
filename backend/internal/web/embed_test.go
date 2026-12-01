@@ -643,6 +643,30 @@ func TestDeepSeekSuiteAliasesPreserveAPIResponses(t *testing.T) {
 }
 
 func TestFrontendServer_Middleware(t *testing.T) {
+	t.Run("serves_downstream_portal_without_owner_branding", func(t *testing.T) {
+		provider := &mockSettingsProvider{
+			settings: map[string]string{"site_name": "Owner Site"},
+		}
+		server, err := NewFrontendServer(provider)
+		require.NoError(t, err)
+		router := gin.New()
+		router.Use(server.Middleware())
+
+		owner := httptest.NewRecorder()
+		router.ServeHTTP(owner, httptest.NewRequest(http.MethodGet, "/", nil))
+		require.Equal(t, http.StatusOK, owner.Code)
+		require.Contains(t, owner.Body.String(), "Owner Site")
+
+		portal := httptest.NewRecorder()
+		router.ServeHTTP(portal, httptest.NewRequest(http.MethodGet, "/d/customer-portal", nil))
+		require.Equal(t, http.StatusOK, portal.Code)
+		require.Equal(t, "no-referrer", portal.Header().Get("Referrer-Policy"))
+		require.Contains(t, portal.Body.String(), "<title>API Usage Console</title>")
+		require.NotContains(t, portal.Body.String(), "Owner Site")
+		require.NotContains(t, portal.Body.String(), "window.__APP_CONFIG__")
+		require.NotContains(t, portal.Body.String(), `href="/logo.svg"`)
+	})
+
 	t.Run("skips_api_routes", func(t *testing.T) {
 		provider := &mockSettingsProvider{
 			settings: map[string]string{"test": "value"},

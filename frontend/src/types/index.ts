@@ -806,6 +806,13 @@ export interface ApiKey {
   reset_5h_at: string | null
   reset_1d_at: string | null
   reset_7d_at: string | null
+  downstream_enabled?: boolean
+  downstream_slug?: string | null
+  downstream_title?: string
+  downstream_username?: string
+  downstream_has_password?: boolean
+  downstream_rate_multiplier?: number
+  downstream_since?: string | null
 }
 
 export interface CreateApiKeyRequest {
@@ -2144,6 +2151,7 @@ export interface UsageStatsResponse {
   total_tokens: number
   total_cost: number // 标准计费
   total_actual_cost: number // 实际扣除
+  total_downstream_cost?: number // 下游账面金额
   average_duration_ms: number
   models?: Record<string, number>
   endpoints?: EndpointStat[]
@@ -2387,6 +2395,7 @@ export interface UsageQueryParams {
   native_compaction_v2?: boolean | null
   billing_type?: number | null
   billing_mode?: string | null
+  key_scope?: 'all' | 'downstream' | 'self'
   start_date?: string
   end_date?: string
   timezone?: string

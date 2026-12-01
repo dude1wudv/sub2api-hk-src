@@ -2,8 +2,10 @@ import datetime as dt
 import importlib.util
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('chat_release', Path(__file__).resolve().parents[1] / 'chat_release.py')
@@ -64,6 +66,20 @@ class ChatReleaseTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             release.migration_allowlist(before, {**before, migration: 'modified'})
 
+    def test_downstream_portal_migrations_are_allowed_for_webhook_release(self):
+        migrations = (
+            '355_api_key_downstream_portal.sql',
+            '356_add_ops_error_logs_api_key_time_index_notx.sql',
+        )
+        before = {'354_group_grok_moderation_refusal_price.sql': 'previous'}
+        added = {
+            name: release.migration_checksum((Path(__file__).resolve().parents[2] / 'backend/migrations' / name).read_bytes())
+            for name in migrations
+        }
+        self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, **added, migrations[0]: 'modified'})
+
     def test_chat_retry_reuses_preapplied_chat_checksums_without_db_rollback(self):
         source_old = {'001_initial.sql': 'a'}
         previous_failed = {**source_old, '002_user_chat.sql': 'b'}
@@ -120,7 +136,7 @@ class ChatReleaseTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             release.verify_history(before, {**before, '2': {**before['2'], 'sha256': 'changed'}}, 30, at)
 
-    def test_history_fingerprint_allows_only_new_null_auxiliary_column(self):
+    def test_history_fingerprint_allows_only_new_null_snapshot_columns(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(release, 'RELEASES', Path(directory)):
             worker = release.Release('a' * 40, 'b' * 40)
             worker.pg_command = lambda command: [command]
@@ -134,9 +150,12 @@ class ChatReleaseTests(unittest.TestCase):
 
             row = {'id': 1, 'created_at': '2026-11-14T00:00:00+00:00', 'actual_cost': 0.5, 'old_nullable': None}
             baseline = fingerprint(row)
-            self.assertEqual(baseline, fingerprint({**row, 'chat_auxiliary_usage': None}))
+            null_snapshots = {'chat_auxiliary_usage': None, 'downstream_rate_multiplier': None, 'downstream_cost': None}
+            self.assertEqual(baseline, fingerprint({**row, **null_snapshots}))
             for changed in ({**row, 'actual_cost': 0.6},
                             {**row, 'chat_auxiliary_usage': {'kind': 'tts'}},
+                            {**row, 'downstream_rate_multiplier': 1.25},
+                            {**row, 'downstream_cost': 0},
                             {**row, 'unexpected_column': None},
                             {key: value for key, value in row.items() if key != 'old_nullable'}):
                 self.assertNotEqual(baseline, fingerprint(changed))
@@ -369,6 +388,69 @@ class ChatReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 worker.rollback()
             self.assertEqual(release.COMPOSE.read_text(), 'parallel change')
+
+    def test_rollback_to_pre_downstream_image_checks_enabled_and_previously_shared_keys(self):
+        ordinary = (False, None, None)
+        enabled = (True, None, None)
+        shared_but_disabled = (False, 'shared-slug', None)
+        cases = (
+            ('unconfigured first rollout', 'new', ordinary, ordinary, ['check', 'stop', 'check', 'config', 'up']),
+            ('enabled without a slug', 'new', enabled, enabled, ['check']),
+            ('disabled with a slug', 'new', shared_but_disabled, shared_but_disabled, ['check']),
+            ('slug written during stop', 'new', ordinary, shared_but_disabled, ['check', 'stop', 'check', 'start']),
+            ('pre-portal container already present', 'old', shared_but_disabled, shared_but_disabled, ['check']),
+        )
+        for case, current_image, before_stop, after_stop, expected in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory, \
+                    closing(sqlite3.connect(':memory:')) as db, \
+                    patch.object(release, 'RELEASES', Path(directory)), \
+                    patch.object(release, 'COMPOSE', Path(directory) / 'compose.yml'):
+                worker = release.Release('a' * 40, 'b' * 40)
+                original = 'services:\n  sub2api:\n    image: old:tag\n'
+                candidate = release.replace_application_image(original, 'new:tag')
+                release.atomic_write(worker.audit / 'compose.before.yml', original)
+                release.atomic_write(release.COMPOSE, candidate)
+                worker.manifest = {
+                    'image_id': 'sha256:new', 'old_image_id': 'sha256:old',
+                    'migration_allowlist': {release.DOWNSTREAM_PORTAL_MIGRATION: 'portal-checksum'},
+                    'backup_checksums': {'compose.before.yml': release.digest(original.encode())},
+                    'candidate_compose_sha256': release.digest(candidate.encode()),
+                }
+                old = {'Image': 'sha256:old', 'Config': {'Labels': {'org.opencontainers.image.revision': worker.expected}}}
+                current = {'Image': 'sha256:' + current_image, 'Id': 'candidate', 'State': {'Running': current_image == 'new'}}
+                worker.inspect = lambda name: current if name == 'sub2api' else old
+                worker.migrations = lambda: worker.manifest['migration_allowlist']
+                db.execute('CREATE TABLE api_keys (downstream_enabled BOOL, downstream_slug TEXT, deleted_at TEXT)')
+                db.execute('INSERT INTO api_keys VALUES (?, ?, ?)', before_stop)
+                calls = []
+
+                def query(statement):
+                    calls.append('check')
+                    return 't' if db.execute(statement).fetchone()[0] else 'f'
+
+                def run(args):
+                    command = args[1]
+                    self.assertEqual(args, ['docker', command, 'candidate'])
+                    calls.append(command)
+                    if command == 'stop':
+                        db.execute('UPDATE api_keys SET downstream_enabled = ?, downstream_slug = ?, deleted_at = ?', after_stop)
+
+                worker.sql = query
+                worker.run = run
+                worker.compose = lambda *args: calls.append(args[0])
+                worker.wait_healthy = lambda revision: old
+                worker.containers = lambda: {}
+                worker.health_endpoints = lambda: None
+                worker.save('containers.before.json', {})
+                if 'up' in expected:
+                    worker.rollback()
+                    self.assertIn('image: sha256:old', release.COMPOSE.read_text())
+                    self.assertEqual(worker.manifest['phase'], 'rolled-back')
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'Enabled or previously shared downstream API keys'):
+                        worker.rollback()
+                    self.assertEqual(release.COMPOSE.read_text(), candidate)
+                self.assertEqual(calls, expected)
 
 
 if __name__ == '__main__':

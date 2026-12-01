@@ -30,6 +30,8 @@ MODEL = 'deepseek-v4.1-flash'
 CHECKS = ('stream_saved', 'second_browser_cloud_history', 'edit_regenerate_branches',
           'stop_partial_no_duplicate_billing', 'manual_group_and_compact_picker',
           'capability_boundaries', 'login_and_iframe_security')
+DOWNSTREAM_PORTAL_MIGRATION = '355_api_key_downstream_portal.sql'
+DOWNSTREAM_ERROR_INDEX_MIGRATION = '356_add_ops_error_logs_api_key_time_index_notx.sql'
 APPROVED_AUXILIARY_MIGRATIONS = {
     '344_chat_auxiliary.sql': '9c05163ca0ff988bf29c021773f29e1215e778bb544785988597aa47c2113ffd',
     '350_external_quality_gpt62_models.sql': '8db623f7bff869489817faa77be39790ba7aa4a2f8071519ba2588e2b1eb0003',
@@ -37,6 +39,8 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '352_channel_monitor_v2_cache_outlier_filter.sql': '9816a26a04d673d4e88faccd11d6db514f5f1583178b46c5fd80e38f3b84adbb',
     '353_group_daily_reset_mode.sql': '5b8a1a356068ef8aafb76cd4001c7a68f55840f6d98f2d10b0465b486d26b2e8',
     '354_group_grok_moderation_refusal_price.sql': 'db2d3a84db5f23d6a54bc20c484289ff6400fc70ea8d68642de6daf4ca3cb545',
+    DOWNSTREAM_PORTAL_MIGRATION: 'f341c08a5d573fcf3b68f7d83559c5a1ff132de435933848297e5a0ed433ef6c',
+    DOWNSTREAM_ERROR_INDEX_MIGRATION: '4ede098d15e27ab4902d6077716e6f6ae62827e9af9a568ce55931745b07c183',
 }
 
 
@@ -242,6 +246,20 @@ class Release:
     def migrations(self):
         return dict(line.split('|', 1) for line in self.sql('SELECT filename, checksum FROM schema_migrations ORDER BY filename').splitlines())
 
+    def guard_downstream_error_index(self):
+        require(self.sql(
+            "SELECT EXISTS (SELECT 1 FROM pg_index WHERE "
+            "indexrelid = to_regclass('idx_ops_error_logs_api_key_time') "
+            "AND indrelid = to_regclass('ops_error_logs') AND indisvalid)"
+        ) == 't', 'Downstream error log index is missing or invalid')
+
+    def guard_downstream_rollback(self):
+        if DOWNSTREAM_PORTAL_MIGRATION in self.migrations():
+            require(self.sql(
+                'SELECT EXISTS (SELECT 1 FROM api_keys WHERE deleted_at IS NULL '
+                'AND (downstream_enabled OR downstream_slug IS NOT NULL))'
+            ) == 'f', 'Enabled or previously shared downstream API keys require an image that protects direct usage lookup')
+
     def retention(self, app):
         runtime = dict(item.split('=', 1) for item in app['Config']['Env'] if '=' in item)
         value = self.sql("SELECT coalesce(value::jsonb->>'request_retention_days','') FROM settings WHERE key='ops_runtime_log_config'")
@@ -260,10 +278,11 @@ class Release:
             proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=error)
             for line in proc.stdout:
                 row = json.loads(line, parse_float=Decimal)
-                # Migration 344 adds only this nullable column to historical bills.
-                # Ignore its absent/null representation, never non-null usage or other fields.
-                if row.get('chat_auxiliary_usage') is None:
-                    row.pop('chat_auxiliary_usage', None)
+                # Migrations 344 and 355 add nullable snapshots. An absent
+                # column and its new NULL value have the same historical meaning.
+                for column in ('chat_auxiliary_usage', 'downstream_rate_multiplier', 'downstream_cost'):
+                    if row.get(column) is None:
+                        row.pop(column, None)
                 # PostgreSQL JSONB emits deterministic key order. Decimal repr
                 # preserves every numeric digit and its type without float rounding.
                 fingerprint = digest(repr(row).encode())
@@ -494,6 +513,8 @@ class Release:
         migration_before = json.loads((self.audit / 'migrations.before.json').read_text())
         migrations = self.migrations()
         verify_migrations(migration_before, migrations, self.manifest['migration_allowlist'])
+        if DOWNSTREAM_ERROR_INDEX_MIGRATION in self.manifest['migration_allowlist']:
+            self.guard_downstream_error_index()
         self.save('migrations.after.json', migrations)
         history = self.history(self.manifest['billing_cutoff_id'], 'history.after.json')
         result = verify_history(json.loads((self.audit / 'history.before.json').read_text()), history,
@@ -528,12 +549,14 @@ class Release:
         old_migrations = json.loads((self.audit / 'migrations.before.json').read_text())
         baseline = set(self.source_migrations(self.expected))
         allowed = self.manifest['migration_allowlist']
-        # Application rollback deliberately leaves append-only chat tables in place.
-        # A repaired candidate may reuse them only with the identical pinned checksum.
+        # Application rollback leaves schema additions in place. A repaired
+        # candidate may reuse them only with the identical pinned checksum.
         require(baseline <= old_migrations.keys() and old_migrations.keys() - baseline <= allowed.keys(),
                 'Database baseline has missing or unrelated migrations')
         require(all(old_migrations[name] == allowed[name] for name in old_migrations.keys() & allowed.keys()),
                 'Previously applied chat migration differs from candidate')
+        if DOWNSTREAM_ERROR_INDEX_MIGRATION in old_migrations.keys() & allowed.keys():
+            self.guard_downstream_error_index()
         self.manifest['preapplied_chat_migrations'] = sorted(old_migrations.keys() & allowed.keys())
         self.manifest['acceptance_mode'] = 'user_manual' if manual else 'automated'
         self.manifest['paid_acceptance'] = False
@@ -711,6 +734,17 @@ class Release:
         text = replace_application_image(saved.read_text(), self.manifest['old_image_id'])
         self.manifest['rollback_compose_sha256'] = digest(text.encode())
         self.persist()
+        if DOWNSTREAM_PORTAL_MIGRATION in self.manifest.get('migration_allowlist', {}):
+            self.guard_downstream_rollback()
+            if current['Image'] == self.manifest['image_id']:
+                # Drain configuration writes before checking again and starting the old image.
+                self.run(['docker', 'stop', current['Id']])
+                try:
+                    self.guard_downstream_rollback()
+                except Exception:
+                    if current['State'].get('Running') or current['State'].get('Restarting'):
+                        self.run(['docker', 'start', current['Id']])
+                    raise
         atomic_write(COMPOSE, text)
         self.compose('config', '--quiet')
         self.compose('up', '-d', '--no-deps', 'sub2api')

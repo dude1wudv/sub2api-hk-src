@@ -1,6 +1,8 @@
 package service
 
 import (
+	"math"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -68,6 +70,16 @@ type APIKey struct {
 	Window5hStart *time.Time // Start of current 5h window
 	Window1dStart *time.Time // Start of current 1d window
 	Window7dStart *time.Time // Start of current 7d window
+
+	// Downstream portal fields
+	DownstreamEnabled           bool
+	DownstreamSlug              *string
+	DownstreamTitle             string
+	DownstreamUsername          string
+	DownstreamPasswordHash      string `json:"-"`
+	DownstreamCredentialVersion int
+	DownstreamRateMultiplier    float64
+	DownstreamSince             *time.Time
 }
 
 func (k *APIKey) IsActive() bool {
@@ -143,9 +155,41 @@ func (k *APIKey) EffectiveUsage7d() float64 {
 	return k.Usage7d
 }
 
+// EffectiveDownstreamRateMultiplier returns the downstream billing multiplier (> 0), defaulting to 1.0.
+func (k *APIKey) EffectiveDownstreamRateMultiplier() float64 {
+	if k == nil || k.DownstreamRateMultiplier <= 0 || math.IsNaN(k.DownstreamRateMultiplier) || math.IsInf(k.DownstreamRateMultiplier, 0) {
+		return 1.0
+	}
+	return k.DownstreamRateMultiplier
+}
+
+// BlocksDirectUsageLookup protects credentials already handed out to downstream users.
+func (k *APIKey) BlocksDirectUsageLookup() bool {
+	return k != nil && (k.DownstreamEnabled || k.DownstreamSlug != nil)
+}
+
+// CanAccessDownstreamPortal reports whether the key is eligible to sign in and view the downstream portal.
+// Disabled and expired keys are blocked; quota_exhausted keys remain allowed so downstream users can view bills.
+func (k *APIKey) CanAccessDownstreamPortal() bool {
+	if k == nil || !k.DownstreamEnabled {
+		return false
+	}
+	if k.DownstreamSlug == nil || strings.TrimSpace(*k.DownstreamSlug) == "" {
+		return false
+	}
+	if strings.TrimSpace(k.DownstreamUsername) == "" || k.DownstreamPasswordHash == "" {
+		return false
+	}
+	if k.Status == StatusAPIKeyDisabled || k.Status == StatusAPIKeyExpired || k.IsExpired() {
+		return false
+	}
+	return true
+}
+
 // APIKeyListFilters holds optional filtering parameters for listing API keys.
 type APIKeyListFilters struct {
-	Search  string
-	Status  string
-	GroupID *int64 // nil=不筛选, 0=无分组, >0=指定分组
+	Search   string
+	Status   string
+	GroupID  *int64 // nil=不筛选, 0=无分组, >0=指定分组
+	KeyScope string // ""|"all"|"downstream"|"self"
 }

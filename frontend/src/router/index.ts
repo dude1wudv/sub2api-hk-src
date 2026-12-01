@@ -15,6 +15,7 @@ import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
 import { applyHkWorkspaceRoutes, installHkRouterHooks } from '@/hk/workspaceRoutes'
+import { updateDownstreamBranding } from '@/utils/branding'
 
 /**
  * Route definitions with lazy loading
@@ -167,6 +168,16 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: false,
       title: 'Key Usage',
+    }
+  },
+  {
+    path: '/d/:slug',
+    name: 'DownstreamPortal',
+    component: () => import('@/views/downstream/DownstreamPortalView.vue'),
+    meta: {
+      requiresAuth: false,
+      appLayout: false,
+      whiteLabel: true,
     }
   },
   {
@@ -845,9 +856,15 @@ function isBackendModePublicRouteAllowed(path: string, hasPendingAuthSession: bo
   return false
 }
 
-router.beforeEach(async (to, _from, next) => {
+router.beforeEach(async (to, from, next) => {
   // 开始导航加载状态
   navigationLoading.startNavigation()
+
+  if (to.meta.whiteLabel) {
+    if (!from.meta.whiteLabel) updateDownstreamBranding()
+    next()
+    return
+  }
 
   const authStore = useAuthStore()
 
@@ -857,7 +874,6 @@ router.beforeEach(async (to, _from, next) => {
     authInitialized = true
   }
 
-  // Set page title
   const appStore = useAppStore()
   const adminSettingsStore = useAdminSettingsStore()
   const customMenuItems = [

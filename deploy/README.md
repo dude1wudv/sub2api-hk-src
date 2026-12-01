@@ -74,6 +74,8 @@ docker exec sub2api-postgres psql -U sub2api -d sub2api -Atc \
 
 The migration query must return all four filenames. Migrations are forward-only: rolling back the application image does not roll back the database. Restore a verified backup or ship a new forward compensation migration when database rollback is required.
 
+For the HK downstream portal rollout, the webhook checks that the new error-log index is valid before accepting the release. An image from before the rollout supports the additive schema. The HK rollback script checks for live API keys with an enabled portal or a recorded portal slug before starting a pre-portal image. A disabled portal with a recorded slug still requires an image with downstream access controls.
+
 ## Image2 Embedded SPA
 
 `/image2` is an embedded SPA endpoint, not a separate production service. Keep its approved, pinned build output in the application image and retain its route plus SPA fallback during reverse-proxy or deployment changes. Do not replace it with an arbitrary runtime download.

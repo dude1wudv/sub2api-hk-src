@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ import (
 
 // APIKeyHandler handles API key-related requests
 type APIKeyHandler struct {
-	apiKeyService *service.APIKeyService
+	apiKeyService     *service.APIKeyService
+	downstreamService *service.DownstreamPortalService
 }
 
 // NewAPIKeyHandler creates a new APIKeyHandler
@@ -28,6 +30,10 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
 	return &APIKeyHandler{
 		apiKeyService: apiKeyService,
 	}
+}
+
+func (h *APIKeyHandler) SetDownstreamPortalService(s *service.DownstreamPortalService) {
+	h.downstreamService = s
 }
 
 // CreateAPIKeyRequest represents the create API key request payload
@@ -139,6 +145,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 		filters.Search = search
 	}
 	filters.Status = c.Query("status")
+	filters.KeyScope = strings.TrimSpace(c.Query("key_scope"))
 	if groupIDStr := c.Query("group_id"); groupIDStr != "" {
 		gid, err := strconv.ParseInt(groupIDStr, 10, 64)
 		if err == nil {
@@ -375,4 +382,64 @@ func (h *APIKeyHandler) GetUserGroupRates(c *gin.Context) {
 	}
 
 	response.Success(c, rates)
+}
+
+type UpdateAPIKeyDownstreamRequest struct {
+	Enabled              *bool      `json:"enabled" binding:"required"`
+	Title                string     `json:"title"`
+	Username             string     `json:"username"`
+	Password             string     `json:"password"`
+	RateMultiplier       float64    `json:"rate_multiplier"`
+	SinceMode            string     `json:"since_mode"`
+	Since                *time.Time `json:"since"`
+	RegenerateSlug       bool       `json:"regenerate_slug"`
+	ResetQuotaAndWindows bool       `json:"reset_quota_and_windows"`
+}
+
+// UpdateDownstream configures downstream portal access and billing multiplier for a user-owned API key.
+// PUT /api/v1/keys/:id/downstream
+func (h *APIKeyHandler) UpdateDownstream(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	if h.downstreamService == nil {
+		response.InternalError(c, "Downstream portal service is unavailable")
+		return
+	}
+	keyID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || keyID <= 0 {
+		response.BadRequest(c, "Invalid key ID")
+		return
+	}
+
+	var req UpdateAPIKeyDownstreamRequest
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	if err := c.ShouldBindJSON(&req); err != nil {
+		if _, tooLarge := extractMaxBytesError(err); tooLarge {
+			response.Error(c, http.StatusRequestEntityTooLarge, "Downstream configuration request is too large")
+			return
+		}
+		response.BadRequest(c, "Invalid downstream configuration request")
+		return
+	}
+
+	updated, err := h.downstreamService.UpdateDownstreamConfig(c.Request.Context(), subject.UserID, keyID, service.UpdateDownstreamConfigRequest{
+		Enabled:              *req.Enabled,
+		Title:                req.Title,
+		Username:             req.Username,
+		Password:             req.Password,
+		RateMultiplier:       req.RateMultiplier,
+		SinceMode:            req.SinceMode,
+		Since:                req.Since,
+		RegenerateSlug:       req.RegenerateSlug,
+		ResetQuotaAndWindows: req.ResetQuotaAndWindows,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, dto.APIKeyFromService(updated).Localized(c.GetHeader("Accept-Language")))
 }

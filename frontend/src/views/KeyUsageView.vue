@@ -941,6 +941,15 @@ async function fetchUsage(key: string) {
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
+    const message = body?.error?.message
+    if (res.status === 403 && body?.error?.type === 'permission_error' &&
+        typeof message === 'string' && message.startsWith('Direct API key usage lookup is disabled for this key.')) {
+      throw new Error(
+        zh.value
+          ? '该密钥的账单通过专属门户查询。请使用提供方发给您的链接和账号密码。链接无法打开时，请联系提供方。'
+          : 'This key’s billing is available through its dedicated portal. Sign in with the link and credentials from your provider. If the link is unavailable, contact your provider.'
+      )
+    }
     const msg = body?.error?.message || body?.message || `${t('keyUsage.queryFailed')} (${res.status})`
     throw new Error(msg)
   }

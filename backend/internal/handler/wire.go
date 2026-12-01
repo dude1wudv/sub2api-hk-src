@@ -182,6 +182,25 @@ func ProvideAdminSettingHandler(settingService *service.SettingService, emailSer
 	return h
 }
 
+func ProvideAPIKeyHandler(apiKeyService *service.APIKeyService, downstreamService *service.DownstreamPortalService) *APIKeyHandler {
+	h := NewAPIKeyHandler(apiKeyService)
+	h.SetDownstreamPortalService(downstreamService)
+	return h
+}
+
+func ProvideUsageHandler(
+	usageService *service.UsageService,
+	apiKeyService *service.APIKeyService,
+	opsService *service.OpsService,
+	settingService *service.SettingService,
+	channelService *service.ChannelService,
+	downstreamRepo service.DownstreamPortalRepository,
+) *UsageHandler {
+	h := NewUsageHandler(usageService, apiKeyService, opsService, settingService, channelService)
+	h.SetDownstreamPortalRepository(downstreamRepo)
+	return h
+}
+
 // ProvideHandlers creates the Handlers struct
 func ProvideHandlers(
 	authHandler *AuthHandler,
@@ -209,6 +228,7 @@ func ProvideHandlers(
 	workbenchHandler *WorkbenchHandler,
 	chatHandler *ChatHandler,
 	charityHandler *CharityHandler,
+	downstreamHandler *DownstreamHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -238,6 +258,7 @@ func ProvideHandlers(
 		Chat:             chatHandler,
 		BatchImage:       batchImageHandler,
 		Charity:          charityHandler,
+		Downstream:       downstreamHandler,
 	}
 }
 
@@ -247,8 +268,9 @@ var ProviderSet = wire.NewSet(
 	NewAuthHandler,
 	NewUserHandler,
 	NewMCPOAuthHandler,
-	NewAPIKeyHandler,
-	NewUsageHandler,
+	ProvideAPIKeyHandler,
+	ProvideUsageHandler,
+	NewDownstreamHandler,
 	NewRedeemHandler,
 	NewSubscriptionHandler,
 	NewAnnouncementHandler,

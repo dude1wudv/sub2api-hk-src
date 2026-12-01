@@ -50,6 +50,7 @@ function createTestRouter() {
       ...['/admin/dashboard', '/admin/users'].map(path => ({ path, component: page(`admin-${path.slice(7)}`), meta: { appLayout: true } })),
       ...['/dashboard', '/keys'].map(path => ({ path, component: page(path.slice(1)), meta: { appLayout: true } })),
       { path: '/custom/:id', component: page('custom'), meta: { appLayout: true } },
+      { path: '/d/:slug', component: page('downstream'), meta: { whiteLabel: true, appLayout: false } },
       { path: '/login', component: page('login') },
     ],
   })
@@ -188,5 +189,20 @@ describe('App shell surface isolation', () => {
     expect(wrapper.find('.login').exists()).toBe(true)
     expect(wrapper.find('.admin-shell-stub, .user-shell-stub').exists()).toBe(false)
     expect(document.body.dataset.patrickSurface).toBe('true')
+  })
+
+  it('keeps workspace notices and branding out of the white-label portal', async () => {
+    const { router, wrapper } = await mountApp('/d/customer')
+    expect(wrapper.find('.downstream').exists()).toBe(true)
+    expect(wrapper.find('announcement-popup-stub').exists()).toBe(false)
+    expect(wrapper.find('admin-compliance-dialog-stub').exists()).toBe(false)
+    expect(document.body.dataset.patrickSurface).toBeUndefined()
+    expect(useAppStore().fetchPublicSettings).not.toHaveBeenCalled()
+
+    await router.push('/dashboard')
+    await flushPromises()
+    expect(wrapper.find('announcement-popup-stub').exists()).toBe(true)
+    expect(document.body.dataset.patrickSurface).toBe('true')
+    wrapper.unmount()
   })
 })

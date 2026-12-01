@@ -723,6 +723,60 @@ func (_u *UsageLogUpdate) ClearAccountRateMultiplier() *UsageLogUpdate {
 	return _u
 }
 
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (_u *UsageLogUpdate) SetDownstreamRateMultiplier(v float64) *UsageLogUpdate {
+	_u.mutation.ResetDownstreamRateMultiplier()
+	_u.mutation.SetDownstreamRateMultiplier(v)
+	return _u
+}
+
+// SetNillableDownstreamRateMultiplier sets the "downstream_rate_multiplier" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableDownstreamRateMultiplier(v *float64) *UsageLogUpdate {
+	if v != nil {
+		_u.SetDownstreamRateMultiplier(*v)
+	}
+	return _u
+}
+
+// AddDownstreamRateMultiplier adds value to the "downstream_rate_multiplier" field.
+func (_u *UsageLogUpdate) AddDownstreamRateMultiplier(v float64) *UsageLogUpdate {
+	_u.mutation.AddDownstreamRateMultiplier(v)
+	return _u
+}
+
+// ClearDownstreamRateMultiplier clears the value of the "downstream_rate_multiplier" field.
+func (_u *UsageLogUpdate) ClearDownstreamRateMultiplier() *UsageLogUpdate {
+	_u.mutation.ClearDownstreamRateMultiplier()
+	return _u
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (_u *UsageLogUpdate) SetDownstreamCost(v float64) *UsageLogUpdate {
+	_u.mutation.ResetDownstreamCost()
+	_u.mutation.SetDownstreamCost(v)
+	return _u
+}
+
+// SetNillableDownstreamCost sets the "downstream_cost" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableDownstreamCost(v *float64) *UsageLogUpdate {
+	if v != nil {
+		_u.SetDownstreamCost(*v)
+	}
+	return _u
+}
+
+// AddDownstreamCost adds value to the "downstream_cost" field.
+func (_u *UsageLogUpdate) AddDownstreamCost(v float64) *UsageLogUpdate {
+	_u.mutation.AddDownstreamCost(v)
+	return _u
+}
+
+// ClearDownstreamCost clears the value of the "downstream_cost" field.
+func (_u *UsageLogUpdate) ClearDownstreamCost() *UsageLogUpdate {
+	_u.mutation.ClearDownstreamCost()
+	return _u
+}
+
 // SetBillingType sets the "billing_type" field.
 func (_u *UsageLogUpdate) SetBillingType(v int8) *UsageLogUpdate {
 	_u.mutation.ResetBillingType()
@@ -1428,6 +1482,24 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.AccountRateMultiplierCleared() {
 		_spec.ClearField(usagelog.FieldAccountRateMultiplier, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.DownstreamRateMultiplier(); ok {
+		_spec.SetField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamRateMultiplier(); ok {
+		_spec.AddField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if _u.mutation.DownstreamRateMultiplierCleared() {
+		_spec.ClearField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.DownstreamCost(); ok {
+		_spec.SetField(usagelog.FieldDownstreamCost, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamCost(); ok {
+		_spec.AddField(usagelog.FieldDownstreamCost, field.TypeFloat64, value)
+	}
+	if _u.mutation.DownstreamCostCleared() {
+		_spec.ClearField(usagelog.FieldDownstreamCost, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.BillingType(); ok {
 		_spec.SetField(usagelog.FieldBillingType, field.TypeInt8, value)
@@ -2393,6 +2465,60 @@ func (_u *UsageLogUpdateOne) ClearAccountRateMultiplier() *UsageLogUpdateOne {
 	return _u
 }
 
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (_u *UsageLogUpdateOne) SetDownstreamRateMultiplier(v float64) *UsageLogUpdateOne {
+	_u.mutation.ResetDownstreamRateMultiplier()
+	_u.mutation.SetDownstreamRateMultiplier(v)
+	return _u
+}
+
+// SetNillableDownstreamRateMultiplier sets the "downstream_rate_multiplier" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableDownstreamRateMultiplier(v *float64) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetDownstreamRateMultiplier(*v)
+	}
+	return _u
+}
+
+// AddDownstreamRateMultiplier adds value to the "downstream_rate_multiplier" field.
+func (_u *UsageLogUpdateOne) AddDownstreamRateMultiplier(v float64) *UsageLogUpdateOne {
+	_u.mutation.AddDownstreamRateMultiplier(v)
+	return _u
+}
+
+// ClearDownstreamRateMultiplier clears the value of the "downstream_rate_multiplier" field.
+func (_u *UsageLogUpdateOne) ClearDownstreamRateMultiplier() *UsageLogUpdateOne {
+	_u.mutation.ClearDownstreamRateMultiplier()
+	return _u
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (_u *UsageLogUpdateOne) SetDownstreamCost(v float64) *UsageLogUpdateOne {
+	_u.mutation.ResetDownstreamCost()
+	_u.mutation.SetDownstreamCost(v)
+	return _u
+}
+
+// SetNillableDownstreamCost sets the "downstream_cost" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableDownstreamCost(v *float64) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetDownstreamCost(*v)
+	}
+	return _u
+}
+
+// AddDownstreamCost adds value to the "downstream_cost" field.
+func (_u *UsageLogUpdateOne) AddDownstreamCost(v float64) *UsageLogUpdateOne {
+	_u.mutation.AddDownstreamCost(v)
+	return _u
+}
+
+// ClearDownstreamCost clears the value of the "downstream_cost" field.
+func (_u *UsageLogUpdateOne) ClearDownstreamCost() *UsageLogUpdateOne {
+	_u.mutation.ClearDownstreamCost()
+	return _u
+}
+
 // SetBillingType sets the "billing_type" field.
 func (_u *UsageLogUpdateOne) SetBillingType(v int8) *UsageLogUpdateOne {
 	_u.mutation.ResetBillingType()
@@ -3128,6 +3254,24 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	}
 	if _u.mutation.AccountRateMultiplierCleared() {
 		_spec.ClearField(usagelog.FieldAccountRateMultiplier, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.DownstreamRateMultiplier(); ok {
+		_spec.SetField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamRateMultiplier(); ok {
+		_spec.AddField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if _u.mutation.DownstreamRateMultiplierCleared() {
+		_spec.ClearField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.DownstreamCost(); ok {
+		_spec.SetField(usagelog.FieldDownstreamCost, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamCost(); ok {
+		_spec.AddField(usagelog.FieldDownstreamCost, field.TypeFloat64, value)
+	}
+	if _u.mutation.DownstreamCostCleared() {
+		_spec.ClearField(usagelog.FieldDownstreamCost, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.BillingType(); ok {
 		_spec.SetField(usagelog.FieldBillingType, field.TypeInt8, value)

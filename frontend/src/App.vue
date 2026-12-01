@@ -24,8 +24,10 @@ const subscriptionStore = useSubscriptionStore()
 const announcementStore = useAnnouncementStore()
 const adminComplianceStore = useAdminComplianceStore()
 const adminSettingsStore = useAdminSettingsStore()
+const whiteLabel = computed(() => route.meta.whiteLabel === true)
 
 function updateDocumentTitle() {
+  if (whiteLabel.value) return
   const customMenuItems = [
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
@@ -37,8 +39,9 @@ function updateDocumentTitle() {
 
 // Watch for site settings changes and update favicon/title
 watch(
-  [() => appStore.siteLogo, chrome.userSurface],
-  ([newLogo, userSurface]) => {
+  [() => appStore.siteLogo, chrome.userSurface, whiteLabel],
+  ([newLogo, userSurface, isolated]) => {
+    if (isolated) return
     updateFavicon(userSurface ? '/patrick-mark.svg' : (newLogo || '/logo.svg'))
   },
   { immediate: true }
@@ -63,7 +66,7 @@ watch(
 
 // Watch for authentication state and manage subscription data + announcements
 function onVisibilityChange() {
-  if (document.visibilityState === 'visible' && authStore.isAuthenticated) {
+  if (!whiteLabel.value && document.visibilityState === 'visible' && authStore.isAuthenticated) {
     announcementStore.fetchAnnouncements()
   }
 }
@@ -84,7 +87,7 @@ function startSubscriptionSync() {
 }
 
 watch(subscriptionFeatureEnabled, (enabled) => {
-  if (!authStore.isAuthenticated) return
+  if (whiteLabel.value || !authStore.isAuthenticated) return
   if (enabled) {
     startSubscriptionSync()
   } else {
@@ -93,8 +96,13 @@ watch(subscriptionFeatureEnabled, (enabled) => {
 })
 
 watch(
-  () => authStore.isAuthenticated,
-  (isAuthenticated, oldValue) => {
+  [() => authStore.isAuthenticated, whiteLabel],
+  ([isAuthenticated, isolated], [wasAuthenticated, wasIsolated]) => {
+    if (isolated) {
+      subscriptionStore.stopPolling()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      return
+    }
     if (isAuthenticated) {
       if (authStore.isAdmin) {
         adminComplianceStore.fetchStatus().catch((error) => {
@@ -109,9 +117,11 @@ watch(
       }
 
       // Announcements: new login vs page refresh restore
-      if (oldValue === false) {
+      if (wasAuthenticated === false && !wasIsolated) {
         // New login: delay 3s then force fetch
-        setTimeout(() => announcementStore.fetchAnnouncements(true), 3000)
+        setTimeout(() => {
+          if (!whiteLabel.value && authStore.isAuthenticated) announcementStore.fetchAnnouncements(true)
+        }, 3000)
       } else {
         // Page refresh restore (oldValue was undefined)
         announcementStore.fetchAnnouncements()
@@ -131,24 +141,23 @@ watch(
 )
 
 // Route change trigger (throttled by store)
-router.afterEach(() => {
-  if (authStore.isAuthenticated) {
+const removeAnnouncementHook = router.afterEach((to) => {
+  if (!to.meta.whiteLabel && authStore.isAuthenticated) {
     announcementStore.fetchAnnouncements()
   }
 })
 
 onBeforeUnmount(() => {
+  removeAnnouncementHook()
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('admin-compliance-required', onAdminComplianceRequired)
 })
 
-onMounted(async () => {
-  window.addEventListener('admin-compliance-required', onAdminComplianceRequired)
-
+async function loadWorkspaceSettings() {
   // Check if setup is needed
   try {
     const status = await getSetupStatus()
-    if (status.needs_setup && route.path !== '/setup') {
+    if (!whiteLabel.value && status.needs_setup && route.path !== '/setup') {
       router.replace('/setup')
       return
     }
@@ -157,17 +166,29 @@ onMounted(async () => {
   }
 
   // Load public settings into appStore (will be cached for other components)
+  if (whiteLabel.value) return
   await appStore.fetchPublicSettings()
 
   // Re-resolve document title now that site settings are available
   updateDocumentTitle()
+}
+
+watch(whiteLabel, (isolated) => {
+  if (!isolated && !appStore.publicSettingsLoaded) void loadWorkspaceSettings()
+})
+
+onMounted(() => {
+  window.addEventListener('admin-compliance-required', onAdminComplianceRequired)
+  if (!whiteLabel.value) void loadWorkspaceSettings()
 })
 </script>
 
 <template>
   <NavigationProgress />
   <WorkspaceHost />
-  <Toast />
-  <AnnouncementPopup />
-  <AdminComplianceDialog />
+  <template v-if="!whiteLabel">
+    <Toast />
+    <AnnouncementPopup />
+    <AdminComplianceDialog />
+  </template>
 </template>

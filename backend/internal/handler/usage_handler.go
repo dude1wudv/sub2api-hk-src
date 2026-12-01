@@ -18,9 +18,10 @@ import (
 )
 
 type userUsageFilters struct {
-	Filters   usagestats.UsageLogFilters
-	StartTime time.Time
-	EndTime   time.Time
+	Filters       usagestats.UsageLogFilters
+	StartTime     time.Time
+	EndTime       time.Time
+	DownstreamKey bool
 }
 
 type userModelStat struct {
@@ -51,6 +52,7 @@ type UsageHandler struct {
 	opsService     *service.OpsService
 	settingService *service.SettingService
 	channelService *service.ChannelService
+	downstreamRepo service.DownstreamPortalRepository
 }
 
 // NewUsageHandler creates a new UsageHandler
@@ -68,6 +70,10 @@ func NewUsageHandler(
 		settingService: settingService,
 		channelService: channelService,
 	}
+}
+
+func (h *UsageHandler) SetDownstreamPortalRepository(repo service.DownstreamPortalRepository) {
+	h.downstreamRepo = repo
 }
 
 // userUsageLogs 将使用记录转换为普通用户 DTO。对于所属渠道开启了
@@ -112,6 +118,7 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 	}
 
 	var apiKeyID int64
+	var downstreamKey bool
 	if apiKeyIDStr := strings.TrimSpace(c.Query("api_key_id")); apiKeyIDStr != "" {
 		id, err := strconv.ParseInt(apiKeyIDStr, 10, 64)
 		if err != nil {
@@ -132,6 +139,7 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 			return nil, false
 		}
 		apiKeyID = id
+		downstreamKey = apiKey.DownstreamEnabled
 	}
 
 	var groupID int64
@@ -187,6 +195,14 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 	billingMode := strings.TrimSpace(c.Query("billing_mode"))
 	if billingMode != "" && !service.BillingMode(billingMode).IsValidUsageFilter() {
 		response.BadRequest(c, "Invalid billing_mode")
+		return nil, false
+	}
+
+	keyScope := strings.ToLower(strings.TrimSpace(c.Query("key_scope")))
+	switch keyScope {
+	case "", "all", "downstream", "self":
+	default:
+		response.BadRequest(c, "Invalid key_scope, use all, downstream, or self")
 		return nil, false
 	}
 
@@ -252,11 +268,13 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 			NativeCompactionV2: nativeCompactionV2,
 			BillingType:        billingType,
 			BillingMode:        billingMode,
+			KeyScope:           keyScope,
 			StartTime:          startPtr,
 			EndTime:            endPtr,
 		},
-		StartTime: derefTime(startPtr),
-		EndTime:   derefTime(endPtr),
+		StartTime:     derefTime(startPtr),
+		EndTime:       derefTime(endPtr),
+		DownstreamKey: downstreamKey,
 	}, true
 }
 
@@ -455,6 +473,15 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 	}
 	stats.UpstreamEndpoints = nil
 	stats.EndpointPaths = nil
+
+	if h.downstreamRepo != nil && parsed.Filters.KeyScope != "self" && (parsed.Filters.KeyScope == "downstream" || parsed.DownstreamKey) {
+		totalDownstream, err := h.downstreamRepo.GetOwnerDownstreamTotalCost(c.Request.Context(), parsed.Filters)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		stats.TotalDownstreamCost = &totalDownstream
+	}
 
 	response.Success(c, stats)
 }

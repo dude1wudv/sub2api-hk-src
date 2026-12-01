@@ -151,6 +151,9 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldRateLimit5h,
 			apikey.FieldRateLimit1d,
 			apikey.FieldRateLimit7d,
+			apikey.FieldDownstreamEnabled,
+			apikey.FieldDownstreamSlug,
+			apikey.FieldDownstreamRateMultiplier,
 		).
 		WithUser(func(q *dbent.UserQuery) {
 			q.Select(
@@ -278,6 +281,9 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 	}
 	if fields.Status {
 		builder.SetStatus(key.Status)
+		if key.Status == service.StatusAPIKeyDisabled {
+			builder.AddDownstreamCredentialVersion(1)
+		}
 	}
 	if fields.Quota {
 		builder.SetQuota(key.Quota)
@@ -351,6 +357,38 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 			builder.SetIPBlacklist(key.IPBlacklist)
 		} else {
 			builder.ClearIPBlacklist()
+		}
+	}
+	if fields.DownstreamEnabled {
+		builder.SetDownstreamEnabled(key.DownstreamEnabled)
+	}
+	if fields.DownstreamSlug {
+		if key.DownstreamSlug != nil && strings.TrimSpace(*key.DownstreamSlug) != "" {
+			builder.SetDownstreamSlug(strings.TrimSpace(*key.DownstreamSlug))
+		} else {
+			builder.ClearDownstreamSlug()
+		}
+	}
+	if fields.DownstreamTitle {
+		builder.SetDownstreamTitle(key.DownstreamTitle)
+	}
+	if fields.DownstreamUsername {
+		builder.SetDownstreamUsername(key.DownstreamUsername)
+	}
+	if fields.DownstreamPasswordHash {
+		builder.SetDownstreamPasswordHash(key.DownstreamPasswordHash)
+	}
+	if fields.DownstreamCredentialVersion {
+		builder.SetDownstreamCredentialVersion(key.DownstreamCredentialVersion)
+	}
+	if fields.DownstreamRateMultiplier {
+		builder.SetDownstreamRateMultiplier(key.EffectiveDownstreamRateMultiplier())
+	}
+	if fields.DownstreamSince {
+		if key.DownstreamSince != nil {
+			builder.SetDownstreamSince(*key.DownstreamSince)
+		} else {
+			builder.ClearDownstreamSince()
 		}
 	}
 
@@ -474,6 +512,12 @@ func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service
 		} else {
 			q = q.Where(apiKeyGroupIDPredicate(*filters.GroupID))
 		}
+	}
+	switch strings.ToLower(strings.TrimSpace(filters.KeyScope)) {
+	case "downstream":
+		q = q.Where(apikey.DownstreamEnabledEQ(true))
+	case "self":
+		q = q.Where(apikey.DownstreamEnabledEQ(false))
 	}
 
 	return q
@@ -961,32 +1005,40 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		return nil
 	}
 	out := &service.APIKey{
-		AnthropicCacheTTLMode: m.AnthropicCacheTTLMode,
-		ConcurrencyLimit:      m.ConcurrencyLimit,
-		RoutingGroupIDs:       append([]int64{}, m.RoutingGroupIds...),
-		ID:                    m.ID,
-		UserID:                m.UserID,
-		Key:                   m.Key,
-		Name:                  m.Name,
-		Status:                m.Status,
-		IPWhitelist:           m.IPWhitelist,
-		IPBlacklist:           m.IPBlacklist,
-		LastUsedAt:            m.LastUsedAt,
-		CreatedAt:             m.CreatedAt,
-		UpdatedAt:             m.UpdatedAt,
-		GroupID:               m.GroupID,
-		Quota:                 m.Quota,
-		QuotaUsed:             m.QuotaUsed,
-		ExpiresAt:             m.ExpiresAt,
-		RateLimit5h:           m.RateLimit5h,
-		RateLimit1d:           m.RateLimit1d,
-		RateLimit7d:           m.RateLimit7d,
-		Usage5h:               m.Usage5h,
-		Usage1d:               m.Usage1d,
-		Usage7d:               m.Usage7d,
-		Window5hStart:         m.Window5hStart,
-		Window1dStart:         m.Window1dStart,
-		Window7dStart:         m.Window7dStart,
+		AnthropicCacheTTLMode:       m.AnthropicCacheTTLMode,
+		ConcurrencyLimit:            m.ConcurrencyLimit,
+		RoutingGroupIDs:             append([]int64{}, m.RoutingGroupIds...),
+		ID:                          m.ID,
+		UserID:                      m.UserID,
+		Key:                         m.Key,
+		Name:                        m.Name,
+		Status:                      m.Status,
+		IPWhitelist:                 m.IPWhitelist,
+		IPBlacklist:                 m.IPBlacklist,
+		LastUsedAt:                  m.LastUsedAt,
+		CreatedAt:                   m.CreatedAt,
+		UpdatedAt:                   m.UpdatedAt,
+		GroupID:                     m.GroupID,
+		Quota:                       m.Quota,
+		QuotaUsed:                   m.QuotaUsed,
+		ExpiresAt:                   m.ExpiresAt,
+		RateLimit5h:                 m.RateLimit5h,
+		RateLimit1d:                 m.RateLimit1d,
+		RateLimit7d:                 m.RateLimit7d,
+		Usage5h:                     m.Usage5h,
+		Usage1d:                     m.Usage1d,
+		Usage7d:                     m.Usage7d,
+		Window5hStart:               m.Window5hStart,
+		Window1dStart:               m.Window1dStart,
+		Window7dStart:               m.Window7dStart,
+		DownstreamEnabled:           m.DownstreamEnabled,
+		DownstreamSlug:              m.DownstreamSlug,
+		DownstreamTitle:             m.DownstreamTitle,
+		DownstreamUsername:          m.DownstreamUsername,
+		DownstreamPasswordHash:      m.DownstreamPasswordHash,
+		DownstreamCredentialVersion: m.DownstreamCredentialVersion,
+		DownstreamRateMultiplier:    m.DownstreamRateMultiplier,
+		DownstreamSince:             m.DownstreamSince,
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

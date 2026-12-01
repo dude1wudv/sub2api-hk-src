@@ -492,6 +492,34 @@ func (_c *UsageLogCreate) SetNillableAccountRateMultiplier(v *float64) *UsageLog
 	return _c
 }
 
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (_c *UsageLogCreate) SetDownstreamRateMultiplier(v float64) *UsageLogCreate {
+	_c.mutation.SetDownstreamRateMultiplier(v)
+	return _c
+}
+
+// SetNillableDownstreamRateMultiplier sets the "downstream_rate_multiplier" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableDownstreamRateMultiplier(v *float64) *UsageLogCreate {
+	if v != nil {
+		_c.SetDownstreamRateMultiplier(*v)
+	}
+	return _c
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (_c *UsageLogCreate) SetDownstreamCost(v float64) *UsageLogCreate {
+	_c.mutation.SetDownstreamCost(v)
+	return _c
+}
+
+// SetNillableDownstreamCost sets the "downstream_cost" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableDownstreamCost(v *float64) *UsageLogCreate {
+	if v != nil {
+		_c.SetDownstreamCost(*v)
+	}
+	return _c
+}
+
 // SetBillingType sets the "billing_type" field.
 func (_c *UsageLogCreate) SetBillingType(v int8) *UsageLogCreate {
 	_c.mutation.SetBillingType(v)
@@ -1228,6 +1256,14 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AccountRateMultiplier(); ok {
 		_spec.SetField(usagelog.FieldAccountRateMultiplier, field.TypeFloat64, value)
 		_node.AccountRateMultiplier = &value
+	}
+	if value, ok := _c.mutation.DownstreamRateMultiplier(); ok {
+		_spec.SetField(usagelog.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+		_node.DownstreamRateMultiplier = &value
+	}
+	if value, ok := _c.mutation.DownstreamCost(); ok {
+		_spec.SetField(usagelog.FieldDownstreamCost, field.TypeFloat64, value)
+		_node.DownstreamCost = &value
 	}
 	if value, ok := _c.mutation.BillingType(); ok {
 		_spec.SetField(usagelog.FieldBillingType, field.TypeInt8, value)
@@ -2035,6 +2071,54 @@ func (u *UsageLogUpsert) AddAccountRateMultiplier(v float64) *UsageLogUpsert {
 // ClearAccountRateMultiplier clears the value of the "account_rate_multiplier" field.
 func (u *UsageLogUpsert) ClearAccountRateMultiplier() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldAccountRateMultiplier)
+	return u
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsert) SetDownstreamRateMultiplier(v float64) *UsageLogUpsert {
+	u.Set(usagelog.FieldDownstreamRateMultiplier, v)
+	return u
+}
+
+// UpdateDownstreamRateMultiplier sets the "downstream_rate_multiplier" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateDownstreamRateMultiplier() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldDownstreamRateMultiplier)
+	return u
+}
+
+// AddDownstreamRateMultiplier adds v to the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsert) AddDownstreamRateMultiplier(v float64) *UsageLogUpsert {
+	u.Add(usagelog.FieldDownstreamRateMultiplier, v)
+	return u
+}
+
+// ClearDownstreamRateMultiplier clears the value of the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsert) ClearDownstreamRateMultiplier() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldDownstreamRateMultiplier)
+	return u
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (u *UsageLogUpsert) SetDownstreamCost(v float64) *UsageLogUpsert {
+	u.Set(usagelog.FieldDownstreamCost, v)
+	return u
+}
+
+// UpdateDownstreamCost sets the "downstream_cost" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateDownstreamCost() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldDownstreamCost)
+	return u
+}
+
+// AddDownstreamCost adds v to the "downstream_cost" field.
+func (u *UsageLogUpsert) AddDownstreamCost(v float64) *UsageLogUpsert {
+	u.Add(usagelog.FieldDownstreamCost, v)
+	return u
+}
+
+// ClearDownstreamCost clears the value of the "downstream_cost" field.
+func (u *UsageLogUpsert) ClearDownstreamCost() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldDownstreamCost)
 	return u
 }
 
@@ -3092,6 +3176,62 @@ func (u *UsageLogUpsertOne) UpdateAccountRateMultiplier() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearAccountRateMultiplier() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearAccountRateMultiplier()
+	})
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsertOne) SetDownstreamRateMultiplier(v float64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetDownstreamRateMultiplier(v)
+	})
+}
+
+// AddDownstreamRateMultiplier adds v to the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsertOne) AddDownstreamRateMultiplier(v float64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddDownstreamRateMultiplier(v)
+	})
+}
+
+// UpdateDownstreamRateMultiplier sets the "downstream_rate_multiplier" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateDownstreamRateMultiplier() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateDownstreamRateMultiplier()
+	})
+}
+
+// ClearDownstreamRateMultiplier clears the value of the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsertOne) ClearDownstreamRateMultiplier() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearDownstreamRateMultiplier()
+	})
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (u *UsageLogUpsertOne) SetDownstreamCost(v float64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetDownstreamCost(v)
+	})
+}
+
+// AddDownstreamCost adds v to the "downstream_cost" field.
+func (u *UsageLogUpsertOne) AddDownstreamCost(v float64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddDownstreamCost(v)
+	})
+}
+
+// UpdateDownstreamCost sets the "downstream_cost" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateDownstreamCost() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateDownstreamCost()
+	})
+}
+
+// ClearDownstreamCost clears the value of the "downstream_cost" field.
+func (u *UsageLogUpsertOne) ClearDownstreamCost() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearDownstreamCost()
 	})
 }
 
@@ -4367,6 +4507,62 @@ func (u *UsageLogUpsertBulk) UpdateAccountRateMultiplier() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearAccountRateMultiplier() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearAccountRateMultiplier()
+	})
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsertBulk) SetDownstreamRateMultiplier(v float64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetDownstreamRateMultiplier(v)
+	})
+}
+
+// AddDownstreamRateMultiplier adds v to the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsertBulk) AddDownstreamRateMultiplier(v float64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddDownstreamRateMultiplier(v)
+	})
+}
+
+// UpdateDownstreamRateMultiplier sets the "downstream_rate_multiplier" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateDownstreamRateMultiplier() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateDownstreamRateMultiplier()
+	})
+}
+
+// ClearDownstreamRateMultiplier clears the value of the "downstream_rate_multiplier" field.
+func (u *UsageLogUpsertBulk) ClearDownstreamRateMultiplier() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearDownstreamRateMultiplier()
+	})
+}
+
+// SetDownstreamCost sets the "downstream_cost" field.
+func (u *UsageLogUpsertBulk) SetDownstreamCost(v float64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetDownstreamCost(v)
+	})
+}
+
+// AddDownstreamCost adds v to the "downstream_cost" field.
+func (u *UsageLogUpsertBulk) AddDownstreamCost(v float64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddDownstreamCost(v)
+	})
+}
+
+// UpdateDownstreamCost sets the "downstream_cost" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateDownstreamCost() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateDownstreamCost()
+	})
+}
+
+// ClearDownstreamCost clears the value of the "downstream_cost" field.
+func (u *UsageLogUpsertBulk) ClearDownstreamCost() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearDownstreamCost()
 	})
 }
 

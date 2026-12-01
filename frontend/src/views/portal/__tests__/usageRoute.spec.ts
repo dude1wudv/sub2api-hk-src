@@ -20,7 +20,7 @@ describe('user usage route filters', () => {
     }
   })
   it('preserves explicitly applied filters for forward/back navigation', () => {
-    const applied = { ...defaults, group: '7', billingType: '0', requestType: 'stream', compaction: 'false' }
+    const applied = { ...defaults, keyScope: 'downstream', group: '7', billingType: '0', requestType: 'stream', compaction: 'false' }
     expect(parseUsageRoute(usageFiltersQuery(applied) as Record<string, string>, defaults)).toEqual(applied)
   })
 })

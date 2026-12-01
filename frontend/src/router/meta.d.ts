@@ -20,6 +20,9 @@ declare module 'vue-router' {
      */
     requiresAdmin?: boolean
 
+    /** Whether the page owns its branding and uses a separate portal session. */
+    whiteLabel?: boolean
+
     /**
      * Page title for this route
      */

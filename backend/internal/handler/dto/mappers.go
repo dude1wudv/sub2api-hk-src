@@ -112,6 +112,13 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		Window5hStart:               k.Window5hStart,
 		Window1dStart:               k.Window1dStart,
 		Window7dStart:               k.Window7dStart,
+		DownstreamEnabled:           k.DownstreamEnabled,
+		DownstreamSlug:              k.DownstreamSlug,
+		DownstreamTitle:             k.DownstreamTitle,
+		DownstreamUsername:          k.DownstreamUsername,
+		DownstreamHasPassword:       k.DownstreamPasswordHash != "",
+		DownstreamRateMultiplier:    k.EffectiveDownstreamRateMultiplier(),
+		DownstreamSince:             k.DownstreamSince,
 		User:                        UserFromServiceShallow(k.User),
 		Group:                       GroupFromServiceShallow(k.Group),
 	}
