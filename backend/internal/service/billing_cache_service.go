@@ -801,14 +801,23 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 // 返回的句柄可能为 nil（未登记任何预留）；调用方须在 handler 结束时调用 HandlerDone，预留在计费任务落库后释放。
 // 须在 CheckBillingEligibility 通过后调用；简易模式不校验。
 func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, amount float64) (*InflightReservation, error) {
-	if user == nil || amount <= 0 || math.IsNaN(amount) || math.IsInf(amount, 0) {
+	return s.ReserveFixedChargeWithKeyAmount(ctx, user, apiKey, group, subscription, amount, amount)
+}
+
+// ReserveFixedChargeWithKeyAmount reserves owner balance/subscription using ownerAmount and
+// API key quota/rate-limit scope using keyAmount (supporting downstream billing multipliers).
+func (s *BillingCacheService) ReserveFixedChargeWithKeyAmount(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, amount, keyAmount float64) (*InflightReservation, error) {
+	if user == nil || math.IsNaN(amount) || math.IsInf(amount, 0) || math.IsNaN(keyAmount) || math.IsInf(keyAmount, 0) {
+		return nil, nil
+	}
+	if amount <= 0 && keyAmount <= 0 {
 		return nil, nil
 	}
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
 		return nil, nil
 	}
 	subscriptionBill := group != nil && group.IsSubscriptionType() && subscription != nil
-	if !subscriptionBill {
+	if !subscriptionBill && amount > 0 {
 		balance, err := s.GetUserBalance(ctx, user.ID)
 		if err != nil {
 			return nil, ErrBillingServiceUnavailable.WithCause(err)
@@ -817,22 +826,26 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 			return nil, ErrInsufficientBalance
 		}
 	}
-	res, err := s.reserveInflight(ctx, user, group, subscription, amount, false, false)
-	if err != nil {
-		return nil, err
+	var res *InflightReservation
+	var err error
+	if amount > 0 {
+		res, err = s.reserveInflight(ctx, user, group, subscription, amount, false, false)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var subscriptionPending, apiKeyPending float64
-	if subscriptionBill && (group.HasDailyLimit() || group.HasWeeklyLimit() || group.HasMonthlyLimit()) {
+	if amount > 0 && subscriptionBill && (group.HasDailyLimit() || group.HasWeeklyLimit() || group.HasMonthlyLimit()) {
 		res, subscriptionPending = s.reserveInflightScope(ctx, res, user.ID, inflightSubscriptionScope(subscription.ID), amount)
 	}
-	if apiKey != nil && (apiKey.Quota > 0 || apiKey.HasRateLimits()) {
-		res, apiKeyPending = s.reserveInflightScope(ctx, res, user.ID, inflightAPIKeyScope(apiKey.ID), amount)
+	if keyAmount > 0 && apiKey != nil && (apiKey.Quota > 0 || apiKey.HasRateLimits()) {
+		res, apiKeyPending = s.reserveInflightScope(ctx, res, user.ID, inflightAPIKeyScope(apiKey.ID), keyAmount)
 	}
-	if subscriptionBill {
+	if amount > 0 && subscriptionBill {
 		err = s.checkFixedChargeSubscription(ctx, user.ID, group, amount+subscriptionPending)
 	}
-	if err == nil && apiKey != nil {
-		err = s.checkFixedChargeAPIKey(ctx, apiKey, amount+apiKeyPending)
+	if err == nil && keyAmount > 0 && apiKey != nil {
+		err = s.checkFixedChargeAPIKey(ctx, apiKey, keyAmount+apiKeyPending)
 	}
 	if err != nil {
 		res.Release()

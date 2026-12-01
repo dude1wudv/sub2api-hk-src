@@ -76,6 +76,7 @@ func (s *GatewayService) PrepareCachedContentCharge(ctx context.Context, input *
 		capture.intent.Command.BalanceCost, capture.intent.Command.SubscriptionCost, capture.intent.Command.APIKeyQuotaCost, capture.intent.Command.APIKeyRateLimitCost, capture.intent.Command.AccountQuotaCost = 0, 0, 0, 0, 0
 		capture.intent.Command.RequestFingerprint = ""
 		capture.intent.Command.Normalize()
+		applyDownstreamUsageLogSnapshot(&capture.intent.Usage, copyInput.APIKey, 0)
 	}
 	return capture.intent, nil
 }

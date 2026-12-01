@@ -12,7 +12,11 @@ type InflightScopeReservationRenewer interface {
 // ReserveChatAuxiliary preserves fixed-charge admission for all billing modes.
 // Lost reservations cancel the upstream operation instead of silently expiring.
 func (s *BillingCacheService) ReserveChatAuxiliary(ctx context.Context, user *User, key *APIKey, group *Group, subscription *UserSubscription, amount float64) (context.Context, *InflightReservation, error) {
-	res, err := s.ReserveFixedCharge(ctx, user, key, group, subscription, amount)
+	keyAmount := amount
+	if key != nil && key.DownstreamEnabled {
+		keyAmount = downstreamBillingCost(amount, key.EffectiveDownstreamRateMultiplier())
+	}
+	res, err := s.ReserveFixedChargeWithKeyAmount(ctx, user, key, group, subscription, amount, keyAmount)
 	if err != nil || res == nil {
 		return ctx, res, err
 	}

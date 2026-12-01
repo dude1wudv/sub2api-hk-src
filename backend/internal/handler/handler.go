@@ -72,6 +72,7 @@ type Handlers struct {
 	Workbench        *WorkbenchHandler
 	Chat             *ChatHandler
 	Charity          *CharityHandler
+	Downstream       *DownstreamHandler
 }
 
 // BuildInfo contains build-time information

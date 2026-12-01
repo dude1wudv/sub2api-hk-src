@@ -123,6 +123,11 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			return
 		}
 
+		if isDownstreamFrontendPath(path) {
+			serveDownstreamHTML(c, s.baseHTML)
+			return
+		}
+
 		cleanPath := strings.TrimPrefix(path, "/")
 		if cleanPath == "" {
 			cleanPath = "index.html"
@@ -410,7 +415,10 @@ func injectSiteTitle(html, settingsJSON []byte) []byte {
 	if err := json.Unmarshal(settingsJSON, &cfg); err != nil || cfg.SiteName == "" {
 		return html
 	}
+	return replaceHTMLTitle(html, cfg.SiteName+" - AI API Gateway")
+}
 
+func replaceHTMLTitle(html []byte, title string) []byte {
 	// Find and replace the existing <title>...</title>
 	titleStart := bytes.Index(html, []byte("<title>"))
 	titleEnd := bytes.Index(html, []byte("</title>"))
@@ -418,12 +426,27 @@ func injectSiteTitle(html, settingsJSON []byte) []byte {
 		return html
 	}
 
-	newTitle := []byte("<title>" + htmlpkg.EscapeString(cfg.SiteName) + " - AI API Gateway</title>")
+	newTitle := []byte("<title>" + htmlpkg.EscapeString(title) + "</title>")
 	var buf bytes.Buffer
 	buf.Write(html[:titleStart])
 	buf.Write(newTitle)
 	buf.Write(html[titleEnd+len("</title>"):])
 	return buf.Bytes()
+}
+
+func isDownstreamFrontendPath(path string) bool {
+	slug, ok := strings.CutPrefix(path, "/d/")
+	slug = strings.TrimSuffix(slug, "/")
+	return ok && slug != "" && !strings.Contains(slug, "/")
+}
+
+func serveDownstreamHTML(c *gin.Context, baseHTML []byte) {
+	content := replaceHTMLTitle(baseHTML, "API Usage Console")
+	content = bytes.Replace(content, []byte(`href="/logo.svg"`), []byte(`href="data:,"`), 1)
+	applyHTMLNoCacheHeaders(c.Writer.Header())
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", content)
+	c.Abort()
 }
 
 // replaceNoncePlaceholder replaces the nonce placeholder with actual nonce value
@@ -552,6 +575,11 @@ func serveIndexHTML(c *gin.Context, fsys fs.FS) {
 	if err != nil {
 		c.String(http.StatusInternalServerError, "Failed to read index.html")
 		c.Abort()
+		return
+	}
+
+	if isDownstreamFrontendPath(c.Request.URL.Path) {
+		serveDownstreamHTML(c, content)
 		return
 	}
 

@@ -187,6 +187,9 @@ type UsageLog struct {
 	AccountRateMultiplier *float64
 	// AccountStatsCost 账号统计定价预计算费用（nil = 使用默认公式 total_cost × account_rate_multiplier）
 	AccountStatsCost *float64
+	// DownstreamRateMultiplier / DownstreamCost: 下游对接计费倍率与消费快照
+	DownstreamRateMultiplier *float64
+	DownstreamCost           *float64
 
 	BillingType        int8
 	RequestType        RequestType
@@ -259,4 +262,23 @@ func (u *UsageLog) SyncRequestTypeAndLegacyFields() {
 	requestType := u.EffectiveRequestType()
 	u.RequestType = requestType
 	u.Stream, u.OpenAIWSMode = ApplyLegacyRequestFields(requestType, u.Stream, u.OpenAIWSMode)
+}
+
+// EffectiveDownstreamCost returns the locked downstream cost and multiplier, falling back
+// to TotalCost * fallbackMultiplier for historical rows logged before downstream snapshot existed.
+func (u *UsageLog) EffectiveDownstreamCost(fallbackMultiplier float64) (float64, float64) {
+	if u == nil {
+		return 0, 1.0
+	}
+	mult := fallbackMultiplier
+	if mult <= 0 {
+		mult = 1.0
+	}
+	if u.DownstreamRateMultiplier != nil && *u.DownstreamRateMultiplier > 0 {
+		mult = *u.DownstreamRateMultiplier
+	}
+	if u.DownstreamCost != nil {
+		return *u.DownstreamCost, mult
+	}
+	return u.TotalCost * mult, mult
 }

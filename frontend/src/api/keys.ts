@@ -21,6 +21,7 @@ export async function list(
     search?: string
     status?: string
     group_id?: number | string
+    key_scope?: 'all' | 'downstream' | 'self'
     sort_by?: string
     sort_order?: 'asc' | 'desc'
   },
@@ -117,6 +118,23 @@ export async function update(id: number, updates: UpdateApiKeyRequest): Promise<
   return data
 }
 
+export interface UpdateApiKeyDownstreamRequest {
+  enabled: boolean
+  title?: string
+  username?: string
+  password?: string
+  rate_multiplier?: number
+  since_mode?: 'now' | 'all_history' | 'keep' | 'custom'
+  since?: string | null
+  regenerate_slug?: boolean
+  reset_quota_and_windows?: boolean
+}
+
+export async function updateDownstream(id: number, payload: UpdateApiKeyDownstreamRequest): Promise<ApiKey> {
+  const { data } = await apiClient.put<ApiKey>(`/keys/${id}/downstream`, payload)
+  return data
+}
+
 export interface BulkUpdateApiKeysResult {
   succeededIds: number[]
   failures: Array<{ id: number; error: unknown }>
@@ -178,6 +196,7 @@ export const keysAPI = {
   getById,
   create,
   update,
+  updateDownstream,
   bulkUpdate,
   delete: deleteKey,
   toggleStatus,

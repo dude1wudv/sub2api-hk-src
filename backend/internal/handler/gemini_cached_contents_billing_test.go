@@ -736,7 +736,7 @@ func TestReserveGeminiCachedContentCharge_UnsettledChargeHoldsSubscriptionHeadro
 		var done func()
 		var err error
 		env.serve(http.MethodPatch, "/", `{}`, nil, func(c *gin.Context) {
-			done, err = env.h.reserveGeminiCachedContentCharge(c, env.apiKey, sub, 103.5)
+			done, err = env.h.reserveGeminiCachedContentCharge(c, env.apiKey, sub, 103.5, 103.5)
 		})
 		return done, err
 	}

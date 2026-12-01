@@ -344,6 +344,118 @@ func (_c *APIKeyCreate) SetNillableWindow7dStart(v *time.Time) *APIKeyCreate {
 	return _c
 }
 
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (_c *APIKeyCreate) SetDownstreamEnabled(v bool) *APIKeyCreate {
+	_c.mutation.SetDownstreamEnabled(v)
+	return _c
+}
+
+// SetNillableDownstreamEnabled sets the "downstream_enabled" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamEnabled(v *bool) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamEnabled(*v)
+	}
+	return _c
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (_c *APIKeyCreate) SetDownstreamSlug(v string) *APIKeyCreate {
+	_c.mutation.SetDownstreamSlug(v)
+	return _c
+}
+
+// SetNillableDownstreamSlug sets the "downstream_slug" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamSlug(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamSlug(*v)
+	}
+	return _c
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (_c *APIKeyCreate) SetDownstreamTitle(v string) *APIKeyCreate {
+	_c.mutation.SetDownstreamTitle(v)
+	return _c
+}
+
+// SetNillableDownstreamTitle sets the "downstream_title" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamTitle(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamTitle(*v)
+	}
+	return _c
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (_c *APIKeyCreate) SetDownstreamUsername(v string) *APIKeyCreate {
+	_c.mutation.SetDownstreamUsername(v)
+	return _c
+}
+
+// SetNillableDownstreamUsername sets the "downstream_username" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamUsername(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamUsername(*v)
+	}
+	return _c
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (_c *APIKeyCreate) SetDownstreamPasswordHash(v string) *APIKeyCreate {
+	_c.mutation.SetDownstreamPasswordHash(v)
+	return _c
+}
+
+// SetNillableDownstreamPasswordHash sets the "downstream_password_hash" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamPasswordHash(v *string) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamPasswordHash(*v)
+	}
+	return _c
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (_c *APIKeyCreate) SetDownstreamCredentialVersion(v int) *APIKeyCreate {
+	_c.mutation.SetDownstreamCredentialVersion(v)
+	return _c
+}
+
+// SetNillableDownstreamCredentialVersion sets the "downstream_credential_version" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamCredentialVersion(v *int) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamCredentialVersion(*v)
+	}
+	return _c
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (_c *APIKeyCreate) SetDownstreamRateMultiplier(v float64) *APIKeyCreate {
+	_c.mutation.SetDownstreamRateMultiplier(v)
+	return _c
+}
+
+// SetNillableDownstreamRateMultiplier sets the "downstream_rate_multiplier" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamRateMultiplier(v *float64) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamRateMultiplier(*v)
+	}
+	return _c
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (_c *APIKeyCreate) SetDownstreamSince(v time.Time) *APIKeyCreate {
+	_c.mutation.SetDownstreamSince(v)
+	return _c
+}
+
+// SetNillableDownstreamSince sets the "downstream_since" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableDownstreamSince(v *time.Time) *APIKeyCreate {
+	if v != nil {
+		_c.SetDownstreamSince(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *APIKeyCreate) SetUser(v *User) *APIKeyCreate {
 	return _c.SetUserID(v.ID)
@@ -509,6 +621,30 @@ func (_c *APIKeyCreate) defaults() error {
 		v := apikey.DefaultUsage7d
 		_c.mutation.SetUsage7d(v)
 	}
+	if _, ok := _c.mutation.DownstreamEnabled(); !ok {
+		v := apikey.DefaultDownstreamEnabled
+		_c.mutation.SetDownstreamEnabled(v)
+	}
+	if _, ok := _c.mutation.DownstreamTitle(); !ok {
+		v := apikey.DefaultDownstreamTitle
+		_c.mutation.SetDownstreamTitle(v)
+	}
+	if _, ok := _c.mutation.DownstreamUsername(); !ok {
+		v := apikey.DefaultDownstreamUsername
+		_c.mutation.SetDownstreamUsername(v)
+	}
+	if _, ok := _c.mutation.DownstreamPasswordHash(); !ok {
+		v := apikey.DefaultDownstreamPasswordHash
+		_c.mutation.SetDownstreamPasswordHash(v)
+	}
+	if _, ok := _c.mutation.DownstreamCredentialVersion(); !ok {
+		v := apikey.DefaultDownstreamCredentialVersion
+		_c.mutation.SetDownstreamCredentialVersion(v)
+	}
+	if _, ok := _c.mutation.DownstreamRateMultiplier(); !ok {
+		v := apikey.DefaultDownstreamRateMultiplier
+		_c.mutation.SetDownstreamRateMultiplier(v)
+	}
 	return nil
 }
 
@@ -586,6 +722,44 @@ func (_c *APIKeyCreate) check() error {
 	}
 	if _, ok := _c.mutation.Usage7d(); !ok {
 		return &ValidationError{Name: "usage_7d", err: errors.New(`ent: missing required field "APIKey.usage_7d"`)}
+	}
+	if _, ok := _c.mutation.DownstreamEnabled(); !ok {
+		return &ValidationError{Name: "downstream_enabled", err: errors.New(`ent: missing required field "APIKey.downstream_enabled"`)}
+	}
+	if v, ok := _c.mutation.DownstreamSlug(); ok {
+		if err := apikey.DownstreamSlugValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_slug", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_slug": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.DownstreamTitle(); !ok {
+		return &ValidationError{Name: "downstream_title", err: errors.New(`ent: missing required field "APIKey.downstream_title"`)}
+	}
+	if v, ok := _c.mutation.DownstreamTitle(); ok {
+		if err := apikey.DownstreamTitleValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_title", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_title": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.DownstreamUsername(); !ok {
+		return &ValidationError{Name: "downstream_username", err: errors.New(`ent: missing required field "APIKey.downstream_username"`)}
+	}
+	if v, ok := _c.mutation.DownstreamUsername(); ok {
+		if err := apikey.DownstreamUsernameValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_username", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_username": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.DownstreamPasswordHash(); !ok {
+		return &ValidationError{Name: "downstream_password_hash", err: errors.New(`ent: missing required field "APIKey.downstream_password_hash"`)}
+	}
+	if v, ok := _c.mutation.DownstreamPasswordHash(); ok {
+		if err := apikey.DownstreamPasswordHashValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_password_hash", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_password_hash": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.DownstreamCredentialVersion(); !ok {
+		return &ValidationError{Name: "downstream_credential_version", err: errors.New(`ent: missing required field "APIKey.downstream_credential_version"`)}
+	}
+	if _, ok := _c.mutation.DownstreamRateMultiplier(); !ok {
+		return &ValidationError{Name: "downstream_rate_multiplier", err: errors.New(`ent: missing required field "APIKey.downstream_rate_multiplier"`)}
 	}
 	if len(_c.mutation.UserIDs()) == 0 {
 		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "APIKey.user"`)}
@@ -712,6 +886,38 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Window7dStart(); ok {
 		_spec.SetField(apikey.FieldWindow7dStart, field.TypeTime, value)
 		_node.Window7dStart = &value
+	}
+	if value, ok := _c.mutation.DownstreamEnabled(); ok {
+		_spec.SetField(apikey.FieldDownstreamEnabled, field.TypeBool, value)
+		_node.DownstreamEnabled = value
+	}
+	if value, ok := _c.mutation.DownstreamSlug(); ok {
+		_spec.SetField(apikey.FieldDownstreamSlug, field.TypeString, value)
+		_node.DownstreamSlug = &value
+	}
+	if value, ok := _c.mutation.DownstreamTitle(); ok {
+		_spec.SetField(apikey.FieldDownstreamTitle, field.TypeString, value)
+		_node.DownstreamTitle = value
+	}
+	if value, ok := _c.mutation.DownstreamUsername(); ok {
+		_spec.SetField(apikey.FieldDownstreamUsername, field.TypeString, value)
+		_node.DownstreamUsername = value
+	}
+	if value, ok := _c.mutation.DownstreamPasswordHash(); ok {
+		_spec.SetField(apikey.FieldDownstreamPasswordHash, field.TypeString, value)
+		_node.DownstreamPasswordHash = value
+	}
+	if value, ok := _c.mutation.DownstreamCredentialVersion(); ok {
+		_spec.SetField(apikey.FieldDownstreamCredentialVersion, field.TypeInt, value)
+		_node.DownstreamCredentialVersion = value
+	}
+	if value, ok := _c.mutation.DownstreamRateMultiplier(); ok {
+		_spec.SetField(apikey.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+		_node.DownstreamRateMultiplier = value
+	}
+	if value, ok := _c.mutation.DownstreamSince(); ok {
+		_spec.SetField(apikey.FieldDownstreamSince, field.TypeTime, value)
+		_node.DownstreamSince = &value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1277,6 +1483,126 @@ func (u *APIKeyUpsert) ClearWindow7dStart() *APIKeyUpsert {
 	return u
 }
 
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (u *APIKeyUpsert) SetDownstreamEnabled(v bool) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamEnabled, v)
+	return u
+}
+
+// UpdateDownstreamEnabled sets the "downstream_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamEnabled() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamEnabled)
+	return u
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (u *APIKeyUpsert) SetDownstreamSlug(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamSlug, v)
+	return u
+}
+
+// UpdateDownstreamSlug sets the "downstream_slug" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamSlug() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamSlug)
+	return u
+}
+
+// ClearDownstreamSlug clears the value of the "downstream_slug" field.
+func (u *APIKeyUpsert) ClearDownstreamSlug() *APIKeyUpsert {
+	u.SetNull(apikey.FieldDownstreamSlug)
+	return u
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (u *APIKeyUpsert) SetDownstreamTitle(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamTitle, v)
+	return u
+}
+
+// UpdateDownstreamTitle sets the "downstream_title" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamTitle() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamTitle)
+	return u
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (u *APIKeyUpsert) SetDownstreamUsername(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamUsername, v)
+	return u
+}
+
+// UpdateDownstreamUsername sets the "downstream_username" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamUsername() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamUsername)
+	return u
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (u *APIKeyUpsert) SetDownstreamPasswordHash(v string) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamPasswordHash, v)
+	return u
+}
+
+// UpdateDownstreamPasswordHash sets the "downstream_password_hash" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamPasswordHash() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamPasswordHash)
+	return u
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (u *APIKeyUpsert) SetDownstreamCredentialVersion(v int) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamCredentialVersion, v)
+	return u
+}
+
+// UpdateDownstreamCredentialVersion sets the "downstream_credential_version" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamCredentialVersion() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamCredentialVersion)
+	return u
+}
+
+// AddDownstreamCredentialVersion adds v to the "downstream_credential_version" field.
+func (u *APIKeyUpsert) AddDownstreamCredentialVersion(v int) *APIKeyUpsert {
+	u.Add(apikey.FieldDownstreamCredentialVersion, v)
+	return u
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (u *APIKeyUpsert) SetDownstreamRateMultiplier(v float64) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamRateMultiplier, v)
+	return u
+}
+
+// UpdateDownstreamRateMultiplier sets the "downstream_rate_multiplier" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamRateMultiplier() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamRateMultiplier)
+	return u
+}
+
+// AddDownstreamRateMultiplier adds v to the "downstream_rate_multiplier" field.
+func (u *APIKeyUpsert) AddDownstreamRateMultiplier(v float64) *APIKeyUpsert {
+	u.Add(apikey.FieldDownstreamRateMultiplier, v)
+	return u
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (u *APIKeyUpsert) SetDownstreamSince(v time.Time) *APIKeyUpsert {
+	u.Set(apikey.FieldDownstreamSince, v)
+	return u
+}
+
+// UpdateDownstreamSince sets the "downstream_since" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateDownstreamSince() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldDownstreamSince)
+	return u
+}
+
+// ClearDownstreamSince clears the value of the "downstream_since" field.
+func (u *APIKeyUpsert) ClearDownstreamSince() *APIKeyUpsert {
+	u.SetNull(apikey.FieldDownstreamSince)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -1802,6 +2128,146 @@ func (u *APIKeyUpsertOne) UpdateWindow7dStart() *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) ClearWindow7dStart() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearWindow7dStart()
+	})
+}
+
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (u *APIKeyUpsertOne) SetDownstreamEnabled(v bool) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamEnabled(v)
+	})
+}
+
+// UpdateDownstreamEnabled sets the "downstream_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamEnabled() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamEnabled()
+	})
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (u *APIKeyUpsertOne) SetDownstreamSlug(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamSlug(v)
+	})
+}
+
+// UpdateDownstreamSlug sets the "downstream_slug" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamSlug() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamSlug()
+	})
+}
+
+// ClearDownstreamSlug clears the value of the "downstream_slug" field.
+func (u *APIKeyUpsertOne) ClearDownstreamSlug() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearDownstreamSlug()
+	})
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (u *APIKeyUpsertOne) SetDownstreamTitle(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamTitle(v)
+	})
+}
+
+// UpdateDownstreamTitle sets the "downstream_title" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamTitle() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamTitle()
+	})
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (u *APIKeyUpsertOne) SetDownstreamUsername(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamUsername(v)
+	})
+}
+
+// UpdateDownstreamUsername sets the "downstream_username" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamUsername() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamUsername()
+	})
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (u *APIKeyUpsertOne) SetDownstreamPasswordHash(v string) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamPasswordHash(v)
+	})
+}
+
+// UpdateDownstreamPasswordHash sets the "downstream_password_hash" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamPasswordHash() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamPasswordHash()
+	})
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (u *APIKeyUpsertOne) SetDownstreamCredentialVersion(v int) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamCredentialVersion(v)
+	})
+}
+
+// AddDownstreamCredentialVersion adds v to the "downstream_credential_version" field.
+func (u *APIKeyUpsertOne) AddDownstreamCredentialVersion(v int) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddDownstreamCredentialVersion(v)
+	})
+}
+
+// UpdateDownstreamCredentialVersion sets the "downstream_credential_version" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamCredentialVersion() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamCredentialVersion()
+	})
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (u *APIKeyUpsertOne) SetDownstreamRateMultiplier(v float64) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamRateMultiplier(v)
+	})
+}
+
+// AddDownstreamRateMultiplier adds v to the "downstream_rate_multiplier" field.
+func (u *APIKeyUpsertOne) AddDownstreamRateMultiplier(v float64) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddDownstreamRateMultiplier(v)
+	})
+}
+
+// UpdateDownstreamRateMultiplier sets the "downstream_rate_multiplier" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamRateMultiplier() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamRateMultiplier()
+	})
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (u *APIKeyUpsertOne) SetDownstreamSince(v time.Time) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamSince(v)
+	})
+}
+
+// UpdateDownstreamSince sets the "downstream_since" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateDownstreamSince() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamSince()
+	})
+}
+
+// ClearDownstreamSince clears the value of the "downstream_since" field.
+func (u *APIKeyUpsertOne) ClearDownstreamSince() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearDownstreamSince()
 	})
 }
 
@@ -2496,6 +2962,146 @@ func (u *APIKeyUpsertBulk) UpdateWindow7dStart() *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) ClearWindow7dStart() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearWindow7dStart()
+	})
+}
+
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (u *APIKeyUpsertBulk) SetDownstreamEnabled(v bool) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamEnabled(v)
+	})
+}
+
+// UpdateDownstreamEnabled sets the "downstream_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamEnabled() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamEnabled()
+	})
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (u *APIKeyUpsertBulk) SetDownstreamSlug(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamSlug(v)
+	})
+}
+
+// UpdateDownstreamSlug sets the "downstream_slug" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamSlug() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamSlug()
+	})
+}
+
+// ClearDownstreamSlug clears the value of the "downstream_slug" field.
+func (u *APIKeyUpsertBulk) ClearDownstreamSlug() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearDownstreamSlug()
+	})
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (u *APIKeyUpsertBulk) SetDownstreamTitle(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamTitle(v)
+	})
+}
+
+// UpdateDownstreamTitle sets the "downstream_title" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamTitle() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamTitle()
+	})
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (u *APIKeyUpsertBulk) SetDownstreamUsername(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamUsername(v)
+	})
+}
+
+// UpdateDownstreamUsername sets the "downstream_username" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamUsername() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamUsername()
+	})
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (u *APIKeyUpsertBulk) SetDownstreamPasswordHash(v string) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamPasswordHash(v)
+	})
+}
+
+// UpdateDownstreamPasswordHash sets the "downstream_password_hash" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamPasswordHash() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamPasswordHash()
+	})
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (u *APIKeyUpsertBulk) SetDownstreamCredentialVersion(v int) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamCredentialVersion(v)
+	})
+}
+
+// AddDownstreamCredentialVersion adds v to the "downstream_credential_version" field.
+func (u *APIKeyUpsertBulk) AddDownstreamCredentialVersion(v int) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddDownstreamCredentialVersion(v)
+	})
+}
+
+// UpdateDownstreamCredentialVersion sets the "downstream_credential_version" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamCredentialVersion() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamCredentialVersion()
+	})
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (u *APIKeyUpsertBulk) SetDownstreamRateMultiplier(v float64) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamRateMultiplier(v)
+	})
+}
+
+// AddDownstreamRateMultiplier adds v to the "downstream_rate_multiplier" field.
+func (u *APIKeyUpsertBulk) AddDownstreamRateMultiplier(v float64) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddDownstreamRateMultiplier(v)
+	})
+}
+
+// UpdateDownstreamRateMultiplier sets the "downstream_rate_multiplier" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamRateMultiplier() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamRateMultiplier()
+	})
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (u *APIKeyUpsertBulk) SetDownstreamSince(v time.Time) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetDownstreamSince(v)
+	})
+}
+
+// UpdateDownstreamSince sets the "downstream_since" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateDownstreamSince() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateDownstreamSince()
+	})
+}
+
+// ClearDownstreamSince clears the value of the "downstream_since" field.
+func (u *APIKeyUpsertBulk) ClearDownstreamSince() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearDownstreamSince()
 	})
 }
 

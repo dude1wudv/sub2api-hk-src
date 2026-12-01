@@ -67,6 +67,22 @@ const (
 	FieldWindow1dStart = "window_1d_start"
 	// FieldWindow7dStart holds the string denoting the window_7d_start field in the database.
 	FieldWindow7dStart = "window_7d_start"
+	// FieldDownstreamEnabled holds the string denoting the downstream_enabled field in the database.
+	FieldDownstreamEnabled = "downstream_enabled"
+	// FieldDownstreamSlug holds the string denoting the downstream_slug field in the database.
+	FieldDownstreamSlug = "downstream_slug"
+	// FieldDownstreamTitle holds the string denoting the downstream_title field in the database.
+	FieldDownstreamTitle = "downstream_title"
+	// FieldDownstreamUsername holds the string denoting the downstream_username field in the database.
+	FieldDownstreamUsername = "downstream_username"
+	// FieldDownstreamPasswordHash holds the string denoting the downstream_password_hash field in the database.
+	FieldDownstreamPasswordHash = "downstream_password_hash"
+	// FieldDownstreamCredentialVersion holds the string denoting the downstream_credential_version field in the database.
+	FieldDownstreamCredentialVersion = "downstream_credential_version"
+	// FieldDownstreamRateMultiplier holds the string denoting the downstream_rate_multiplier field in the database.
+	FieldDownstreamRateMultiplier = "downstream_rate_multiplier"
+	// FieldDownstreamSince holds the string denoting the downstream_since field in the database.
+	FieldDownstreamSince = "downstream_since"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
@@ -154,6 +170,14 @@ var Columns = []string{
 	FieldWindow5hStart,
 	FieldWindow1dStart,
 	FieldWindow7dStart,
+	FieldDownstreamEnabled,
+	FieldDownstreamSlug,
+	FieldDownstreamTitle,
+	FieldDownstreamUsername,
+	FieldDownstreamPasswordHash,
+	FieldDownstreamCredentialVersion,
+	FieldDownstreamRateMultiplier,
+	FieldDownstreamSince,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -212,6 +236,26 @@ var (
 	DefaultUsage1d float64
 	// DefaultUsage7d holds the default value on creation for the "usage_7d" field.
 	DefaultUsage7d float64
+	// DefaultDownstreamEnabled holds the default value on creation for the "downstream_enabled" field.
+	DefaultDownstreamEnabled bool
+	// DownstreamSlugValidator is a validator for the "downstream_slug" field. It is called by the builders before save.
+	DownstreamSlugValidator func(string) error
+	// DefaultDownstreamTitle holds the default value on creation for the "downstream_title" field.
+	DefaultDownstreamTitle string
+	// DownstreamTitleValidator is a validator for the "downstream_title" field. It is called by the builders before save.
+	DownstreamTitleValidator func(string) error
+	// DefaultDownstreamUsername holds the default value on creation for the "downstream_username" field.
+	DefaultDownstreamUsername string
+	// DownstreamUsernameValidator is a validator for the "downstream_username" field. It is called by the builders before save.
+	DownstreamUsernameValidator func(string) error
+	// DefaultDownstreamPasswordHash holds the default value on creation for the "downstream_password_hash" field.
+	DefaultDownstreamPasswordHash string
+	// DownstreamPasswordHashValidator is a validator for the "downstream_password_hash" field. It is called by the builders before save.
+	DownstreamPasswordHashValidator func(string) error
+	// DefaultDownstreamCredentialVersion holds the default value on creation for the "downstream_credential_version" field.
+	DefaultDownstreamCredentialVersion int
+	// DefaultDownstreamRateMultiplier holds the default value on creation for the "downstream_rate_multiplier" field.
+	DefaultDownstreamRateMultiplier float64
 )
 
 // OrderOption defines the ordering options for the APIKey queries.
@@ -335,6 +379,46 @@ func ByWindow1dStart(opts ...sql.OrderTermOption) OrderOption {
 // ByWindow7dStart orders the results by the window_7d_start field.
 func ByWindow7dStart(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldWindow7dStart, opts...).ToFunc()
+}
+
+// ByDownstreamEnabled orders the results by the downstream_enabled field.
+func ByDownstreamEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamEnabled, opts...).ToFunc()
+}
+
+// ByDownstreamSlug orders the results by the downstream_slug field.
+func ByDownstreamSlug(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamSlug, opts...).ToFunc()
+}
+
+// ByDownstreamTitle orders the results by the downstream_title field.
+func ByDownstreamTitle(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamTitle, opts...).ToFunc()
+}
+
+// ByDownstreamUsername orders the results by the downstream_username field.
+func ByDownstreamUsername(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamUsername, opts...).ToFunc()
+}
+
+// ByDownstreamPasswordHash orders the results by the downstream_password_hash field.
+func ByDownstreamPasswordHash(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamPasswordHash, opts...).ToFunc()
+}
+
+// ByDownstreamCredentialVersion orders the results by the downstream_credential_version field.
+func ByDownstreamCredentialVersion(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamCredentialVersion, opts...).ToFunc()
+}
+
+// ByDownstreamRateMultiplier orders the results by the downstream_rate_multiplier field.
+func ByDownstreamRateMultiplier(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamRateMultiplier, opts...).ToFunc()
+}
+
+// ByDownstreamSince orders the results by the downstream_since field.
+func ByDownstreamSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamSince, opts...).ToFunc()
 }
 
 // ByUserField orders the results by user field.

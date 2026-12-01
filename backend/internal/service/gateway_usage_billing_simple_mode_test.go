@@ -31,6 +31,31 @@ func TestBuildUsageBillingCommandSimpleModeOnlyChargesAPIKeyWindows(t *testing.T
 	require.Equal(t, 3.25, cmd.APIKeyRateLimitCost)
 }
 
+func TestDownstreamBillingSnapshotMatchesKeyCharges(t *testing.T) {
+	key := &APIKey{ID: 13, Quota: 100, RateLimit5h: 10, DownstreamEnabled: true, DownstreamRateMultiplier: 1.5}
+	cost := &CostBreakdown{ActualCost: 0.05, TotalCost: 0.123456789}
+	params := &postUsageBillingParams{
+		Cost:          cost,
+		User:          &User{ID: 7},
+		APIKey:        key,
+		Account:       &Account{ID: 9, Type: AccountTypeAPIKey},
+		APIKeyService: &apiKeyQuotaUpdaterStub{},
+	}
+	usage := &UsageLog{TotalCost: cost.TotalCost}
+	applyDownstreamUsageLogSnapshot(usage, key, cost.TotalCost)
+	cmd := buildUsageBillingCommand("downstream-req", usage, params)
+	displayed, multiplier := usage.EffectiveDownstreamCost(2)
+	require.Equal(t, 1.5, multiplier)
+	require.Equal(t, 0.18518518, displayed)
+	require.Equal(t, displayed, cmd.APIKeyQuotaCost)
+	require.Equal(t, displayed, cmd.APIKeyRateLimitCost)
+	require.Equal(t, cost.ActualCost, cmd.BalanceCost)
+
+	applyDownstreamUsageLogSnapshot(usage, key, 0)
+	displayed, _ = usage.EffectiveDownstreamCost(2)
+	require.Zero(t, displayed)
+}
+
 type apiKeyQuotaUpdaterStub struct{}
 
 func (apiKeyQuotaUpdaterStub) UpdateQuotaUsed(context.Context, int64, float64) error { return nil }

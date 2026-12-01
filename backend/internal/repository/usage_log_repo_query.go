@@ -20,7 +20,7 @@ import (
 	"github.com/lib/pq"
 )
 
-const usageLogSelectColumns = "id, user_id, api_key_id, account_id, request_id, model, requested_model, upstream_model, upstream_response_model, upstream_model_mismatch, group_id, subscription_id, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, cache_creation_5m_tokens, cache_creation_1h_tokens, image_output_tokens, image_output_cost, image_input_tokens, image_input_cost, input_cost, output_cost, cache_creation_cost, cache_read_cost, total_cost, actual_cost, rate_multiplier, account_rate_multiplier, billing_type, request_type, stream, openai_ws_mode, duration_ms, first_token_ms, user_agent, ip_address, image_count, image_size, image_input_size, image_output_size, image_size_source, image_size_breakdown, video_count, video_resolution, video_duration_seconds, service_tier, reasoning_effort, requested_reasoning_effort, inbound_endpoint, upstream_endpoint, cache_ttl_overridden, long_context_billing_applied, channel_id, model_mapping_chain, billing_tier, billing_mode, account_stats_cost, upstream_request_id, session_id, native_compaction_v2, cache_creation_30m_tokens, cache_creation_12h_tokens, created_at, reasoning_effort_source, requested_service_tier, upstream_service_tier, service_tier_downgraded, output_tokens_estimated, input_tokens_estimated, cache_read_tokens_estimated, usage_estimation_reason, chat_auxiliary_usage"
+const usageLogSelectColumns = "id, user_id, api_key_id, account_id, request_id, model, requested_model, upstream_model, upstream_response_model, upstream_model_mismatch, group_id, subscription_id, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, cache_creation_5m_tokens, cache_creation_1h_tokens, image_output_tokens, image_output_cost, image_input_tokens, image_input_cost, input_cost, output_cost, cache_creation_cost, cache_read_cost, total_cost, actual_cost, rate_multiplier, account_rate_multiplier, billing_type, request_type, stream, openai_ws_mode, duration_ms, first_token_ms, user_agent, ip_address, image_count, image_size, image_input_size, image_output_size, image_size_source, image_size_breakdown, video_count, video_resolution, video_duration_seconds, service_tier, reasoning_effort, requested_reasoning_effort, inbound_endpoint, upstream_endpoint, cache_ttl_overridden, long_context_billing_applied, channel_id, model_mapping_chain, billing_tier, billing_mode, account_stats_cost, downstream_rate_multiplier, downstream_cost, upstream_request_id, session_id, native_compaction_v2, cache_creation_30m_tokens, cache_creation_12h_tokens, created_at, reasoning_effort_source, requested_service_tier, upstream_service_tier, service_tier_downgraded, output_tokens_estimated, input_tokens_estimated, cache_read_tokens_estimated, usage_estimation_reason, chat_auxiliary_usage"
 
 func (r *usageLogRepository) GetByID(ctx context.Context, id int64) (log *service.UsageLog, err error) {
 	query := "SELECT " + usageLogSelectColumns + " FROM usage_logs WHERE id = $1"
@@ -98,6 +98,11 @@ type UsageLogFilters = usagestats.UsageLogFilters
 
 // ListWithFilters lists usage logs with optional filters (for admin)
 func (r *usageLogRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, filters UsageLogFilters) ([]service.UsageLog, *pagination.PaginationResult, error) {
+	if filters.ModelFilterSource == usagestats.ModelSourceRequestedOnly && strings.EqualFold(strings.TrimSpace(params.SortBy), "model") {
+		params.SortBy = usagestats.ModelSourceRequestedOnly
+	} else if strings.EqualFold(strings.TrimSpace(params.SortBy), usagestats.ModelSourceRequestedOnly) {
+		params.SortBy = ""
+	}
 	conditions := make([]string, 0, 9)
 	args := make([]any, 0, 9)
 
@@ -140,6 +145,7 @@ func (r *usageLogRepository) ListWithFilters(ctx context.Context, params paginat
 		conditions = append(conditions, fmt.Sprintf("created_at < $%d", len(args)+1))
 		args = append(args, *filters.EndTime)
 	}
+	conditions = appendUsageLogKeyScopeWhereCondition(conditions, filters.KeyScope)
 
 	whereClause := buildWhere(conditions)
 	var (
@@ -238,6 +244,8 @@ func usageLogOrderBy(params pagination.PaginationParams) string {
 	switch sortBy {
 	case "model":
 		column = "COALESCE(NULLIF(TRIM(requested_model), ''), model)"
+	case usagestats.ModelSourceRequestedOnly:
+		column = resolveModelDimensionExpression(usagestats.ModelSourceRequestedOnly)
 	case "created_at":
 		column = "created_at"
 	default:
@@ -574,6 +582,8 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		billingTier               sql.NullString
 		billingMode               sql.NullString
 		accountStatsCost          sql.NullFloat64
+		downstreamRateMultiplier  sql.NullFloat64
+		downstreamCost            sql.NullFloat64
 		upstreamRequestID         sql.NullString
 		sessionID                 sql.NullString
 		nativeCompactionV2        bool
@@ -642,6 +652,8 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		&billingTier,
 		&billingMode,
 		&accountStatsCost,
+		&downstreamRateMultiplier,
+		&downstreamCost,
 		&upstreamRequestID,
 		&sessionID,
 		&nativeCompactionV2,
@@ -809,6 +821,12 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 	}
 	if accountStatsCost.Valid {
 		log.AccountStatsCost = &accountStatsCost.Float64
+	}
+	if downstreamRateMultiplier.Valid {
+		log.DownstreamRateMultiplier = &downstreamRateMultiplier.Float64
+	}
+	if downstreamCost.Valid {
+		log.DownstreamCost = &downstreamCost.Float64
 	}
 	if sessionID.Valid {
 		log.SessionID = &sessionID.String

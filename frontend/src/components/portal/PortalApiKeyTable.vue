@@ -125,6 +125,13 @@
           <Icon name="terminal" size="xs" aria-hidden="true" />
           <span>{{ text('使用密钥', 'Use key') }}</span>
         </button>
+        <button type="button" data-test="downstream-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('downstream', apiKey)">
+          <span>{{ text('下游对接', 'Downstream') }}</span>
+        </button>
+        <button v-if="apiKey.downstream_enabled && apiKey.downstream_slug" type="button" data-test="copy-downstream" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" @click="emit('copy-downstream', apiKey)">
+          <Icon name="copy" size="xs" aria-hidden="true" />
+          <span>{{ text('复制链接', 'Portal URL') }}</span>
+        </button>
         <button v-if="!hideCcs" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
           <Icon name="upload" size="xs" aria-hidden="true" />
           <span>{{ text('导入到 CCS', 'Import to CCS') }}</span>
@@ -193,8 +200,14 @@
 
           <!-- Name + Masked Secret Quick-Copy -->
           <td class="min-w-[200px]">
-            <div class="font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
-              {{ apiKey.name }}
+            <div class="flex flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
+              <span>{{ apiKey.name }}</span>
+              <span
+                v-if="apiKey.downstream_enabled"
+                class="inline-flex items-center rounded-md border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--atelier-ink-secondary)]"
+              >
+                {{ text('下游', 'Downstream') }} · {{ apiKey.downstream_rate_multiplier || 1 }}x
+              </span>
             </div>
             <div class="mt-1 inline-flex max-w-[210px] items-center gap-1 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5">
               <code class="truncate font-mono text-[11.5px] text-[var(--atelier-ink-secondary)]">
@@ -320,6 +333,27 @@
                 {{ text('用量', 'Usage') }}
               </button>
               <button
+                type="button"
+                data-test="downstream-key"
+                class="atelier-btn atelier-btn-ghost h-7 px-2 text-xs"
+                :title="text('下游对接设置', 'Downstream portal settings')"
+                :disabled="busyIds.has(apiKey.id)"
+                @click="emit('downstream', apiKey)"
+              >
+                {{ text('下游', 'Downstream') }}
+              </button>
+              <button
+                v-if="apiKey.downstream_enabled && apiKey.downstream_slug"
+                type="button"
+                data-test="copy-downstream"
+                class="atelier-btn atelier-btn-ghost h-7 w-7 p-0"
+                :title="text('复制下游专属链接', 'Copy downstream link')"
+                :aria-label="text('复制下游专属链接', 'Copy downstream link')"
+                @click="emit('copy-downstream', apiKey)"
+              >
+                <Icon name="externalLink" size="xs" aria-hidden="true" />
+              </button>
+              <button
                 v-if="!hideCcs"
                 type="button"
                 data-test="import-ccs"
@@ -412,6 +446,8 @@ const emit = defineEmits<{
   copy: [key: ApiKey]
   use: [key: ApiKey]
   usage: [key: ApiKey]
+  downstream: [key: ApiKey]
+  'copy-downstream': [key: ApiKey]
   'import-ccs': [key: ApiKey]
   edit: [key: ApiKey]
   toggle: [key: ApiKey]

@@ -73,6 +73,19 @@ describe('PortalUsageAnalytics', () => {
     wrapper.unmount()
   })
 
+  it('shows a returned zero downstream total and omits the metric when the field is absent', async () => {
+    getStats.mockResolvedValueOnce({ ...summary(), total_downstream_cost: 0 })
+    const selectedKey = mount(PortalUsageAnalytics, { props: { filters: { api_key_id: 7 } } })
+    await flushPromises()
+    expect(selectedKey.text()).toMatch(/Downstream billed\s+USD 0\.0000/)
+    selectedKey.unmount()
+
+    const downstreamScope = mount(PortalUsageAnalytics, { props: { filters: { key_scope: 'downstream' } } })
+    await flushPromises()
+    expect(downstreamScope.text()).not.toContain('Downstream billed')
+    downstreamScope.unmount()
+  })
+
   it('drills down using the full provider-qualified model name', async () => {
     const modelName = 'deepseek/deepseek-v4-1-flash-1017'
     getDashboardModels.mockResolvedValueOnce({

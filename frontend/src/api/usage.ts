@@ -67,6 +67,7 @@ export interface TrendParams {
   native_compaction_v2?: boolean | null
   billing_type?: number | null
   billing_mode?: string | null
+  key_scope?: 'all' | 'downstream' | 'self'
   timezone?: string
 }
 
@@ -313,6 +314,7 @@ export async function getDashboardModels(params?: {
   native_compaction_v2?: boolean | null
   billing_type?: number | null
   billing_mode?: string | null
+  key_scope?: 'all' | 'downstream' | 'self'
   timezone?: string
 }): Promise<ModelStatsResponse> {
   const { data } = await apiClient.get<ModelStatsResponse>('/usage/dashboard/models', { params })

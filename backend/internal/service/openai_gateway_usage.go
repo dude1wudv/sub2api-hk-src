@@ -565,6 +565,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	charityMeta := resolveCharityBillingMeta(ctx, s.charityService, apiKey, input.IPAddress)
 	simpleModeKeyRateLimitOnly := charityMeta == nil && simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
 	if charityMeta == nil && s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !simpleModeKeyRateLimitOnly {
+		applyDownstreamUsageLogSnapshot(usageLog, apiKey, 0)
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
 		logger.LegacyPrintf("service.openai_gateway", "[SIMPLE MODE] Usage recorded (not billed): user=%d, tokens=%d", usageLog.UserID, usageLog.TotalTokens())
 		s.deferredService.ScheduleLastUsedUpdate(account.ID)
@@ -581,6 +582,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if charityMeta != nil {
 		usageLog.ActualCost = 0
 	}
+	downstreamBasis := 0.0
+	if charityMeta == nil && cost != nil {
+		downstreamBasis = cost.TotalCost
+	}
+	applyDownstreamUsageLogSnapshot(usageLog, apiKey, downstreamBasis)
 
 	post := &postUsageBillingParams{
 		Cost:                       cost,
@@ -603,6 +609,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 
 	if billingErr != nil {
 		usageLog.ActualCost = 0
+		applyDownstreamUsageLogSnapshot(usageLog, apiKey, 0)
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
 		return billingErr
 	}

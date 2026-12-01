@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 30 // v30: group Grok moderation refusal price
+const apiKeyAuthSnapshotVersion = 31 // v31: downstream portal billing flags
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -336,23 +336,25 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		return nil
 	}
 	snapshot := &APIKeyAuthSnapshot{
-		AnthropicCacheTTLMode: NormalizeAnthropicCacheTTLMode(apiKey.AnthropicCacheTTLMode),
-		ConcurrencyLimit:      apiKey.ConcurrencyLimit,
-		Version:               apiKeyAuthSnapshotVersion,
-		APIKeyID:              apiKey.ID,
-		UserID:                apiKey.UserID,
-		GroupID:               apiKey.GroupID,
-		RoutingGroupIDs:       append([]int64{}, apiKey.RoutingGroupIDs...),
-		Name:                  apiKey.Name,
-		Status:                apiKey.Status,
-		IPWhitelist:           apiKey.IPWhitelist,
-		IPBlacklist:           apiKey.IPBlacklist,
-		Quota:                 apiKey.Quota,
-		QuotaUsed:             apiKey.QuotaUsed,
-		ExpiresAt:             apiKey.ExpiresAt,
-		RateLimit5h:           apiKey.RateLimit5h,
-		RateLimit1d:           apiKey.RateLimit1d,
-		RateLimit7d:           apiKey.RateLimit7d,
+		AnthropicCacheTTLMode:    NormalizeAnthropicCacheTTLMode(apiKey.AnthropicCacheTTLMode),
+		ConcurrencyLimit:         apiKey.ConcurrencyLimit,
+		Version:                  apiKeyAuthSnapshotVersion,
+		APIKeyID:                 apiKey.ID,
+		UserID:                   apiKey.UserID,
+		GroupID:                  apiKey.GroupID,
+		RoutingGroupIDs:          append([]int64{}, apiKey.RoutingGroupIDs...),
+		Name:                     apiKey.Name,
+		Status:                   apiKey.Status,
+		IPWhitelist:              apiKey.IPWhitelist,
+		IPBlacklist:              apiKey.IPBlacklist,
+		Quota:                    apiKey.Quota,
+		QuotaUsed:                apiKey.QuotaUsed,
+		ExpiresAt:                apiKey.ExpiresAt,
+		RateLimit5h:              apiKey.RateLimit5h,
+		RateLimit1d:              apiKey.RateLimit1d,
+		RateLimit7d:              apiKey.RateLimit7d,
+		DownstreamEnabled:        apiKey.DownstreamEnabled,
+		DownstreamRateMultiplier: apiKey.EffectiveDownstreamRateMultiplier(),
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -456,23 +458,25 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		return nil
 	}
 	apiKey := &APIKey{
-		AnthropicCacheTTLMode: NormalizeAnthropicCacheTTLMode(snapshot.AnthropicCacheTTLMode),
-		ConcurrencyLimit:      snapshot.ConcurrencyLimit,
-		ID:                    snapshot.APIKeyID,
-		UserID:                snapshot.UserID,
-		GroupID:               snapshot.GroupID,
-		RoutingGroupIDs:       append([]int64{}, snapshot.RoutingGroupIDs...),
-		Key:                   key,
-		Name:                  snapshot.Name,
-		Status:                snapshot.Status,
-		IPWhitelist:           snapshot.IPWhitelist,
-		IPBlacklist:           snapshot.IPBlacklist,
-		Quota:                 snapshot.Quota,
-		QuotaUsed:             snapshot.QuotaUsed,
-		ExpiresAt:             snapshot.ExpiresAt,
-		RateLimit5h:           snapshot.RateLimit5h,
-		RateLimit1d:           snapshot.RateLimit1d,
-		RateLimit7d:           snapshot.RateLimit7d,
+		AnthropicCacheTTLMode:    NormalizeAnthropicCacheTTLMode(snapshot.AnthropicCacheTTLMode),
+		ConcurrencyLimit:         snapshot.ConcurrencyLimit,
+		ID:                       snapshot.APIKeyID,
+		UserID:                   snapshot.UserID,
+		GroupID:                  snapshot.GroupID,
+		RoutingGroupIDs:          append([]int64{}, snapshot.RoutingGroupIDs...),
+		Key:                      key,
+		Name:                     snapshot.Name,
+		Status:                   snapshot.Status,
+		IPWhitelist:              snapshot.IPWhitelist,
+		IPBlacklist:              snapshot.IPBlacklist,
+		Quota:                    snapshot.Quota,
+		QuotaUsed:                snapshot.QuotaUsed,
+		ExpiresAt:                snapshot.ExpiresAt,
+		RateLimit5h:              snapshot.RateLimit5h,
+		RateLimit1d:              snapshot.RateLimit1d,
+		RateLimit7d:              snapshot.RateLimit7d,
+		DownstreamEnabled:        snapshot.DownstreamEnabled,
+		DownstreamRateMultiplier: snapshot.DownstreamRateMultiplier,
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

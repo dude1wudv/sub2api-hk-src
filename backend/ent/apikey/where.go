@@ -170,6 +170,46 @@ func Window7dStart(v time.Time) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldWindow7dStart, v))
 }
 
+// DownstreamEnabled applies equality check predicate on the "downstream_enabled" field. It's identical to DownstreamEnabledEQ.
+func DownstreamEnabled(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamEnabled, v))
+}
+
+// DownstreamSlug applies equality check predicate on the "downstream_slug" field. It's identical to DownstreamSlugEQ.
+func DownstreamSlug(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamSlug, v))
+}
+
+// DownstreamTitle applies equality check predicate on the "downstream_title" field. It's identical to DownstreamTitleEQ.
+func DownstreamTitle(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamTitle, v))
+}
+
+// DownstreamUsername applies equality check predicate on the "downstream_username" field. It's identical to DownstreamUsernameEQ.
+func DownstreamUsername(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamUsername, v))
+}
+
+// DownstreamPasswordHash applies equality check predicate on the "downstream_password_hash" field. It's identical to DownstreamPasswordHashEQ.
+func DownstreamPasswordHash(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamCredentialVersion applies equality check predicate on the "downstream_credential_version" field. It's identical to DownstreamCredentialVersionEQ.
+func DownstreamCredentialVersion(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamRateMultiplier applies equality check predicate on the "downstream_rate_multiplier" field. It's identical to DownstreamRateMultiplierEQ.
+func DownstreamRateMultiplier(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamSince applies equality check predicate on the "downstream_since" field. It's identical to DownstreamSinceEQ.
+func DownstreamSince(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamSince, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldCreatedAt, v))
@@ -1248,6 +1288,416 @@ func Window7dStartIsNil() predicate.APIKey {
 // Window7dStartNotNil applies the NotNil predicate on the "window_7d_start" field.
 func Window7dStartNotNil() predicate.APIKey {
 	return predicate.APIKey(sql.FieldNotNull(FieldWindow7dStart))
+}
+
+// DownstreamEnabledEQ applies the EQ predicate on the "downstream_enabled" field.
+func DownstreamEnabledEQ(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamEnabled, v))
+}
+
+// DownstreamEnabledNEQ applies the NEQ predicate on the "downstream_enabled" field.
+func DownstreamEnabledNEQ(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamEnabled, v))
+}
+
+// DownstreamSlugEQ applies the EQ predicate on the "downstream_slug" field.
+func DownstreamSlugEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugNEQ applies the NEQ predicate on the "downstream_slug" field.
+func DownstreamSlugNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugIn applies the In predicate on the "downstream_slug" field.
+func DownstreamSlugIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamSlug, vs...))
+}
+
+// DownstreamSlugNotIn applies the NotIn predicate on the "downstream_slug" field.
+func DownstreamSlugNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamSlug, vs...))
+}
+
+// DownstreamSlugGT applies the GT predicate on the "downstream_slug" field.
+func DownstreamSlugGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugGTE applies the GTE predicate on the "downstream_slug" field.
+func DownstreamSlugGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugLT applies the LT predicate on the "downstream_slug" field.
+func DownstreamSlugLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugLTE applies the LTE predicate on the "downstream_slug" field.
+func DownstreamSlugLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugContains applies the Contains predicate on the "downstream_slug" field.
+func DownstreamSlugContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugHasPrefix applies the HasPrefix predicate on the "downstream_slug" field.
+func DownstreamSlugHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugHasSuffix applies the HasSuffix predicate on the "downstream_slug" field.
+func DownstreamSlugHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugIsNil applies the IsNil predicate on the "downstream_slug" field.
+func DownstreamSlugIsNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldIsNull(FieldDownstreamSlug))
+}
+
+// DownstreamSlugNotNil applies the NotNil predicate on the "downstream_slug" field.
+func DownstreamSlugNotNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotNull(FieldDownstreamSlug))
+}
+
+// DownstreamSlugEqualFold applies the EqualFold predicate on the "downstream_slug" field.
+func DownstreamSlugEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldDownstreamSlug, v))
+}
+
+// DownstreamSlugContainsFold applies the ContainsFold predicate on the "downstream_slug" field.
+func DownstreamSlugContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldDownstreamSlug, v))
+}
+
+// DownstreamTitleEQ applies the EQ predicate on the "downstream_title" field.
+func DownstreamTitleEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleNEQ applies the NEQ predicate on the "downstream_title" field.
+func DownstreamTitleNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleIn applies the In predicate on the "downstream_title" field.
+func DownstreamTitleIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamTitle, vs...))
+}
+
+// DownstreamTitleNotIn applies the NotIn predicate on the "downstream_title" field.
+func DownstreamTitleNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamTitle, vs...))
+}
+
+// DownstreamTitleGT applies the GT predicate on the "downstream_title" field.
+func DownstreamTitleGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleGTE applies the GTE predicate on the "downstream_title" field.
+func DownstreamTitleGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleLT applies the LT predicate on the "downstream_title" field.
+func DownstreamTitleLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleLTE applies the LTE predicate on the "downstream_title" field.
+func DownstreamTitleLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleContains applies the Contains predicate on the "downstream_title" field.
+func DownstreamTitleContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleHasPrefix applies the HasPrefix predicate on the "downstream_title" field.
+func DownstreamTitleHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleHasSuffix applies the HasSuffix predicate on the "downstream_title" field.
+func DownstreamTitleHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleEqualFold applies the EqualFold predicate on the "downstream_title" field.
+func DownstreamTitleEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldDownstreamTitle, v))
+}
+
+// DownstreamTitleContainsFold applies the ContainsFold predicate on the "downstream_title" field.
+func DownstreamTitleContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldDownstreamTitle, v))
+}
+
+// DownstreamUsernameEQ applies the EQ predicate on the "downstream_username" field.
+func DownstreamUsernameEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameNEQ applies the NEQ predicate on the "downstream_username" field.
+func DownstreamUsernameNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameIn applies the In predicate on the "downstream_username" field.
+func DownstreamUsernameIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamUsername, vs...))
+}
+
+// DownstreamUsernameNotIn applies the NotIn predicate on the "downstream_username" field.
+func DownstreamUsernameNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamUsername, vs...))
+}
+
+// DownstreamUsernameGT applies the GT predicate on the "downstream_username" field.
+func DownstreamUsernameGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameGTE applies the GTE predicate on the "downstream_username" field.
+func DownstreamUsernameGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameLT applies the LT predicate on the "downstream_username" field.
+func DownstreamUsernameLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameLTE applies the LTE predicate on the "downstream_username" field.
+func DownstreamUsernameLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameContains applies the Contains predicate on the "downstream_username" field.
+func DownstreamUsernameContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameHasPrefix applies the HasPrefix predicate on the "downstream_username" field.
+func DownstreamUsernameHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameHasSuffix applies the HasSuffix predicate on the "downstream_username" field.
+func DownstreamUsernameHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameEqualFold applies the EqualFold predicate on the "downstream_username" field.
+func DownstreamUsernameEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldDownstreamUsername, v))
+}
+
+// DownstreamUsernameContainsFold applies the ContainsFold predicate on the "downstream_username" field.
+func DownstreamUsernameContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldDownstreamUsername, v))
+}
+
+// DownstreamPasswordHashEQ applies the EQ predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashNEQ applies the NEQ predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashNEQ(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashIn applies the In predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamPasswordHash, vs...))
+}
+
+// DownstreamPasswordHashNotIn applies the NotIn predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashNotIn(vs ...string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamPasswordHash, vs...))
+}
+
+// DownstreamPasswordHashGT applies the GT predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashGT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashGTE applies the GTE predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashGTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashLT applies the LT predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashLT(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashLTE applies the LTE predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashLTE(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashContains applies the Contains predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashContains(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContains(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashHasPrefix applies the HasPrefix predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashHasPrefix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasPrefix(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashHasSuffix applies the HasSuffix predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashHasSuffix(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldHasSuffix(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashEqualFold applies the EqualFold predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashEqualFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEqualFold(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamPasswordHashContainsFold applies the ContainsFold predicate on the "downstream_password_hash" field.
+func DownstreamPasswordHashContainsFold(v string) predicate.APIKey {
+	return predicate.APIKey(sql.FieldContainsFold(FieldDownstreamPasswordHash, v))
+}
+
+// DownstreamCredentialVersionEQ applies the EQ predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionEQ(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamCredentialVersionNEQ applies the NEQ predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionNEQ(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamCredentialVersionIn applies the In predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionIn(vs ...int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamCredentialVersion, vs...))
+}
+
+// DownstreamCredentialVersionNotIn applies the NotIn predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionNotIn(vs ...int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamCredentialVersion, vs...))
+}
+
+// DownstreamCredentialVersionGT applies the GT predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionGT(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamCredentialVersionGTE applies the GTE predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionGTE(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamCredentialVersionLT applies the LT predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionLT(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamCredentialVersionLTE applies the LTE predicate on the "downstream_credential_version" field.
+func DownstreamCredentialVersionLTE(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamCredentialVersion, v))
+}
+
+// DownstreamRateMultiplierEQ applies the EQ predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierEQ(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierNEQ applies the NEQ predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierNEQ(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierIn applies the In predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierIn(vs ...float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamRateMultiplier, vs...))
+}
+
+// DownstreamRateMultiplierNotIn applies the NotIn predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierNotIn(vs ...float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamRateMultiplier, vs...))
+}
+
+// DownstreamRateMultiplierGT applies the GT predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierGT(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierGTE applies the GTE predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierGTE(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierLT applies the LT predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierLT(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamRateMultiplierLTE applies the LTE predicate on the "downstream_rate_multiplier" field.
+func DownstreamRateMultiplierLTE(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamRateMultiplier, v))
+}
+
+// DownstreamSinceEQ applies the EQ predicate on the "downstream_since" field.
+func DownstreamSinceEQ(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldDownstreamSince, v))
+}
+
+// DownstreamSinceNEQ applies the NEQ predicate on the "downstream_since" field.
+func DownstreamSinceNEQ(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldDownstreamSince, v))
+}
+
+// DownstreamSinceIn applies the In predicate on the "downstream_since" field.
+func DownstreamSinceIn(vs ...time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldDownstreamSince, vs...))
+}
+
+// DownstreamSinceNotIn applies the NotIn predicate on the "downstream_since" field.
+func DownstreamSinceNotIn(vs ...time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldDownstreamSince, vs...))
+}
+
+// DownstreamSinceGT applies the GT predicate on the "downstream_since" field.
+func DownstreamSinceGT(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldDownstreamSince, v))
+}
+
+// DownstreamSinceGTE applies the GTE predicate on the "downstream_since" field.
+func DownstreamSinceGTE(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldDownstreamSince, v))
+}
+
+// DownstreamSinceLT applies the LT predicate on the "downstream_since" field.
+func DownstreamSinceLT(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldDownstreamSince, v))
+}
+
+// DownstreamSinceLTE applies the LTE predicate on the "downstream_since" field.
+func DownstreamSinceLTE(v time.Time) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldDownstreamSince, v))
+}
+
+// DownstreamSinceIsNil applies the IsNil predicate on the "downstream_since" field.
+func DownstreamSinceIsNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldIsNull(FieldDownstreamSince))
+}
+
+// DownstreamSinceNotNil applies the NotNil predicate on the "downstream_since" field.
+func DownstreamSinceNotNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotNull(FieldDownstreamSince))
 }
 
 // HasUser applies the HasEdge predicate on the "user" edge.

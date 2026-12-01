@@ -4,9 +4,10 @@ package usagestats
 import "time"
 
 const (
-	ModelSourceRequested = "requested"
-	ModelSourceUpstream  = "upstream"
-	ModelSourceMapping   = "mapping"
+	ModelSourceRequested     = "requested"
+	ModelSourceUpstream      = "upstream"
+	ModelSourceMapping       = "mapping"
+	ModelSourceRequestedOnly = "requested_only" // Downstream views do not fall back to internal model names.
 )
 
 func IsValidModelSource(source string) bool {
@@ -289,6 +290,7 @@ type UsageLogFilters struct {
 	UpstreamModelMismatch *bool
 	StartTime             *time.Time
 	EndTime               *time.Time
+	KeyScope              string // ""|"all"|"downstream"|"self"
 	// ExactTotal requests exact COUNT(*) for pagination. Default false for fast large-table paging.
 	ExactTotal bool
 	// IncludeSessionTransitions hydrates derived predecessor data for admin lists only.
@@ -306,6 +308,7 @@ type UsageStats struct {
 	TotalTokens              int64          `json:"total_tokens"`
 	TotalCost                float64        `json:"total_cost"`
 	TotalActualCost          float64        `json:"total_actual_cost"`
+	TotalDownstreamCost      *float64       `json:"total_downstream_cost,omitempty"`
 	TotalAccountCost         *float64       `json:"total_account_cost,omitempty"`
 	AverageDurationMs        float64        `json:"average_duration_ms"`
 	Endpoints                []EndpointStat `json:"endpoints,omitempty"`

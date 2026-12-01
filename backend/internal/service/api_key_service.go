@@ -82,6 +82,16 @@ type APIKeyUpdateFields struct {
 	RateLimitUsage bool
 	// IPRules 覆盖 ip_whitelist 与 ip_blacklist。
 	IPRules bool
+
+	// Downstream portal fields
+	DownstreamEnabled           bool
+	DownstreamSlug              bool
+	DownstreamTitle             bool
+	DownstreamUsername          bool
+	DownstreamPasswordHash      bool
+	DownstreamCredentialVersion bool
+	DownstreamRateMultiplier    bool
+	DownstreamSince             bool
 }
 
 // IsEmpty 报告该次 Update 是否不写任何列。

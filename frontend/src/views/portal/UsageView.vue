@@ -80,7 +80,15 @@ const categoryOptions = computed<Record<string, string>>(() => zh.value ? { auth
 
 const keySelectOptions = computed<UiSelectOption[]>(() => [
   { value: '', label: copy('全部 Key', 'All keys') },
-  ...keys.value.map(key => ({ value: String(key.id), label: key.name })),
+  ...keys.value.map(key => ({
+    value: String(key.id),
+    label: key.downstream_enabled ? `${key.name} [${copy('下游', 'Downstream')}]` : key.name,
+  })),
+])
+const keyScopeSelectOptions = computed<UiSelectOption[]>(() => [
+  { value: '', label: copy('全部用途', 'All scopes') },
+  { value: 'downstream', label: copy('仅下游对接', 'Downstream only') },
+  { value: 'self', label: copy('仅自用', 'Self-use only') },
 ])
 const groupSelectOptions = computed<UiSelectOption[]>(() => [
   { value: '', label: copy('全部分组', 'All groups') },
@@ -126,7 +134,7 @@ const pageSizeOptions: UiSelectOption[] = [
 ]
 
 function defaultFilters() {
-  return { start: dates.currentStart, end: dates.end, key: '', group: '', model: '', requestType: '', billingType: '', billingMode: '', compaction: '', status: '', category: '' }
+  return { start: dates.currentStart, end: dates.end, key: '', keyScope: '', group: '', model: '', requestType: '', billingType: '', billingMode: '', compaction: '', status: '', category: '' }
 }
 const draft = reactive(parseUsageRoute(route.query, defaultFilters()))
 const applied = ref({ ...draft })
@@ -163,6 +171,7 @@ function usageParams(): UsageQueryParams {
   return {
     start_date: filter.start, end_date: filter.end, timezone,
     api_key_id: filter.key ? Number(filter.key) : undefined,
+    key_scope: filter.keyScope ? (filter.keyScope as 'all' | 'downstream' | 'self') : undefined,
     group_id: filter.group ? Number(filter.group) : undefined,
     model: filter.model.trim() || undefined,
     request_type: requestType, stream: legacyStream == null ? undefined : legacyStream,
@@ -616,6 +625,15 @@ watch(() => route.query.tab, (tab) => {
                   :options="compactionSelectOptions"
                   :aria-label="copy('筛选原生压缩', 'Filter native compaction')"
                   @update:model-value="(v) => { draft.compaction = String(v ?? '') }"
+                />
+              </div>
+              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                <span>{{ copy('Key 用途', 'Key scope') }}</span>
+                <UiSelect
+                  :model-value="draft.keyScope === 'all' ? '' : draft.keyScope"
+                  :options="keyScopeSelectOptions"
+                  :aria-label="copy('筛选 Key 用途', 'Filter key scope')"
+                  @update:model-value="(v) => { draft.keyScope = String(v ?? '') }"
                 />
               </div>
             </template>

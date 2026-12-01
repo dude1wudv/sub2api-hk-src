@@ -170,6 +170,13 @@ func opsInsertErrorLogArgs(input *service.OpsInsertErrorLogInput) []any {
 	}
 }
 
+func opsErrorLogStatusCodeExpr(filter *service.OpsErrorLogFilter) string {
+	if filter != nil && filter.DownstreamView {
+		return "COALESCE(e.status_code, 0)"
+	}
+	return "COALESCE(e.upstream_status_code, e.status_code, 0)"
+}
+
 // opsErrorLogsOrderBy builds the ORDER BY clause from a whitelist, mirroring
 // usageLogOrderBy semantics. Unknown SortBy falls back to created_at; e.id is
 // always appended as tiebreaker for stable pagination.
@@ -185,11 +192,14 @@ func opsErrorLogsOrderBy(filter *service.OpsErrorLogFilter) string {
 	switch sortBy {
 	case "model":
 		column = "COALESCE(NULLIF(TRIM(e.requested_model), ''), e.model)"
+		if filter.DownstreamView {
+			column = "COALESCE(TRIM(e.requested_model), '')"
+		}
 	case "status_code":
 		// 与展示列/过滤保持同义:列表展示 COALESCE(upstream_status_code, status_code, 0),
 		// status_code 过滤也用同一表达式,故排序必须一致——否则 recovered upstream 行
 		//（status_code<400 但展示上游 5xx）排序键与显示值/分页切分不符。
-		column = "COALESCE(e.upstream_status_code, e.status_code, 0)"
+		column = opsErrorLogStatusCodeExpr(filter)
 	default:
 		column = "e.created_at"
 	}
@@ -240,7 +250,7 @@ SELECT
   COALESCE(e.error_owner, ''),
   COALESCE(e.error_source, ''),
   e.severity,
-  COALESCE(e.upstream_status_code, e.status_code, 0),
+  ` + opsErrorLogStatusCodeExpr(filter) + `,
   COALESCE(e.platform, ''),
   COALESCE(e.model, ''),
   COALESCE(e.resolved, false),
@@ -449,7 +459,8 @@ SELECT
   e.time_to_first_token_ms,
   COALESCE(e.api_key_prefix, ''),
   COALESCE(ak.name, ''),
-  ak.deleted_at
+  ak.deleted_at,
+  COALESCE(e.status_code, 0)
 FROM ops_error_logs e
 LEFT JOIN users u ON e.user_id = u.id
 LEFT JOIN accounts a ON e.account_id = a.id
@@ -460,6 +471,7 @@ LIMIT 1`
 
 	var out service.OpsErrorLogDetail
 	var statusCode sql.NullInt64
+	var gatewayStatusCode int
 	var upstreamStatusCode sql.NullInt64
 	var resolvedAt sql.NullTime
 	var resolvedBy sql.NullInt64
@@ -524,12 +536,14 @@ LIMIT 1`
 		&out.APIKeyPrefix,
 		&detailAPIKeyName,
 		&detailAPIKeyDeletedAt,
+		&gatewayStatusCode,
 	)
 	if err != nil {
 		return nil, err
 	}
 
 	out.StatusCode = int(statusCode.Int64)
+	out.GatewayStatusCode = &gatewayStatusCode
 	if resolvedAt.Valid {
 		t := resolvedAt.Time
 		out.ResolvedAt = &t
@@ -978,17 +992,21 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 	}
 	if len(filter.StatusCodes) > 0 {
 		args = append(args, pq.Array(filter.StatusCodes))
-		clauses = append(clauses, "COALESCE(e.upstream_status_code, e.status_code, 0) = ANY($"+itoa(len(args))+")")
+		clauses = append(clauses, opsErrorLogStatusCodeExpr(filter)+" = ANY($"+itoa(len(args))+")")
 	} else if filter.StatusCodesOther {
 		// "Other" means: status codes not in the common list.
 		known := []int{400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504, 529}
 		args = append(args, pq.Array(known))
-		clauses = append(clauses, "NOT (COALESCE(e.upstream_status_code, e.status_code, 0) = ANY($"+itoa(len(args))+"))")
+		clauses = append(clauses, "NOT ("+opsErrorLogStatusCodeExpr(filter)+" = ANY($"+itoa(len(args))+"))")
 	}
 	// Exact correlation keys (preferred for request↔upstream linkage).
 	if rid := strings.TrimSpace(filter.RequestID); rid != "" {
 		args = append(args, rid)
-		clauses = append(clauses, "COALESCE(e.request_id,'') = $"+itoa(len(args)))
+		column := "COALESCE(e.request_id,'')"
+		if filter.DownstreamView {
+			column = "COALESCE(NULLIF(e.client_request_id, ''), e.request_id, '')"
+		}
+		clauses = append(clauses, column+" = $"+itoa(len(args)))
 	}
 	if crid := strings.TrimSpace(filter.ClientRequestID); crid != "" {
 		args = append(args, crid)
@@ -1019,12 +1037,16 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 		clauses = append(clauses, "e.api_key_id = $"+itoa(len(args)))
 	}
 	if m := strings.TrimSpace(filter.Model); m != "" {
+		column := "COALESCE(e.requested_model, e.model, '')"
+		if filter.DownstreamView {
+			column = "COALESCE(TRIM(e.requested_model), '')"
+		}
 		if filter.ModelFuzzy {
 			args = append(args, "%"+escapeLikePattern(m)+"%")
-			clauses = append(clauses, "COALESCE(e.requested_model, e.model, '') ILIKE $"+itoa(len(args)))
+			clauses = append(clauses, column+" ILIKE $"+itoa(len(args)))
 		} else {
 			args = append(args, m)
-			clauses = append(clauses, "COALESCE(e.requested_model, e.model, '') = $"+itoa(len(args)))
+			clauses = append(clauses, column+" = $"+itoa(len(args)))
 		}
 	}
 	if filter.ExcludeCountTokens {

@@ -92,6 +92,15 @@ type APIKey struct {
 	Reset1dAt     *time.Time `json:"reset_1d_at,omitempty"`
 	Reset7dAt     *time.Time `json:"reset_7d_at,omitempty"`
 
+	// Downstream portal configuration summary (owner-visible; never exposes password hash)
+	DownstreamEnabled        bool       `json:"downstream_enabled"`
+	DownstreamSlug           *string    `json:"downstream_slug,omitempty"`
+	DownstreamTitle          string     `json:"downstream_title"`
+	DownstreamUsername       string     `json:"downstream_username"`
+	DownstreamHasPassword    bool       `json:"downstream_has_password"`
+	DownstreamRateMultiplier float64    `json:"downstream_rate_multiplier"`
+	DownstreamSince          *time.Time `json:"downstream_since,omitempty"`
+
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
 }

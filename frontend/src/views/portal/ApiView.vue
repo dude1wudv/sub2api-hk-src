@@ -175,6 +175,15 @@
             @update:model-value="(val) => { keyGroupFilter = String(val ?? ''); applyKeyFilters() }"
           />
         </div>
+        <div class="w-36">
+          <UiSelect
+            :model-value="keyScopeFilter"
+            :options="scopeFilterOptions"
+            size="sm"
+            :aria-label="text('密钥用途', 'Key scope')"
+            @update:model-value="(val) => { keyScopeFilter = String(val ?? ''); applyKeyFilters() }"
+          />
+        </div>
         <UiButton v-if="hasKeyFilters" variant="ghost" size="sm" @click="resetKeyFilters">
           {{ text('清除筛选', 'Reset') }}
         </UiButton>
@@ -252,6 +261,8 @@
         @copy="copyKey"
         @use="openUseKey"
         @usage="usageKey = $event"
+        @downstream="openDownstream"
+        @copy-downstream="copyDownstreamUrl"
         @import-ccs="importToCcs"
         @edit="openEdit"
         @toggle="toggleKey"
@@ -398,6 +409,12 @@
     />
 
     <PortalKeyUsageDialog :api-key="usageKey" @close="usageKey = null" />
+    <PortalDownstreamDrawer
+      :open="!!downstreamTarget"
+      :api-key="downstreamTarget"
+      @close="downstreamTarget = null"
+      @saved="onDownstreamSaved"
+    />
     <UseKeyModal
       :show="!!useKeyTarget"
       :api-key="useKeyTarget?.key || ''"
@@ -520,6 +537,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import PortalDataState from '@/components/portal/PortalDataState.vue'
 import PortalKeyUsageDialog from '@/components/portal/PortalKeyUsageDialog.vue'
+import PortalDownstreamDrawer from '@/components/portal/PortalDownstreamDrawer.vue'
 import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useRetryCooldown } from '@/composables/useRetryCooldown'
 import { userFacingError } from '@/utils/userFacingError'
@@ -570,6 +588,13 @@ const keySearch = ref('')
 const appliedKeySearch = ref('')
 const keyStatusFilter = ref('')
 const keyGroupFilter = ref('')
+const keyScopeFilter = ref('')
+const downstreamTarget = ref<ApiKey | null>(null)
+const scopeFilterOptions = computed(() => [
+  { value: '', label: text('全部用途', 'All keys') },
+  { value: 'downstream', label: text('仅下游对接', 'Downstream only') },
+  { value: 'self', label: text('仅自用', 'Self-use only') }
+])
 const keyPage = ref(1)
 const keyPageSize = ref(20)
 const keyTotal = ref(0)
@@ -595,7 +620,7 @@ const hideCcsImport = computed(() => !!appStore.cachedPublicSettings?.hide_ccs_i
 const useKeyTarget = ref<ApiKey | null>(null)
 const ccsClientOpen = ref(false)
 const pendingCcsKey = ref<ApiKey | null>(null)
-const hasKeyFilters = computed(() => !!(appliedKeySearch.value || keyStatusFilter.value || keyGroupFilter.value))
+const hasKeyFilters = computed(() => !!(appliedKeySearch.value || keyStatusFilter.value || keyGroupFilter.value || keyScopeFilter.value))
 const busyKeyIds = ref(new Set<number>())
 const bulkMode = ref(false)
 const bulkFormOpen = ref(false)
@@ -663,6 +688,7 @@ async function loadKeys() {
         search: appliedKeySearch.value || undefined,
         status: keyStatusFilter.value || undefined,
         group_id: keyGroupFilter.value || undefined,
+        key_scope: (keyScopeFilter.value || undefined) as 'all' | 'downstream' | 'self' | undefined,
         sort_by: 'created_at',
         sort_order: 'desc'
       },
@@ -769,6 +795,7 @@ function resetKeyFilters() {
   keySearch.value = ''
   keyStatusFilter.value = ''
   keyGroupFilter.value = ''
+  keyScopeFilter.value = ''
   applyKeyFilters()
 }
 function goToPage(page: number) {
@@ -843,6 +870,21 @@ async function onKeySaved(key: ApiKey) {
   await loadKeys()
 }
 async function copyKey(key: ApiKey) { await copyToClipboard(key.key) }
+function openDownstream(key: ApiKey) {
+  downstreamTarget.value = key
+}
+async function copyDownstreamUrl(key: ApiKey) {
+  if (!key.downstream_slug || typeof window === 'undefined') return
+  await copyToClipboard(
+    `${window.location.origin}/d/${encodeURIComponent(key.downstream_slug)}`,
+    text('已复制下游专属链接', 'Downstream link copied'),
+  )
+}
+async function onDownstreamSaved(updated: ApiKey) {
+  downstreamTarget.value = updated
+  appStore.showSuccess(text('下游对接设置已更新', 'Downstream settings updated'))
+  await loadKeys()
+}
 async function toggleKey(key: ApiKey) {
   if (busyKeyIds.value.has(key.id)) return
   busyKeyIds.value.add(key.id)

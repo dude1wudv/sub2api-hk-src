@@ -86,6 +86,10 @@ const (
 	FieldLongContextBillingApplied = "long_context_billing_applied"
 	// FieldAccountRateMultiplier holds the string denoting the account_rate_multiplier field in the database.
 	FieldAccountRateMultiplier = "account_rate_multiplier"
+	// FieldDownstreamRateMultiplier holds the string denoting the downstream_rate_multiplier field in the database.
+	FieldDownstreamRateMultiplier = "downstream_rate_multiplier"
+	// FieldDownstreamCost holds the string denoting the downstream_cost field in the database.
+	FieldDownstreamCost = "downstream_cost"
 	// FieldBillingType holds the string denoting the billing_type field in the database.
 	FieldBillingType = "billing_type"
 	// FieldStream holds the string denoting the stream field in the database.
@@ -210,6 +214,8 @@ var Columns = []string{
 	FieldRateMultiplier,
 	FieldLongContextBillingApplied,
 	FieldAccountRateMultiplier,
+	FieldDownstreamRateMultiplier,
+	FieldDownstreamCost,
 	FieldBillingType,
 	FieldStream,
 	FieldDurationMs,
@@ -513,6 +519,16 @@ func ByLongContextBillingApplied(opts ...sql.OrderTermOption) OrderOption {
 // ByAccountRateMultiplier orders the results by the account_rate_multiplier field.
 func ByAccountRateMultiplier(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAccountRateMultiplier, opts...).ToFunc()
+}
+
+// ByDownstreamRateMultiplier orders the results by the downstream_rate_multiplier field.
+func ByDownstreamRateMultiplier(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamRateMultiplier, opts...).ToFunc()
+}
+
+// ByDownstreamCost orders the results by the downstream_cost field.
+func ByDownstreamCost(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDownstreamCost, opts...).ToFunc()
 }
 
 // ByBillingType orders the results by the billing_type field.

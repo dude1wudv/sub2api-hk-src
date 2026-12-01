@@ -1327,6 +1327,10 @@ func (h *GatewayHandler) Usage(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
 		return
 	}
+	if apiKey.BlocksDirectUsageLookup() {
+		h.errorResponse(c, http.StatusForbidden, "permission_error", "Direct API key usage lookup is disabled for this key. Please sign in via the dedicated downstream portal link.")
+		return
+	}
 
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {

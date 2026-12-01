@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -132,12 +133,40 @@ func QuotaPlatform(ctx context.Context, apiKey *APIKey) string {
 	return platform
 }
 
-func (p *postUsageBillingParams) shouldDeductAPIKeyQuota() bool {
-	return p.Cost.ActualCost > 0 && p.APIKey.Quota > 0 && p.APIKeyService != nil
+func downstreamBillingCost(totalCost, multiplier float64) float64 {
+	cost := totalCost * multiplier
+	if cost <= 0 || math.IsNaN(cost) || math.IsInf(cost, 0) {
+		return 0
+	}
+	return QuantizeUsageBillingAmount(cost)
 }
 
-func (p *postUsageBillingParams) shouldUpdateRateLimits() bool {
-	return p.Cost.ActualCost > 0 && p.APIKey.HasRateLimits() && p.APIKeyService != nil
+func apiKeyBillingCost(apiKey *APIKey, cost *CostBreakdown) float64 {
+	if cost == nil {
+		return 0
+	}
+	if apiKey != nil && apiKey.DownstreamEnabled {
+		return downstreamBillingCost(cost.TotalCost, apiKey.EffectiveDownstreamRateMultiplier())
+	}
+	return cost.ActualCost
+}
+
+func applyDownstreamUsageLogSnapshot(usageLog *UsageLog, apiKey *APIKey, totalCost float64) {
+	if usageLog == nil || apiKey == nil || !apiKey.DownstreamEnabled {
+		return
+	}
+	multiplier := apiKey.EffectiveDownstreamRateMultiplier()
+	cost := downstreamBillingCost(totalCost, multiplier)
+	usageLog.DownstreamRateMultiplier = &multiplier
+	usageLog.DownstreamCost = &cost
+}
+
+func (p *postUsageBillingParams) shouldDeductAPIKeyQuota(keyCost float64) bool {
+	return keyCost > 0 && p.APIKey.Quota > 0 && p.APIKeyService != nil
+}
+
+func (p *postUsageBillingParams) shouldUpdateRateLimits(keyCost float64) bool {
+	return keyCost > 0 && p.APIKey.HasRateLimits() && p.APIKeyService != nil
 }
 
 func (p *postUsageBillingParams) shouldUpdateAccountQuota() bool {
@@ -173,14 +202,15 @@ func postUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *bill
 		}
 	}
 
-	if p.shouldDeductAPIKeyQuota() {
-		if err := p.APIKeyService.UpdateQuotaUsed(billingCtx, p.APIKey.ID, cost.ActualCost); err != nil {
+	keyCost := apiKeyBillingCost(p.APIKey, cost)
+	if p.shouldDeductAPIKeyQuota(keyCost) {
+		if err := p.APIKeyService.UpdateQuotaUsed(billingCtx, p.APIKey.ID, keyCost); err != nil {
 			slog.Error("update api key quota failed", "api_key_id", p.APIKey.ID, "error", err)
 		}
 	}
 
-	if p.shouldUpdateRateLimits() {
-		if err := p.APIKeyService.UpdateRateLimitUsage(billingCtx, p.APIKey.ID, cost.ActualCost); err != nil {
+	if p.shouldUpdateRateLimits(keyCost) {
+		if err := p.APIKeyService.UpdateRateLimitUsage(billingCtx, p.APIKey.ID, keyCost); err != nil {
 			slog.Error("update api key rate limit usage failed", "api_key_id", p.APIKey.ID, "error", err)
 		}
 	}
@@ -342,8 +372,8 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 	}
 
 	if p.Charity == nil && p.SimpleModeKeyRateLimitOnly {
-		if p.Cost.ActualCost > 0 && p.APIKey.HasRateLimits() {
-			cmd.APIKeyRateLimitCost = p.Cost.ActualCost
+		if keyCost := apiKeyBillingCost(p.APIKey, p.Cost); keyCost > 0 && p.APIKey.HasRateLimits() {
+			cmd.APIKeyRateLimitCost = keyCost
 		}
 		cmd.Normalize()
 		return cmd
@@ -377,11 +407,12 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		cmd.BalanceCost = p.Cost.ActualCost
 	}
 
-	if p.shouldDeductAPIKeyQuota() {
-		cmd.APIKeyQuotaCost = p.Cost.ActualCost
+	keyCost := apiKeyBillingCost(p.APIKey, p.Cost)
+	if p.shouldDeductAPIKeyQuota(keyCost) {
+		cmd.APIKeyQuotaCost = keyCost
 	}
-	if p.shouldUpdateRateLimits() {
-		cmd.APIKeyRateLimitCost = p.Cost.ActualCost
+	if p.shouldUpdateRateLimits(keyCost) {
+		cmd.APIKeyRateLimitCost = keyCost
 	}
 	if p.shouldUpdateAccountQuota() {
 		cmd.AccountQuotaCost = p.Cost.TotalCost * p.AccountRateMultiplier
@@ -484,8 +515,8 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 		syncBalanceCacheAfterDeduction(ctx, p, deps, result)
 	}
 
-	if p.Cost.ActualCost > 0 && p.APIKey != nil && p.APIKey.HasRateLimits() && deps.billingCacheService != nil {
-		deps.billingCacheService.QueueUpdateAPIKeyRateLimitUsage(p.APIKey.ID, p.Cost.ActualCost)
+	if keyCost := apiKeyBillingCost(p.APIKey, p.Cost); keyCost > 0 && p.APIKey != nil && p.APIKey.HasRateLimits() && deps.billingCacheService != nil {
+		deps.billingCacheService.QueueUpdateAPIKeyRateLimitUsage(p.APIKey.ID, keyCost)
 	}
 
 	deps.deferredService.ScheduleLastUsedUpdate(p.Account.ID)
@@ -944,6 +975,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
 	applyServiceTierUsageMetadata(usageLog, tierResolution)
+	applyDownstreamUsageLogSnapshot(usageLog, apiKey, cost.TotalCost)
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
 	// 账号统计成本回落 total_cost（官方存储价）。
@@ -966,6 +998,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	charityMeta := resolveCharityBillingMeta(ctx, s.charityService, apiKey, input.IPAddress)
 	simpleModeKeyRateLimitOnly := charityMeta == nil && simpleModeKeyRateLimitBillingEnabled(s.cfg, apiKey)
 	if charityMeta == nil && s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !simpleModeKeyRateLimitOnly {
+		applyDownstreamUsageLogSnapshot(usageLog, apiKey, 0)
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.gateway")
 		logger.LegacyPrintf("service.gateway", "[SIMPLE MODE] Usage recorded (not billed): user=%d, tokens=%d", usageLog.UserID, usageLog.TotalTokens())
 		s.deferredService.ScheduleLastUsedUpdate(account.ID)
@@ -984,6 +1017,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	}
 	if charityMeta != nil {
 		usageLog.ActualCost = 0
+		applyDownstreamUsageLogSnapshot(usageLog, apiKey, 0)
 	}
 
 	requestID := usageLog.RequestID
@@ -1004,6 +1038,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	if billingErr != nil {
 		usageLog.ActualCost = 0
+		applyDownstreamUsageLogSnapshot(usageLog, apiKey, 0)
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.gateway")
 		return billingErr
 	}
@@ -1095,17 +1130,24 @@ func (s *GatewayService) CacheStoragePriced(ctx context.Context, input *RecordUs
 
 // QuoteUsageCost 按与 RecordUsage 相同的倍率、计费模型与定价计算 input.Result 的应付金额（倍率后 USD），不记录也不扣费。
 func (s *GatewayService) QuoteUsageCost(ctx context.Context, input *RecordUsageInput) float64 {
+	actualCost, _ := s.QuoteUsageCostDetails(ctx, input)
+	return actualCost
+}
+
+// QuoteUsageCostDetails returns both the owner actual cost and the API key's billing cost
+// (which uses downstream_rate_multiplier when downstream portal is enabled).
+func (s *GatewayService) QuoteUsageCostDetails(ctx context.Context, input *RecordUsageInput) (actualCost float64, keyCost float64) {
 	user := input.User
-	if user == nil {
+	if user == nil && input.APIKey != nil {
 		user = input.APIKey.User
 	}
 	multiplier, imageMultiplier, pricingAt := s.recordUsageMultipliers(ctx, input.APIKey, user, input.PricingAt)
 	billingModel := s.recordUsageBillingModel(ctx, input.APIKey, input.Result, input.ChannelUsageFields)
 	cost := s.calculateRecordUsageCost(ctx, input.Result, input.APIKey, billingModel, multiplier, imageMultiplier, pricingAt)
 	if cost == nil {
-		return 0
+		return 0, 0
 	}
-	return cost.ActualCost
+	return cost.ActualCost, apiKeyBillingCost(input.APIKey, cost)
 }
 
 // addCacheStorageToAccountStatsCost 把显式缓存存储费按官方价叠加到账号统计成本。

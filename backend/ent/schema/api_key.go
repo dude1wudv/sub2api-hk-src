@@ -118,6 +118,40 @@ func (APIKey) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("Start time of the current 7d rate limit window"),
+
+		// ========== Downstream portal fields ==========
+		field.Bool("downstream_enabled").
+			Default(false).
+			Comment("Whether dedicated downstream portal is enabled for this API key"),
+		field.String("downstream_slug").
+			MaxLen(64).
+			Optional().
+			Nillable().
+			Comment("Unique random URL slug for downstream portal (/d/:slug)"),
+		field.String("downstream_title").
+			MaxLen(100).
+			Default("").
+			Comment("White-label title shown on downstream portal"),
+		field.String("downstream_username").
+			MaxLen(64).
+			Default("").
+			Comment("Username for downstream portal login"),
+		field.String("downstream_password_hash").
+			MaxLen(255).
+			Default("").
+			Sensitive().
+			Comment("Bcrypt password hash for downstream portal login"),
+		field.Int("downstream_credential_version").
+			Default(1).
+			Comment("Incremented to revoke existing downstream portal JWT sessions"),
+		field.Float("downstream_rate_multiplier").
+			SchemaType(map[string]string{dialect.Postgres: "decimal(10,4)"}).
+			Default(1).
+			Comment("Downstream billing rate multiplier relative to official total_cost"),
+		field.Time("downstream_since").
+			Optional().
+			Nillable().
+			Comment("Statistics start cutoff time for downstream portal"),
 	}
 }
 

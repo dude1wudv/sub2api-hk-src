@@ -41,6 +41,10 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
 		return
 	}
+	if apiKey.BlocksDirectUsageLookup() {
+		h.errorResponse(c, http.StatusForbidden, "permission_error", "Direct API key usage lookup is disabled for this key. Please sign in via the dedicated downstream portal link.")
+		return
+	}
 	if h.cfg != nil && h.cfg.RunMode == config.RunModeSimple {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Billing information is not supported in simple mode")
 		return

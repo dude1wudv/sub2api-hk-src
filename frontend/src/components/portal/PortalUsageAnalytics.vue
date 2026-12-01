@@ -215,6 +215,9 @@ onBeforeUnmount(() => { requestSequence++ })
             <span v-if="stats" class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
               {{ tx('标准费用', 'Standard cost') }} <s>{{ money(stats.total_cost) }}</s>
             </span>
+            <span v-if="stats?.total_downstream_cost !== undefined" class="font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
+              {{ tx('下游账面', 'Downstream billed') }} <strong>{{ money(stats.total_downstream_cost) }}</strong>
+            </span>
           </div>
         </div>
 

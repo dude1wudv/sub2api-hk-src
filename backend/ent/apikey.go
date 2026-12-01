@@ -72,6 +72,22 @@ type APIKey struct {
 	Window1dStart *time.Time `json:"window_1d_start,omitempty"`
 	// Start time of the current 7d rate limit window
 	Window7dStart *time.Time `json:"window_7d_start,omitempty"`
+	// Whether dedicated downstream portal is enabled for this API key
+	DownstreamEnabled bool `json:"downstream_enabled,omitempty"`
+	// Unique random URL slug for downstream portal (/d/:slug)
+	DownstreamSlug *string `json:"downstream_slug,omitempty"`
+	// White-label title shown on downstream portal
+	DownstreamTitle string `json:"downstream_title,omitempty"`
+	// Username for downstream portal login
+	DownstreamUsername string `json:"downstream_username,omitempty"`
+	// Bcrypt password hash for downstream portal login
+	DownstreamPasswordHash string `json:"-"`
+	// Incremented to revoke existing downstream portal JWT sessions
+	DownstreamCredentialVersion int `json:"downstream_credential_version,omitempty"`
+	// Downstream billing rate multiplier relative to official total_cost
+	DownstreamRateMultiplier float64 `json:"downstream_rate_multiplier,omitempty"`
+	// Statistics start cutoff time for downstream portal
+	DownstreamSince *time.Time `json:"downstream_since,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the APIKeyQuery when eager-loading is set.
 	Edges        APIKeyEdges `json:"edges"`
@@ -162,13 +178,15 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case apikey.FieldRoutingGroupIds, apikey.FieldIPWhitelist, apikey.FieldIPBlacklist:
 			values[i] = new([]byte)
-		case apikey.FieldQuota, apikey.FieldQuotaUsed, apikey.FieldRateLimit5h, apikey.FieldRateLimit1d, apikey.FieldRateLimit7d, apikey.FieldUsage5h, apikey.FieldUsage1d, apikey.FieldUsage7d:
+		case apikey.FieldDownstreamEnabled:
+			values[i] = new(sql.NullBool)
+		case apikey.FieldQuota, apikey.FieldQuotaUsed, apikey.FieldRateLimit5h, apikey.FieldRateLimit1d, apikey.FieldRateLimit7d, apikey.FieldUsage5h, apikey.FieldUsage1d, apikey.FieldUsage7d, apikey.FieldDownstreamRateMultiplier:
 			values[i] = new(sql.NullFloat64)
-		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID, apikey.FieldConcurrencyLimit:
+		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID, apikey.FieldConcurrencyLimit, apikey.FieldDownstreamCredentialVersion:
 			values[i] = new(sql.NullInt64)
-		case apikey.FieldKey, apikey.FieldName, apikey.FieldAnthropicCacheTTLMode, apikey.FieldStatus:
+		case apikey.FieldKey, apikey.FieldName, apikey.FieldAnthropicCacheTTLMode, apikey.FieldStatus, apikey.FieldDownstreamSlug, apikey.FieldDownstreamTitle, apikey.FieldDownstreamUsername, apikey.FieldDownstreamPasswordHash:
 			values[i] = new(sql.NullString)
-		case apikey.FieldCreatedAt, apikey.FieldUpdatedAt, apikey.FieldDeletedAt, apikey.FieldLastUsedAt, apikey.FieldExpiresAt, apikey.FieldWindow5hStart, apikey.FieldWindow1dStart, apikey.FieldWindow7dStart:
+		case apikey.FieldCreatedAt, apikey.FieldUpdatedAt, apikey.FieldDeletedAt, apikey.FieldLastUsedAt, apikey.FieldExpiresAt, apikey.FieldWindow5hStart, apikey.FieldWindow1dStart, apikey.FieldWindow7dStart, apikey.FieldDownstreamSince:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -360,6 +378,56 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 				_m.Window7dStart = new(time.Time)
 				*_m.Window7dStart = value.Time
 			}
+		case apikey.FieldDownstreamEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_enabled", values[i])
+			} else if value.Valid {
+				_m.DownstreamEnabled = value.Bool
+			}
+		case apikey.FieldDownstreamSlug:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_slug", values[i])
+			} else if value.Valid {
+				_m.DownstreamSlug = new(string)
+				*_m.DownstreamSlug = value.String
+			}
+		case apikey.FieldDownstreamTitle:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_title", values[i])
+			} else if value.Valid {
+				_m.DownstreamTitle = value.String
+			}
+		case apikey.FieldDownstreamUsername:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_username", values[i])
+			} else if value.Valid {
+				_m.DownstreamUsername = value.String
+			}
+		case apikey.FieldDownstreamPasswordHash:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_password_hash", values[i])
+			} else if value.Valid {
+				_m.DownstreamPasswordHash = value.String
+			}
+		case apikey.FieldDownstreamCredentialVersion:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_credential_version", values[i])
+			} else if value.Valid {
+				_m.DownstreamCredentialVersion = int(value.Int64)
+			}
+		case apikey.FieldDownstreamRateMultiplier:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_rate_multiplier", values[i])
+			} else if value.Valid {
+				_m.DownstreamRateMultiplier = value.Float64
+			}
+		case apikey.FieldDownstreamSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field downstream_since", values[i])
+			} else if value.Valid {
+				_m.DownstreamSince = new(time.Time)
+				*_m.DownstreamSince = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -515,6 +583,33 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	if v := _m.Window7dStart; v != nil {
 		builder.WriteString("window_7d_start=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("downstream_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DownstreamEnabled))
+	builder.WriteString(", ")
+	if v := _m.DownstreamSlug; v != nil {
+		builder.WriteString("downstream_slug=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	builder.WriteString("downstream_title=")
+	builder.WriteString(_m.DownstreamTitle)
+	builder.WriteString(", ")
+	builder.WriteString("downstream_username=")
+	builder.WriteString(_m.DownstreamUsername)
+	builder.WriteString(", ")
+	builder.WriteString("downstream_password_hash=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("downstream_credential_version=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DownstreamCredentialVersion))
+	builder.WriteString(", ")
+	builder.WriteString("downstream_rate_multiplier=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DownstreamRateMultiplier))
+	builder.WriteString(", ")
+	if v := _m.DownstreamSince; v != nil {
+		builder.WriteString("downstream_since=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteByte(')')

@@ -494,6 +494,144 @@ func (_u *APIKeyUpdate) ClearWindow7dStart() *APIKeyUpdate {
 	return _u
 }
 
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (_u *APIKeyUpdate) SetDownstreamEnabled(v bool) *APIKeyUpdate {
+	_u.mutation.SetDownstreamEnabled(v)
+	return _u
+}
+
+// SetNillableDownstreamEnabled sets the "downstream_enabled" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamEnabled(v *bool) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamEnabled(*v)
+	}
+	return _u
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (_u *APIKeyUpdate) SetDownstreamSlug(v string) *APIKeyUpdate {
+	_u.mutation.SetDownstreamSlug(v)
+	return _u
+}
+
+// SetNillableDownstreamSlug sets the "downstream_slug" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamSlug(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamSlug(*v)
+	}
+	return _u
+}
+
+// ClearDownstreamSlug clears the value of the "downstream_slug" field.
+func (_u *APIKeyUpdate) ClearDownstreamSlug() *APIKeyUpdate {
+	_u.mutation.ClearDownstreamSlug()
+	return _u
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (_u *APIKeyUpdate) SetDownstreamTitle(v string) *APIKeyUpdate {
+	_u.mutation.SetDownstreamTitle(v)
+	return _u
+}
+
+// SetNillableDownstreamTitle sets the "downstream_title" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamTitle(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamTitle(*v)
+	}
+	return _u
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (_u *APIKeyUpdate) SetDownstreamUsername(v string) *APIKeyUpdate {
+	_u.mutation.SetDownstreamUsername(v)
+	return _u
+}
+
+// SetNillableDownstreamUsername sets the "downstream_username" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamUsername(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamUsername(*v)
+	}
+	return _u
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (_u *APIKeyUpdate) SetDownstreamPasswordHash(v string) *APIKeyUpdate {
+	_u.mutation.SetDownstreamPasswordHash(v)
+	return _u
+}
+
+// SetNillableDownstreamPasswordHash sets the "downstream_password_hash" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamPasswordHash(v *string) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (_u *APIKeyUpdate) SetDownstreamCredentialVersion(v int) *APIKeyUpdate {
+	_u.mutation.ResetDownstreamCredentialVersion()
+	_u.mutation.SetDownstreamCredentialVersion(v)
+	return _u
+}
+
+// SetNillableDownstreamCredentialVersion sets the "downstream_credential_version" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamCredentialVersion(v *int) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamCredentialVersion(*v)
+	}
+	return _u
+}
+
+// AddDownstreamCredentialVersion adds value to the "downstream_credential_version" field.
+func (_u *APIKeyUpdate) AddDownstreamCredentialVersion(v int) *APIKeyUpdate {
+	_u.mutation.AddDownstreamCredentialVersion(v)
+	return _u
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (_u *APIKeyUpdate) SetDownstreamRateMultiplier(v float64) *APIKeyUpdate {
+	_u.mutation.ResetDownstreamRateMultiplier()
+	_u.mutation.SetDownstreamRateMultiplier(v)
+	return _u
+}
+
+// SetNillableDownstreamRateMultiplier sets the "downstream_rate_multiplier" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamRateMultiplier(v *float64) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamRateMultiplier(*v)
+	}
+	return _u
+}
+
+// AddDownstreamRateMultiplier adds value to the "downstream_rate_multiplier" field.
+func (_u *APIKeyUpdate) AddDownstreamRateMultiplier(v float64) *APIKeyUpdate {
+	_u.mutation.AddDownstreamRateMultiplier(v)
+	return _u
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (_u *APIKeyUpdate) SetDownstreamSince(v time.Time) *APIKeyUpdate {
+	_u.mutation.SetDownstreamSince(v)
+	return _u
+}
+
+// SetNillableDownstreamSince sets the "downstream_since" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableDownstreamSince(v *time.Time) *APIKeyUpdate {
+	if v != nil {
+		_u.SetDownstreamSince(*v)
+	}
+	return _u
+}
+
+// ClearDownstreamSince clears the value of the "downstream_since" field.
+func (_u *APIKeyUpdate) ClearDownstreamSince() *APIKeyUpdate {
+	_u.mutation.ClearDownstreamSince()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdate) SetUser(v *User) *APIKeyUpdate {
 	return _u.SetUserID(v.ID)
@@ -734,6 +872,26 @@ func (_u *APIKeyUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "APIKey.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DownstreamSlug(); ok {
+		if err := apikey.DownstreamSlugValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_slug", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_slug": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DownstreamTitle(); ok {
+		if err := apikey.DownstreamTitleValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_title", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_title": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DownstreamUsername(); ok {
+		if err := apikey.DownstreamUsernameValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_username", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_username": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DownstreamPasswordHash(); ok {
+		if err := apikey.DownstreamPasswordHashValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_password_hash", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_password_hash": %w`, err)}
+		}
+	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "APIKey.user"`)
 	}
@@ -889,6 +1047,42 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.Window7dStartCleared() {
 		_spec.ClearField(apikey.FieldWindow7dStart, field.TypeTime)
+	}
+	if value, ok := _u.mutation.DownstreamEnabled(); ok {
+		_spec.SetField(apikey.FieldDownstreamEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.DownstreamSlug(); ok {
+		_spec.SetField(apikey.FieldDownstreamSlug, field.TypeString, value)
+	}
+	if _u.mutation.DownstreamSlugCleared() {
+		_spec.ClearField(apikey.FieldDownstreamSlug, field.TypeString)
+	}
+	if value, ok := _u.mutation.DownstreamTitle(); ok {
+		_spec.SetField(apikey.FieldDownstreamTitle, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DownstreamUsername(); ok {
+		_spec.SetField(apikey.FieldDownstreamUsername, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DownstreamPasswordHash(); ok {
+		_spec.SetField(apikey.FieldDownstreamPasswordHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DownstreamCredentialVersion(); ok {
+		_spec.SetField(apikey.FieldDownstreamCredentialVersion, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamCredentialVersion(); ok {
+		_spec.AddField(apikey.FieldDownstreamCredentialVersion, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DownstreamRateMultiplier(); ok {
+		_spec.SetField(apikey.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamRateMultiplier(); ok {
+		_spec.AddField(apikey.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.DownstreamSince(); ok {
+		_spec.SetField(apikey.FieldDownstreamSince, field.TypeTime, value)
+	}
+	if _u.mutation.DownstreamSinceCleared() {
+		_spec.ClearField(apikey.FieldDownstreamSince, field.TypeTime)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1607,6 +1801,144 @@ func (_u *APIKeyUpdateOne) ClearWindow7dStart() *APIKeyUpdateOne {
 	return _u
 }
 
+// SetDownstreamEnabled sets the "downstream_enabled" field.
+func (_u *APIKeyUpdateOne) SetDownstreamEnabled(v bool) *APIKeyUpdateOne {
+	_u.mutation.SetDownstreamEnabled(v)
+	return _u
+}
+
+// SetNillableDownstreamEnabled sets the "downstream_enabled" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamEnabled(v *bool) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamEnabled(*v)
+	}
+	return _u
+}
+
+// SetDownstreamSlug sets the "downstream_slug" field.
+func (_u *APIKeyUpdateOne) SetDownstreamSlug(v string) *APIKeyUpdateOne {
+	_u.mutation.SetDownstreamSlug(v)
+	return _u
+}
+
+// SetNillableDownstreamSlug sets the "downstream_slug" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamSlug(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamSlug(*v)
+	}
+	return _u
+}
+
+// ClearDownstreamSlug clears the value of the "downstream_slug" field.
+func (_u *APIKeyUpdateOne) ClearDownstreamSlug() *APIKeyUpdateOne {
+	_u.mutation.ClearDownstreamSlug()
+	return _u
+}
+
+// SetDownstreamTitle sets the "downstream_title" field.
+func (_u *APIKeyUpdateOne) SetDownstreamTitle(v string) *APIKeyUpdateOne {
+	_u.mutation.SetDownstreamTitle(v)
+	return _u
+}
+
+// SetNillableDownstreamTitle sets the "downstream_title" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamTitle(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamTitle(*v)
+	}
+	return _u
+}
+
+// SetDownstreamUsername sets the "downstream_username" field.
+func (_u *APIKeyUpdateOne) SetDownstreamUsername(v string) *APIKeyUpdateOne {
+	_u.mutation.SetDownstreamUsername(v)
+	return _u
+}
+
+// SetNillableDownstreamUsername sets the "downstream_username" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamUsername(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamUsername(*v)
+	}
+	return _u
+}
+
+// SetDownstreamPasswordHash sets the "downstream_password_hash" field.
+func (_u *APIKeyUpdateOne) SetDownstreamPasswordHash(v string) *APIKeyUpdateOne {
+	_u.mutation.SetDownstreamPasswordHash(v)
+	return _u
+}
+
+// SetNillableDownstreamPasswordHash sets the "downstream_password_hash" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamPasswordHash(v *string) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetDownstreamCredentialVersion sets the "downstream_credential_version" field.
+func (_u *APIKeyUpdateOne) SetDownstreamCredentialVersion(v int) *APIKeyUpdateOne {
+	_u.mutation.ResetDownstreamCredentialVersion()
+	_u.mutation.SetDownstreamCredentialVersion(v)
+	return _u
+}
+
+// SetNillableDownstreamCredentialVersion sets the "downstream_credential_version" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamCredentialVersion(v *int) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamCredentialVersion(*v)
+	}
+	return _u
+}
+
+// AddDownstreamCredentialVersion adds value to the "downstream_credential_version" field.
+func (_u *APIKeyUpdateOne) AddDownstreamCredentialVersion(v int) *APIKeyUpdateOne {
+	_u.mutation.AddDownstreamCredentialVersion(v)
+	return _u
+}
+
+// SetDownstreamRateMultiplier sets the "downstream_rate_multiplier" field.
+func (_u *APIKeyUpdateOne) SetDownstreamRateMultiplier(v float64) *APIKeyUpdateOne {
+	_u.mutation.ResetDownstreamRateMultiplier()
+	_u.mutation.SetDownstreamRateMultiplier(v)
+	return _u
+}
+
+// SetNillableDownstreamRateMultiplier sets the "downstream_rate_multiplier" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamRateMultiplier(v *float64) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamRateMultiplier(*v)
+	}
+	return _u
+}
+
+// AddDownstreamRateMultiplier adds value to the "downstream_rate_multiplier" field.
+func (_u *APIKeyUpdateOne) AddDownstreamRateMultiplier(v float64) *APIKeyUpdateOne {
+	_u.mutation.AddDownstreamRateMultiplier(v)
+	return _u
+}
+
+// SetDownstreamSince sets the "downstream_since" field.
+func (_u *APIKeyUpdateOne) SetDownstreamSince(v time.Time) *APIKeyUpdateOne {
+	_u.mutation.SetDownstreamSince(v)
+	return _u
+}
+
+// SetNillableDownstreamSince sets the "downstream_since" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableDownstreamSince(v *time.Time) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetDownstreamSince(*v)
+	}
+	return _u
+}
+
+// ClearDownstreamSince clears the value of the "downstream_since" field.
+func (_u *APIKeyUpdateOne) ClearDownstreamSince() *APIKeyUpdateOne {
+	_u.mutation.ClearDownstreamSince()
+	return _u
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_u *APIKeyUpdateOne) SetUser(v *User) *APIKeyUpdateOne {
 	return _u.SetUserID(v.ID)
@@ -1860,6 +2192,26 @@ func (_u *APIKeyUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "APIKey.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DownstreamSlug(); ok {
+		if err := apikey.DownstreamSlugValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_slug", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_slug": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DownstreamTitle(); ok {
+		if err := apikey.DownstreamTitleValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_title", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_title": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DownstreamUsername(); ok {
+		if err := apikey.DownstreamUsernameValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_username", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_username": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DownstreamPasswordHash(); ok {
+		if err := apikey.DownstreamPasswordHashValidator(v); err != nil {
+			return &ValidationError{Name: "downstream_password_hash", err: fmt.Errorf(`ent: validator failed for field "APIKey.downstream_password_hash": %w`, err)}
+		}
+	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "APIKey.user"`)
 	}
@@ -2032,6 +2384,42 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if _u.mutation.Window7dStartCleared() {
 		_spec.ClearField(apikey.FieldWindow7dStart, field.TypeTime)
+	}
+	if value, ok := _u.mutation.DownstreamEnabled(); ok {
+		_spec.SetField(apikey.FieldDownstreamEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.DownstreamSlug(); ok {
+		_spec.SetField(apikey.FieldDownstreamSlug, field.TypeString, value)
+	}
+	if _u.mutation.DownstreamSlugCleared() {
+		_spec.ClearField(apikey.FieldDownstreamSlug, field.TypeString)
+	}
+	if value, ok := _u.mutation.DownstreamTitle(); ok {
+		_spec.SetField(apikey.FieldDownstreamTitle, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DownstreamUsername(); ok {
+		_spec.SetField(apikey.FieldDownstreamUsername, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DownstreamPasswordHash(); ok {
+		_spec.SetField(apikey.FieldDownstreamPasswordHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.DownstreamCredentialVersion(); ok {
+		_spec.SetField(apikey.FieldDownstreamCredentialVersion, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamCredentialVersion(); ok {
+		_spec.AddField(apikey.FieldDownstreamCredentialVersion, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.DownstreamRateMultiplier(); ok {
+		_spec.SetField(apikey.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedDownstreamRateMultiplier(); ok {
+		_spec.AddField(apikey.FieldDownstreamRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.DownstreamSince(); ok {
+		_spec.SetField(apikey.FieldDownstreamSince, field.TypeTime, value)
+	}
+	if _u.mutation.DownstreamSinceCleared() {
+		_spec.ClearField(apikey.FieldDownstreamSince, field.TypeTime)
 	}
 	if _u.mutation.UserCleared() {
 		edge := &sqlgraph.EdgeSpec{

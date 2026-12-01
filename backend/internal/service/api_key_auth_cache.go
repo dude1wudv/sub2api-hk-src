@@ -29,6 +29,10 @@ type APIKeyAuthSnapshot struct {
 	RateLimit5h float64 `json:"rate_limit_5h"`
 	RateLimit1d float64 `json:"rate_limit_1d"`
 	RateLimit7d float64 `json:"rate_limit_7d"`
+
+	// Downstream portal billing flags
+	DownstreamEnabled        bool    `json:"downstream_enabled"`
+	DownstreamRateMultiplier float64 `json:"downstream_rate_multiplier"`
 }
 
 // APIKeyAuthUserSnapshot 用户快照

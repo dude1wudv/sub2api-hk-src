@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"math/rand/v2"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -787,6 +788,96 @@ func (s *OpsService) GetUserErrorRequestDetail(ctx context.Context, userID, id i
 		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
 	}
 	return ToUserErrorRequestDetail(detail), nil
+}
+
+// ListDownstreamErrorRequests returns sanitized error requests scoped strictly to one API key
+// and optionally bounded by downstreamSince.
+func (s *OpsService) ListDownstreamErrorRequests(ctx context.Context, apiKeyID int64, downstreamSince *time.Time, filter *OpsErrorLogFilter) (*DownstreamErrorRequestList, error) {
+	if s == nil || s.opsRepo == nil || apiKeyID <= 0 {
+		return &DownstreamErrorRequestList{Items: []*DownstreamErrorRequest{}, Page: 1, PageSize: 20}, nil
+	}
+	if filter == nil {
+		filter = &OpsErrorLogFilter{}
+	}
+	f := *filter
+	filter = &f
+	if downstreamSince != nil && (filter.StartTime == nil || filter.StartTime.Before(*downstreamSince)) {
+		sinceCopy := *downstreamSince
+		filter.StartTime = &sinceCopy
+	}
+	if filter.EndTime != nil && filter.StartTime != nil && !filter.EndTime.After(*filter.StartTime) {
+		page := filter.Page
+		if page <= 0 {
+			page = 1
+		}
+		pageSize := filter.PageSize
+		if pageSize <= 0 {
+			pageSize = 20
+		}
+		return &DownstreamErrorRequestList{Items: []*DownstreamErrorRequest{}, Total: 0, Page: page, PageSize: pageSize}, nil
+	}
+
+	keyID := apiKeyID
+	filter.APIKeyID = &keyID
+	filter.UserID = nil
+	filter.GroupID = nil
+	filter.AccountID = nil
+	filter.Platform = ""
+	filter.View = "all"
+	filter.ExcludeCountTokens = true
+	filter.ModelFuzzy = true
+	filter.DownstreamView = true
+	filter.Query = ""
+	filter.UserQuery = ""
+	filter.Owner = ""
+	filter.Source = ""
+	filter.Phase = ""
+	filter.IncludeRecoveredUpstream = false
+
+	list, err := s.opsRepo.ListErrorLogs(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*DownstreamErrorRequest, 0, len(list.Errors))
+	for _, e := range list.Errors {
+		if item := ToDownstreamErrorRequest(e); item != nil {
+			items = append(items, item)
+		}
+	}
+	return &DownstreamErrorRequestList{
+		Items:    items,
+		Total:    list.Total,
+		Page:     list.Page,
+		PageSize: list.PageSize,
+	}, nil
+}
+
+// GetDownstreamErrorRequestDetail returns a single sanitized error request detail strictly owned by apiKeyID
+// and on or after downstreamSince.
+func (s *OpsService) GetDownstreamErrorRequestDetail(ctx context.Context, apiKeyID int64, downstreamSince *time.Time, id int64) (*DownstreamErrorRequestDetail, error) {
+	if s == nil || s.opsRepo == nil {
+		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+	}
+	if id <= 0 || apiKeyID <= 0 {
+		return nil, infraerrors.BadRequest("OPS_ERROR_INVALID_ID", "invalid error id")
+	}
+	detail, err := s.opsRepo.GetErrorLogByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+		}
+		return nil, infraerrors.InternalServer("OPS_ERROR_LOAD_FAILED", "Failed to load ops error log").WithCause(err)
+	}
+	if detail == nil || detail.APIKeyID == nil || *detail.APIKeyID != apiKeyID {
+		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+	}
+	if detail.GatewayStatusCode != nil && *detail.GatewayStatusCode < http.StatusBadRequest && detail.Type != "cyber_policy" {
+		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+	}
+	if downstreamSince != nil && detail.CreatedAt.Before(*downstreamSince) {
+		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+	}
+	return ToDownstreamErrorRequestDetail(detail), nil
 }
 
 func (s *OpsService) UpdateErrorResolution(ctx context.Context, errorID int64, resolved bool, resolvedByUserID *int64) error {

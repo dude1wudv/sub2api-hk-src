@@ -23,11 +23,13 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 359
+	candidateMigrationCount         = 361
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 )
 
 var currentOnlineFollowupMigrations = []string{
+	"356_add_ops_error_logs_api_key_time_index_notx.sql",
+	"355_api_key_downstream_portal.sql",
 	"354_group_grok_moderation_refusal_price.sql",
 	"353_group_daily_reset_mode.sql",
 	"352_channel_monitor_v2_cache_outlier_filter.sql",
@@ -53,6 +55,8 @@ var currentOnlineFollowupMigrations = []string{
 }
 
 var postHKBaselineMigrations = []string{
+	"356_add_ops_error_logs_api_key_time_index_notx.sql",
+	"355_api_key_downstream_portal.sql",
 	"354_group_grok_moderation_refusal_price.sql",
 	"353_group_daily_reset_mode.sql",
 	"352_channel_monitor_v2_cache_outlier_filter.sql",
@@ -95,6 +99,8 @@ var currentReleaseMigrations = []string{
 }
 
 var candidateOnlyMigrations = []string{
+	"356_add_ops_error_logs_api_key_time_index_notx.sql",
+	"355_api_key_downstream_portal.sql",
 	"354_group_grok_moderation_refusal_price.sql",
 	"353_group_daily_reset_mode.sql",
 	"352_channel_monitor_v2_cache_outlier_filter.sql",
@@ -321,6 +327,8 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 	ctx := context.Background()
 	history := fstest.MapFS{}
 	followups := []string{
+		"356_add_ops_error_logs_api_key_time_index_notx.sql",
+		"355_api_key_downstream_portal.sql",
 		"354_group_grok_moderation_refusal_price.sql",
 		"353_group_daily_reset_mode.sql",
 		"352_channel_monitor_v2_cache_outlier_filter.sql",
