@@ -11,6 +11,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
@@ -147,9 +148,20 @@ func checkCharityAPIKeyAdmission(
 
 	clientIP := ip.GetSecurityClientIP(c, cfg != nil && cfg.TrustForwardedIPForAPIKeyACL())
 	supported := isCharityGatewayRequest(c.Request)
-	res, err := svc.AdmitRequest(c.Request.Context(), apiKey, clientIP, !supported || skipBilling || isCharityModelDiscovery(c.Request))
+	discovery := isCharityModelDiscovery(c.Request)
+	var validatedBody []byte
+	res, err := svc.AdmitRequest(c.Request.Context(), apiKey, clientIP, !supported || skipBilling || discovery, func() error {
+		if discovery {
+			return nil
+		}
+		var err error
+		validatedBody, err = validateCharityResponsesRequest(c, cfg)
+		return err
+	})
 	if err != nil {
-		abortCharityError(c, err, googleStyle)
+		if !c.IsAborted() {
+			abortCharityError(c, err, googleStyle)
+		}
 		return nil, true
 	}
 	if res == nil || !res.IsCharity {
@@ -166,6 +178,16 @@ func checkCharityAPIKeyAdmission(
 		abortCharityError(c, infraerrors.NotFound("CHARITY_ENDPOINT_UNAVAILABLE", "该接口暂未对公益 Key 开放"), googleStyle)
 		return nil, true
 	}
+	if validatedBody != nil {
+		requestmodel.ResetRequestBody(c.Request, validatedBody)
+		release := res.Release
+		res.Release = func() {
+			if release != nil {
+				release()
+			}
+			releaseRequestBodyAfterChain(c)
+		}
+	}
 
 	if res.Meta != nil {
 		meta := *res.Meta
@@ -178,6 +200,11 @@ func checkCharityAPIKeyAdmission(
 }
 
 func abortCharityError(c *gin.Context, err error, googleStyle bool) {
+	if errors.Is(err, errCharityResponsesOnly) || errors.Is(err, errCharityInvalidResponses) {
+		writeGatewayInvalidRequest(c, http.StatusBadRequest, infraerrors.Message(err))
+		c.Abort()
+		return
+	}
 	status := http.StatusTooManyRequests
 	code := "CHARITY_LIMIT_EXCEEDED"
 	msg := err.Error()

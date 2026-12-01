@@ -27,7 +27,7 @@ export function formatCountdown(totalSeconds: number): string {
 
 export function maskAPIKey(key: string): string {
   if (!key) return '暂未开放'
-  if (key.length <= 18) return key
+  if (key.length <= 20) return '••••••••'
   return `${key.slice(0, 14)}••••••••${key.slice(-6)}`
 }
 
@@ -38,30 +38,62 @@ export function computePercent(used: number, limit: number | null | undefined): 
 
 export type IntegrationClient = 'claude_code' | 'codex' | 'python' | 'curl' | 'cherry'
 
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
 export function buildIntegrationSnippet(
   client: IntegrationClient,
   origin: string,
   apiKey: string,
-  sampleModel: string
+  sampleModel: string,
+  responsesOnly = false
 ): string {
   const base = origin.replace(/\/+$/, '')
-  const key = apiKey || 'sk-free-请先复制上方今日公共Key'
-  const model = sampleModel || 'gpt-5.4'
+  const key = apiKey || 'YOUR_PUBLIC_KEY'
+  const model = sampleModel || 'YOUR_MODEL_ID'
+  const input = '你好'
 
   switch (client) {
     case 'claude_code':
+      if (responsesOnly) return '此分组需要支持 Responses API 的客户端，例如 Codex。'
       return [
         `export ANTHROPIC_BASE_URL="${base}"`,
         `export ANTHROPIC_AUTH_TOKEN="${key}"`,
         'claude'
       ].join('\n')
     case 'codex':
+      if (responsesOnly) {
+        return [
+          `export CHARITY_API_KEY=${shellQuote(key)}`,
+          `codex --model ${shellQuote(model)} \\`,
+          `  -c 'model_provider="charity"' \\`,
+          `  -c 'model_providers.charity.name="Charity API"' \\`,
+          `  -c ${shellQuote(`model_providers.charity.base_url=${JSON.stringify(`${base}/v1`)}`)} \\`,
+          `  -c 'model_providers.charity.env_key="CHARITY_API_KEY"' \\`,
+          `  -c 'model_providers.charity.wire_api="responses"' \\`,
+          `  -c 'model_providers.charity.requires_openai_auth=false' \\`,
+          `  -c 'model_providers.charity.supports_websockets=false'`
+        ].join('\n')
+      }
       return [
         `export OPENAI_BASE_URL="${base}/v1"`,
         `export OPENAI_API_KEY="${key}"`,
         'codex'
       ].join('\n')
     case 'python':
+      if (responsesOnly) {
+        return [
+          'from openai import OpenAI',
+          '',
+          `client = OpenAI(base_url=${JSON.stringify(`${base}/v1`)}, api_key=${JSON.stringify(key)})`,
+          'response = client.responses.create(',
+          `    model=${JSON.stringify(model)},`,
+          `    input=${JSON.stringify(input)},`,
+          ')',
+          'print(response.output_text)'
+        ].join('\n')
+      }
       return [
         'from openai import OpenAI',
         '',
@@ -77,6 +109,14 @@ export function buildIntegrationSnippet(
         'print(resp.choices[0].message.content)'
       ].join('\n')
     case 'curl':
+      if (responsesOnly) {
+        return [
+          `curl ${shellQuote(`${base}/v1/responses`)} \\`,
+          '  -H "Content-Type: application/json" \\',
+          `  -H ${shellQuote(`Authorization: Bearer ${key}`)} \\`,
+          `  -d ${shellQuote(JSON.stringify({ model, input }))}`
+        ].join('\n')
+      }
       return [
         `curl ${base}/v1/chat/completions \\`,
         '  -H "Content-Type: application/json" \\',
@@ -84,6 +124,16 @@ export function buildIntegrationSnippet(
         `  -d '{"model":"${model}","messages":[{"role":"user","content":"你好"}]}'`
       ].join('\n')
     case 'cherry':
+      if (responsesOnly) {
+        return [
+          `API 地址 (Base URL)：${base}/v1`,
+          `API 密钥 (Key)：${key}`,
+          `模型 ID：${model}`,
+          '接口协议：OpenAI Responses（POST /v1/responses）',
+          '请选用支持 OpenAI Responses 协议的客户端或供应商配置。',
+          '如果当前版本只有 Chat Completions 选项，请改用 Codex、Python 或 cURL。'
+        ].join('\n')
+      }
       return [
         `API 地址 (Base URL)：${base}/v1`,
         `Anthropic 协议地址：${base}`,

@@ -31,6 +31,8 @@ describe('charity-web utils', () => {
 
   it('masks public API keys safely', () => {
     expect(maskAPIKey('')).toBe('暂未开放')
+    expect(maskAPIKey('sk-free-example')).toBe('••••••••')
+    expect(maskAPIKey('sk-free-123456789012')).toBe('••••••••')
     const key = ['sk-free', '123456', 'example', '567890'].join('-')
     expect(maskAPIKey(key)).toBe('sk-free-123456••••••••567890')
   })
@@ -49,5 +51,49 @@ describe('charity-web utils', () => {
     const codexSnippet = buildIntegrationSnippet('codex', 'https://free.xjtu.shop', 'sk-free-xyz', 'gpt-5.4')
     expect(codexSnippet).toContain('OPENAI_BASE_URL="https://free.xjtu.shop/v1"')
     expect(codexSnippet).toContain('OPENAI_API_KEY="sk-free-xyz"')
+  })
+
+  it('uses placeholder credentials and a model placeholder for an unconfirmed guide', () => {
+    const snippet = buildIntegrationSnippet('curl', 'https://charity.example/', '', '', true)
+    expect(snippet).toContain('Authorization: Bearer YOUR_PUBLIC_KEY')
+    expect(snippet).toContain('"model":"YOUR_MODEL_ID"')
+  })
+
+  it('generates Responses requests and keeps Chat Completions as the default', () => {
+    const origin = 'https://charity.example/'
+    const key = 'sk-free-example'
+    const model = 'test-model'
+    const curl = buildIntegrationSnippet('curl', origin, key, model, true)
+    expect(curl).toContain('https://charity.example/v1/responses')
+    expect(curl).toContain('Authorization: Bearer sk-free-example')
+    expect(curl).toContain('{"model":"test-model","input":"你好"}')
+    expect(curl).not.toContain('"messages"')
+
+    const python = buildIntegrationSnippet('python', origin, key, model, true)
+    expect(python).toContain('base_url="https://charity.example/v1"')
+    expect(python).toContain('client.responses.create(')
+    expect(python).toContain('input="你好"')
+    expect(python).toContain('print(response.output_text)')
+    expect(buildIntegrationSnippet('python', origin, key, model)).toContain('client.chat.completions.create(')
+    expect(buildIntegrationSnippet('curl', origin, key, model, false)).toContain('/v1/chat/completions')
+  })
+
+  it('configures Responses clients without offering an Anthropic endpoint', () => {
+    const origin = 'https://charity.example'
+    const key = 'sk-free-example'
+    const model = 'test-model'
+    const codex = buildIntegrationSnippet('codex', origin, key, model, true)
+    expect(codex).toContain("export CHARITY_API_KEY='sk-free-example'")
+    expect(codex).toContain("codex --model 'test-model'")
+    expect(codex).toContain('model_provider="charity"')
+    expect(codex).toContain('model_providers.charity.base_url="https://charity.example/v1"')
+    expect(codex).toContain('model_providers.charity.env_key="CHARITY_API_KEY"')
+    expect(codex).toContain('model_providers.charity.wire_api="responses"')
+    expect(codex).toContain('model_providers.charity.supports_websockets=false')
+
+    const cherry = buildIntegrationSnippet('cherry', origin, key, model, true)
+    expect(cherry).toContain('POST /v1/responses')
+    expect(cherry).not.toContain('Anthropic')
+    expect(buildIntegrationSnippet('claude_code', origin, key, model, true)).not.toContain(key)
   })
 })

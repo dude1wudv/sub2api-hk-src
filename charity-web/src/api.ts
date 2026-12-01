@@ -18,6 +18,7 @@ export interface CharityPublicGroup {
   name: string
   description: string
   platform: string
+  responses_only?: boolean
   enabled: boolean
   daily_limit_usd: number | null
   used_today_usd: number

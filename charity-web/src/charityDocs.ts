@@ -1,4 +1,5 @@
 import type { DocsPage } from '@docs/types'
+import { buildIntegrationSnippet } from './utils'
 
 export const legacySections = {
   scope: 'quick-start#scope',
@@ -14,6 +15,18 @@ const publicKey = 'YOUR_PUBLIC_KEY'
 const modelId = 'YOUR_MODEL_ID'
 const chooseModel = '将 YOUR_MODEL_ID 替换为同一个公共 Key 查到的模型 ID，并确认该模型支持此接口。'
 
+export const publicKeyInstructions = [
+  '公共 Key 仅用于公益和技术学习。请合理使用共享额度，避免恶意并发和自动化刷量。',
+  '按所选分组支持的协议接入，并使用该组公共 Key 查询 GET /v1/models，确认模型 ID。',
+  '公共 Key 可能轮换。收到 401 时，请回公益首页检查并复制当前 Key。'
+]
+
+export const responsesOnlyInstructions =
+  '标为「仅 Responses」的分组请使用 POST /v1/responses，并选用 Codex 或支持 OpenAI Responses 的 SDK／客户端。'
+
+export const responsesRequestInstructions =
+  '正文填写 model 和 input。函数工具把 name、description 和 parameters 写在 tools 的条目内。工具执行后，把结果作为 function_call_output 传回，并使用对应的 call_id。'
+
 export function createCharityDocs(origin: string): DocsPage[] {
   return [
     {
@@ -28,17 +41,18 @@ export function createCharityDocs(origin: string): DocsPage[] {
           title: '获取公共 Key 并查询模型',
           endpoint: { method: 'GET', path: '/v1/models', auth: 'apiKey' },
           paragraphs: [
-            '在公益首页选择可用分组，复制当天的公共 Key。将示例中的 YOUR_PUBLIC_KEY 替换为该 Key，再运行下面的命令。',
-            '从返回的 data 列表中复制模型的 id，填入后续示例的 YOUR_MODEL_ID。换了分组和公共 Key，就重新查询模型并核对接口支持情况。'
+            '在公益首页选择可用分组，阅读并确认使用说明后即可复制公共 Key。将示例中的 YOUR_PUBLIC_KEY 替换为该 Key，再运行下面的命令。',
+            '从返回的 data 列表中复制模型的 id，填入后续示例的 YOUR_MODEL_ID。换了分组和公共 Key，就重新查询模型并核对接口支持情况。',
+            ...publicKeyInstructions
           ],
-          note: '收到 401 时，回首页检查公共 Key 是否已轮换。',
           examples: {
             curl: `curl "${origin}/v1/models" \\
   -H "Authorization: Bearer ${publicKey}"`
           },
           links: [
             { label: '选择公益分组', href: '/#groups' },
-            { label: '发送第一条聊天请求', page: 'chat-completions' }
+            { label: 'Chat Completions 示例', page: 'chat-completions' },
+            { label: 'Responses 示例', page: 'responses' }
           ]
         },
         {
@@ -63,6 +77,7 @@ export function createCharityDocs(origin: string): DocsPage[] {
           title: '发送聊天请求',
           endpoint: { method: 'POST', path: '/v1/chat/completions', auth: 'apiKey' },
           paragraphs: [chooseModel],
+          note: responsesOnlyInstructions,
           examples: {
             curl: `curl "${origin}/v1/chat/completions" \\
   -H "Authorization: Bearer ${publicKey}" \\
@@ -82,12 +97,21 @@ export function createCharityDocs(origin: string): DocsPage[] {
           id: 'responses',
           title: '发送 Responses 请求',
           endpoint: { method: 'POST', path: '/v1/responses', auth: 'apiKey' },
-          paragraphs: [chooseModel],
+          paragraphs: [chooseModel, responsesOnlyInstructions, responsesRequestInstructions],
           examples: {
-            curl: `curl "${origin}/v1/responses" \\
-  -H "Authorization: Bearer ${publicKey}" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model":"${modelId}","input":"用一句话介绍你自己"}'`
+            curl: buildIntegrationSnippet('curl', origin, publicKey, modelId, true),
+            python: buildIntegrationSnippet('python', origin, publicKey, modelId, true)
+          }
+        },
+        {
+          id: 'codex',
+          title: '用 Codex CLI 接入',
+          paragraphs: [
+            '将 YOUR_PUBLIC_KEY 和 YOUR_MODEL_ID 替换为该分组的公共 Key 和可用模型 ID，再在 Bash 等兼容的终端运行。',
+            '命令为本次启动指定 Responses 供应商，并通过 HTTP 请求接收流式响应。使用 Cherry Studio 等其他客户端时，请选择支持 OpenAI Responses 的供应商配置。'
+          ],
+          examples: {
+            shell: buildIntegrationSnippet('codex', origin, publicKey, modelId, true)
           }
         }
       ]
@@ -200,7 +224,7 @@ export function createCharityDocs(origin: string): DocsPage[] {
             '收到 401 时，检查 Key 是否为当天首页显示的公共 Key。',
             '收到 403 或其他 429 时，按错误提示查看首页的分组、并发和 IP 状态。',
             '在公益首页获取或检查当天的公共 Key。公益入口不开放创建、列出或管理公共 Key 的 API，也不开放管理员路由。',
-            '请使用文档列出的单次 HTTP 请求。异步任务、实时流式通道和 WebSocket 的可用性不在公益服务承诺范围内。'
+            '请使用文档列出的 HTTP 接入方式。异步任务、实时 API 和 WebSocket 通道的可用性不在公益服务承诺范围内。'
           ],
           links: [{ label: '查询当前 Key 的模型', page: 'quick-start', hash: 'quickstart' }]
         }

@@ -315,13 +315,13 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 	deepseekKey := &APIKey{ID: deepseekKeyID, UserID: 999, GroupID: &deepseekGID, Key: "sk-free-deepseek", Status: StatusAPIKeyActive}
 
 	// Claude 组应因单组子上限返回 429
-	_, err := svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.1", false)
+	_, err := svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.1", false, nil)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
 	require.Contains(t, infraerrors.Message(err), "「DeepSeek 公益组」")
 	require.Contains(t, infraerrors.Message(err), "https://free.xjtu.shop/#groups")
 
 	// DeepSeek 组未设独立子上限，应正常放行并共享剩余 $50 总池
-	res, err := svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.1", false)
+	res, err := svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.1", false, nil)
 	require.NoError(t, err)
 	require.True(t, res.IsCharity)
 	require.NotNil(t, res.Meta)
@@ -334,39 +334,39 @@ func TestCharityAdmitRequest_PoolAndPerGroupSubCaps(t *testing.T) {
 		UsageDate: "2026-11-28", GroupID: deepseekGID, TotalCostUSD: 50.0, RequestCount: 1,
 	})
 	svc.RecordBilledUsage(context.Background(), "2026-11-28", deepseekGID, "10.0.0.1", 50.0)
-	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
 	require.NotContains(t, infraerrors.Message(err), "仍有日额度")
 
 	// 总池仍然用满，Claude 按自己的额度继续接收请求。
 	repo.daily["2026-11-28"][0].TotalCostUSD = 40
 	repo.daily["2026-11-28"][1].TotalCostUSD = 60
-	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
 	require.Contains(t, infraerrors.Message(err), "「Claude 公益组」")
 	require.Contains(t, infraerrors.Message(err), "2026-11-29 00:00 (UTC+08:00)")
-	res, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false)
+	res, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false, nil)
 	require.NoError(t, err)
 	res.Release()
 
 	repo.settings.PerIPDailyLimitUSD = 5
 	repo.ipDaily["2026-11-28|10.0.0.2"] = &CharityIPDailyUsage{TotalCostUSD: 5}
 	svc.InvalidateSnapshot()
-	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
 	require.Contains(t, infraerrors.Message(err), "当前网络也已达到")
 	require.NotContains(t, infraerrors.Message(err), "仍有日额度")
 
 	// Claude 的消费继续计入总池，共享组停止，Claude 也在达到自己的上限后停止。
 	repo.daily["2026-11-28"][0].TotalCostUSD = 50
-	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false)
+	_, err = svc.AdmitRequest(context.Background(), deepseekKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
-	_, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false)
+	_, err = svc.AdmitRequest(context.Background(), claudeKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
 
 	// 昨日旧轮换 Key 应返回 ErrCharityKeyRotated
 	oldKey := &APIKey{ID: 888, UserID: 999, GroupID: &deepseekGID, Key: "sk-free-old", Status: StatusAPIKeyExpired}
-	_, err = svc.AdmitRequest(context.Background(), oldKey, "10.0.0.2", false)
+	_, err = svc.AdmitRequest(context.Background(), oldKey, "10.0.0.2", false, nil)
 	require.ErrorIs(t, err, ErrCharityKeyRotated)
 }
 
@@ -391,20 +391,20 @@ func TestCharityAdmitRequest_ConcurrencyAndIPLimits(t *testing.T) {
 	}
 	key := &APIKey{ID: kid, UserID: 999, GroupID: &gid, Key: "sk-free-test", Status: StatusAPIKeyActive}
 
-	r1, err := svc.AdmitRequest(context.Background(), key, "1.2.3.4", false)
+	r1, err := svc.AdmitRequest(context.Background(), key, "1.2.3.4", false, nil)
 	require.NoError(t, err)
 
 	// 同 IP 并发上限 1 → 第二并发立即被拒绝
-	_, err = svc.AdmitRequest(context.Background(), key, "1.2.3.4", false)
+	_, err = svc.AdmitRequest(context.Background(), key, "1.2.3.4", false, nil)
 	require.ErrorIs(t, err, ErrCharityConcurrencyExceeded)
 
 	// 释放后再次请求成功，但消耗第 2 次 RPM（注意上面拒绝前已计入 RPM）
 	r1.Release()
-	_, err = svc.AdmitRequest(context.Background(), key, "1.2.3.4", false)
+	_, err = svc.AdmitRequest(context.Background(), key, "1.2.3.4", false, nil)
 	require.ErrorIs(t, err, ErrCharityIPRPMExceeded)
 
 	// 换另一 IP 可正常请求
-	r2, err := svc.AdmitRequest(context.Background(), key, "5.6.7.8", false)
+	r2, err := svc.AdmitRequest(context.Background(), key, "5.6.7.8", false, nil)
 	require.NoError(t, err)
 	r2.Release()
 }
@@ -423,20 +423,20 @@ func TestCharityAdmitRequest_UsesPersistedDailyUsage(t *testing.T) {
 	cache.ipCosts[date+"|"+ip] = 0
 
 	repo.daily[date] = []CharityGroupDailyUsage{{GroupID: groupID, TotalCostUSD: 50}}
-	_, err := svc.AdmitRequest(context.Background(), key, ip, false)
+	_, err := svc.AdmitRequest(context.Background(), key, ip, false, nil)
 	require.ErrorIs(t, err, ErrCharityGroupLimitExhausted)
 
 	repo.groups[1].DailyLimitUSD = nil
 	svc.InvalidateSnapshot()
 	repo.daily[date] = []CharityGroupDailyUsage{{GroupID: groupID, TotalCostUSD: 100}}
-	_, err = svc.AdmitRequest(context.Background(), key, ip, false)
+	_, err = svc.AdmitRequest(context.Background(), key, ip, false, nil)
 	require.ErrorIs(t, err, ErrCharityDailyBudgetExhausted)
 
 	repo.daily[date] = nil
 	repo.settings.PerIPDailyLimitUSD = 5
 	repo.ipDaily[date+"|"+ip] = &CharityIPDailyUsage{TotalCostUSD: 5}
 	svc.InvalidateSnapshot()
-	_, err = svc.AdmitRequest(context.Background(), key, ip, false)
+	_, err = svc.AdmitRequest(context.Background(), key, ip, false, nil)
 	require.ErrorIs(t, err, ErrCharityIPDailyLimitExhausted)
 }
 
@@ -468,7 +468,7 @@ func TestCharityAdmitRequest_LimitChecksUnavailable(t *testing.T) {
 			repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, ActiveAPIKeyID: &keyID, GroupStatus: StatusActive}
 			svc := NewCharityService(repo, cache, nil, nil, nil, nil, nil, nil, nil)
 			key := &APIKey{ID: keyID, UserID: 999, GroupID: &groupID, Key: "sk-free-test"}
-			_, err := svc.AdmitRequest(context.Background(), key, "10.0.0.1", false)
+			_, err := svc.AdmitRequest(context.Background(), key, "10.0.0.1", false, nil)
 			require.Equal(t, http.StatusServiceUnavailable, infraerrors.Code(err))
 			require.Equal(t, tt.reason, infraerrors.Reason(err))
 		})
@@ -481,13 +481,13 @@ func TestCharityAdmitRequest_ConfiguredLimitsRequireCache(t *testing.T) {
 	repo.groups[1] = &CharityGroup{ID: 1, GroupID: groupID, Enabled: true, ActiveAPIKeyID: &keyID, GroupStatus: StatusActive}
 	svc := NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil)
 	key := &APIKey{ID: keyID, UserID: 999, GroupID: &groupID, Key: "sk-free-test"}
-	_, err := svc.AdmitRequest(context.Background(), key, "10.0.0.1", false)
+	_, err := svc.AdmitRequest(context.Background(), key, "10.0.0.1", false, nil)
 	require.Equal(t, "CHARITY_CONCURRENCY_CHECK_FAILED", infraerrors.Reason(err))
 
 	repo.settings.MaxConcurrency = 0
 	repo.settings.PerIPRPMLimit = 1
 	svc.InvalidateSnapshot()
-	_, err = svc.AdmitRequest(context.Background(), key, "10.0.0.1", false)
+	_, err = svc.AdmitRequest(context.Background(), key, "10.0.0.1", false, nil)
 	require.Equal(t, "CHARITY_RATE_CHECK_FAILED", infraerrors.Reason(err))
 }
 
