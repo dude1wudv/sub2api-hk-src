@@ -335,6 +335,7 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 	ctx := context.Background()
 	history := fstest.MapFS{}
 	followups := []string{
+		charityAccountsMigration,
 		charityResponsesOnlyMigration,
 		"356_add_ops_error_logs_api_key_time_index_notx.sql",
 		"355_api_key_downstream_portal.sql",

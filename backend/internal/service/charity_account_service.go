@@ -324,7 +324,7 @@ func (s *CharityService) ListAdminAccounts(ctx context.Context, filter CharityAc
 		}
 	}
 	for i := range items {
-		items[i].CharityAccountLimits = items[i].CharityAccount.limits(settings)
+		items[i].CharityAccountLimits = items[i].limits(settings)
 		items[i].UsedTodayUSD = roundUSD(items[i].UsedTodayUSD)
 	}
 	return &CharityAdminAccountListResult{Items: items, Total: total, Page: filter.Page, PageSize: filter.PageSize}, nil

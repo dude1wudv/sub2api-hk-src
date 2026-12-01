@@ -21,6 +21,8 @@ func TestCharityAccountStorage(t *testing.T) {
 	t.Cleanup(func() {
 		_, err := repo.UpdateSettings(ctx, settings)
 		require.NoError(t, err)
+		_, err = integrationDB.ExecContext(ctx, `UPDATE charity_pool_settings SET updated_at = $1 WHERE id = 1`, settings.UpdatedAt)
+		require.NoError(t, err)
 	})
 	enabled := *settings
 	enabled.Enabled = true
@@ -36,8 +38,22 @@ func TestCharityAccountStorage(t *testing.T) {
 	unique := time.Now().UnixNano()
 	label := fmt.Sprintf("charity-storage-%d", unique)
 	user := mustCreateUser(t, integrationEntClient, &service.User{Email: label + "@example.test"})
+	t.Cleanup(func() {
+		// Deleting the fixture user also deletes all current and expired fixture API keys.
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, user.ID)
+		require.NoError(t, err)
+	})
 	group := mustCreateGroup(t, integrationEntClient, &service.Group{Name: label})
+	t.Cleanup(func() {
+		// Group deletion cascades to its charity enrollment and remaining key bindings.
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM groups WHERE id = $1`, group.ID)
+		require.NoError(t, err)
+	})
 	disabledGroup := mustCreateGroup(t, integrationEntClient, &service.Group{Name: label + "-disabled"})
+	t.Cleanup(func() {
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM groups WHERE id = $1`, disabledGroup.ID)
+		require.NoError(t, err)
+	})
 	enrollment, err := repo.CreateGroup(ctx, &service.CharityGroup{GroupID: group.ID, Enabled: true})
 	require.NoError(t, err)
 	_, err = repo.CreateGroup(ctx, &service.CharityGroup{GroupID: disabledGroup.ID})
@@ -46,6 +62,13 @@ func TestCharityAccountStorage(t *testing.T) {
 	profile := service.CharityGitHubProfile{UserID: unique, Login: label, Email: "github-" + user.Email, CreatedAt: time.Now().AddDate(-1, 0, 0).Truncate(time.Second)}
 	account, err := repo.UpsertAccount(ctx, profile, "192.0.2.18")
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		// The ledger references the account without ON DELETE CASCADE.
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM charity_daily_account_usage WHERE charity_account_id = $1`, account.ID)
+		require.NoError(t, err)
+		_, err = integrationDB.ExecContext(ctx, `DELETE FROM charity_accounts WHERE id = $1`, account.ID)
+		require.NoError(t, err)
+	})
 	require.False(t, account.CreatedAt.IsZero())
 	require.True(t, account.GitHubCreatedAt.Equal(profile.CreatedAt))
 	profile.Login += "-renamed"

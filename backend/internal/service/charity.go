@@ -85,18 +85,18 @@ type CharityPoolSettings struct {
 
 // CharityGroup 对应 charity_groups 中的一条公益分组配置。
 type CharityGroup struct {
-	ID              int64      `json:"id"`
-	GroupID         int64      `json:"group_id"`
-	DisplayName     string     `json:"display_name"`
-	Description     string     `json:"description"`
-	Enabled         bool       `json:"enabled"`
-	ResponsesOnly   bool       `json:"responses_only"`
-	DailyLimitUSD   *float64   `json:"daily_limit_usd"` // nil 或 <= 0 表示不设单独子上限，使用共享总池
-	MaxConcurrency  int        `json:"max_concurrency"`
-	SortOrder       int        `json:"sort_order"`
-	IssuedKeyCount  int64      `json:"issued_key_count"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID             int64     `json:"id"`
+	GroupID        int64     `json:"group_id"`
+	DisplayName    string    `json:"display_name"`
+	Description    string    `json:"description"`
+	Enabled        bool      `json:"enabled"`
+	ResponsesOnly  bool      `json:"responses_only"`
+	DailyLimitUSD  *float64  `json:"daily_limit_usd"` // nil 或 <= 0 表示不设单独子上限，使用共享总池
+	MaxConcurrency int       `json:"max_concurrency"`
+	SortOrder      int       `json:"sort_order"`
+	IssuedKeyCount int64     `json:"issued_key_count"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 
 	// 关联底层分组摘要
 	GroupName          string `json:"group_name"`

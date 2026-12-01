@@ -84,7 +84,7 @@ func (r *charityRepository) ListAccounts(ctx context.Context, filter service.Cha
 	if err != nil {
 		return nil, 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	var total int64
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM charity_accounts `+filterSQL, filter.Status, search, pattern).Scan(&total); err != nil {
@@ -121,7 +121,7 @@ func (r *charityRepository) ListAccounts(ctx context.Context, filter service.Cha
 	if err != nil {
 		return nil, 0, fmt.Errorf("list charity accounts: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var item service.CharityAdminAccountItem
@@ -213,7 +213,7 @@ func (r *charityRepository) ListAccountKeys(ctx context.Context, accountID int64
 	if err != nil {
 		return nil, fmt.Errorf("list charity account keys: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	keys := make([]service.CharityAccountKey, 0)
 	for rows.Next() {
@@ -321,7 +321,7 @@ func (r *charityRepository) IssueAccountKey(ctx context.Context, accountID, grou
 	if err != nil {
 		return nil, "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	enabled, err := lockCharityKeySettings(ctx, tx)
 	if err != nil {
@@ -411,7 +411,7 @@ func expireCharityAccountKeys(ctx context.Context, tx *sql.Tx, predicate string,
 	if err != nil {
 		return nil, fmt.Errorf("expire charity account keys: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	keys := make([]string, 0)
 	for rows.Next() {
@@ -429,7 +429,7 @@ func (r *charityRepository) RevokeAccountKeys(ctx context.Context, accountID int
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := lockCharityKeySettings(ctx, tx); err != nil {
 		return nil, err
@@ -452,7 +452,7 @@ func (r *charityRepository) RemoveGroupWithKeys(ctx context.Context, charityGrou
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := lockCharityKeySettings(ctx, tx); err != nil {
 		return nil, err

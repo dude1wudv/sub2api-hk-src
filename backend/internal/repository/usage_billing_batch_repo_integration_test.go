@@ -204,15 +204,29 @@ func TestUsageBillingRepositoryApplyBatch_CharityAccountLedger(t *testing.T) {
 	client := testEntClient(t)
 	repo := NewUsageBillingRepository(client, integrationDB)
 	fixture := newBatchBillingFixture(t, client, 10)
-	group := mustCreateGroup(t, client, &service.Group{Name: "charity-usage-" + uuid.NewString()})
+	groupIDs := make([]int64, 2)
+	for i := range groupIDs {
+		group := mustCreateGroup(t, client, &service.Group{Name: "charity-usage-" + uuid.NewString()})
+		t.Cleanup(func() {
+			_, err := integrationDB.ExecContext(ctx, `DELETE FROM groups WHERE id = $1`, group.ID)
+			require.NoError(t, err)
+		})
+		groupIDs[i] = group.ID
+	}
 	var charityAccountID int64
 	require.NoError(t, integrationDB.QueryRowContext(ctx, `
 		INSERT INTO charity_accounts (github_user_id, github_login, github_created_at)
 		VALUES ($1, $2, NOW()) RETURNING id`, time.Now().UnixNano(), "test-"+uuid.NewString()).Scan(&charityAccountID))
+	t.Cleanup(func() {
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM charity_daily_account_usage WHERE charity_account_id = $1`, charityAccountID)
+		require.NoError(t, err)
+		_, err = integrationDB.ExecContext(ctx, `DELETE FROM charity_accounts WHERE id = $1`, charityAccountID)
+		require.NoError(t, err)
+	})
 	const usageDate = "2026-12-01"
 	cmds := fixture.commands(uuid.NewString(), []batchBillingStep{{key: 'A', account: 'P'}, {key: 'B', account: 'Q'}})
-	for _, cmd := range cmds {
-		cmd.CharityGroupID = group.ID
+	for i, cmd := range cmds {
+		cmd.CharityGroupID = groupIDs[i]
 		cmd.CharityAccountID = charityAccountID
 		cmd.CharityUsageDate = usageDate
 		cmd.CharityCostUSD = 0.25
