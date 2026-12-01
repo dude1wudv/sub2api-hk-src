@@ -6,7 +6,7 @@
         <div>
           <h1>{{ overview?.site_title || 'XJTU Free AI' }}</h1>
           <p class="brand-sub">
-            无需登录 · 复制分组公共 Key 即可接入
+            无需登录 · 阅读使用说明后获取公共 Key
           </p>
         </div>
       </div>
@@ -129,6 +129,7 @@
           </div>
           <div class="badges">
             <span class="pill">{{ group.platform }}</span>
+            <span v-if="group.responses_only" class="pill">仅 Responses</span>
             <span class="pill mode-pill" :class="{ independent: group.daily_limit_usd }">
               {{ group.daily_limit_usd ? '独立额度' : '共享总池' }}
             </span>
@@ -187,7 +188,7 @@
         <div class="key-box">
           <div class="key-line">
             <code class="key-value">
-              {{ revealedKeys[group.id] ? group.public_api_key || '暂未开放' : maskAPIKey(group.public_api_key) }}
+              {{ isKeyRevealed(group) ? group.public_api_key : maskAPIKey(group.public_api_key) }}
             </code>
           </div>
           <div class="key-actions">
@@ -195,7 +196,7 @@
               type="button"
               class="btn btn-primary btn-sm"
               :disabled="!canUseGroup(group)"
-              @click="copyValue(group.public_api_key, `已复制「${group.name}」今日公共 Key`)"
+              @click="requestKeyAction(group, 'copy')"
             >
               复制今日 Key
             </button>
@@ -203,17 +204,17 @@
               type="button"
               class="btn btn-sm"
               :disabled="!group.public_api_key"
-              @click="toggleReveal(group.id)"
+              @click="requestKeyAction(group, 'reveal')"
             >
-              {{ revealedKeys[group.id] ? '隐藏' : '显示完整 Key' }}
+              {{ isKeyRevealed(group) ? '隐藏' : '显示完整 Key' }}
             </button>
             <button
               type="button"
               class="btn btn-sm"
               :disabled="!canUseGroup(group)"
-              @click="selectGroupForGuide(group)"
+              @click="requestKeyAction(group, 'guide')"
             >
-              {{ selectedGroupId === group.id ? '已选为接入示例' : '填入接入指南' }}
+              {{ selectedGroupId === group.id && hasReadKeyInstructions(group) ? '已选为接入示例' : '填入接入指南' }}
             </button>
           </div>
         </div>
@@ -351,14 +352,22 @@
     </div>
 
     <section v-if="activeGroup" class="card panel">
+      <p v-if="activeGroup.responses_only" class="panel-sub">
+        {{ responsesOnlyInstructions }}
+        <a href="/docs?page=responses#responses">查看 Responses 文档</a>
+      </p>
+      <p v-if="!hasReadKeyInstructions(activeGroup)" class="panel-sub">
+        示例使用占位符。确认阅读后，此处会填入当前分组的公共 Key。
+      </p>
       <div class="tabs">
         <button
-          v-for="tab in clientTabs"
+          v-for="tab in availableClientTabs"
           :key="tab.id"
           type="button"
           class="tab"
           :class="{ active: activeClient === tab.id }"
-          @click="activeClient = tab.id"
+          :aria-pressed="activeClient === tab.id"
+          @click="selectedClient = tab.id"
         >
           {{ tab.label }}
         </button>
@@ -383,13 +392,67 @@
       本站仅用于公益与技术学习交流 · 请合理使用，避免恶意并发与自动化刷量
     </footer>
 
-    <div v-if="toastMessage" class="toast">{{ toastMessage }}</div>
+    <dialog
+      ref="keyInstructionsDialog"
+      class="card panel key-instructions"
+      aria-labelledby="key-instructions-title"
+      @cancel.prevent="dismissKeyInstructions"
+    >
+      <h3 id="key-instructions-title" tabindex="-1" autofocus>公共 Key 使用说明</h3>
+      <p class="panel-sub">{{ pendingGroup?.name }}</p>
+      <ul>
+        <li v-for="instruction in publicKeyInstructions" :key="instruction">{{ instruction }}</li>
+        <template v-if="pendingGroup?.responses_only">
+          <li>{{ responsesOnlyInstructions }}</li>
+          <li>{{ responsesRequestInstructions }}</li>
+        </template>
+      </ul>
+      <p class="instruction-links">
+        <a href="/docs?page=quick-start#quickstart" target="_blank" rel="noopener">完整使用文档（新标签页）</a>
+        <a
+          v-if="pendingGroup?.responses_only"
+          href="/docs?page=responses#responses"
+          target="_blank"
+          rel="noopener"
+        >Responses 示例（新标签页）</a>
+        <a
+          v-else-if="pendingGroup?.platform === 'anthropic'"
+          href="/docs?page=protocols#anthropic-messages"
+          target="_blank"
+          rel="noopener"
+        >Anthropic Messages 示例（新标签页）</a>
+        <a
+          v-else-if="pendingGroup?.platform === 'openai'"
+          href="/docs?page=chat-completions#chat"
+          target="_blank"
+          rel="noopener"
+        >Chat Completions 示例（新标签页）</a>
+      </p>
+      <label class="read-confirmation">
+        <input v-model="readConfirmed" type="checkbox" />
+        我已阅读并理解以上说明
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-sm" @click="dismissKeyInstructions">取消</button>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          :disabled="!readConfirmed || !pendingGroup?.public_api_key"
+          @click="confirmKeyInstructions"
+        >
+          {{ keyActionLabels[pendingKeyAction?.action ?? 'copy'] }}
+        </button>
+      </div>
+    </dialog>
+
+    <div v-if="toastMessage" class="toast" role="status">{{ toastMessage }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useCharityTheme } from './useCharityTheme'
+import { publicKeyInstructions, responsesOnlyInstructions, responsesRequestInstructions } from './charityDocs'
 import {
   fetchCharityOverview,
   lookupCharityKeyStatus,
@@ -407,14 +470,26 @@ import {
   type IntegrationClient
 } from './utils'
 
+type KeyAction = 'copy' | 'reveal' | 'guide'
+
+const keyActionLabels: Record<KeyAction, string> = {
+  copy: '确认并复制 Key',
+  reveal: '确认并显示 Key',
+  guide: '确认并填入指南'
+}
+
 const overview = ref<CharityPublicOverview | null>(null)
 const loading = ref(false)
 const errorMessage = ref('')
 const remainingSeconds = ref(0)
 const selectedGroupId = ref<number | null>(null)
 const revealedKeys = reactive<Record<number, boolean>>({})
+const confirmedGroupProtocols = reactive(new Map<number, boolean>())
+const keyInstructionsDialog = ref<HTMLDialogElement | null>(null)
+const pendingKeyAction = ref<{ groupId: number; action: KeyAction } | null>(null)
+const readConfirmed = ref(false)
 const expandedModels = reactive<Record<number, boolean>>({})
-const activeClient = ref<IntegrationClient>('claude_code')
+const selectedClient = ref<IntegrationClient>('claude_code')
 const lookupInput = ref('')
 const lookupLoading = ref(false)
 const lookupResult = ref<CharityKeyLookupResult | null>(null)
@@ -452,10 +527,18 @@ const ipQuotaExhausted = computed(() => {
 const availableGroups = computed(() => (overview.value?.groups ?? []).filter(canUseGroup))
 const activeGroup = computed(() => availableGroups.value.find((group) => group.id === selectedGroupId.value) ?? availableGroups.value[0])
 
+const availableClientTabs = computed(() => (
+  activeGroup.value?.responses_only ? clientTabs.filter((tab) => tab.id !== 'claude_code') : clientTabs
+))
+const activeClient = computed(() => (
+  availableClientTabs.value.some((tab) => tab.id === selectedClient.value) ? selectedClient.value : 'curl'
+))
+const pendingGroup = computed(() => overview.value?.groups.find((group) => group.id === pendingKeyAction.value?.groupId))
+
 const activeSnippet = computed(() => {
-  const g = activeGroup.value
-  const sampleModel = g?.models?.[0]?.name || 'YOUR_MODEL_ID'
-  return buildIntegrationSnippet(activeClient.value, siteOrigin.value, g?.public_api_key || '', sampleModel)
+  const group = activeGroup.value
+  const key = group && hasReadKeyInstructions(group) ? group.public_api_key : ''
+  return buildIntegrationSnippet(activeClient.value, siteOrigin.value, key, group?.models[0]?.name ?? '', group?.responses_only)
 })
 
 function showToast(msg: string) {
@@ -466,8 +549,57 @@ function showToast(msg: string) {
   }, 2400)
 }
 
-function toggleReveal(id: number) {
-  revealedKeys[id] = !revealedKeys[id]
+function hasReadKeyInstructions(group: CharityPublicGroup) {
+  return confirmedGroupProtocols.get(group.id) === (group.responses_only === true)
+}
+
+function isKeyRevealed(group: CharityPublicGroup) {
+  return !!(group.public_api_key && revealedKeys[group.id] && hasReadKeyInstructions(group))
+}
+
+async function requestKeyAction(group: CharityPublicGroup, action: KeyAction) {
+  if (action === 'reveal' && isKeyRevealed(group)) {
+    revealedKeys[group.id] = false
+    return
+  }
+  if (action !== 'copy' && hasReadKeyInstructions(group)) {
+    performKeyAction(group, action)
+    return
+  }
+  pendingKeyAction.value = { groupId: group.id, action }
+  readConfirmed.value = false
+  await nextTick()
+  const dialog = keyInstructionsDialog.value
+  if (dialog && !dialog.open) dialog.showModal()
+}
+
+function dismissKeyInstructions() {
+  keyInstructionsDialog.value?.close()
+  pendingKeyAction.value = null
+  readConfirmed.value = false
+}
+
+function confirmKeyInstructions() {
+  const group = pendingGroup.value
+  const action = pendingKeyAction.value?.action
+  if (!readConfirmed.value || !group?.public_api_key || !action) return
+  confirmedGroupProtocols.set(group.id, group.responses_only === true)
+  dismissKeyInstructions()
+  performKeyAction(group, action)
+}
+
+function performKeyAction(group: CharityPublicGroup, action: KeyAction) {
+  if (action === 'reveal') {
+    revealedKeys[group.id] = !!group.public_api_key
+    return
+  }
+  if (!canUseGroup(group)) return
+  if (action === 'guide') {
+    setGuideGroup(group)
+    showToast('已将该通道的今日 Key 填入下方接入指南')
+    return
+  }
+  void copyValue(group.public_api_key, `已复制「${group.name}」今日公共 Key`)
 }
 
 function toggleModels(id: number) {
@@ -487,12 +619,7 @@ function groupStatus(group: CharityPublicGroup) {
 
 function setGuideGroup(group: CharityPublicGroup | undefined) {
   selectedGroupId.value = group?.id ?? null
-  activeClient.value = group?.platform === 'anthropic' ? 'claude_code' : 'curl'
-}
-
-function selectGroupForGuide(group: CharityPublicGroup) {
-  setGuideGroup(group)
-  showToast('已将该通道的今日 Key 填入下方接入指南')
+  selectedClient.value = group?.platform === 'anthropic' && !group.responses_only ? 'claude_code' : 'curl'
 }
 
 async function copyValue(value: string, successText: string) {
@@ -554,3 +681,52 @@ onUnmounted(() => {
   if (toastTimer !== null) window.clearTimeout(toastTimer)
 })
 </script>
+
+<style scoped>
+.key-instructions {
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  color: var(--text);
+}
+
+.key-instructions::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.key-instructions ul {
+  margin: 12px 0;
+  padding-inline-start: 1.3em;
+}
+
+.key-instructions li + li {
+  margin-top: 6px;
+}
+
+.instruction-links,
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.instruction-links a,
+.panel-sub a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.read-confirmation {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.read-confirmation input {
+  accent-color: var(--accent);
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+</style>

@@ -1,0 +1,102 @@
+package middleware
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+type charityResponsesTestRepo struct {
+	service.CharityRepository
+	groups     []service.CharityGroup
+	quotaReads int
+}
+
+func (*charityResponsesTestRepo) GetSettings(context.Context) (*service.CharityPoolSettings, error) {
+	return &service.CharityPoolSettings{Enabled: true, DailyBudgetUSD: 100}, nil
+}
+
+func (r *charityResponsesTestRepo) ListGroups(context.Context) ([]service.CharityGroup, error) {
+	return r.groups, nil
+}
+
+func (r *charityResponsesTestRepo) GetDailyGroupUsage(context.Context, string) ([]service.CharityGroupDailyUsage, error) {
+	r.quotaReads++
+	return nil, nil
+}
+
+func TestCharityResponsesAdmission(t *testing.T) {
+	gptKey := &service.APIKey{ID: 1, Key: "sk-free-test-gpt"}
+	chatKey := &service.APIKey{ID: 2, Key: "sk-free-test-chat"}
+	regularKey := &service.APIKey{ID: 3, Key: "regular-test-key"}
+	repo := &charityResponsesTestRepo{groups: []service.CharityGroup{
+		{ID: 10, GroupID: 20, ActiveAPIKeyID: &gptKey.ID, Enabled: true, ResponsesOnly: true},
+		{ID: 11, GroupID: 21, ActiveAPIKeyID: &chatKey.ID, Enabled: true},
+	}}
+	previous := getCharityAdmissionService()
+	SetCharityAdmissionService(service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil))
+	t.Cleanup(func() { SetCharityAdmissionService(previous) })
+
+	const simple = `{"model":"gpt-test","input":"hello"}`
+	const chat = `{"model":"legacy","messages":[{"role":"user","content":"hi"}]}`
+	cases := []struct {
+		name, method, path, body string
+		key                      *service.APIKey
+		wantError                string
+		quotaReads               int
+	}{
+		{"chat rejected", http.MethodPost, "/v1/chat/completions", chat, gptKey, "accepts Responses requests only", 0},
+		{"root chat rejected", http.MethodPost, "/chat/completions", chat, gptKey, "accepts Responses requests only", 0},
+		{"messages rejected", http.MethodPost, "/v1/messages", chat, gptKey, "accepts Responses requests only", 0},
+		{"wrong inference endpoint rejected", http.MethodPost, "/v1/embeddings", simple, gptKey, "accepts Responses requests only", 0},
+		{"non-JSON rejected", http.MethodPost, "/v1/responses", `not json`, gptKey, "UTF-8 JSON object", 0},
+		{"missing model rejected", http.MethodPost, "/v1/responses", `{"input":"hi"}`, gptKey, "model must be", 0},
+		{"missing input rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":[ ]}`, gptKey, "Provide input", 0},
+		{"chat body rejected", http.MethodPost, "/v1/responses", chat, gptKey, `belongs to Chat Completions`, 0},
+		{"chat tool definition rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":"hi","tools":[{"type":"function","function":{"name":"clock"}}]}`, gptKey, "put name, description and parameters directly", 0},
+		{"invalid stream rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":"hi","stream":"true"}`, gptKey, "stream must be a boolean", 0},
+		{"invalid token limit rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":"hi","max_output_tokens":"1000"}`, gptKey, "max_output_tokens must be a positive integer", 0},
+		{"responses passes", http.MethodPost, "/v1/responses", simple, gptKey, "", 1},
+		{"root responses passes", http.MethodPost, "/responses", simple, gptKey, "", 1},
+		{"codex responses passes", http.MethodPost, "/backend-api/codex/responses", `{"model":"gpt-test","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"tools":[{"type":"function","name":"clock","parameters":{"type":"object"}}]}`, gptKey, "", 1},
+		{"tool output passes", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":[{"type":"function_call","name":"clock","call_id":"call_1","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"done"}]}`, gptKey, "", 1},
+		{"model discovery passes", http.MethodGet, "/v1/models", "", gptKey, "", 0},
+		{"other charity group passes", http.MethodPost, "/v1/chat/completions", chat, chatKey, "", 1},
+		{"regular key passes", http.MethodPost, "/v1/chat/completions", chat, regularKey, "", 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := repo.quotaReads
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			res, aborted := checkCharityAPIKeyAdmission(c, tc.key, nil, false, false)
+			require.Equal(t, tc.quotaReads, repo.quotaReads-before)
+			if tc.wantError != "" {
+				require.True(t, aborted)
+				require.Nil(t, res)
+				require.Equal(t, http.StatusBadRequest, w.Code)
+				require.Contains(t, w.Body.String(), tc.wantError)
+				require.Contains(t, w.Body.String(), "POST /v1/responses")
+				require.Contains(t, w.Body.String(), "docs?page=responses")
+				return
+			}
+			require.False(t, aborted)
+			if tc.key != regularKey {
+				require.True(t, res.IsCharity)
+				defer res.Release()
+			}
+			body, err := io.ReadAll(c.Request.Body)
+			require.NoError(t, err)
+			require.Equal(t, tc.body, string(body))
+		})
+	}
+}
