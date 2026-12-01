@@ -1486,7 +1486,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 			log.DownstreamRateMultiplier, // downstream_rate_multiplier
 			log.DownstreamCost,           // downstream_cost
 			upstreamRequestID,            // upstream_request_id
-			sessionID,            // session_id
+			sessionID,                    // session_id
 			log.NativeCompactionV2,
 			log.CacheCreation30mTokens,
 			log.CacheCreation12hTokens,

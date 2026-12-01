@@ -986,7 +986,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullFloat64{},
 			sql.NullFloat64{}, // downstream_rate_multiplier
 			sql.NullFloat64{}, // downstream_cost
-			sql.NullString{}, // upstream_request_id
+			sql.NullString{},  // upstream_request_id
 			sql.NullString{},
 			false, // native_compaction_v2
 			0,     // cache_creation_30m_tokens
