@@ -230,11 +230,10 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-      - name: Set up Go for embedded resource tests
-        uses: actions/setup-go@v6
+      - uses: ./.github/actions/setup-go-cache
         with:
           go-version-file: backend/go.mod
-          cache: false
+          cache-dependency-key: ${{ hashFiles('backend/go.sum') }}
       - name: Embedded chat resources and API bypass routing tests
         if: needs.changes.outputs.charity-only != 'true'
         working-directory: backend
