@@ -9,7 +9,7 @@ import (
 const CharityResponsesInputTokenLimit = 272_000
 
 // EstimateCharityResponsesInputTokens counts the context visible in the request.
-// Upstream-resolved references and opaque model state have no exact local count.
+// Opaque model state and media use estimated allowances.
 func EstimateCharityResponsesInputTokens(body []byte) (int, error) {
 	request := gjson.ParseBytes(body)
 	codec, err := openAIInputTokensCodecForModel(request.Get("model").String())
@@ -86,11 +86,6 @@ func EstimateCharityResponsesInputTokens(body []byte) (int, error) {
 		switch key.String() {
 		case "instructions", "tools", "tool_choice", "text":
 			err = add(value)
-		case "prompt":
-			value.Get("variables").ForEach(func(_, part gjson.Result) bool {
-				err = addPart(part)
-				return err == nil && total <= CharityResponsesInputTokenLimit
-			})
 		case "input":
 			if value.IsArray() {
 				value.ForEach(func(_, item gjson.Result) bool {

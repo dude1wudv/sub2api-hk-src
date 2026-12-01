@@ -66,6 +66,9 @@ func charityResponsesBodyProblem(body []byte) string {
 	if len(body) == 0 || body[0] != '{' || !utf8.Valid(body) || !gjson.ValidBytes(body) {
 		return "The request body must be a UTF-8 JSON object."
 	}
+	if field := charityResponsesContextReference(body); field != "" {
+		return fmt.Sprintf("公益 GPT 需要直接接收上下文来计算 token。移除 %q 后，请在 input 中直接发送相关消息或压缩结果。", field)
+	}
 	for _, field := range []string{"messages", "functions", "function_call", "max_tokens", "max_completion_tokens", "response_format", "stream_options", "n"} {
 		if gjson.GetBytes(body, field).Exists() {
 			return fmt.Sprintf("Field %q belongs to Chat Completions. Use Responses fields such as input, max_output_tokens and text.format.", field)
@@ -79,9 +82,6 @@ func charityResponsesBodyProblem(body []byte) string {
 			return field + " must be a boolean."
 		}
 	}
-	if previous := gjson.GetBytes(body, "previous_response_id"); previous.Exists() && previous.Type != gjson.Null && !nonEmptyCharityResponsesString(previous) {
-		return "previous_response_id must be a response ID string."
-	}
 	if maxTokens := gjson.GetBytes(body, "max_output_tokens"); maxTokens.Exists() && maxTokens.Type != gjson.Null {
 		limit, err := strconv.ParseInt(maxTokens.Raw, 10, 64)
 		if err != nil || limit <= 0 {
@@ -94,21 +94,43 @@ func charityResponsesBodyProblem(body []byte) string {
 	return charityResponsesToolProblem(body)
 }
 
+func charityResponsesContextReference(body []byte) string {
+	var field string
+	// Inspect each occurrence so the gate and an upstream decoder cannot
+	// disagree about which duplicate value supplied the context.
+	gjson.ParseBytes(body).ForEach(func(key, value gjson.Result) bool {
+		switch strings.ToLower(key.Str) {
+		case "previous_response_id", "conversation", "prompt":
+			if value.Type != gjson.Null {
+				field = key.Str
+			}
+		case "input":
+			if !value.IsArray() {
+				return true
+			}
+			value.ForEach(func(_, item gjson.Result) bool {
+				item.ForEach(func(key, value gjson.Result) bool {
+					if strings.EqualFold(key.Str, "type") && value.Str == "item_reference" {
+						field = "item_reference"
+					}
+					return field == ""
+				})
+				return field == ""
+			})
+		}
+		return field == ""
+	})
+	return field
+}
+
 func charityResponsesInputProblem(body []byte) string {
 	input := gjson.GetBytes(body, "input")
 	if input.Exists() && !nonEmptyCharityResponsesString(input) && !input.IsArray() {
 		return "input must be a non-empty string or an array of Responses input items."
 	}
-	if !input.Exists() || (input.IsArray() && input.Get("#").Int() == 0) {
-		// Stateful continuations, stored prompts and instructions can supply context
-		// without a new input item. The gateway still checks response ownership.
-		if !nonEmptyCharityResponsesString(gjson.GetBytes(body, "previous_response_id")) &&
-			!nonEmptyCharityResponsesString(gjson.GetBytes(body, "conversation")) &&
-			!nonEmptyCharityResponsesString(gjson.GetBytes(body, "conversation.id")) &&
-			!nonEmptyCharityResponsesString(gjson.GetBytes(body, "prompt.id")) &&
-			!nonEmptyCharityResponsesString(gjson.GetBytes(body, "instructions")) {
-			return "Provide input, or supply the context for a valid Responses continuation or prompt."
-		}
+	if (!input.Exists() || (input.IsArray() && input.Get("#").Int() == 0)) &&
+		!nonEmptyCharityResponsesString(gjson.GetBytes(body, "instructions")) {
+		return "Provide input or instructions."
 	}
 	if input.IsArray() {
 		for _, item := range input.Array() {

@@ -78,11 +78,22 @@ func TestCharityResponsesAdmission(t *testing.T) {
 		{"root responses also limited", http.MethodPost, "/responses", overLimit, gptKey, "请压缩对话历史后重试，或开启新会话", 0},
 		{"codex responses also limited", http.MethodPost, "/backend-api/codex/responses", overLimit, gptKey, "请压缩对话历史后重试，或开启新会话", 0},
 		{"native compact passes intact", http.MethodPost, "/v1/responses", compact, gptKey, "", 1},
-		{"stateful continuation still passes", http.MethodPost, "/v1/responses", continued, gptKey, "", 1},
+		{"encrypted compaction replay passes intact", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":[{"type":"compaction","encrypted_content":"opaque-compact-state"},{"role":"user","content":"continue"}]}`, gptKey, "", 1},
+		{"null context fields pass", http.MethodPost, "/v1/responses", `{"model":"gpt-test","previous_response_id":null,"conversation":null,"prompt":null,"input":"continue"}`, gptKey, "", 1},
+		{"previous response reference rejected", http.MethodPost, "/v1/responses", continued, gptKey, "previous_response_id", 0},
+		{"conversation ID rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","conversation":"conv_1","input":"continue"}`, gptKey, "conversation", 0},
+		{"conversation object rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","conversation":{"id":"conv_1"},"input":"continue"}`, gptKey, "conversation", 0},
+		{"prompt object rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","prompt":{"id":"pmpt_1"},"input":"continue"}`, gptKey, "prompt", 0},
+		{"legacy prompt string rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","prompt":"legacy","input":"continue"}`, gptKey, "prompt", 0},
+		{"item reference rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":[{"type":"item_reference","id":"msg_1"}]}`, gptKey, "item_reference", 0},
+		{"duplicate context field still rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","previous_response_id":null,"previous_response_id":"resp_1","input":"continue"}`, gptKey, "previous_response_id", 0},
+		{"item reference in duplicate input still rejected", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":"continue","input":[{"type":"item_reference","id":"msg_1"}]}`, gptKey, "item_reference", 0},
 		{"model discovery passes", http.MethodGet, "/v1/models", "", gptKey, "", 0},
 		{"other charity group passes", http.MethodPost, "/v1/chat/completions", chat, chatKey, "", 1},
 		{"other charity group does not have this cap", http.MethodPost, "/v1/responses", overLimit, chatKey, "", 1},
+		{"other charity group accepts stateful continuation", http.MethodPost, "/v1/responses", continued, chatKey, "", 1},
 		{"regular key passes", http.MethodPost, "/v1/chat/completions", chat, regularKey, "", 0},
+		{"regular key accepts stateful continuation", http.MethodPost, "/v1/responses", continued, regularKey, "", 0},
 	}
 
 	for _, tc := range cases {
@@ -102,6 +113,10 @@ func TestCharityResponsesAdmission(t *testing.T) {
 				require.Nil(t, res)
 				require.Equal(t, http.StatusBadRequest, w.Code)
 				require.Contains(t, w.Body.String(), tc.wantError)
+				switch tc.wantError {
+				case "previous_response_id", "conversation", "prompt", "item_reference":
+					require.Contains(t, w.Body.String(), "请在 input 中直接发送相关消息或压缩结果")
+				}
 				if tc.body != overLimit {
 					require.Contains(t, w.Body.String(), "POST /v1/responses")
 					require.Contains(t, w.Body.String(), "docs?page=responses")
