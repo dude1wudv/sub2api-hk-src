@@ -61,6 +61,9 @@ COPY frontend/ ./
 COPY docs/legal/ /app/docs/legal/
 RUN pnpm run build
 
+FROM scratch AS frontend-assets
+COPY --from=frontend-builder /app/backend/internal/web/dist/ /
+
 # -----------------------------------------------------------------------------
 # Stage 2: Backend Builder
 # -----------------------------------------------------------------------------
@@ -98,7 +101,7 @@ RUN find migrations -type f -name '*.sql' -exec sh -c \
     'for file; do sed "s/\r$//" "$file" > "$file.lf" && mv "$file.lf" "$file"; done' sh {} +
 
 # Copy frontend dist and charity-dist from previous stage (must be after backend copy to avoid being overwritten)
-COPY --from=frontend-builder /app/backend/internal/web/dist ./internal/web/dist
+COPY --from=frontend-assets / ./internal/web/dist
 COPY --from=charity-builder /app/backend/internal/web/charity-dist ./internal/web/charity-dist
 
 # Keep revision-specific arguments below dependency and preparation layers.

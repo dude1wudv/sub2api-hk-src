@@ -61,7 +61,7 @@ For HK webhook releases, the root `Dockerfile` builds the main console and chari
 
 For PRs limited to `charity-web/`, the `frontend` check builds the charity site and runs its embedded resource test. Changes to documentation components that both sites import build both sites. Backend and release tooling changes continue through the full backend checks.
 
-To locate a slowdown, compare the PR's Actions job and step durations with the HK worker's release timestamps. The release keeps `audit/build-timing.json` and `audit/deploy-timing.json` on HK with separate timings for source checks, image build, asset manifest, backup, switch, and HTTP probes. The image build's `command-*.log` records which Docker steps were `CACHED`.
+To locate a slowdown, compare the PR's Actions job and step durations with the HK worker's release timestamps. The release keeps `audit/build-timing.json` and `audit/deploy-timing.json` on HK with separate timings for source checks, image build, asset manifest, backup, switch, and HTTP probes. The image build's `command-*.log` records which Docker steps were `CACHED`. The asset manifest hashes a direct export of the same Docker stage copied into the Go build.
 
 ### HK production baseline (verified 2026-08-18)
 
