@@ -186,8 +186,8 @@ func (s *CharityService) IsCharityAPIKey(ctx context.Context, apiKey *APIKey) bo
 }
 
 // AdmitRequest 在网关鉴权热路径校验公益 Key 的开关、轮换态、总预算、分组子上限、单 IP 限流与并发租约。
-// validateResponses runs for an active Responses-only key before any quota or concurrency reservation.
-func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clientIP string, skipBilling bool, validateResponses func() error) (*CharityAdmissionResult, error) {
+// validateRequest runs for an active public key before any quota or concurrency reservation.
+func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clientIP string, skipBilling bool, validateRequest func(responsesOnly bool) error) (*CharityAdmissionResult, error) {
 	if s == nil || apiKey == nil {
 		return &CharityAdmissionResult{IsCharity: false}, nil
 	}
@@ -226,13 +226,12 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 	if cg.ActiveAPIKeyID == nil || *cg.ActiveAPIKeyID != apiKey.ID {
 		return &CharityAdmissionResult{IsCharity: true}, ErrCharityKeyRotated
 	}
-	if cg.ResponsesOnly {
-		if validateResponses == nil {
-			return &CharityAdmissionResult{IsCharity: true}, ErrBillingServiceUnavailable
-		}
-		if err := validateResponses(); err != nil {
+	if validateRequest != nil {
+		if err := validateRequest(cg.ResponsesOnly); err != nil {
 			return &CharityAdmissionResult{IsCharity: true}, err
 		}
+	} else if cg.ResponsesOnly {
+		return &CharityAdmissionResult{IsCharity: true}, ErrBillingServiceUnavailable
 	}
 
 	usageDate, nextResetAt, _ := CharityTimeWindow(s.now(), snap.settings.RotationTimezone)
@@ -241,6 +240,7 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		GroupID:        cg.GroupID,
 		ClientIP:       strings.TrimSpace(clientIP),
 		UsageDate:      usageDate,
+		ResponsesOnly:  cg.ResponsesOnly,
 	}
 	if skipBilling {
 		return &CharityAdmissionResult{IsCharity: true, Meta: meta, Release: func() {}}, nil

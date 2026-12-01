@@ -17,6 +17,7 @@ const (
 	CharityDefaultMaxConcurrency = 20
 	CharityKeyPrefix             = "sk-free-"
 	CharityDefaultHost           = "free.xjtu.shop"
+	CharityCodexAutoCompactLimit = 240_000
 )
 
 var (
@@ -41,6 +42,7 @@ type CharityBillingMeta struct {
 	UserID         int64
 	ClientIP       string
 	UsageDate      string
+	ResponsesOnly  bool
 }
 
 func CharityAdmissionFromContext(ctx context.Context) *CharityBillingMeta {

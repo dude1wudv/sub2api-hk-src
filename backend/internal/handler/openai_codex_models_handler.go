@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -40,6 +42,23 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 	}
 
 	ifNoneMatch := c.GetHeader("If-None-Match")
+	clientETag := ifNoneMatch
+	charity := service.CharityAdmissionFromContext(c.Request.Context())
+	if charity != nil && charity.ResponsesOnly {
+		// Compare the client validator after applying the public GPT limits.
+		ifNoneMatch = ""
+	}
+	writeManifest := func(manifest *service.OpenAIModelsResponse) {
+		if charity != nil && charity.ResponsesOnly {
+			var err error
+			manifest, err = charityCodexModelsManifest(manifest, clientETag)
+			if err != nil {
+				writeOpenAIModelsError(c, http.StatusInternalServerError, "api_error", "Failed to apply public GPT context limits")
+				return
+			}
+		}
+		writeOpenAIModelsResponse(c, manifest)
+	}
 	// 固定账号分支：开启后只用选定账号拉取 manifest，不经过调度器；
 	// 全部不可用/全部失败时按 FallbackToScheduler 决定回退调度器或返回错误。
 	if apiKey.Group.Platform == service.PlatformOpenAI &&
@@ -72,7 +91,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if c.Request.Context().Err() != nil {
 				return
 			}
-			writeOpenAIModelsResponse(c, pinnedManifest)
+			writeManifest(pinnedManifest)
 			return
 		}
 	}
@@ -91,7 +110,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 		if configured {
-			writeOpenAIModelsResponse(c, configuredManifest)
+			writeManifest(configuredManifest)
 			return
 		}
 	}
@@ -152,9 +171,51 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 
-		writeOpenAIModelsResponse(c, manifest)
+		writeManifest(manifest)
 		return
 	}
+}
+
+func charityCodexModelsManifest(manifest *service.OpenAIModelsResponse, clientETag string) (*service.OpenAIModelsResponse, error) {
+	var catalog map[string]json.RawMessage
+	if err := json.Unmarshal(manifest.Body, &catalog); err != nil {
+		return nil, err
+	}
+	var models []map[string]json.RawMessage
+	if err := json.Unmarshal(catalog["models"], &models); err != nil {
+		return nil, err
+	}
+	for _, model := range models {
+		if model == nil {
+			continue
+		}
+		maxWindow := capCodexModelTokens(model, "max_context_window", service.CharityResponsesInputTokenLimit)
+		window := capCodexModelTokens(model, "context_window", maxWindow)
+		capCodexModelTokens(model, "auto_compact_token_limit", min(window, service.CharityCodexAutoCompactLimit))
+	}
+	var err error
+	catalog["models"], err = json.Marshal(models)
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(catalog)
+	if err != nil {
+		return nil, err
+	}
+	etag := service.CodexModelsManifestETag(body)
+	if service.CodexModelsManifestETagMatches(clientETag, etag) {
+		return &service.OpenAIModelsResponse{ETag: etag, NotModified: true}, nil
+	}
+	return &service.OpenAIModelsResponse{ETag: etag, Body: body}, nil
+}
+
+func capCodexModelTokens(model map[string]json.RawMessage, field string, limit int) int {
+	var current int
+	if json.Unmarshal(model[field], &current) == nil && current > 0 && current <= limit {
+		return current
+	}
+	model[field] = json.RawMessage(strconv.Itoa(limit))
+	return limit
 }
 
 func writeSmartRoutingCodexModels(c *gin.Context, models []string) {
