@@ -26,6 +26,51 @@ const (
 	accountQuotaIncrementSQL    = `(?s)UPDATE accounts SET extra = .*WHERE id = \$2 AND deleted_at IS NULL.*RETURNING`
 )
 
+func TestApplyUsageBillingEffects_CharityAccountLedger(t *testing.T) {
+	ctx := context.Background()
+	for _, accountID := range []int64{0, 21} {
+		name := "account"
+		if accountID == 0 {
+			name = "legacy group"
+		}
+		t.Run(name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			const usageDate = "2026-12-01"
+			const ip = "192.0.2.5"
+			mock.ExpectBegin()
+			mock.ExpectExec("INSERT INTO charity_daily_group_usage").
+				WithArgs(usageDate, int64(12), 0.5, int64(120)).
+				WillReturnResult(sqlmock.NewResult(0, 1))
+			if accountID > 0 {
+				mock.ExpectExec(`(?s)INSERT INTO charity_daily_account_usage.*ON CONFLICT \(usage_date, charity_account_id\).*total_cost_usd = charity_daily_account_usage.total_cost_usd \+ EXCLUDED.total_cost_usd.*request_count\s+= charity_daily_account_usage.request_count \+ 1.*total_tokens\s+= charity_daily_account_usage.total_tokens \+ EXCLUDED.total_tokens`).
+					WithArgs(usageDate, accountID, 0.5, int64(120)).
+					WillReturnResult(sqlmock.NewResult(0, 1))
+			}
+			mock.ExpectExec("INSERT INTO charity_daily_ip_usage").
+				WithArgs(usageDate, ip, 0.5).
+				WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectCommit()
+
+			tx, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			cmd := &service.UsageBillingCommand{
+				CharityGroupID:   12,
+				CharityAccountID: accountID,
+				CharityUsageDate: usageDate,
+				CharityCostUSD:   0.5,
+				CharityClientIP:  ip,
+				CharityTokens:    120,
+			}
+			repo := &usageBillingRepository{db: db}
+			require.NoError(t, repo.applyUsageBillingEffects(ctx, tx, cmd, &service.UsageBillingApplyResult{}))
+			require.NoError(t, tx.Commit())
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
 func TestDeductUsageBillingBalance_UsesSufficientBalanceGuard(t *testing.T) {
 	ctx := context.Background()
 	db, mock, err := sqlmock.New()

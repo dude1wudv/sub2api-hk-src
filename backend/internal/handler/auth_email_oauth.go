@@ -88,7 +88,7 @@ func (h *AuthHandler) emailOAuthStart(c *gin.Context, provider string) {
 		emailOAuthClearCookie(c, emailOAuthAffiliateCookie, secureCookie)
 	}
 
-	authURL, err := buildEmailOAuthAuthorizeURL(cfg, state)
+	authURL, err := buildEmailOAuthAuthorizeURL(cfg, state, "")
 	if err != nil {
 		response.ErrorFrom(c, infraerrors.InternalServer("OAUTH_BUILD_URL_FAILED", "failed to build oauth authorization url").WithCause(err))
 		return
@@ -97,6 +97,15 @@ func (h *AuthHandler) emailOAuthStart(c *gin.Context, provider string) {
 }
 
 func (h *AuthHandler) emailOAuthCallback(c *gin.Context, provider string) {
+	if provider == "github" {
+		query := c.Request.URL.Query()
+		for _, state := range query["state"] {
+			if strings.HasPrefix(strings.TrimSpace(state), charityOAuthStatePrefix) {
+				h.charityOAuth.handleGitHubOAuthCallback(c, query)
+				return
+			}
+		}
+	}
 	cfg, cfgErr := h.getEmailOAuthConfig(c.Request.Context(), provider)
 	if cfgErr != nil {
 		response.ErrorFrom(c, cfgErr)
@@ -141,7 +150,7 @@ func (h *AuthHandler) emailOAuthCallback(c *gin.Context, provider string) {
 		redirectTo = emailOAuthDefaultRedirect
 	}
 
-	tokenResp, err := exchangeEmailOAuthCode(c.Request.Context(), cfg, code)
+	tokenResp, err := exchangeEmailOAuthCode(c.Request.Context(), cfg, code, "")
 	if err != nil {
 		redirectOAuthError(c, frontendCallback, "token_exchange_failed", "failed to exchange oauth code", singleLine(err.Error()))
 		return
@@ -451,7 +460,7 @@ func (h *AuthHandler) getEmailOAuthConfig(ctx context.Context, provider string) 
 	return config.EmailOAuthProviderConfig{}, infraerrors.ServiceUnavailable("CONFIG_NOT_READY", "config not loaded")
 }
 
-func buildEmailOAuthAuthorizeURL(cfg config.EmailOAuthProviderConfig, state string) (string, error) {
+func buildEmailOAuthAuthorizeURL(cfg config.EmailOAuthProviderConfig, state, codeChallenge string) (string, error) {
 	u, err := url.Parse(cfg.AuthorizeURL)
 	if err != nil {
 		return "", fmt.Errorf("parse authorize_url: %w", err)
@@ -461,6 +470,10 @@ func buildEmailOAuthAuthorizeURL(cfg config.EmailOAuthProviderConfig, state stri
 	q.Set("client_id", cfg.ClientID)
 	q.Set("redirect_uri", cfg.RedirectURL)
 	q.Set("state", state)
+	if codeChallenge != "" {
+		q.Set("code_challenge", codeChallenge)
+		q.Set("code_challenge_method", "S256")
+	}
 	if strings.TrimSpace(cfg.Scopes) != "" {
 		q.Set("scope", cfg.Scopes)
 	}
@@ -468,18 +481,22 @@ func buildEmailOAuthAuthorizeURL(cfg config.EmailOAuthProviderConfig, state stri
 	return u.String(), nil
 }
 
-func exchangeEmailOAuthCode(ctx context.Context, cfg config.EmailOAuthProviderConfig, code string) (*emailOAuthTokenResponse, error) {
+func exchangeEmailOAuthCode(ctx context.Context, cfg config.EmailOAuthProviderConfig, code, codeVerifier string) (*emailOAuthTokenResponse, error) {
+	form := map[string]string{
+		"grant_type":    "authorization_code",
+		"client_id":     cfg.ClientID,
+		"client_secret": cfg.ClientSecret,
+		"code":          code,
+		"redirect_uri":  cfg.RedirectURL,
+	}
+	if codeVerifier != "" {
+		form["code_verifier"] = codeVerifier
+	}
 	resp, err := req.C().
 		R().
 		SetContext(ctx).
 		SetHeader("Accept", "application/json").
-		SetFormData(map[string]string{
-			"grant_type":    "authorization_code",
-			"client_id":     cfg.ClientID,
-			"client_secret": cfg.ClientSecret,
-			"code":          code,
-			"redirect_uri":  cfg.RedirectURL,
-		}).
+		SetFormData(form).
 		Post(cfg.TokenURL)
 	if err != nil {
 		return nil, err
@@ -498,6 +515,21 @@ func exchangeEmailOAuthCode(ctx context.Context, cfg config.EmailOAuthProviderCo
 }
 
 func fetchEmailOAuthProfile(ctx context.Context, provider string, cfg config.EmailOAuthProviderConfig, token *emailOAuthTokenResponse) (*emailOAuthProfile, error) {
+	body, err := fetchEmailOAuthUserInfo(ctx, cfg, token)
+	if err != nil {
+		return nil, err
+	}
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "github":
+		return parseGitHubOAuthProfile(ctx, cfg, token, body)
+	case "google":
+		return parseGoogleOAuthProfile(body)
+	default:
+		return nil, errors.New("unsupported oauth provider")
+	}
+}
+
+func fetchEmailOAuthUserInfo(ctx context.Context, cfg config.EmailOAuthProviderConfig, token *emailOAuthTokenResponse) (string, error) {
 	resp, err := req.C().
 		R().
 		SetContext(ctx).
@@ -505,19 +537,12 @@ func fetchEmailOAuthProfile(ctx context.Context, provider string, cfg config.Ema
 		SetHeader("Accept", "application/json").
 		Get(cfg.UserInfoURL)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("userinfo endpoint status %d: %s", resp.StatusCode, truncateLogValue(resp.String(), 1024))
+		return "", fmt.Errorf("userinfo endpoint status %d: %s", resp.StatusCode, truncateLogValue(resp.String(), 1024))
 	}
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "github":
-		return parseGitHubOAuthProfile(ctx, cfg, token, resp.String())
-	case "google":
-		return parseGoogleOAuthProfile(resp.String())
-	default:
-		return nil, errors.New("unsupported oauth provider")
-	}
+	return resp.String(), nil
 }
 
 func parseGitHubOAuthProfile(ctx context.Context, cfg config.EmailOAuthProviderConfig, token *emailOAuthTokenResponse, body string) (*emailOAuthProfile, error) {

@@ -1,14 +1,17 @@
 package admin
 
 import (
+	"net/http"
 	"strconv"
+	"strings"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
-// CharityHandler 管理后台公益池配置、分组与公共 Key 轮换接口。
+// CharityHandler 管理公益池配置、分组和 GitHub 账户。
 type CharityHandler struct {
 	charityService *service.CharityService
 }
@@ -92,27 +95,52 @@ func (h *CharityHandler) RemoveGroup(c *gin.Context) {
 	response.Success(c, gin.H{"deleted": true})
 }
 
-// RotateGroupKey POST /api/v1/admin/charity/groups/:id/rotate-key
-func (h *CharityHandler) RotateGroupKey(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "无效的公益分组 ID")
-		return
-	}
-	rotated, err := h.charityService.RotateGroupKey(c.Request.Context(), id)
+// ListAccounts GET /api/v1/admin/charity/accounts
+func (h *CharityHandler) ListAccounts(c *gin.Context) {
+	page, pageSize := response.ParsePagination(c)
+	accounts, err := h.charityService.ListAdminAccounts(c.Request.Context(), service.CharityAccountFilter{
+		Search: strings.TrimSpace(c.Query("search")), Status: strings.TrimSpace(c.Query("status")),
+		Page: page, PageSize: pageSize,
+	})
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, rotated)
+	response.Success(c, accounts)
 }
 
-// RotateAllKeys POST /api/v1/admin/charity/rotate-all
-func (h *CharityHandler) RotateAllKeys(c *gin.Context) {
-	groups, err := h.charityService.RotateAllKeys(c.Request.Context())
+// UpdateAccount PUT /api/v1/admin/charity/accounts/:id
+func (h *CharityHandler) UpdateAccount(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "无效的公益账户 ID")
+		return
+	}
+	var req *service.UpdateCharityAccountInput
+	if err := c.ShouldBindJSON(&req); err != nil || req == nil {
+		response.BadRequest(c, "无效的公益账户更新参数")
+		return
+	}
+	account, err := h.charityService.UpdateAdminAccount(c.Request.Context(), id, req)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, gin.H{"groups": groups})
+	response.Success(c, account)
+}
+
+// RevokeAccountKeys POST /api/v1/admin/charity/accounts/:id/revoke-keys
+func (h *CharityHandler) RevokeAccountKeys(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "无效的公益账户 ID")
+		return
+	}
+	if err := h.charityService.RevokeAdminAccountKeys(c.Request.Context(), id); err != nil {
+		// Revocation errors may wrap raw API keys.
+		code, status := infraerrors.ToHTTP(err)
+		response.ErrorWithDetails(c, code, status.Message, status.Reason, nil)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

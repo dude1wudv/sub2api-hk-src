@@ -14,6 +14,22 @@ func decimalPlaces(v float64) int32 {
 	return -decimal.NewFromFloat(v).Exponent()
 }
 
+func TestCharityAccountBillingFingerprintCompatibility(t *testing.T) {
+	cmd := &UsageBillingCommand{
+		CharityGroupID:   12,
+		CharityUsageDate: "2026-12-01",
+		CharityCostUSD:   0.5,
+	}
+	legacy := buildUsageBillingFingerprint(cmd)
+	require.Equal(t, "6485be1d2701f7267bcd77a95dd9a46234411fc4885333c047b55bf3947fa343", legacy)
+
+	cmd.CharityAccountID = 21
+	firstAccount := buildUsageBillingFingerprint(cmd)
+	require.NotEqual(t, legacy, firstAccount)
+	cmd.CharityAccountID = 22
+	require.NotEqual(t, firstAccount, buildUsageBillingFingerprint(cmd))
+}
+
 // 复现 #5229：同一笔 ActualCost 分别流向
 //
 //	balance    = balance - $1

@@ -19,11 +19,27 @@
             </span>
           </div>
           <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">
-            管理公益额度、并发与公共 Key。用量按 Sub2API 折前 1× 原价累计，含 Fast/Ultra。
+            管理 GitHub 账号、个人限额与公益池用量。用量按 Sub2API 折前 1× 原价累计，含 Fast/Ultra。
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <span
+            v-if="overview"
+            class="rounded-full px-2.5 py-0.5 text-xs font-medium"
+            :class="overview.github_oauth_ready
+              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+              : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'"
+          >
+            GitHub OAuth {{ overview.github_oauth_ready ? '已就绪' : '未就绪' }}
+          </span>
+          <router-link
+            v-if="overview && !overview.github_oauth_ready"
+            to="/admin/settings"
+            class="btn btn-secondary text-sm"
+          >
+            前往主站设置
+          </router-link>
           <a
             :href="primaryCharityURL"
             target="_blank"
@@ -39,14 +55,6 @@
             @click="loadAll"
           >
             刷新
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary text-sm"
-            :disabled="rotatingAll || groups.length === 0"
-            @click="handleRotateAll"
-          >
-            {{ rotatingAll ? '轮换中…' : '一键全部轮换 Key' }}
           </button>
         </div>
       </div>
@@ -122,33 +130,32 @@
 
         <div class="card p-4">
           <div class="text-xs font-medium text-gray-500 dark:text-dark-400">
-            统计日期与自动轮换
+            GitHub 账号
           </div>
           <div class="mt-1.5 text-lg font-semibold tabular-nums text-gray-900 dark:text-white">
-            {{ overview?.usage_date || '—' }}
+            {{ overview?.active_accounts_today ?? '—' }} <span class="text-sm font-normal text-gray-500 dark:text-dark-400">今日活跃</span>
           </div>
           <div class="mt-2 text-xs text-gray-500 dark:text-dark-400">
-            {{ settingsForm.auto_rotate_daily ? '每日 00:00 (UTC+8) 自动轮换 Key' : '仅手动轮换 Key' }}
+            总数 {{ overview?.total_accounts ?? '—' }} · 已封禁 {{ overview?.banned_accounts ?? '—' }}
           </div>
         </div>
       </div>
 
       <!-- 全局配置表单 -->
-      <div class="card p-5">
+      <form class="card p-5" @submit.prevent="handleSaveSettings">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-semibold text-gray-900 dark:text-white">
               全局额度、并发与域名配置
             </h2>
             <p class="text-xs text-gray-500 dark:text-dark-400">
-              填 0 表示对应维度不设上限；单 IP 限流可在面对校园网 NAT 或公网流量时随时热调。
+              填 0 表示对应维度不设上限。账号级配置会作用于该账号领取的全部公益分组 Key。
             </p>
           </div>
           <button
-            type="button"
+            type="submit"
             class="btn btn-primary text-sm"
-            :disabled="savingSettings"
-            @click="handleSaveSettings"
+            :disabled="savingSettings || loading || !overview"
           >
             {{ savingSettings ? '保存中…' : '保存全局配置' }}
           </button>
@@ -163,23 +170,36 @@
             <input v-model="settingsForm.enabled" type="checkbox" class="h-4 w-4 accent-primary-600" />
           </label>
 
-          <label class="flex items-center justify-between rounded-lg border border-gray-200 px-3.5 py-2.5 dark:border-dark-700">
-            <div>
-              <div class="text-sm font-medium text-gray-900 dark:text-white">每日 00:00 自动轮换 Key</div>
-              <div class="text-xs text-gray-500 dark:text-dark-400">按北京时间跨日自动失效昨日公共 Key</div>
-            </div>
-            <input v-model="settingsForm.auto_rotate_daily" type="checkbox" class="h-4 w-4 accent-primary-600" />
-          </label>
-
           <div>
             <label class="input-label">每日共享额度上限（USD，0 = 不限）</label>
             <input
               v-model.number="settingsForm.daily_budget_usd"
               type="number"
               min="0"
-              step="1"
+              step="any"
+              required
               class="input"
             />
+          </div>
+
+          <div>
+            <label for="charity-account-daily-limit" class="input-label">每号默认日限额（USD，0 = 不限）</label>
+            <input id="charity-account-daily-limit" v-model.number="settingsForm.per_account_daily_limit_usd" type="number" min="0" step="any" required class="input" />
+          </div>
+
+          <div>
+            <label for="charity-account-concurrency" class="input-label">每号默认最大并发（0 = 不限）</label>
+            <input id="charity-account-concurrency" v-model.number="settingsForm.per_account_max_concurrency" type="number" min="0" step="1" required class="input" />
+          </div>
+
+          <div>
+            <label for="charity-account-rpm" class="input-label">每号默认 RPM（0 = 不限）</label>
+            <input id="charity-account-rpm" v-model.number="settingsForm.per_account_rpm_limit" type="number" min="0" step="1" required class="input" />
+          </div>
+
+          <div>
+            <label for="charity-github-account-age" class="input-label">GitHub 账号最低注册天数（0 = 不限）</label>
+            <input id="charity-github-account-age" v-model.number="settingsForm.min_github_account_age_days" type="number" min="0" step="1" required class="input" />
           </div>
 
           <div>
@@ -189,6 +209,7 @@
               type="number"
               min="0"
               step="1"
+              required
               class="input"
             />
           </div>
@@ -199,7 +220,8 @@
               v-model.number="settingsForm.per_ip_daily_limit_usd"
               type="number"
               min="0"
-              step="0.5"
+              step="any"
+              required
               class="input"
             />
           </div>
@@ -212,6 +234,7 @@
                 type="number"
                 min="0"
                 step="1"
+                required
                 placeholder="并发"
                 class="input"
               />
@@ -220,6 +243,7 @@
                 type="number"
                 min="0"
                 step="1"
+                required
                 placeholder="RPM"
                 class="input"
               />
@@ -242,8 +266,9 @@
           </div>
 
           <div>
-            <label class="input-label">重置时区</label>
+            <label for="charity-reset-timezone" class="input-label">每日额度重置时区</label>
             <input
+              id="charity-reset-timezone"
               v-model="settingsForm.rotation_timezone"
               type="text"
               class="input"
@@ -257,18 +282,18 @@
               v-model="settingsForm.site_notice"
               type="text"
               class="input"
-              placeholder="例如：面向西交同学与开源爱好者的免费公益 API，每日北京时间 00:00 重置额度并轮换 Key。"
+              placeholder="例如：面向西交同学与开源爱好者的免费公益 API，使用 GitHub 登录领取专属 Key。"
             />
           </div>
         </div>
-      </div>
+      </form>
 
       <!-- 公益分组列表 -->
       <div class="card overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-dark-700">
           <div>
             <h2 class="text-base font-semibold text-gray-900 dark:text-white">
-              公益专用分组与公共 Key
+              公益专用分组
             </h2>
             <p class="text-xs text-gray-500 dark:text-dark-400">
               共享剩余按所有分组的累计用量计算。达到共享上限时，共享额度组暂停接收新请求，独立额度组可用到各自的上限。
@@ -291,7 +316,7 @@
                 <th class="px-4 py-3">额度模式与今日用量</th>
                 <th class="px-4 py-3">实时并发</th>
                 <th class="px-4 py-3">关联账号</th>
-                <th class="px-4 py-3">今日公共 Key</th>
+                <th class="px-4 py-3">已领专属 Key 的账号数</th>
                 <th class="px-4 py-3 text-right">操作</th>
               </tr>
             </thead>
@@ -358,35 +383,12 @@
                   </router-link>
                 </td>
 
-                <td class="px-4 py-3.5 align-top">
-                  <div class="flex items-center gap-1.5">
-                    <code class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-800 dark:bg-dark-700 dark:text-gray-200">
-                      {{ maskKey(item.active_api_key) }}
-                    </code>
-                    <button
-                      v-if="item.active_api_key"
-                      type="button"
-                      class="text-xs text-primary-600 hover:underline dark:text-primary-400"
-                      @click="copyText(item.active_api_key)"
-                    >
-                      复制
-                    </button>
-                  </div>
-                  <div class="mt-0.5 text-[11px] text-gray-500 dark:text-dark-400">
-                    轮换日期：{{ item.last_rotated_date || '尚未轮换' }}
-                  </div>
+                <td class="px-4 py-3.5 align-top tabular-nums text-gray-700 dark:text-gray-200">
+                  {{ item.issued_key_count }}
                 </td>
 
                 <td class="px-4 py-3.5 align-top text-right">
                   <div class="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      class="text-xs font-medium text-amber-600 hover:underline dark:text-amber-400"
-                      :disabled="rotatingGroupID === item.id"
-                      @click="handleRotateGroup(item)"
-                    >
-                      {{ rotatingGroupID === item.id ? '轮换中…' : '立即轮换' }}
-                    </button>
                     <button
                       type="button"
                       class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400"
@@ -408,6 +410,154 @@
           </table>
         </div>
       </div>
+
+      <section class="card overflow-hidden" aria-labelledby="charity-accounts-title">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-dark-700">
+          <h2 id="charity-accounts-title" class="text-base font-semibold text-gray-900 dark:text-white">
+            GitHub 账号与个人限额管理
+          </h2>
+          <form class="flex flex-wrap items-center gap-2" @submit.prevent="applyAccountFilters">
+            <label for="charity-account-search" class="sr-only">搜索 GitHub 账号</label>
+            <input
+              id="charity-account-search"
+              v-model="accountFilters.search"
+              type="search"
+              class="input w-full sm:w-56"
+              placeholder="GitHub 用户名、ID 或邮箱"
+            />
+            <label for="charity-account-status" class="sr-only">账号状态</label>
+            <UiSelect
+              id="charity-account-status"
+              :model-value="accountFilters.status"
+              :options="accountStatusOptions"
+              :block="false"
+              @update:model-value="accountFilters.status = $event === 'active' || $event === 'banned' ? $event : ''"
+            />
+            <button type="submit" class="btn btn-secondary text-sm">筛选</button>
+          </form>
+        </div>
+
+        <div v-if="loadingAccounts" role="status" class="px-5 py-8 text-center text-sm text-gray-500 dark:text-dark-400">
+          正在加载 GitHub 账号…
+        </div>
+        <div v-else-if="accountLoadError" role="alert" class="px-5 py-8 text-center text-sm text-red-600 dark:text-red-400">
+          {{ accountLoadError }}
+          <button type="button" class="ml-2 font-medium underline" @click="loadAccounts()">重试</button>
+        </div>
+        <div v-else-if="!accounts.length" class="px-5 py-8 text-center text-sm text-gray-500 dark:text-dark-400">
+          没有符合条件的 GitHub 账号
+        </div>
+        <div v-else class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
+            <thead class="bg-gray-50 dark:bg-dark-800/60">
+              <tr class="text-left text-xs font-medium text-gray-500 dark:text-dark-400">
+                <th scope="col" class="px-4 py-3">GitHub 账号</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3">注册日期</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3">今日用量 / 日限额</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3">实时并发 / RPM</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3">已领 Key</th>
+                <th scope="col" class="whitespace-nowrap px-4 py-3">状态</th>
+                <th scope="col" class="px-4 py-3 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
+              <tr v-for="account in accounts" :key="account.id" class="hover:bg-gray-50/70 dark:hover:bg-dark-800/40">
+                <td class="px-4 py-3.5 align-top">
+                  <div class="flex items-start gap-2">
+                    <img
+                      v-if="account.github_avatar_url"
+                      :src="account.github_avatar_url"
+                      alt=""
+                      width="32"
+                      height="32"
+                      loading="lazy"
+                      referrerpolicy="no-referrer"
+                      class="h-8 w-8 shrink-0 rounded-full bg-gray-100 dark:bg-dark-700"
+                    />
+                    <div>
+                      <div class="font-medium text-gray-900 dark:text-white">
+                        @{{ account.github_login }}
+                        <span v-if="account.github_name" class="font-normal text-gray-500 dark:text-dark-400">{{ account.github_name }}</span>
+                      </div>
+                      <div class="text-xs text-gray-500 dark:text-dark-400">
+                        GitHub ID {{ account.github_user_id }}<span v-if="account.github_email"> · {{ account.github_email }}</span>
+                      </div>
+                      <div v-if="account.last_login_at" class="text-xs text-gray-500 dark:text-dark-400">
+                        最近登录 {{ formatDateTimeToMinute(account.last_login_at) }}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3.5 align-top text-gray-700 dark:text-gray-200">
+                  {{ formatDateOnly(account.github_created_at) || '—' }}
+                  <div class="text-xs text-gray-500 dark:text-dark-400">
+                    {{ accountAgeLabel(account.github_created_at) }}
+                  </div>
+                  <div v-if="account.bypass_age_check" class="text-xs text-primary-600 dark:text-primary-400">
+                    已豁免注册天数
+                  </div>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3.5 align-top tabular-nums text-gray-900 dark:text-white">
+                  {{ formatAccountUSD(account.used_today_usd) }} / {{ account.daily_limit_usd === 0 ? '不限' : formatAccountUSD(account.daily_limit_usd) }}
+                  <div class="text-xs text-gray-500 dark:text-dark-400">
+                    {{ limitSource(account.daily_limit_usd_override) }} · {{ account.request_count_today.toLocaleString() }} 次请求
+                  </div>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3.5 align-top tabular-nums text-gray-700 dark:text-gray-200">
+                  <div>并发 {{ account.current_concurrency }} / {{ account.max_concurrency || '不限' }}</div>
+                  <div>RPM {{ account.rpm_limit || '不限' }}</div>
+                </td>
+                <td class="px-4 py-3.5 align-top tabular-nums text-gray-700 dark:text-gray-200">
+                  {{ account.issued_key_count }}
+                </td>
+                <td class="px-4 py-3.5 align-top">
+                  <span
+                    class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
+                    :class="account.status === 'banned'
+                      ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'"
+                  >
+                    {{ account.status === 'banned' ? '已封禁' : '正常' }}
+                  </span>
+                  <div v-if="account.status === 'banned' && account.ban_reason" class="mt-1 max-w-48 break-words text-xs text-gray-500 dark:text-dark-400">
+                    {{ account.ban_reason }}
+                  </div>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3.5 text-right align-top">
+                  <div class="inline-flex items-center gap-2 text-xs font-medium">
+                    <button type="button" class="text-primary-600 hover:underline dark:text-primary-400" @click="openAccountEditor(account)">
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      class="text-amber-700 hover:underline dark:text-amber-300"
+                      @click="openAccountEditor(account, account.status === 'banned' ? 'active' : 'banned')"
+                    >
+                      {{ account.status === 'banned' ? '解封' : '封禁' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+                      :disabled="account.issued_key_count === 0"
+                      @click="revokingAccount = account"
+                    >
+                      吊销全部 Key
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <Pagination
+          v-if="!loadingAccounts && !accountLoadError && accountTotal > 0"
+          :total="accountTotal"
+          :page="accountPage"
+          :page-size="accountPageSize"
+          :show-page-size-selector="false"
+          @update:page="loadAccounts"
+        />
+      </section>
 
       <!-- 近 14 天消耗趋势 -->
       <div class="card overflow-hidden">
@@ -440,6 +590,84 @@
           </table>
         </div>
       </div>
+
+      <BaseDialog
+        :show="!!editingAccount"
+        :title="`${accountEditAction} @${editingAccount?.github_login ?? ''}`"
+        :busy="savingAccount"
+        @close="editingAccount = null"
+      >
+        <form id="charity-account-form" class="space-y-4" @submit.prevent="saveAccount">
+          <fieldset v-if="!changingAccountStatus" :disabled="savingAccount" class="space-y-4">
+            <p class="text-sm text-gray-500 dark:text-dark-400">
+              留空跟随全局默认，填 0 表示不限，填正数设定该账号的独立上限。
+            </p>
+            <div>
+              <label for="charity-override-daily" class="input-label">独立日限额（USD）</label>
+              <input id="charity-override-daily" v-model.number="accountForm.daily_limit_usd_override" type="number" min="0" step="any" class="input" />
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label for="charity-override-concurrency" class="input-label">独立最大并发</label>
+                <input id="charity-override-concurrency" v-model.number="accountForm.max_concurrency_override" type="number" min="0" step="1" class="input" />
+              </div>
+              <div>
+                <label for="charity-override-rpm" class="input-label">独立 RPM</label>
+                <input id="charity-override-rpm" v-model.number="accountForm.rpm_limit_override" type="number" min="0" step="1" class="input" />
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+              <input v-model="accountForm.bypass_age_check" type="checkbox" class="h-4 w-4 accent-primary-600" />
+              豁免 GitHub 账号最低注册天数
+            </label>
+            <div>
+              <label for="charity-account-notes" class="input-label">管理员备注</label>
+              <textarea id="charity-account-notes" v-model="accountForm.notes" rows="2" class="input" />
+            </div>
+          </fieldset>
+          <p v-if="changingAccountStatus" class="text-sm text-gray-700 dark:text-gray-200">
+            {{ accountForm.status === 'banned' ? '封禁后，该账号的全部公益 Key 将无法调用。' : '解封后，该账号可以继续使用公益池。' }}
+          </p>
+          <div v-if="accountForm.status === 'banned'">
+            <label for="charity-ban-reason" class="input-label">封禁原因（可选）</label>
+            <textarea id="charity-ban-reason" v-model="accountForm.ban_reason" :disabled="savingAccount" rows="2" class="input" />
+          </div>
+        </form>
+        <template #footer>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="btn btn-secondary" :disabled="savingAccount" @click="editingAccount = null">取消</button>
+            <button
+              type="submit"
+              form="charity-account-form"
+              class="btn"
+              :class="changingAccountStatus && accountForm.status === 'banned' ? 'btn-danger' : 'btn-primary'"
+              :disabled="savingAccount"
+            >
+              {{ savingAccount ? '提交中…' : changingAccountStatus ? accountEditAction : '保存' }}
+            </button>
+          </div>
+        </template>
+      </BaseDialog>
+
+      <BaseDialog
+        :show="!!revokingAccount"
+        title="吊销全部 Key"
+        width="narrow"
+        :busy="revokingKeys"
+        @close="revokingAccount = null"
+      >
+        <p class="text-sm text-gray-700 dark:text-gray-200">
+          确定吊销 @{{ revokingAccount?.github_login }} 已领取的全部公益 Key？现有 Key 将立即失效。
+        </p>
+        <template #footer>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="btn btn-secondary" :disabled="revokingKeys" @click="revokingAccount = null">取消</button>
+            <button type="button" class="btn btn-danger" :disabled="revokingKeys" @click="revokeAccountKeys">
+              {{ revokingKeys ? '吊销中…' : '确认吊销' }}
+            </button>
+          </div>
+        </template>
+      </BaseDialog>
 
       <!-- 添加 / 编辑公益分组弹窗 -->
       <div
@@ -571,18 +799,22 @@ import { useAppStore } from '@/stores/app'
 import { groupsAPI } from '@/api/admin/groups'
 import {
   adminCharityAPI,
+  type CharityAccountStatus,
+  type CharityAdminAccount,
   type CharityAdminGroup,
   type CharityAdminOverview
 } from '@/api/admin/charity'
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import Pagination from '@/components/common/Pagination.vue'
 import type { AdminGroup } from '@/types'
 import { UiSelect } from '@/ui'
+import { extractApiErrorMessage } from '@/utils/apiError'
+import { formatDateOnly, formatDateTimeToMinute } from '@/utils/format'
 
 const appStore = useAppStore()
 
 const loading = ref(false)
 const savingSettings = ref(false)
-const rotatingAll = ref(false)
-const rotatingGroupID = ref<number | null>(null)
 const overview = ref<CharityAdminOverview | null>(null)
 const allBaseGroups = ref<AdminGroup[]>([])
 
@@ -593,12 +825,48 @@ const settingsForm = reactive({
   per_ip_daily_limit_usd: 0,
   per_ip_max_concurrency: 0,
   per_ip_rpm_limit: 0,
-  auto_rotate_daily: true,
+  per_account_daily_limit_usd: 5,
+  per_account_max_concurrency: 2,
+  per_account_rpm_limit: 20,
+  min_github_account_age_days: 30,
   rotation_timezone: 'Asia/Shanghai',
   site_title: 'XJTU Free AI',
   site_notice: ''
 })
 const hostAllowlistText = ref('free.xjtu.shop')
+
+const accountStatusOptions = [
+  { value: '', label: '全部状态' },
+  { value: 'active', label: '正常' },
+  { value: 'banned', label: '已封禁' }
+]
+const accountFilters = reactive({ search: '', status: '' as CharityAccountStatus | '' })
+const appliedAccountFilters = ref({ ...accountFilters })
+const accounts = ref<CharityAdminAccount[]>([])
+const accountPage = ref(1)
+const accountPageSize = ref(20)
+const accountTotal = ref(0)
+const loadingAccounts = ref(false)
+const accountLoadError = ref('')
+let accountRequestID = 0
+const editingAccount = ref<CharityAdminAccount | null>(null)
+const savingAccount = ref(false)
+const revokingAccount = ref<CharityAdminAccount | null>(null)
+const revokingKeys = ref(false)
+const accountForm = reactive({
+  status: 'active' as CharityAccountStatus,
+  ban_reason: '',
+  notes: '',
+  bypass_age_check: false,
+  daily_limit_usd_override: '' as number | '',
+  max_concurrency_override: '' as number | '',
+  rpm_limit_override: '' as number | ''
+})
+const changingAccountStatus = computed(() => editingAccount.value?.status !== accountForm.status)
+const accountEditAction = computed(() => {
+  if (!changingAccountStatus.value) return '编辑账号'
+  return accountForm.status === 'banned' ? '封禁' : '解封'
+})
 
 const showGroupModal = ref(false)
 const editingGroup = ref<CharityAdminGroup | null>(null)
@@ -659,22 +927,26 @@ function isGroupQuotaExhausted(group: CharityAdminGroup): boolean {
   return limit !== null && limit > 0 ? group.used_today_usd >= limit : sharedQuotaExhausted.value
 }
 
-function maskKey(key: string): string {
-  if (!key) return '未生成'
-  if (key.length <= 16) return key
-  return `${key.slice(0, 12)}…${key.slice(-6)}`
+function accountAgeLabel(createdAt: string): string {
+  const created = Date.parse(createdAt)
+  if (!Number.isFinite(created)) return ''
+  const days = Math.max(0, Math.floor((Date.now() - created) / 86_400_000))
+  return `已注册 ${days.toLocaleString()} 天`
 }
 
-async function copyText(val: string) {
-  try {
-    await navigator.clipboard.writeText(val)
-    appStore.showSuccess('已复制公共 Key')
-  } catch {
-    appStore.showError('复制失败，请手动复制')
-  }
+function formatAccountUSD(amount: number): string {
+  return `$${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 })}`
+}
+
+function limitSource(override: number | null): string {
+  return override == null ? '全局默认' : '账号覆盖'
 }
 
 async function loadAll() {
+  await Promise.all([loadPool(), loadAccounts()])
+}
+
+async function loadPool() {
   loading.value = true
   try {
     const [ov, baseGroups] = await Promise.all([
@@ -690,20 +962,24 @@ async function loadAll() {
       per_ip_daily_limit_usd: ov.settings.per_ip_daily_limit_usd,
       per_ip_max_concurrency: ov.settings.per_ip_max_concurrency,
       per_ip_rpm_limit: ov.settings.per_ip_rpm_limit,
-      auto_rotate_daily: ov.settings.auto_rotate_daily,
+      per_account_daily_limit_usd: ov.settings.per_account_daily_limit_usd,
+      per_account_max_concurrency: ov.settings.per_account_max_concurrency,
+      per_account_rpm_limit: ov.settings.per_account_rpm_limit,
+      min_github_account_age_days: ov.settings.min_github_account_age_days,
       rotation_timezone: ov.settings.rotation_timezone || 'Asia/Shanghai',
       site_title: ov.settings.site_title || 'XJTU Free AI',
       site_notice: ov.settings.site_notice || ''
     })
     hostAllowlistText.value = (ov.settings.host_allowlist || ['free.xjtu.shop']).join(', ')
   } catch (err: unknown) {
-    appStore.showError(err instanceof Error ? err.message : '加载公益池数据失败')
+    appStore.showError(extractApiErrorMessage(err, '加载公益池数据失败'))
   } finally {
     loading.value = false
   }
 }
 
 async function handleSaveSettings() {
+  if (savingSettings.value || loading.value || !overview.value) return
   savingSettings.value = true
   try {
     const hosts = hostAllowlistText.value
@@ -717,9 +993,104 @@ async function handleSaveSettings() {
     appStore.showSuccess('公益池全局配置已保存')
     await loadAll()
   } catch (err: unknown) {
-    appStore.showError(err instanceof Error ? err.message : '保存失败')
+    appStore.showError(extractApiErrorMessage(err, '保存失败'))
   } finally {
     savingSettings.value = false
+  }
+}
+
+function applyAccountFilters() {
+  appliedAccountFilters.value = { ...accountFilters, search: accountFilters.search.trim() }
+  void loadAccounts(1)
+}
+
+async function loadAccounts(page = accountPage.value) {
+  const requestID = ++accountRequestID
+  accountPage.value = page
+  loadingAccounts.value = true
+  accountLoadError.value = ''
+  try {
+    const { search, status } = appliedAccountFilters.value
+    const result = await adminCharityAPI.listAccounts({
+      search: search || undefined,
+      status: status || undefined,
+      page,
+      page_size: accountPageSize.value
+    })
+    if (requestID !== accountRequestID) return
+    const lastPage = Math.max(1, Math.ceil(result.total / result.page_size))
+    if (result.page > lastPage) {
+      await loadAccounts(lastPage)
+      return
+    }
+    accounts.value = result.items ?? []
+    accountPage.value = result.page
+    accountPageSize.value = result.page_size
+    accountTotal.value = result.total
+  } catch (err: unknown) {
+    if (requestID === accountRequestID) {
+      accountLoadError.value = extractApiErrorMessage(err, '加载 GitHub 账号失败')
+    }
+  } finally {
+    if (requestID === accountRequestID) loadingAccounts.value = false
+  }
+}
+
+function openAccountEditor(account: CharityAdminAccount, status = account.status) {
+  Object.assign(accountForm, {
+    status,
+    ban_reason: status === 'banned' ? account.ban_reason : '',
+    notes: account.notes,
+    bypass_age_check: account.bypass_age_check,
+    daily_limit_usd_override: account.daily_limit_usd_override ?? '',
+    max_concurrency_override: account.max_concurrency_override ?? '',
+    rpm_limit_override: account.rpm_limit_override ?? ''
+  })
+  editingAccount.value = account
+}
+
+async function refreshAccountData() {
+  await Promise.all([
+    loadAccounts(),
+    adminCharityAPI.getOverview()
+      .then(data => { overview.value = data })
+      .catch(err => appStore.showError(extractApiErrorMessage(err, '刷新公益池总览失败')))
+  ])
+}
+
+async function saveAccount() {
+  if (!editingAccount.value || savingAccount.value) return
+  savingAccount.value = true
+  try {
+    const { daily_limit_usd_override, max_concurrency_override, rpm_limit_override } = accountForm
+    await adminCharityAPI.updateAccount(editingAccount.value.id, {
+      ...accountForm,
+      daily_limit_usd_override: daily_limit_usd_override === '' ? null : daily_limit_usd_override,
+      max_concurrency_override: max_concurrency_override === '' ? null : max_concurrency_override,
+      rpm_limit_override: rpm_limit_override === '' ? null : rpm_limit_override
+    })
+    editingAccount.value = null
+    appStore.showSuccess('公益账号已更新')
+    await refreshAccountData()
+  } catch (err: unknown) {
+    appStore.showError(extractApiErrorMessage(err, '更新公益账号失败'))
+  } finally {
+    savingAccount.value = false
+  }
+}
+
+async function revokeAccountKeys() {
+  if (!revokingAccount.value || revokingKeys.value) return
+  revokingKeys.value = true
+  try {
+    await adminCharityAPI.revokeAccountKeys(revokingAccount.value.id)
+    revokingAccount.value = null
+    appStore.showSuccess('已吊销该账号的全部公益 Key')
+    await refreshAccountData()
+  } catch (err: unknown) {
+    appStore.showError(extractApiErrorMessage(err, '吊销 Key 失败'))
+  } finally {
+    revokingKeys.value = false
   }
 }
 
@@ -793,10 +1164,10 @@ async function handleSaveGroup() {
         max_concurrency: groupForm.max_concurrency,
         sort_order: groupForm.sort_order
       })
-      appStore.showSuccess('已加入公益池并自动签发今日公共 Key')
+      appStore.showSuccess('已加入公益池')
     }
     showGroupModal.value = false
-    await loadAll()
+    await loadPool()
   } catch (err: unknown) {
     appStore.showError(err instanceof Error ? err.message : '保存公益分组失败')
   } finally {
@@ -804,34 +1175,8 @@ async function handleSaveGroup() {
   }
 }
 
-async function handleRotateGroup(item: CharityAdminGroup) {
-  rotatingGroupID.value = item.id
-  try {
-    await adminCharityAPI.rotateGroupKey(item.id)
-    appStore.showSuccess(`已立即轮换「${item.display_name || item.group_name}」公共 Key`)
-    await loadAll()
-  } catch (err: unknown) {
-    appStore.showError(err instanceof Error ? err.message : '轮换失败')
-  } finally {
-    rotatingGroupID.value = null
-  }
-}
-
-async function handleRotateAll() {
-  rotatingAll.value = true
-  try {
-    await adminCharityAPI.rotateAllKeys()
-    appStore.showSuccess('已全部轮换所有公益分组公共 Key')
-    await loadAll()
-  } catch (err: unknown) {
-    appStore.showError(err instanceof Error ? err.message : '全量轮换失败')
-  } finally {
-    rotatingAll.value = false
-  }
-}
-
 async function handleRemoveGroup(item: CharityAdminGroup) {
-  if (!window.confirm(`确定将「${item.display_name || item.group_name}」移出公益池并失效其公共 Key？（底层分组与账号会保留）`)) {
+  if (!window.confirm(`确定将「${item.display_name || item.group_name}」移出公益池？该分组的公益 Key 将无法调用。`)) {
     return
   }
   try {

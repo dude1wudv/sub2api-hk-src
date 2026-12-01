@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
@@ -30,6 +29,10 @@ func (r *charityRepository) GetSettings(ctx context.Context) (*service.CharityPo
 			per_ip_daily_limit_usd,
 			per_ip_max_concurrency,
 			per_ip_rpm_limit,
+			per_account_daily_limit_usd,
+			per_account_max_concurrency,
+			per_account_rpm_limit,
+			min_github_account_age_days,
 			auto_rotate_daily,
 			rotation_timezone,
 			site_title,
@@ -51,6 +54,10 @@ func (r *charityRepository) GetSettings(ctx context.Context) (*service.CharityPo
 		&s.PerIPDailyLimitUSD,
 		&s.PerIPMaxConcurrency,
 		&s.PerIPRPMLimit,
+		&s.PerAccountDailyLimitUSD,
+		&s.PerAccountMaxConcurrency,
+		&s.PerAccountRPMLimit,
+		&s.MinGitHubAccountAgeDays,
 		&s.AutoRotateDaily,
 		&s.RotationTimezone,
 		&s.SiteTitle,
@@ -62,13 +69,16 @@ func (r *charityRepository) GetSettings(ctx context.Context) (*service.CharityPo
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &service.CharityPoolSettings{
-			Enabled:          false,
-			DailyBudgetUSD:   service.CharityDefaultDailyBudgetUSD,
-			MaxConcurrency:   service.CharityDefaultMaxConcurrency,
-			AutoRotateDaily:  true,
-			RotationTimezone: service.CharityDefaultTimezone,
-			SiteTitle:        "XJTU Free AI",
-			HostAllowlist:    []string{"free.xjtu.shop"},
+			Enabled:                  false,
+			DailyBudgetUSD:           service.CharityDefaultDailyBudgetUSD,
+			MaxConcurrency:           service.CharityDefaultMaxConcurrency,
+			PerAccountDailyLimitUSD:  5,
+			PerAccountMaxConcurrency: 2,
+			PerAccountRPMLimit:       20,
+			MinGitHubAccountAgeDays:  30,
+			RotationTimezone:         service.CharityDefaultTimezone,
+			SiteTitle:                "XJTU Free AI",
+			HostAllowlist:            []string{"free.xjtu.shop"},
 		}, nil
 	}
 	if err != nil {
@@ -92,13 +102,16 @@ func (r *charityRepository) UpdateSettings(ctx context.Context, settings *servic
 			per_ip_daily_limit_usd,
 			per_ip_max_concurrency,
 			per_ip_rpm_limit,
-			auto_rotate_daily,
+			per_account_daily_limit_usd,
+			per_account_max_concurrency,
+			per_account_rpm_limit,
+			min_github_account_age_days,
 			rotation_timezone,
 			site_title,
 			site_notice,
 			host_allowlist,
 			updated_at
-		) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+		) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
 		ON CONFLICT (id) DO UPDATE SET
 			enabled = EXCLUDED.enabled,
 			daily_budget_usd = EXCLUDED.daily_budget_usd,
@@ -106,7 +119,10 @@ func (r *charityRepository) UpdateSettings(ctx context.Context, settings *servic
 			per_ip_daily_limit_usd = EXCLUDED.per_ip_daily_limit_usd,
 			per_ip_max_concurrency = EXCLUDED.per_ip_max_concurrency,
 			per_ip_rpm_limit = EXCLUDED.per_ip_rpm_limit,
-			auto_rotate_daily = EXCLUDED.auto_rotate_daily,
+			per_account_daily_limit_usd = EXCLUDED.per_account_daily_limit_usd,
+			per_account_max_concurrency = EXCLUDED.per_account_max_concurrency,
+			per_account_rpm_limit = EXCLUDED.per_account_rpm_limit,
+			min_github_account_age_days = EXCLUDED.min_github_account_age_days,
 			rotation_timezone = EXCLUDED.rotation_timezone,
 			site_title = EXCLUDED.site_title,
 			site_notice = EXCLUDED.site_notice,
@@ -120,7 +136,10 @@ func (r *charityRepository) UpdateSettings(ctx context.Context, settings *servic
 		settings.PerIPDailyLimitUSD,
 		settings.PerIPMaxConcurrency,
 		settings.PerIPRPMLimit,
-		settings.AutoRotateDaily,
+		settings.PerAccountDailyLimitUSD,
+		settings.PerAccountMaxConcurrency,
+		settings.PerAccountRPMLimit,
+		settings.MinGitHubAccountAgeDays,
 		settings.RotationTimezone,
 		settings.SiteTitle,
 		settings.SiteNotice,
@@ -158,10 +177,6 @@ const charityGroupSelectSQL = `
 		cg.daily_limit_usd,
 		cg.max_concurrency,
 		cg.sort_order,
-		cg.active_api_key_id,
-		COALESCE(ak.key, '') AS active_api_key,
-		cg.last_rotated_date,
-		cg.last_rotated_at,
 		cg.created_at,
 		cg.updated_at,
 		COALESCE(g.name, '') AS group_name,
@@ -178,10 +193,16 @@ const charityGroupSelectSQL = `
 			FROM account_groups ag
 			JOIN accounts a ON a.id = ag.account_id AND a.deleted_at IS NULL
 			WHERE ag.group_id = cg.group_id AND a.status = 'active' AND a.schedulable = TRUE
-		), 0) AS active_account_count
+		), 0) AS active_account_count,
+		(
+			SELECT COUNT(*)
+			FROM charity_account_keys cak
+			JOIN api_keys issued ON issued.id = cak.api_key_id
+			WHERE cak.group_id = cg.group_id AND issued.deleted_at IS NULL
+			  AND issued.status = 'active' AND (issued.expires_at IS NULL OR issued.expires_at > NOW())
+		) AS issued_key_count
 	FROM charity_groups cg
 	JOIN groups g ON g.id = cg.group_id AND g.deleted_at IS NULL
-	LEFT JOIN api_keys ak ON ak.id = cg.active_api_key_id AND ak.deleted_at IS NULL
 `
 
 func scanCharityGroup(scanner interface {
@@ -189,8 +210,6 @@ func scanCharityGroup(scanner interface {
 }) (*service.CharityGroup, error) {
 	g := &service.CharityGroup{}
 	var dailyLimit sql.NullFloat64
-	var activeKeyID sql.NullInt64
-	var lastRotatedAt sql.NullTime
 	err := scanner.Scan(
 		&g.ID,
 		&g.GroupID,
@@ -201,10 +220,6 @@ func scanCharityGroup(scanner interface {
 		&dailyLimit,
 		&g.MaxConcurrency,
 		&g.SortOrder,
-		&activeKeyID,
-		&g.ActiveAPIKey,
-		&g.LastRotatedDate,
-		&lastRotatedAt,
 		&g.CreatedAt,
 		&g.UpdatedAt,
 		&g.GroupName,
@@ -212,6 +227,7 @@ func scanCharityGroup(scanner interface {
 		&g.GroupStatus,
 		&g.AccountCount,
 		&g.ActiveAccountCount,
+		&g.IssuedKeyCount,
 	)
 	if err != nil {
 		return nil, err
@@ -219,14 +235,6 @@ func scanCharityGroup(scanner interface {
 	if dailyLimit.Valid && dailyLimit.Float64 > 0 {
 		v := dailyLimit.Float64
 		g.DailyLimitUSD = &v
-	}
-	if activeKeyID.Valid {
-		v := activeKeyID.Int64
-		g.ActiveAPIKeyID = &v
-	}
-	if lastRotatedAt.Valid {
-		t := lastRotatedAt.Time
-		g.LastRotatedAt = &t
 	}
 	return g, nil
 }
@@ -272,18 +280,6 @@ func (r *charityRepository) GetGroupByGroupID(ctx context.Context, groupID int64
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get charity group by group_id: %w", err)
-	}
-	return g, nil
-}
-
-func (r *charityRepository) GetGroupByActiveAPIKeyID(ctx context.Context, apiKeyID int64) (*service.CharityGroup, error) {
-	row := r.db.QueryRowContext(ctx, charityGroupSelectSQL+` WHERE cg.active_api_key_id = $1`, apiKeyID)
-	g, err := scanCharityGroup(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, service.ErrCharityGroupNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get charity group by active_api_key_id: %w", err)
 	}
 	return g, nil
 }
@@ -363,45 +359,6 @@ func (r *charityRepository) UpdateGroup(ctx context.Context, g *service.CharityG
 		return nil, service.ErrCharityGroupNotFound
 	}
 	return r.GetGroupByID(ctx, g.ID)
-}
-
-func (r *charityRepository) DeleteGroup(ctx context.Context, id int64) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM charity_groups WHERE id = $1`, id)
-	if err != nil {
-		return fmt.Errorf("delete charity group: %w", err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return service.ErrCharityGroupNotFound
-	}
-	return nil
-}
-
-func (r *charityRepository) SetActiveAPIKey(ctx context.Context, id int64, apiKeyID *int64, rotatedDate string, rotatedAt time.Time) error {
-	const query = `
-		UPDATE charity_groups
-		SET
-			active_api_key_id = $1,
-			last_rotated_date = $2,
-			last_rotated_at = $3,
-			updated_at = NOW()
-		WHERE id = $4
-	`
-	res, err := r.db.ExecContext(ctx, query, apiKeyID, rotatedDate, rotatedAt, id)
-	if err != nil {
-		return fmt.Errorf("set charity active api key: %w", err)
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return service.ErrCharityGroupNotFound
-	}
-	return nil
 }
 
 func (r *charityRepository) GetDailyGroupUsage(ctx context.Context, usageDate string) ([]service.CharityGroupDailyUsage, error) {

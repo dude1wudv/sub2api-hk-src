@@ -25,12 +25,11 @@ const (
 )
 
 type charitySnapshot struct {
-	loadedAt      time.Time
-	settings      *CharityPoolSettings
-	groups        []CharityGroup
-	byGroupID     map[int64]*CharityGroup
-	byActiveKeyID map[int64]*CharityGroup
-	hosts         map[string]struct{}
+	loadedAt  time.Time
+	settings  *CharityPoolSettings
+	groups    []CharityGroup
+	byGroupID map[int64]*CharityGroup
+	hosts     map[string]struct{}
 }
 
 // CharityAdmissionResult 描述一次请求通过公益池准入后的结果。
@@ -40,7 +39,7 @@ type CharityAdmissionResult struct {
 	Release   func()
 }
 
-// CharityService 编排公益池配置、分组与 Key 轮换、热路径准入与公开/管理看板查询。
+// CharityService 管理公益账号、专属 Key、网关准入与用量查询。
 type CharityService struct {
 	repo          CharityRepository
 	cache         CharityCache
@@ -51,10 +50,12 @@ type CharityService struct {
 	adminService  AdminService
 	plazaService  *ModelPlazaService
 	modelCatalog  *GatewayModelCatalogService
+	settings      *SettingService
 
-	mu       sync.RWMutex
-	snapshot *charitySnapshot
-	nowFn    func() time.Time
+	mu            sync.RWMutex
+	groupAccessMu sync.Mutex
+	snapshot      *charitySnapshot
+	nowFn         func() time.Time
 }
 
 // NewCharityService 创建公益池服务。
@@ -68,6 +69,7 @@ func NewCharityService(
 	adminService AdminService,
 	plazaService *ModelPlazaService,
 	modelCatalog *GatewayModelCatalogService,
+	settings *SettingService,
 ) *CharityService {
 	return &CharityService{
 		repo:          repo,
@@ -79,6 +81,7 @@ func NewCharityService(
 		adminService:  adminService,
 		plazaService:  plazaService,
 		modelCatalog:  modelCatalog,
+		settings:      settings,
 		nowFn:         time.Now,
 	}
 }
@@ -121,13 +124,9 @@ func (s *CharityService) getSnapshot(ctx context.Context) (*charitySnapshot, err
 	}
 
 	byGroupID := make(map[int64]*CharityGroup, len(groups))
-	byActiveKeyID := make(map[int64]*CharityGroup, len(groups))
 	for i := range groups {
 		g := &groups[i]
 		byGroupID[g.GroupID] = g
-		if g.ActiveAPIKeyID != nil && *g.ActiveAPIKeyID > 0 {
-			byActiveKeyID[*g.ActiveAPIKeyID] = g
-		}
 	}
 	hosts := make(map[string]struct{}, len(settings.HostAllowlist))
 	for _, h := range settings.HostAllowlist {
@@ -137,12 +136,11 @@ func (s *CharityService) getSnapshot(ctx context.Context) (*charitySnapshot, err
 	}
 
 	fresh := &charitySnapshot{
-		loadedAt:      s.now(),
-		settings:      settings,
-		groups:        groups,
-		byGroupID:     byGroupID,
-		byActiveKeyID: byActiveKeyID,
-		hosts:         hosts,
+		loadedAt:  s.now(),
+		settings:  settings,
+		groups:    groups,
+		byGroupID: byGroupID,
+		hosts:     hosts,
 	}
 	s.mu.Lock()
 	s.snapshot = fresh
@@ -167,7 +165,11 @@ func (s *CharityService) IsCharityHost(ctx context.Context, rawHost string) bool
 	return ok
 }
 
-// IsCharityAPIKey 判断给定 APIKey 是否属于公益池（含已轮换的旧公益 Key）。
+func (snap *charitySnapshot) ownsAPIKey(apiKey *APIKey) bool {
+	return snap.settings.SystemUserID != nil && *snap.settings.SystemUserID > 0 && apiKey.UserID == *snap.settings.SystemUserID
+}
+
+// IsCharityAPIKey includes historical public keys held by the system user.
 func (s *CharityService) IsCharityAPIKey(ctx context.Context, apiKey *APIKey) bool {
 	if s == nil || apiKey == nil {
 		return false
@@ -176,17 +178,11 @@ func (s *CharityService) IsCharityAPIKey(ctx context.Context, apiKey *APIKey) bo
 	if err != nil || snap == nil || snap.settings == nil {
 		return strings.HasPrefix(apiKey.Key, CharityKeyPrefix)
 	}
-	if snap.settings.SystemUserID != nil && *snap.settings.SystemUserID > 0 && apiKey.UserID == *snap.settings.SystemUserID {
-		return true
-	}
-	if _, ok := snap.byActiveKeyID[apiKey.ID]; ok {
-		return true
-	}
-	return false
+	return snap.ownsAPIKey(apiKey)
 }
 
-// AdmitRequest 在网关鉴权热路径校验公益 Key 的开关、轮换态、总预算、分组子上限、单 IP 限流与并发租约。
-// validateRequest runs for an active public key before any quota or concurrency reservation.
+// AdmitRequest checks the account binding and effective limits for a charity key.
+// validateRequest runs before quota and concurrency checks.
 func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clientIP string, skipBilling bool, validateRequest func(responsesOnly bool) error) (*CharityAdmissionResult, error) {
 	if s == nil || apiKey == nil {
 		return &CharityAdmissionResult{IsCharity: false}, nil
@@ -199,48 +195,45 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		return &CharityAdmissionResult{IsCharity: false}, nil
 	}
 
-	isCharity := false
-	if snap.settings.SystemUserID != nil && *snap.settings.SystemUserID > 0 && apiKey.UserID == *snap.settings.SystemUserID {
-		isCharity = true
-	} else if _, ok := snap.byActiveKeyID[apiKey.ID]; ok {
-		isCharity = true
-	}
-	if !isCharity {
+	if !snap.ownsAPIKey(apiKey) {
 		return &CharityAdmissionResult{IsCharity: false}, nil
 	}
 
+	denied := &CharityAdmissionResult{IsCharity: true}
 	if !snap.settings.Enabled {
-		return &CharityAdmissionResult{IsCharity: true}, ErrCharityDisabled
+		return denied, ErrCharityDisabled
 	}
-
-	var cg *CharityGroup
-	if apiKey.GroupID != nil {
-		cg = snap.byGroupID[*apiKey.GroupID]
+	binding, err := s.repo.GetAccountKeyBindingByAPIKeyID(ctx, apiKey.ID)
+	if err != nil {
+		return denied, infraerrors.ServiceUnavailable("CHARITY_KEY_CHECK_FAILED", "公益 Key 暂时无法验证，请稍后重试")
 	}
-	if cg == nil {
-		cg = snap.byActiveKeyID[apiKey.ID]
+	if binding == nil || apiKey.GroupID == nil || binding.GroupID != *apiKey.GroupID {
+		return denied, ErrCharityKeyRevoked
 	}
-	if cg == nil || !cg.Enabled {
-		return &CharityAdmissionResult{IsCharity: true}, ErrCharityGroupDisabled
+	now := s.now()
+	if err := binding.Account.eligibilityError(now, snap.settings.MinGitHubAccountAgeDays); err != nil {
+		return denied, err
 	}
-	if cg.ActiveAPIKeyID == nil || *cg.ActiveAPIKeyID != apiKey.ID {
-		return &CharityAdmissionResult{IsCharity: true}, ErrCharityKeyRotated
+	cg := snap.byGroupID[binding.GroupID]
+	if cg == nil || !cg.Enabled || cg.GroupStatus != StatusActive {
+		return denied, ErrCharityGroupDisabled
 	}
 	if validateRequest != nil {
 		if err := validateRequest(cg.ResponsesOnly); err != nil {
-			return &CharityAdmissionResult{IsCharity: true}, err
+			return denied, err
 		}
 	} else if cg.ResponsesOnly {
-		return &CharityAdmissionResult{IsCharity: true}, ErrBillingServiceUnavailable
+		return denied, ErrBillingServiceUnavailable
 	}
 
-	usageDate, nextResetAt, _ := CharityTimeWindow(s.now(), snap.settings.RotationTimezone)
+	usageDate, nextResetAt, _ := CharityTimeWindow(now, snap.settings.RotationTimezone)
 	meta := &CharityBillingMeta{
-		CharityGroupID: cg.ID,
-		GroupID:        cg.GroupID,
-		ClientIP:       strings.TrimSpace(clientIP),
-		UsageDate:      usageDate,
-		ResponsesOnly:  cg.ResponsesOnly,
+		CharityGroupID:   cg.ID,
+		CharityAccountID: binding.Account.ID,
+		GroupID:          cg.GroupID,
+		ClientIP:         strings.TrimSpace(clientIP),
+		UsageDate:        usageDate,
+		ResponsesOnly:    cg.ResponsesOnly,
 	}
 	if skipBilling {
 		return &CharityAdmissionResult{IsCharity: true, Meta: meta, Release: func() {}}, nil
@@ -251,7 +244,7 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		groupCosts, loadErr := s.loadDailyGroupCosts(ctx, usageDate)
 		if loadErr != nil {
 			slog.Warn("charity: failed to load daily group costs", "error", loadErr)
-			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
+			return denied, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
 		}
 		var poolUsed float64
 		for _, cost := range groupCosts {
@@ -259,47 +252,69 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		}
 		poolExhausted := snap.settings.DailyBudgetUSD > 0 && poolUsed >= snap.settings.DailyBudgetUSD
 		if quotaErr := cg.quotaError(groupCosts[cg.GroupID], poolExhausted); quotaErr != nil {
-			return &CharityAdmissionResult{IsCharity: true}, s.describeQuotaExhaustion(ctx, quotaErr, snap, groupCosts, poolExhausted, meta, nextResetAt)
+			return denied, s.describeQuotaExhaustion(ctx, quotaErr, snap, groupCosts, poolExhausted, meta, nextResetAt)
 		}
 	}
 
-	// 2. 校验可选单 IP 日金额上限
+	accountLimits := binding.Account.limits(snap.settings)
+	if accountLimits.DailyLimitUSD > 0 {
+		usage, usageErr := s.repo.GetDailyAccountUsage(ctx, usageDate, meta.CharityAccountID)
+		if usageErr != nil {
+			return denied, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
+		}
+		if usage.TotalCostUSD >= accountLimits.DailyLimitUSD {
+			return denied, ErrCharityAccountDailyLimitExhausted
+		}
+	}
+
 	if snap.settings.PerIPDailyLimitUSD > 0 && meta.ClientIP != "" {
 		ipUsed, loadErr := s.loadDailyIPCost(ctx, usageDate, meta.ClientIP)
 		if loadErr != nil {
 			slog.Warn("charity: failed to load daily ip cost", "ip", MaskCharityIP(meta.ClientIP), "error", loadErr)
-			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
+			return denied, infraerrors.ServiceUnavailable("CHARITY_QUOTA_CHECK_FAILED", "公益额度检查暂时不可用，请稍后重试")
 		}
 		if ipUsed >= snap.settings.PerIPDailyLimitUSD {
-			return &CharityAdmissionResult{IsCharity: true}, ErrCharityIPDailyLimitExhausted
+			return denied, ErrCharityIPDailyLimitExhausted
 		}
 	}
 
-	// 3. 校验可选单 IP RPM
+	rateError := infraerrors.ServiceUnavailable("CHARITY_RATE_CHECK_FAILED", "公益频率检查暂时不可用，请稍后重试")
+	if accountLimits.RPMLimit > 0 {
+		if s.cache == nil {
+			return denied, rateError
+		}
+		allowed, err := s.cache.CheckAndIncrAccountRPM(ctx, meta.CharityAccountID, accountLimits.RPMLimit)
+		if err != nil {
+			return denied, rateError
+		}
+		if !allowed {
+			return denied, ErrCharityAccountRPMExceeded
+		}
+	}
+
 	if snap.settings.PerIPRPMLimit > 0 && meta.ClientIP != "" {
 		if s.cache == nil {
-			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_RATE_CHECK_FAILED", "公益频率检查暂时不可用，请稍后重试")
+			return denied, rateError
 		}
 		allowed, rpmErr := s.cache.CheckAndIncrIPRPM(ctx, meta.ClientIP, snap.settings.PerIPRPMLimit)
 		if rpmErr != nil {
 			slog.Warn("charity: failed to check ip rpm", "error", rpmErr)
-			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_RATE_CHECK_FAILED", "公益频率检查暂时不可用，请稍后重试")
+			return denied, rateError
 		}
 		if !allowed {
-			return &CharityAdmissionResult{IsCharity: true}, ErrCharityIPRPMExceeded
+			return denied, ErrCharityIPRPMExceeded
 		}
 	}
 
-	// 4. 获取并发租约（全局 / 分组 / 单 IP）
 	release := func() {}
-	concurrencyLimited := snap.settings.MaxConcurrency > 0 || cg.MaxConcurrency > 0 ||
+	concurrencyLimited := snap.settings.MaxConcurrency > 0 || cg.MaxConcurrency > 0 || accountLimits.MaxConcurrency > 0 ||
 		(meta.ClientIP != "" && snap.settings.PerIPMaxConcurrency > 0)
 	if s.cache == nil && concurrencyLimited {
-		return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_CONCURRENCY_CHECK_FAILED", "公益并发检查暂时不可用，请稍后重试")
+		return denied, infraerrors.ServiceUnavailable("CHARITY_CONCURRENCY_CHECK_FAILED", "公益并发检查暂时不可用，请稍后重试")
 	}
 	if s.cache != nil {
 		reqID := generateCharitySlotRequestID()
-		acquired, _, concErr := s.cache.AcquireConcurrencySlots(
+		acquired, reason, concErr := s.cache.AcquireConcurrencySlots(
 			ctx,
 			reqID,
 			snap.settings.MaxConcurrency,
@@ -307,21 +322,26 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 			cg.MaxConcurrency,
 			meta.ClientIP,
 			snap.settings.PerIPMaxConcurrency,
+			meta.CharityAccountID,
+			accountLimits.MaxConcurrency,
 		)
 		if concErr != nil {
 			slog.Warn("charity: failed to acquire concurrency slot", "error", concErr)
 			if concurrencyLimited {
-				return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_CONCURRENCY_CHECK_FAILED", "公益并发检查暂时不可用，请稍后重试")
+				return denied, infraerrors.ServiceUnavailable("CHARITY_CONCURRENCY_CHECK_FAILED", "公益并发检查暂时不可用，请稍后重试")
 			}
 		} else if !acquired {
-			return &CharityAdmissionResult{IsCharity: true}, ErrCharityConcurrencyExceeded
+			if reason == "account" {
+				return denied, ErrCharityAccountConcurrencyExceeded
+			}
+			return denied, ErrCharityConcurrencyExceeded
 		} else {
 			var once sync.Once
 			release = func() {
 				once.Do(func() {
 					relCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), charityReleaseTimeout)
 					defer cancel()
-					if err := s.cache.ReleaseConcurrencySlots(relCtx, reqID, cg.GroupID, meta.ClientIP); err != nil {
+					if err := s.cache.ReleaseConcurrencySlots(relCtx, reqID, cg.GroupID, meta.ClientIP, meta.CharityAccountID); err != nil {
 						slog.Warn("charity: failed to release concurrency slot", "error", err)
 					}
 				})
@@ -344,7 +364,7 @@ func (s *CharityService) describeQuotaExhaustion(
 	var alternatives []string
 	for _, group := range snap.groups {
 		if group.GroupID == meta.GroupID || !group.Enabled || group.GroupStatus != StatusActive ||
-			group.ActiveAPIKeyID == nil || group.ActiveAPIKey == "" || group.quotaError(groupCosts[group.GroupID], poolExhausted) != nil {
+			group.quotaError(groupCosts[group.GroupID], poolExhausted) != nil {
 			continue
 		}
 		alternatives = append(alternatives, "「"+group.EffectiveDisplayName()+"」")
@@ -364,7 +384,7 @@ func (s *CharityService) describeQuotaExhaustion(
 			}
 		}
 		message += "仍有日额度的分组包括" + strings.Join(alternatives, "、") +
-			"。前往 https://" + CharityDefaultHost + "/#groups 复制对应分组的公共 Key，并选择它支持的模型和接口。"
+			"。前往 https://" + CharityDefaultHost + "/#groups 领取对应分组的专属 Key，并选择它支持的模型和接口。"
 	}
 	return infraerrors.TooManyRequests(quotaErr.Reason, message)
 }
@@ -508,6 +528,10 @@ func (s *CharityService) GetAdminOverview(ctx context.Context) (*CharityAdminOve
 	if err != nil {
 		return nil, err
 	}
+	accountStats, err := s.repo.GetAccountStats(ctx, usageDate)
+	if err != nil {
+		return nil, err
+	}
 
 	usageByGroup := make(map[int64]CharityGroupDailyUsage, len(dailyRows))
 	var usedToday float64
@@ -552,16 +576,18 @@ func (s *CharityService) GetAdminOverview(ctx context.Context) (*CharityAdminOve
 	}
 
 	return &CharityAdminOverview{
-		Settings:           *settings,
-		UsageDate:          usageDate,
-		NextResetAt:        nextResetAt,
-		UsedTodayUSD:       roundUSD(usedToday),
-		RemainingTodayUSD:  remaining,
-		RequestCountToday:  reqToday,
-		TotalTokensToday:   tokensToday,
-		CurrentConcurrency: live.Global,
-		Groups:             adminGroups,
-		Trend:              trend,
+		CharityAccountStats: accountStats,
+		GitHubOAuthReady:    s.GitHubOAuthReady(ctx),
+		Settings:            *settings,
+		UsageDate:           usageDate,
+		NextResetAt:         nextResetAt,
+		UsedTodayUSD:        roundUSD(usedToday),
+		RemainingTodayUSD:   remaining,
+		RequestCountToday:   reqToday,
+		TotalTokensToday:    tokensToday,
+		CurrentConcurrency:  live.Global,
+		Groups:              adminGroups,
+		Trend:               trend,
 	}, nil
 }
 
@@ -570,11 +596,14 @@ func (s *CharityService) UpdateSettings(ctx context.Context, input *UpdateCharit
 	if input == nil {
 		return nil, infraerrors.BadRequest("INVALID_INPUT", "配置参数不能为空")
 	}
-	if input.DailyBudgetUSD < 0 || input.PerIPDailyLimitUSD < 0 {
-		return nil, infraerrors.BadRequest("INVALID_BUDGET", "额度配置不能为负数")
+	if !validCharityDailyLimit(input.DailyBudgetUSD) || !validCharityDailyLimit(input.PerIPDailyLimitUSD) ||
+		!validCharityDailyLimit(input.PerAccountDailyLimitUSD) {
+		return nil, infraerrors.BadRequest("INVALID_BUDGET", "日额度超出允许范围")
 	}
-	if input.MaxConcurrency < 0 || input.PerIPMaxConcurrency < 0 || input.PerIPRPMLimit < 0 {
-		return nil, infraerrors.BadRequest("INVALID_LIMIT", "并发与限流配置不能为负数")
+	if !validCharityIntegerLimit(input.MaxConcurrency) || !validCharityIntegerLimit(input.PerIPMaxConcurrency) ||
+		!validCharityIntegerLimit(input.PerIPRPMLimit) || !validCharityIntegerLimit(input.PerAccountMaxConcurrency) ||
+		!validCharityIntegerLimit(input.PerAccountRPMLimit) || !validCharityIntegerLimit(input.MinGitHubAccountAgeDays) {
+		return nil, infraerrors.BadRequest("INVALID_LIMIT", "并发、频率或注册天数超出允许范围")
 	}
 	tz := strings.TrimSpace(input.RotationTimezone)
 	if tz == "" {
@@ -607,17 +636,20 @@ func (s *CharityService) UpdateSettings(ctx context.Context, input *UpdateCharit
 	}
 
 	updated, err := s.repo.UpdateSettings(ctx, &CharityPoolSettings{
-		Enabled:             input.Enabled,
-		DailyBudgetUSD:      input.DailyBudgetUSD,
-		MaxConcurrency:      input.MaxConcurrency,
-		PerIPDailyLimitUSD:  input.PerIPDailyLimitUSD,
-		PerIPMaxConcurrency: input.PerIPMaxConcurrency,
-		PerIPRPMLimit:       input.PerIPRPMLimit,
-		AutoRotateDaily:     input.AutoRotateDaily,
-		RotationTimezone:    tz,
-		SiteTitle:           title,
-		SiteNotice:          strings.TrimSpace(input.SiteNotice),
-		HostAllowlist:       hosts,
+		Enabled:                  input.Enabled,
+		DailyBudgetUSD:           input.DailyBudgetUSD,
+		MaxConcurrency:           input.MaxConcurrency,
+		PerIPDailyLimitUSD:       input.PerIPDailyLimitUSD,
+		PerIPMaxConcurrency:      input.PerIPMaxConcurrency,
+		PerIPRPMLimit:            input.PerIPRPMLimit,
+		PerAccountDailyLimitUSD:  input.PerAccountDailyLimitUSD,
+		PerAccountMaxConcurrency: input.PerAccountMaxConcurrency,
+		PerAccountRPMLimit:       input.PerAccountRPMLimit,
+		MinGitHubAccountAgeDays:  input.MinGitHubAccountAgeDays,
+		RotationTimezone:         tz,
+		SiteTitle:                title,
+		SiteNotice:               strings.TrimSpace(input.SiteNotice),
+		HostAllowlist:            hosts,
 	})
 	if err != nil {
 		return nil, err
@@ -626,7 +658,7 @@ func (s *CharityService) UpdateSettings(ctx context.Context, input *UpdateCharit
 	return updated, nil
 }
 
-// AddGroup 将现有分组（或一步新建的专属公益分组）加入公益池并自动签发首个当日公共 Key。
+// AddGroup enables personal key issuance for a group through the charity system user.
 func (s *CharityService) AddGroup(ctx context.Context, input *CreateCharityGroupInput) (*CharityGroup, error) {
 	if input == nil {
 		return nil, infraerrors.BadRequest("INVALID_INPUT", "分组参数不能为空")
@@ -674,6 +706,15 @@ func (s *CharityService) AddGroup(ctx context.Context, input *CreateCharityGroup
 		normalizedLimit = &v
 	}
 
+	s.groupAccessMu.Lock()
+	defer s.groupAccessMu.Unlock()
+	sysUser, err := s.EnsureSystemUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureSystemUserAllowedGroup(ctx, sysUser, targetGroupID); err != nil {
+		return nil, err
+	}
 	created, err := s.repo.CreateGroup(ctx, &CharityGroup{
 		GroupID:        targetGroupID,
 		DisplayName:    strings.TrimSpace(input.DisplayName),
@@ -687,13 +728,8 @@ func (s *CharityService) AddGroup(ctx context.Context, input *CreateCharityGroup
 		return nil, err
 	}
 
-	// 自动签发当日公共 Key 并授权系统宿主用户访问该分组
-	rotated, err := s.RotateGroupKey(ctx, created.ID)
-	if err != nil {
-		return nil, err
-	}
 	s.InvalidateSnapshot()
-	return rotated, nil
+	return created, nil
 }
 
 // UpdateGroup 编辑公益分组配置（子上限、并发、启用开关、展示名/排序）。
@@ -730,149 +766,17 @@ func (s *CharityService) UpdateGroup(ctx context.Context, id int64, input *Updat
 
 // RemoveGroup 将分组移出公益池并失效其当前公共 Key（保留底层 Group 与账号）。
 func (s *CharityService) RemoveGroup(ctx context.Context, id int64) error {
-	existing, err := s.repo.GetGroupByID(ctx, id)
+	revoked, err := s.repo.RemoveGroupWithKeys(ctx, id)
 	if err != nil {
 		return err
 	}
-	if existing.ActiveAPIKeyID != nil && *existing.ActiveAPIKeyID > 0 {
-		s.expireAPIKeyBestEffort(ctx, *existing.ActiveAPIKeyID, existing.ActiveAPIKey)
-	}
-	if err := s.repo.DeleteGroup(ctx, id); err != nil {
-		return err
-	}
 	s.InvalidateSnapshot()
+	s.invalidateAccountKeyCache(ctx, revoked...)
 	return nil
 }
 
-// RotateGroupKey 为指定公益分组立即签发新公共 Key 并失效旧 Key。
-func (s *CharityService) RotateGroupKey(ctx context.Context, id int64) (*CharityGroup, error) {
-	cg, err := s.repo.GetGroupByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	settings, err := s.repo.GetSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	sysUser, err := s.EnsureSystemUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureSystemUserAllowedGroup(ctx, sysUser, cg.GroupID); err != nil {
-		return nil, err
-	}
-
-	usageDate, _, _ := CharityTimeWindow(s.now(), settings.RotationTimezone)
-	newKeyStr, err := generateCharityAPIKey()
-	if err != nil {
-		return nil, fmt.Errorf("generate charity api key: %w", err)
-	}
-
-	groupID := cg.GroupID
-	apiKey := &APIKey{
-		UserID:  sysUser.ID,
-		Key:     newKeyStr,
-		Name:    fmt.Sprintf("charity-%d-%s", cg.GroupID, usageDate),
-		GroupID: &groupID,
-		Status:  StatusAPIKeyActive,
-	}
-	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
-		return nil, fmt.Errorf("create charity api key: %w", err)
-	}
-
-	oldKeyID := cg.ActiveAPIKeyID
-	oldKeyStr := cg.ActiveAPIKey
-
-	rotatedAt := s.now()
-	if err := s.repo.SetActiveAPIKey(ctx, cg.ID, &apiKey.ID, usageDate, rotatedAt); err != nil {
-		return nil, err
-	}
-	if oldKeyID != nil && *oldKeyID > 0 && *oldKeyID != apiKey.ID {
-		s.expireAPIKeyBestEffort(ctx, *oldKeyID, oldKeyStr)
-	}
-	if s.apiKeyService != nil {
-		s.apiKeyService.InvalidateAuthCacheByKey(ctx, newKeyStr)
-	}
-	s.InvalidateSnapshot()
-	return s.repo.GetGroupByID(ctx, cg.ID)
-}
-
-// RotateAllKeys 一键轮换全部公益分组公共 Key。
-func (s *CharityService) RotateAllKeys(ctx context.Context) ([]CharityGroup, error) {
-	groups, err := s.repo.ListGroups(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]CharityGroup, 0, len(groups))
-	for _, g := range groups {
-		rotated, rotErr := s.RotateGroupKey(ctx, g.ID)
-		if rotErr != nil {
-			return out, rotErr
-		}
-		out = append(out, *rotated)
-	}
-	return out, nil
-}
-
-// RotateDueDailyKeys 供后台调度器在每日 00:00 (Asia/Shanghai) 自动轮换所有到期分组的公共 Key。
-func (s *CharityService) RotateDueDailyKeys(ctx context.Context) (int, error) {
-	settings, err := s.repo.GetSettings(ctx)
-	if err != nil || settings == nil || !settings.Enabled || !settings.AutoRotateDaily {
-		return 0, err
-	}
-	usageDate, _, _ := CharityTimeWindow(s.now(), settings.RotationTimezone)
-	groups, err := s.repo.ListGroups(ctx)
-	if err != nil {
-		return 0, err
-	}
-	due := make([]CharityGroup, 0)
-	for _, g := range groups {
-		if g.LastRotatedDate != usageDate || g.ActiveAPIKeyID == nil || g.ActiveAPIKey == "" {
-			due = append(due, g)
-		}
-	}
-	if len(due) == 0 {
-		return 0, nil
-	}
-	if s.cache != nil {
-		locked, lockErr := s.cache.TryAcquireRotationLock(ctx, usageDate, 45*time.Second)
-		if lockErr != nil {
-			return 0, lockErr
-		}
-		if !locked {
-			return 0, nil
-		}
-	}
-	rotatedCount := 0
-	for _, g := range due {
-		if _, rotErr := s.RotateGroupKey(ctx, g.ID); rotErr != nil {
-			slog.Error("charity: daily key rotation failed", "charity_group_id", g.ID, "group_id", g.GroupID, "error", rotErr)
-			continue
-		}
-		rotatedCount++
-	}
-	if rotatedCount > 0 {
-		slog.Info("charity: completed daily key rotation", "date", usageDate, "rotated_groups", rotatedCount)
-	}
-	return rotatedCount, nil
-}
-
-func (s *CharityService) expireAPIKeyBestEffort(ctx context.Context, keyID int64, rawKey string) {
-	if s.apiKeyRepo != nil {
-		if err := s.apiKeyRepo.Update(ctx, &APIKey{
-			ID:     keyID,
-			Status: StatusAPIKeyExpired,
-		}, APIKeyUpdateFields{Status: true}); err != nil {
-			slog.Warn("charity: failed to expire rotated api key", "api_key_id", keyID, "error", err)
-		}
-	}
-	if s.apiKeyService != nil && rawKey != "" {
-		s.apiKeyService.InvalidateAuthCacheByKey(ctx, rawKey)
-	}
-}
-
 // GetPublicOverview 构造面向 free.xjtu.shop 独立前端的公开状态、Key、折前价目表与当前 IP 用量。
-func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string) (*CharityPublicOverview, error) {
+func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string, accountID *int64) (*CharityPublicOverview, error) {
 	settings, err := s.repo.GetSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -884,6 +788,27 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 	now := s.now()
 	usageDate, nextResetAt, _ := CharityTimeWindow(now, settings.RotationTimezone)
 	secondsUntilReset := int64(math.Max(0, nextResetAt.Sub(now).Seconds()))
+	var accountView *CharityCurrentAccountView
+	accountKeys := make(map[int64]CharityAccountKey)
+	if accountID != nil {
+		account, loadErr := s.repo.GetAccountByID(ctx, *accountID)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		accountView, loadErr = s.currentAccountView(ctx, account, settings, usageDate, now)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if settings.Enabled && accountView.Eligible {
+			keys, loadErr := s.repo.ListAccountKeys(ctx, account.ID)
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			for _, key := range keys {
+				accountKeys[key.GroupID] = key
+			}
+		}
+	}
 
 	dailyRows, err := s.repo.GetDailyGroupUsage(ctx, usageDate)
 	if err != nil {
@@ -944,31 +869,31 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 			exhaustedReason = "pool_exhausted"
 		}
 
-		publicKey := ""
-		if settings.Enabled {
-			publicKey = g.ActiveAPIKey
+		var keyCreatedAt *time.Time
+		key := accountKeys[g.GroupID]
+		if key.APIKey != "" {
+			keyCreatedAt = &key.CreatedAt
 		}
 
 		publicGroups = append(publicGroups, CharityPublicGroupView{
-			ID:                 g.ID,
-			GroupID:            g.GroupID,
-			Name:               g.EffectiveDisplayName(),
-			Description:        g.Description,
-			Platform:           g.GroupPlatform,
-			Enabled:            g.Enabled,
-			ResponsesOnly:      g.ResponsesOnly,
-			DailyLimitUSD:      g.DailyLimitUSD,
-			UsedTodayUSD:       roundUSD(u.TotalCostUSD),
-			RemainingTodayUSD:  groupRemaining,
-			RequestCountToday:  u.RequestCount,
-			MaxConcurrency:     g.MaxConcurrency,
-			CurrentConcurrency: live.ByGroup[g.GroupID],
-			PublicAPIKey:       publicKey,
-			LastRotatedDate:    g.LastRotatedDate,
-			LastRotatedAt:      g.LastRotatedAt,
-			Exhausted:          quotaErr != nil,
-			ExhaustedReason:    exhaustedReason,
-			Models:             modelsByGroup[g.GroupID],
+			ID:                  g.ID,
+			GroupID:             g.GroupID,
+			Name:                g.EffectiveDisplayName(),
+			Description:         g.Description,
+			Platform:            g.GroupPlatform,
+			Enabled:             g.Enabled,
+			ResponsesOnly:       g.ResponsesOnly,
+			DailyLimitUSD:       g.DailyLimitUSD,
+			UsedTodayUSD:        roundUSD(u.TotalCostUSD),
+			RemainingTodayUSD:   groupRemaining,
+			RequestCountToday:   u.RequestCount,
+			MaxConcurrency:      g.MaxConcurrency,
+			CurrentConcurrency:  live.ByGroup[g.GroupID],
+			UserAPIKey:          key.APIKey,
+			UserAPIKeyCreatedAt: keyCreatedAt,
+			Exhausted:           quotaErr != nil,
+			ExhaustedReason:     exhaustedReason,
+			Models:              modelsByGroup[g.GroupID],
 		})
 	}
 
@@ -983,22 +908,25 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 	}
 
 	return &CharityPublicOverview{
-		Enabled:            settings.Enabled,
-		SiteTitle:          settings.SiteTitle,
-		SiteNotice:         settings.SiteNotice,
-		UsageDate:          usageDate,
-		Timezone:           settings.RotationTimezone,
-		AutoRotateDaily:    settings.AutoRotateDaily,
-		NextResetAt:        nextResetAt,
-		SecondsUntilReset:  secondsUntilReset,
-		DailyBudgetUSD:     settings.DailyBudgetUSD,
-		UsedTodayUSD:       roundUSD(poolUsed),
-		RemainingTodayUSD:  poolRemaining,
-		RequestCountToday:  poolRequests,
-		MaxConcurrency:     settings.MaxConcurrency,
-		CurrentConcurrency: live.Global,
-		PoolExhausted:      poolExhausted,
-		Groups:             publicGroups,
+		Enabled:                 settings.Enabled,
+		SiteTitle:               settings.SiteTitle,
+		SiteNotice:              settings.SiteNotice,
+		UsageDate:               usageDate,
+		Timezone:                settings.RotationTimezone,
+		GitHubOAuthReady:        s.GitHubOAuthReady(ctx),
+		MinGitHubAccountAgeDays: settings.MinGitHubAccountAgeDays,
+		DefaultAccountLimits:    settings.defaultAccountLimits(),
+		Account:                 accountView,
+		NextResetAt:             nextResetAt,
+		SecondsUntilReset:       secondsUntilReset,
+		DailyBudgetUSD:          settings.DailyBudgetUSD,
+		UsedTodayUSD:            roundUSD(poolUsed),
+		RemainingTodayUSD:       poolRemaining,
+		RequestCountToday:       poolRequests,
+		MaxConcurrency:          settings.MaxConcurrency,
+		CurrentConcurrency:      live.Global,
+		PoolExhausted:           poolExhausted,
+		Groups:                  publicGroups,
 		IPStatus: CharityPublicIPStatus{
 			MaskedIP:           MaskCharityIP(clientIP),
 			UsedTodayUSD:       roundUSD(ipRow.TotalCostUSD),
@@ -1012,7 +940,7 @@ func (s *CharityService) GetPublicOverview(ctx context.Context, clientIP string)
 	}, nil
 }
 
-// LookupPublicKeyStatus 允许用户粘贴今日公益 Key 查询实时状态与消耗。
+// LookupPublicKeyStatus returns quota information for a key without account profile details.
 func (s *CharityService) LookupPublicKeyStatus(ctx context.Context, rawKey string) (*CharityKeyLookupResult, error) {
 	keyStr := strings.TrimSpace(rawKey)
 	settings, err := s.repo.GetSettings(ctx)
@@ -1058,9 +986,17 @@ func (s *CharityService) LookupPublicKeyStatus(ctx context.Context, rawKey strin
 	}
 
 	base.Found = true
+	binding, err := s.repo.GetAccountKeyBindingByAPIKeyID(ctx, apiKey.ID)
+	if err != nil {
+		return nil, err
+	}
+	if binding == nil {
+		base.Status = "revoked"
+		return base, nil
+	}
 	var cg *CharityGroup
-	if apiKey.GroupID != nil {
-		cg, _ = s.repo.GetGroupByGroupID(ctx, *apiKey.GroupID)
+	if apiKey.GroupID != nil && binding.GroupID == *apiKey.GroupID {
+		cg, _ = s.repo.GetGroupByGroupID(ctx, binding.GroupID)
 	}
 	if cg == nil {
 		base.Status = "disabled"
@@ -1071,7 +1007,6 @@ func (s *CharityService) LookupPublicKeyStatus(ctx context.Context, rawKey strin
 	base.GroupName = cg.EffectiveDisplayName()
 	base.Platform = cg.GroupPlatform
 	base.GroupDailyLimitUSD = cg.DailyLimitUSD
-	base.LastRotatedDate = cg.LastRotatedDate
 
 	u := usageByGroup[cg.GroupID]
 	base.GroupUsedTodayUSD = roundUSD(u.TotalCostUSD)
@@ -1081,11 +1016,25 @@ func (s *CharityService) LookupPublicKeyStatus(ctx context.Context, rawKey strin
 		base.GroupRemainingUSD = &rem
 	}
 
-	if !settings.Enabled || !cg.Enabled {
+	usage, err := s.repo.GetDailyAccountUsage(ctx, usageDate, binding.Account.ID)
+	if err != nil {
+		return nil, err
+	}
+	used := roundUSD(usage.TotalCostUSD)
+	limit := binding.Account.limits(settings).DailyLimitUSD
+	base.AccountUsedTodayUSD = &used
+	base.AccountDailyLimitUSD = &limit
+	if limit > 0 {
+		remaining := roundUSD(math.Max(0, limit-usage.TotalCostUSD))
+		base.AccountRemainingUSD = &remaining
+	}
+
+	switch eligibility := binding.Account.eligibilityError(s.now(), settings.MinGitHubAccountAgeDays); {
+	case errors.Is(eligibility, ErrCharityAccountBanned):
+		base.Status = "banned"
+	case eligibility != nil || !settings.Enabled || !cg.Enabled || cg.GroupStatus != StatusActive:
 		base.Status = "disabled"
-	} else if cg.ActiveAPIKeyID == nil || *cg.ActiveAPIKeyID != apiKey.ID || apiKey.Status != StatusAPIKeyActive {
-		base.Status = "rotated_expired"
-	} else {
+	default:
 		base.Status = "active"
 	}
 	return base, nil

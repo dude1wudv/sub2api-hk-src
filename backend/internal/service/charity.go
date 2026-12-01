@@ -25,8 +25,7 @@ var (
 	ErrCharityGroupDisabled         = infraerrors.Forbidden("CHARITY_GROUP_DISABLED", "该公益分组当前已停用")
 	ErrCharityGroupNotFound         = infraerrors.NotFound("CHARITY_GROUP_NOT_FOUND", "公益分组不存在")
 	ErrCharityGroupAlreadyExists    = infraerrors.Conflict("CHARITY_GROUP_EXISTS", "该分组已加入公益池")
-	ErrCharityKeyRotated            = infraerrors.Unauthorized("CHARITY_KEY_ROTATED", "该公益 Key 已随每日轮换失效，请访问公益站复制今日最新 Key")
-	ErrCharityHostKeyNotAllowed     = infraerrors.Forbidden("CHARITY_HOST_KEY_NOT_ALLOWED", "公益域名仅允许使用公益池公共 Key")
+	ErrCharityHostKeyNotAllowed     = infraerrors.Forbidden("CHARITY_HOST_KEY_NOT_ALLOWED", "公益域名仅允许使用 GitHub 账号领取的公益专属 Key")
 	ErrCharityDailyBudgetExhausted  = infraerrors.TooManyRequests("CHARITY_DAILY_BUDGET_EXHAUSTED", "今日共享额度已用完，当前分组使用共享额度")
 	ErrCharityGroupLimitExhausted   = infraerrors.TooManyRequests("CHARITY_GROUP_LIMIT_EXHAUSTED", "当前分组的今日独立额度已用完")
 	ErrCharityIPDailyLimitExhausted = infraerrors.TooManyRequests("CHARITY_IP_DAILY_LIMIT_EXHAUSTED", "当前网络今日公益额度已达上限，将于北京时间 00:00 重置")
@@ -36,13 +35,14 @@ var (
 
 // CharityBillingMeta 保存在请求上下文中，供网关后扣流程识别公益请求。
 type CharityBillingMeta struct {
-	CharityGroupID int64
-	GroupID        int64
-	APIKeyID       int64
-	UserID         int64
-	ClientIP       string
-	UsageDate      string
-	ResponsesOnly  bool
+	CharityGroupID   int64
+	CharityAccountID int64
+	GroupID          int64
+	APIKeyID         int64
+	UserID           int64
+	ClientIP         string
+	UsageDate        string
+	ResponsesOnly    bool
 }
 
 func CharityAdmissionFromContext(ctx context.Context) *CharityBillingMeta {
@@ -63,39 +63,40 @@ func CharityAdmittedKey(ctx context.Context, key *APIKey) bool {
 
 // CharityPoolSettings 对应 charity_pool_settings 单行配置。
 type CharityPoolSettings struct {
-	Enabled             bool      `json:"enabled"`
-	DailyBudgetUSD      float64   `json:"daily_budget_usd"`
-	MaxConcurrency      int       `json:"max_concurrency"`
-	PerIPDailyLimitUSD  float64   `json:"per_ip_daily_limit_usd"`
-	PerIPMaxConcurrency int       `json:"per_ip_max_concurrency"`
-	PerIPRPMLimit       int       `json:"per_ip_rpm_limit"`
-	AutoRotateDaily     bool      `json:"auto_rotate_daily"`
-	RotationTimezone    string    `json:"rotation_timezone"`
-	SiteTitle           string    `json:"site_title"`
-	SiteNotice          string    `json:"site_notice"`
-	HostAllowlist       []string  `json:"host_allowlist"`
-	SystemUserID        *int64    `json:"system_user_id,omitempty"`
-	CreatedAt           time.Time `json:"created_at"`
-	UpdatedAt           time.Time `json:"updated_at"`
+	Enabled                  bool      `json:"enabled"`
+	DailyBudgetUSD           float64   `json:"daily_budget_usd"`
+	MaxConcurrency           int       `json:"max_concurrency"`
+	PerIPDailyLimitUSD       float64   `json:"per_ip_daily_limit_usd"`
+	PerIPMaxConcurrency      int       `json:"per_ip_max_concurrency"`
+	PerIPRPMLimit            int       `json:"per_ip_rpm_limit"`
+	PerAccountDailyLimitUSD  float64   `json:"per_account_daily_limit_usd"`
+	PerAccountMaxConcurrency int       `json:"per_account_max_concurrency"`
+	PerAccountRPMLimit       int       `json:"per_account_rpm_limit"`
+	MinGitHubAccountAgeDays  int       `json:"min_github_account_age_days"`
+	AutoRotateDaily          bool      `json:"-"`
+	RotationTimezone         string    `json:"rotation_timezone"`
+	SiteTitle                string    `json:"site_title"`
+	SiteNotice               string    `json:"site_notice"`
+	HostAllowlist            []string  `json:"host_allowlist"`
+	SystemUserID             *int64    `json:"system_user_id,omitempty"`
+	CreatedAt                time.Time `json:"created_at"`
+	UpdatedAt                time.Time `json:"updated_at"`
 }
 
 // CharityGroup 对应 charity_groups 中的一条公益分组配置。
 type CharityGroup struct {
-	ID              int64      `json:"id"`
-	GroupID         int64      `json:"group_id"`
-	DisplayName     string     `json:"display_name"`
-	Description     string     `json:"description"`
-	Enabled         bool       `json:"enabled"`
-	ResponsesOnly   bool       `json:"responses_only"`
-	DailyLimitUSD   *float64   `json:"daily_limit_usd"` // nil 或 <= 0 表示不设单独子上限，使用共享总池
-	MaxConcurrency  int        `json:"max_concurrency"`
-	SortOrder       int        `json:"sort_order"`
-	ActiveAPIKeyID  *int64     `json:"active_api_key_id,omitempty"`
-	ActiveAPIKey    string     `json:"active_api_key"`
-	LastRotatedDate string     `json:"last_rotated_date"`
-	LastRotatedAt   *time.Time `json:"last_rotated_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID             int64     `json:"id"`
+	GroupID        int64     `json:"group_id"`
+	DisplayName    string    `json:"display_name"`
+	Description    string    `json:"description"`
+	Enabled        bool      `json:"enabled"`
+	ResponsesOnly  bool      `json:"responses_only"`
+	DailyLimitUSD  *float64  `json:"daily_limit_usd"` // nil 或 <= 0 表示不设单独子上限，使用共享总池
+	MaxConcurrency int       `json:"max_concurrency"`
+	SortOrder      int       `json:"sort_order"`
+	IssuedKeyCount int64     `json:"issued_key_count"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 
 	// 关联底层分组摘要
 	GroupName          string `json:"group_name"`
@@ -178,25 +179,24 @@ type CharityPublicModel struct {
 
 // CharityPublicGroupView 公益用户界面单个分组展示数据。
 type CharityPublicGroupView struct {
-	ID                 int64                `json:"id"`
-	GroupID            int64                `json:"group_id"`
-	Name               string               `json:"name"`
-	Description        string               `json:"description"`
-	Platform           string               `json:"platform"`
-	Enabled            bool                 `json:"enabled"`
-	ResponsesOnly      bool                 `json:"responses_only"`
-	DailyLimitUSD      *float64             `json:"daily_limit_usd"` // null = 不设单组上限，使用共享总池
-	UsedTodayUSD       float64              `json:"used_today_usd"`
-	RemainingTodayUSD  *float64             `json:"remaining_today_usd"` // 独立分组按分组上限计算，共享分组按总池计算
-	RequestCountToday  int64                `json:"request_count_today"`
-	MaxConcurrency     int                  `json:"max_concurrency"`
-	CurrentConcurrency int                  `json:"current_concurrency"`
-	PublicAPIKey       string               `json:"public_api_key"`
-	LastRotatedDate    string               `json:"last_rotated_date"`
-	LastRotatedAt      *time.Time           `json:"last_rotated_at,omitempty"`
-	Exhausted          bool                 `json:"exhausted"`
-	ExhaustedReason    string               `json:"exhausted_reason,omitempty"`
-	Models             []CharityPublicModel `json:"models"`
+	ID                  int64                `json:"id"`
+	GroupID             int64                `json:"group_id"`
+	Name                string               `json:"name"`
+	Description         string               `json:"description"`
+	Platform            string               `json:"platform"`
+	Enabled             bool                 `json:"enabled"`
+	ResponsesOnly       bool                 `json:"responses_only"`
+	DailyLimitUSD       *float64             `json:"daily_limit_usd"` // null = 不设单组上限，使用共享总池
+	UsedTodayUSD        float64              `json:"used_today_usd"`
+	RemainingTodayUSD   *float64             `json:"remaining_today_usd"` // 独立分组按分组上限计算，共享分组按总池计算
+	RequestCountToday   int64                `json:"request_count_today"`
+	MaxConcurrency      int                  `json:"max_concurrency"`
+	CurrentConcurrency  int                  `json:"current_concurrency"`
+	UserAPIKey          string               `json:"user_api_key,omitempty"`
+	UserAPIKeyCreatedAt *time.Time           `json:"user_api_key_created_at,omitempty"`
+	Exhausted           bool                 `json:"exhausted"`
+	ExhaustedReason     string               `json:"exhausted_reason,omitempty"`
+	Models              []CharityPublicModel `json:"models"`
 }
 
 // CharityPublicIPStatus 当前访问者 IP 的当日状态与限流规则。
@@ -213,23 +213,26 @@ type CharityPublicIPStatus struct {
 
 // CharityPublicOverview 公益站（free.xjtu.shop）公开接口返回体。
 type CharityPublicOverview struct {
-	Enabled            bool                     `json:"enabled"`
-	SiteTitle          string                   `json:"site_title"`
-	SiteNotice         string                   `json:"site_notice"`
-	UsageDate          string                   `json:"usage_date"`
-	Timezone           string                   `json:"timezone"`
-	AutoRotateDaily    bool                     `json:"auto_rotate_daily"`
-	NextResetAt        time.Time                `json:"next_reset_at"`
-	SecondsUntilReset  int64                    `json:"seconds_until_reset"`
-	DailyBudgetUSD     float64                  `json:"daily_budget_usd"`
-	UsedTodayUSD       float64                  `json:"used_today_usd"`
-	RemainingTodayUSD  *float64                 `json:"remaining_today_usd"`
-	RequestCountToday  int64                    `json:"request_count_today"`
-	MaxConcurrency     int                      `json:"max_concurrency"`
-	CurrentConcurrency int                      `json:"current_concurrency"`
-	PoolExhausted      bool                     `json:"pool_exhausted"`
-	Groups             []CharityPublicGroupView `json:"groups"`
-	IPStatus           CharityPublicIPStatus    `json:"ip_status"`
+	Enabled                 bool                       `json:"enabled"`
+	SiteTitle               string                     `json:"site_title"`
+	SiteNotice              string                     `json:"site_notice"`
+	UsageDate               string                     `json:"usage_date"`
+	Timezone                string                     `json:"timezone"`
+	GitHubOAuthReady        bool                       `json:"github_oauth_ready"`
+	MinGitHubAccountAgeDays int                        `json:"min_github_account_age_days"`
+	DefaultAccountLimits    CharityAccountLimits       `json:"default_account_limits"`
+	Account                 *CharityCurrentAccountView `json:"account"`
+	NextResetAt             time.Time                  `json:"next_reset_at"`
+	SecondsUntilReset       int64                      `json:"seconds_until_reset"`
+	DailyBudgetUSD          float64                    `json:"daily_budget_usd"`
+	UsedTodayUSD            float64                    `json:"used_today_usd"`
+	RemainingTodayUSD       *float64                   `json:"remaining_today_usd"`
+	RequestCountToday       int64                      `json:"request_count_today"`
+	MaxConcurrency          int                        `json:"max_concurrency"`
+	CurrentConcurrency      int                        `json:"current_concurrency"`
+	PoolExhausted           bool                       `json:"pool_exhausted"`
+	Groups                  []CharityPublicGroupView   `json:"groups"`
+	IPStatus                CharityPublicIPStatus      `json:"ip_status"`
 }
 
 // CharityAdminGroupView 管理员端单个公益分组视图。
@@ -243,6 +246,8 @@ type CharityAdminGroupView struct {
 
 // CharityAdminOverview 管理员后台公益池总览。
 type CharityAdminOverview struct {
+	CharityAccountStats
+	GitHubOAuthReady   bool                     `json:"github_oauth_ready"`
 	Settings           CharityPoolSettings      `json:"settings"`
 	UsageDate          string                   `json:"usage_date"`
 	NextResetAt        time.Time                `json:"next_reset_at"`
@@ -257,35 +262,40 @@ type CharityAdminOverview struct {
 
 // CharityKeyLookupResult 公开按 Key 查询实时状态。
 type CharityKeyLookupResult struct {
-	Found              bool      `json:"found"`
-	Status             string    `json:"status"` // active | rotated_expired | disabled | not_found
-	GroupID            int64     `json:"group_id,omitempty"`
-	GroupName          string    `json:"group_name,omitempty"`
-	Platform           string    `json:"platform,omitempty"`
-	UsageDate          string    `json:"usage_date"`
-	PoolDailyBudgetUSD float64   `json:"pool_daily_budget_usd"`
-	PoolUsedTodayUSD   float64   `json:"pool_used_today_usd"`
-	PoolRemainingUSD   *float64  `json:"pool_remaining_usd"`
-	GroupDailyLimitUSD *float64  `json:"group_daily_limit_usd"`
-	GroupUsedTodayUSD  float64   `json:"group_used_today_usd"`
-	GroupRemainingUSD  *float64  `json:"group_remaining_usd"`
-	LastRotatedDate    string    `json:"last_rotated_date,omitempty"`
-	NextResetAt        time.Time `json:"next_reset_at"`
+	Found                bool      `json:"found"`
+	Status               string    `json:"status"` // active | revoked | banned | disabled | not_found
+	GroupID              int64     `json:"group_id,omitempty"`
+	GroupName            string    `json:"group_name,omitempty"`
+	Platform             string    `json:"platform,omitempty"`
+	UsageDate            string    `json:"usage_date"`
+	PoolDailyBudgetUSD   float64   `json:"pool_daily_budget_usd"`
+	PoolUsedTodayUSD     float64   `json:"pool_used_today_usd"`
+	PoolRemainingUSD     *float64  `json:"pool_remaining_usd"`
+	GroupDailyLimitUSD   *float64  `json:"group_daily_limit_usd"`
+	GroupUsedTodayUSD    float64   `json:"group_used_today_usd"`
+	GroupRemainingUSD    *float64  `json:"group_remaining_usd"`
+	AccountUsedTodayUSD  *float64  `json:"account_used_today_usd"`
+	AccountDailyLimitUSD *float64  `json:"account_daily_limit_usd"`
+	AccountRemainingUSD  *float64  `json:"account_remaining_usd"`
+	NextResetAt          time.Time `json:"next_reset_at"`
 }
 
 // UpdateCharitySettingsInput 管理端更新公益池全局配置入参。
 type UpdateCharitySettingsInput struct {
-	Enabled             bool     `json:"enabled"`
-	DailyBudgetUSD      float64  `json:"daily_budget_usd"`
-	MaxConcurrency      int      `json:"max_concurrency"`
-	PerIPDailyLimitUSD  float64  `json:"per_ip_daily_limit_usd"`
-	PerIPMaxConcurrency int      `json:"per_ip_max_concurrency"`
-	PerIPRPMLimit       int      `json:"per_ip_rpm_limit"`
-	AutoRotateDaily     bool     `json:"auto_rotate_daily"`
-	RotationTimezone    string   `json:"rotation_timezone"`
-	SiteTitle           string   `json:"site_title"`
-	SiteNotice          string   `json:"site_notice"`
-	HostAllowlist       []string `json:"host_allowlist"`
+	Enabled                  bool     `json:"enabled"`
+	DailyBudgetUSD           float64  `json:"daily_budget_usd"`
+	MaxConcurrency           int      `json:"max_concurrency"`
+	PerIPDailyLimitUSD       float64  `json:"per_ip_daily_limit_usd"`
+	PerIPMaxConcurrency      int      `json:"per_ip_max_concurrency"`
+	PerIPRPMLimit            int      `json:"per_ip_rpm_limit"`
+	PerAccountDailyLimitUSD  float64  `json:"per_account_daily_limit_usd"`
+	PerAccountMaxConcurrency int      `json:"per_account_max_concurrency"`
+	PerAccountRPMLimit       int      `json:"per_account_rpm_limit"`
+	MinGitHubAccountAgeDays  int      `json:"min_github_account_age_days"`
+	RotationTimezone         string   `json:"rotation_timezone"`
+	SiteTitle                string   `json:"site_title"`
+	SiteNotice               string   `json:"site_notice"`
+	HostAllowlist            []string `json:"host_allowlist"`
 }
 
 // CreateCharityGroupInput 管理端将分组加入公益池（或一步新建专属分组）入参。
@@ -317,6 +327,7 @@ type UpdateCharityGroupInput struct {
 
 // CharityRepository 公益池数据库仓储接口。
 type CharityRepository interface {
+	CharityAccountRepository
 	GetSettings(ctx context.Context) (*CharityPoolSettings, error)
 	UpdateSettings(ctx context.Context, settings *CharityPoolSettings) (*CharityPoolSettings, error)
 	SetSystemUserID(ctx context.Context, userID int64) error
@@ -324,11 +335,8 @@ type CharityRepository interface {
 	ListGroups(ctx context.Context) ([]CharityGroup, error)
 	GetGroupByID(ctx context.Context, id int64) (*CharityGroup, error)
 	GetGroupByGroupID(ctx context.Context, groupID int64) (*CharityGroup, error)
-	GetGroupByActiveAPIKeyID(ctx context.Context, apiKeyID int64) (*CharityGroup, error)
 	CreateGroup(ctx context.Context, g *CharityGroup) (*CharityGroup, error)
 	UpdateGroup(ctx context.Context, g *CharityGroup) (*CharityGroup, error)
-	DeleteGroup(ctx context.Context, id int64) error
-	SetActiveAPIKey(ctx context.Context, id int64, apiKeyID *int64, rotatedDate string, rotatedAt time.Time) error
 
 	GetDailyGroupUsage(ctx context.Context, usageDate string) ([]CharityGroupDailyUsage, error)
 	GetDailyIPUsage(ctx context.Context, usageDate string, clientIP string) (*CharityIPDailyUsage, error)
@@ -347,12 +355,24 @@ type CharityCache interface {
 
 	CheckAndIncrIPRPM(ctx context.Context, clientIP string, limit int) (bool, error)
 
-	AcquireConcurrencySlots(ctx context.Context, requestID string, globalLimit int, groupID int64, groupLimit int, clientIP string, ipLimit int) (acquired bool, reason string, err error)
-	ReleaseConcurrencySlots(ctx context.Context, requestID string, groupID int64, clientIP string) error
+	CheckAndIncrAccountRPM(ctx context.Context, accountID int64, limit int) (bool, error)
+
+	AcquireConcurrencySlots(ctx context.Context, requestID string, globalLimit int, groupID int64, groupLimit int, clientIP string, ipLimit int, accountID int64, accountLimit int) (acquired bool, reason string, err error)
+	ReleaseConcurrencySlots(ctx context.Context, requestID string, groupID int64, clientIP string, accountID int64) error
 	GetLiveConcurrency(ctx context.Context, groupIDs []int64) (*CharityLiveConcurrency, error)
 	GetLiveIPConcurrency(ctx context.Context, clientIP string) (int, error)
+	GetLiveAccountConcurrency(ctx context.Context, accountID int64) (int, error)
+	GetLiveAccountConcurrencies(ctx context.Context, accountIDs []int64) (map[int64]int, error)
+	CheckAndIncrKeyResetRateLimit(ctx context.Context, accountID int64, limit int, window time.Duration) (bool, error)
 
-	TryAcquireRotationLock(ctx context.Context, dateKey string, ttl time.Duration) (bool, error)
+	SaveOAuthState(ctx context.Context, token, value string, ttl time.Duration) error
+	ConsumeOAuthState(ctx context.Context, token string) (string, error)
+	SaveOAuthTicket(ctx context.Context, token, value string, ttl time.Duration) error
+	ConsumeOAuthTicket(ctx context.Context, token string) (string, error)
+	CreateSession(ctx context.Context, hash string, accountID int64, ttl time.Duration) error
+	GetSession(ctx context.Context, hash string) (int64, error)
+	DeleteSession(ctx context.Context, hash string) error
+	RevokeAccountSessions(ctx context.Context, accountID int64) error
 }
 
 // CharityTimeWindow 返回在配置时区下的当前日期字符串（YYYY-MM-DD）及下次 00:00 重置时刻。

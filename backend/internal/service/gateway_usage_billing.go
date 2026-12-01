@@ -381,6 +381,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 
 	if p.Charity != nil {
 		cmd.CharityGroupID = p.Charity.GroupID
+		cmd.CharityAccountID = p.Charity.CharityAccountID
 		cmd.CharityUsageDate = p.Charity.UsageDate
 		cmd.CharityCostUSD = p.Cost.TotalCost
 		cmd.CharityClientIP = p.Charity.ClientIP
@@ -741,15 +742,20 @@ func resolveCharityBillingMeta(ctx context.Context, charityService *CharityServi
 	if !charityService.IsCharityAPIKey(ctx, apiKey) {
 		return nil
 	}
+	accountID, err := charityService.GetBillingAccountID(ctx, apiKey.ID)
+	if err != nil {
+		logger.LegacyPrintf("service.gateway", "Charity billing account lookup failed for API key %d: %v", apiKey.ID, err)
+	}
 	tz := CharityDefaultTimezone
 	if snap, err := charityService.getSnapshot(ctx); err == nil && snap != nil && snap.settings != nil && snap.settings.RotationTimezone != "" {
 		tz = snap.settings.RotationTimezone
 	}
 	usageDate, _, _ := CharityTimeWindow(charityService.now(), tz)
 	return &CharityBillingMeta{
-		GroupID:   *apiKey.GroupID,
-		ClientIP:  strings.TrimSpace(clientIP),
-		UsageDate: usageDate,
+		GroupID:          *apiKey.GroupID,
+		CharityAccountID: accountID,
+		ClientIP:         strings.TrimSpace(clientIP),
+		UsageDate:        usageDate,
 	}
 }
 

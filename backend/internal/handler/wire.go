@@ -233,6 +233,10 @@ func ProvideHandlers(
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
 ) *Handlers {
+	if authHandler != nil && charityHandler != nil {
+		charityHandler.settingSvc = authHandler.settingSvc
+		authHandler.charityOAuth = charityHandler
+	}
 	return &Handlers{
 		Auth:             authHandler,
 		User:             userHandler,

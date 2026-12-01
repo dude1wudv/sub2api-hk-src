@@ -37,6 +37,7 @@ export function computePercent(used: number, limit: number | null | undefined): 
 }
 
 export type IntegrationClient = 'claude_code' | 'codex' | 'python' | 'curl' | 'cherry'
+export const personalKeyPlaceholder = 'YOUR_PERSONAL_KEY'
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`
@@ -50,7 +51,7 @@ export function buildIntegrationSnippet(
   responsesOnly = false
 ): string {
   const base = origin.replace(/\/+$/, '')
-  const key = apiKey || 'YOUR_PUBLIC_KEY'
+  const key = apiKey || personalKeyPlaceholder
   const model = sampleModel || 'YOUR_MODEL_ID'
   const input = '你好'
 
@@ -142,7 +143,7 @@ export function buildIntegrationSnippet(
         `Anthropic 协议地址：${base}`,
         `API 密钥 (Key)：${key}`,
         `示例模型：${model}`,
-        '提示：公共 Key 每日北京时间 00:00 自动轮换，次日如遇 401 请回到本页复制新 Key。'
+        '提示：请妥善保管专属 Key。收到 401 时，可回公益首页检查本组 Key 的状态。'
       ].join('\n')
   }
 }

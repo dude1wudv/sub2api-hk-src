@@ -140,14 +140,18 @@ func registerAdminCharityRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		return
 	}
 	charity := admin.Group("/charity")
+	charity.Use(func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+	})
 	{
 		charity.GET("/overview", h.Admin.Charity.GetOverview)
 		charity.PUT("/settings", h.Admin.Charity.UpdateSettings)
 		charity.POST("/groups", h.Admin.Charity.AddGroup)
 		charity.PUT("/groups/:id", h.Admin.Charity.UpdateGroup)
 		charity.DELETE("/groups/:id", h.Admin.Charity.RemoveGroup)
-		charity.POST("/groups/:id/rotate-key", h.Admin.Charity.RotateGroupKey)
-		charity.POST("/rotate-all", h.Admin.Charity.RotateAllKeys)
+		charity.GET("/accounts", h.Admin.Charity.ListAccounts)
+		charity.PUT("/accounts/:id", h.Admin.Charity.UpdateAccount)
+		charity.POST("/accounts/:id/revoke-keys", h.Admin.Charity.RevokeAccountKeys)
 	}
 }
 

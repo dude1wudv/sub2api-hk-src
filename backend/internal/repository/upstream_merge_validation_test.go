@@ -23,12 +23,14 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 362
+	candidateMigrationCount         = 363
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
+	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
 var currentOnlineFollowupMigrations = []string{
+	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
 	"355_api_key_downstream_portal.sql",
@@ -57,6 +59,7 @@ var currentOnlineFollowupMigrations = []string{
 }
 
 var postHKBaselineMigrations = []string{
+	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
 	"355_api_key_downstream_portal.sql",
@@ -102,6 +105,7 @@ var currentReleaseMigrations = []string{
 }
 
 var candidateOnlyMigrations = []string{
+	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
 	"355_api_key_downstream_portal.sql",
@@ -331,6 +335,7 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 	ctx := context.Background()
 	history := fstest.MapFS{}
 	followups := []string{
+		charityAccountsMigration,
 		charityResponsesOnlyMigration,
 		"356_add_ops_error_logs_api_key_time_index_notx.sql",
 		"355_api_key_downstream_portal.sql",

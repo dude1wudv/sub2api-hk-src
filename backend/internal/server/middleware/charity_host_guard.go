@@ -10,6 +10,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/googleapi"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -19,7 +20,7 @@ import (
 var globalCharityAdmissionService atomic.Pointer[service.CharityService]
 
 var errCharityHostRequired = infraerrors.Forbidden("CHARITY_HOST_REQUIRED",
-	"公益公共 Key 请通过 https://free.xjtu.shop 使用。公益 API 仅接受公网出口 IP 归属地为陕西省西安市或咸阳市的请求。")
+	"公益专属 Key 请通过 https://free.xjtu.shop 使用。公益 API 仅接受公网出口 IP 归属地为陕西省西安市或咸阳市的请求。")
 
 // SetCharityAdmissionService 注册公益池准入服务（与 SetIngressRejectRecorder 同模式）。
 func SetCharityAdmissionService(svc *service.CharityService) {
@@ -63,6 +64,10 @@ func CharityHostGuard(charityService *service.CharityService, serveCharityFronte
 			c.Next()
 			return
 		}
+		if isCharityAccountRequest(c.Request) {
+			c.Next()
+			return
+		}
 		if isCharityGatewayRequest(c.Request) {
 			c.Next()
 			return
@@ -81,6 +86,36 @@ func CharityHostGuard(charityService *service.CharityService, serveCharityFronte
 			},
 		})
 	}
+}
+
+func isCharityAccountRequest(req *http.Request) bool {
+	path := req.URL.Path
+	switch req.Method {
+	case http.MethodGet:
+		return path == "/api/v1/charity/auth/github/start" || path == "/api/v1/charity/auth/callback"
+	case http.MethodPost:
+		switch path {
+		case "/api/v1/charity/auth/logout", "/api/v1/charity/keys/claim":
+			return true
+		default:
+			rest, hasPrefix := strings.CutPrefix(path, "/api/v1/charity/keys/")
+			group, hasSuffix := strings.CutSuffix(rest, "/reset")
+			return hasPrefix && hasSuffix && group != "" && !strings.Contains(group, "/")
+		}
+	}
+	return false
+}
+
+func abortIfRevokedCharityKey(c *gin.Context, apiKey *service.APIKey, googleStyle bool) bool {
+	if apiKey.IsActive() && !apiKey.IsExpired() {
+		return false
+	}
+	svc := getCharityAdmissionService()
+	if svc == nil || !svc.IsCharityAPIKey(c.Request.Context(), apiKey) {
+		return false
+	}
+	abortCharityError(c, service.ErrCharityKeyRevoked, googleStyle)
+	return true
 }
 
 func isCharityModelDiscovery(req *http.Request) bool {
@@ -237,10 +272,24 @@ func abortCharityError(c *gin.Context, err error, googleStyle bool) {
 	}
 
 	if googleStyle {
-		abortWithGoogleError(c, status, msg)
+		c.AbortWithStatusJSON(status, gin.H{"error": gin.H{
+			"code": status, "message": msg, "status": googleapi.HTTPStatusToGoogleStatus(status),
+			"details": []gin.H{{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": code}},
+		}})
 		return
 	}
 	if status == http.StatusTooManyRequests && isOpenAICompatibleAPIKeyRequest(c) {
+		switch code {
+		case service.ErrCharityAccountDailyLimitExhausted.Reason, service.ErrCharityAccountRPMExceeded.Reason, service.ErrCharityAccountConcurrencyExceeded.Reason:
+			kind := "rate_limit_error"
+			if code == service.ErrCharityAccountDailyLimitExhausted.Reason {
+				kind = "insufficient_quota"
+			}
+			c.AbortWithStatusJSON(status, gin.H{"error": gin.H{
+				"type": kind, "code": code, "message": msg,
+			}})
+			return
+		}
 		abortWithOpenAIQuotaError(c, status, msg)
 		return
 	}

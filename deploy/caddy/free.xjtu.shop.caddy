@@ -29,6 +29,19 @@ free.xjtu.shop {
 		method POST
 		path /api/v1/charity/key-status
 	}
+	@charity_auth {
+		method GET
+		path /api/v1/charity/auth/github/start /api/v1/charity/auth/callback
+	}
+	log_skip @charity_auth
+	@charity_account_write {
+		method POST
+		path /api/v1/charity/auth/logout /api/v1/charity/keys/claim
+	}
+	@charity_key_reset {
+		method POST
+		path_regexp charity_key_reset ^/api/v1/charity/keys/[0-9]+/reset$
+	}
 	route {
 		respond @blocked_main_site 404
 
@@ -37,6 +50,15 @@ free.xjtu.shop {
 			import charity_upstream
 		}
 		handle @public_key_status {
+			import charity_upstream
+		}
+		handle @charity_auth {
+			import charity_upstream
+		}
+		handle @charity_account_write {
+			import charity_upstream
+		}
+		handle @charity_key_reset {
 			import charity_upstream
 		}
 		handle @xian_xianyang_client {
