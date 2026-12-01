@@ -105,7 +105,7 @@ func runReplayTest(selection string) (report []byte, diagnostics string, err err
 		"-args", "-quota-replay="+selection)
 	// Reuse the toolchain that built this launcher, including one selected by go run.
 	cmd.Env = append(os.Environ(), "GOENV=off", "GOFLAGS=", "GOWORK=off",
-		"GOTOOLCHAIN="+runtime.Version(), "GOPROXY=off", "GONOPROXY=none", "GOSUMDB=off", "GOVCS=*:off")
+		"GOTOOLCHAIN="+runtime.Version(), "GOPROXY=off", "GONOPROXY=none", "GOVCS=*:off")
 	output, err := cmd.CombinedOutput()
 	var other []string
 	for line := range strings.Lines(string(output)) {
