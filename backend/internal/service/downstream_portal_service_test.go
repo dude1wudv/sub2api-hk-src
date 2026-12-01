@@ -352,38 +352,24 @@ func TestDownstreamDualTrackBillingAndSnapshot(t *testing.T) {
 	}
 
 	// Owner actual_cost can be 0 (0x group rate), while downstream key still deducts TotalCost * 2.5
-	params := &postUsageBillingParams{
-		APIKey: apiKey,
-		Cost: &CostBreakdown{
-			TotalCost:  1.20,
-			ActualCost: 0.0,
-		},
-	}
-	require.InDelta(t, 3.0, params.apiKeyBillingCost(), 1e-9)
+	require.InDelta(t, 3.0, apiKeyBillingCost(apiKey, &CostBreakdown{TotalCost: 1.20}), 1e-9)
 
 	// Standard non-downstream key continues using ActualCost
 	normalKey := &APIKey{ID: 6, Quota: 10.0, DownstreamEnabled: false}
-	normalParams := &postUsageBillingParams{
-		APIKey: normalKey,
-		Cost: &CostBreakdown{
-			TotalCost:  1.20,
-			ActualCost: 0.24,
-		},
-	}
-	require.InDelta(t, 0.24, normalParams.apiKeyBillingCost(), 1e-9)
+	require.InDelta(t, 0.24, apiKeyBillingCost(normalKey, &CostBreakdown{TotalCost: 1.20, ActualCost: 0.24}), 1e-9)
 
-	// Usage log snapshot populated for non-charity downstream keys and skipped for charity
+	// Charged and uncharged downstream requests both retain their recorded price.
 	u := &UsageLog{}
-	applyDownstreamUsageLogSnapshot(u, apiKey, 1.20, false)
+	applyDownstreamUsageLogSnapshot(u, apiKey, 1.20)
 	require.NotNil(t, u.DownstreamRateMultiplier)
 	require.NotNil(t, u.DownstreamCost)
 	require.InDelta(t, 2.5, *u.DownstreamRateMultiplier, 1e-9)
 	require.InDelta(t, 3.0, *u.DownstreamCost, 1e-9)
 
 	charityLog := &UsageLog{}
-	applyDownstreamUsageLogSnapshot(charityLog, apiKey, 1.20, true)
-	require.Nil(t, charityLog.DownstreamRateMultiplier)
-	require.Nil(t, charityLog.DownstreamCost)
+	applyDownstreamUsageLogSnapshot(charityLog, apiKey, 0)
+	require.NotNil(t, charityLog.DownstreamCost)
+	require.Zero(t, *charityLog.DownstreamCost)
 }
 
 func TestDownstreamService_SinceIsolationAndWhitelistMapping(t *testing.T) {
