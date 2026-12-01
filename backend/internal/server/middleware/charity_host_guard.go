@@ -18,6 +18,9 @@ import (
 
 var globalCharityAdmissionService atomic.Pointer[service.CharityService]
 
+var errCharityHostRequired = infraerrors.Forbidden("CHARITY_HOST_REQUIRED",
+	"公益公共 Key 请通过 https://free.xjtu.shop 使用。公益 API 仅接受公网出口 IP 归属地为陕西省西安市或咸阳市的请求。")
+
 // SetCharityAdmissionService 注册公益池准入服务（与 SetIngressRejectRecorder 同模式）。
 func SetCharityAdmissionService(svc *service.CharityService) {
 	globalCharityAdmissionService.Store(svc)
@@ -150,8 +153,11 @@ func checkCharityAPIKeyAdmission(
 	supported := isCharityGatewayRequest(c.Request)
 	discovery := isCharityModelDiscovery(c.Request)
 	var validatedBody []byte
-	res, err := svc.AdmitRequest(c.Request.Context(), apiKey, clientIP, !supported || skipBilling || discovery, func() error {
-		if discovery {
+	res, err := svc.AdmitRequest(c.Request.Context(), apiKey, clientIP, !supported || skipBilling || discovery, func(responsesOnly bool) error {
+		if !onCharityHost {
+			return errCharityHostRequired
+		}
+		if discovery || !responsesOnly {
 			return nil
 		}
 		var err error
@@ -200,6 +206,14 @@ func checkCharityAPIKeyAdmission(
 }
 
 func abortCharityError(c *gin.Context, err error, googleStyle bool) {
+	if errors.Is(err, errCharityContextLimit) {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": gin.H{
+			"type":    "invalid_request_error",
+			"code":    "context_length_exceeded",
+			"message": infraerrors.Message(err),
+		}})
+		return
+	}
 	if errors.Is(err, errCharityResponsesOnly) || errors.Is(err, errCharityInvalidResponses) {
 		writeGatewayInvalidRequest(c, http.StatusBadRequest, infraerrors.Message(err))
 		c.Abort()

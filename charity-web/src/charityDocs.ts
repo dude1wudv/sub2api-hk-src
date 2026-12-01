@@ -14,8 +14,11 @@ export const legacySections = {
 const publicKey = 'YOUR_PUBLIC_KEY'
 const modelId = 'YOUR_MODEL_ID'
 const chooseModel = '将 YOUR_MODEL_ID 替换为同一个公共 Key 查到的模型 ID，并确认该模型支持此接口。'
+const modelApiLocation = '模型 API 仅限公网出口 IP 归属地为陕西省西安市或咸阳市的请求。'
+const modelApiEgress = '使用代理、VPN 或服务器时，以实际发出请求的公网出口 IP 为准。'
 
 export const publicKeyInstructions = [
+  `${modelApiLocation}${modelApiEgress} 在外地仍可阅读使用说明。`,
   '公共 Key 仅用于公益和技术学习。请合理使用共享额度，避免恶意并发和自动化刷量。',
   '按所选分组支持的协议接入，并使用该组公共 Key 查询 GET /v1/models，确认模型 ID。',
   '公共 Key 可能轮换。收到 401 时，请回公益首页检查并复制当前 Key。'
@@ -26,6 +29,9 @@ export const responsesOnlyInstructions =
 
 export const responsesRequestInstructions =
   '正文填写 model 和 input。函数工具把 name、description 和 parameters 写在 tools 的条目内。工具执行后，把结果作为 function_call_output 传回，并使用对应的 call_id。'
+
+export const codexContextInstructions =
+  '公益 GPT 的上下文上限为 272,000 token，推荐在 240,000 token 时自动压缩。此示例仅适用于支持 v2 远程压缩的 Codex。'
 
 export function createCharityDocs(origin: string): DocsPage[] {
   return [
@@ -108,7 +114,8 @@ export function createCharityDocs(origin: string): DocsPage[] {
           title: '用 Codex CLI 接入',
           paragraphs: [
             '将 YOUR_PUBLIC_KEY 和 YOUR_MODEL_ID 替换为该分组的公共 Key 和可用模型 ID，再在 Bash 等兼容的终端运行。',
-            '命令为本次启动指定 Responses 供应商，并通过 HTTP 请求接收流式响应。使用 Cherry Studio 等其他客户端时，请选择支持 OpenAI Responses 的供应商配置。'
+            '命令为本次启动指定 Responses 供应商，并通过 HTTP 请求接收流式响应。使用 Cherry Studio 等其他客户端时，请选择支持 OpenAI Responses 的供应商配置。',
+            codexContextInstructions
           ],
           examples: {
             shell: buildIntegrationSnippet('codex', origin, publicKey, modelId, true)
@@ -221,8 +228,10 @@ export function createCharityDocs(origin: string): DocsPage[] {
           id: 'troubleshooting',
           title: '其他常见问题',
           paragraphs: [
+            '收到 400 且提示上下文过长时，先压缩历史或开一个新会话，再重试。',
             '收到 401 时，检查 Key 是否为当天首页显示的公共 Key。',
-            '收到 403 或其他 429 时，按错误提示查看首页的分组、并发和 IP 状态。',
+            `收到 403 且提示地区限制时，请检查请求的网络出口。${modelApiLocation}${modelApiEgress}`,
+            '收到其他 429 时，按错误提示查看首页的分组、并发和 IP 状态。',
             '在公益首页获取或检查当天的公共 Key。公益入口不开放创建、列出或管理公共 Key 的 API，也不开放管理员路由。',
             '请使用文档列出的 HTTP 接入方式。异步任务、实时 API 和 WebSocket 通道的可用性不在公益服务承诺范围内。'
           ],

@@ -11,6 +11,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -21,6 +22,8 @@ const charityResponsesGuide = "Send POST /v1/responses with JSON such as {\"mode
 var (
 	errCharityResponsesOnly    = infraerrors.BadRequest("CHARITY_RESPONSES_ONLY", "This public GPT group accepts Responses requests only. "+charityResponsesGuide)
 	errCharityInvalidResponses = infraerrors.BadRequest("CHARITY_INVALID_RESPONSES", "")
+	errCharityContextLimit     = infraerrors.BadRequest("CHARITY_CONTEXT_LIMIT_EXCEEDED",
+		"公益 GPT 单次输入最多 272,000 token。请压缩对话历史后重试，或开启新会话。")
 )
 
 func validateCharityResponsesRequest(c *gin.Context, cfg *config.Config) ([]byte, error) {
@@ -47,6 +50,13 @@ func validateCharityResponsesRequest(c *gin.Context, cfg *config.Config) ([]byte
 	}
 	if problem := charityResponsesBodyProblem(body); problem != "" {
 		return nil, infraerrors.BadRequest(errCharityInvalidResponses.Reason, problem+" "+charityResponsesGuide)
+	}
+	tokens, err := service.EstimateCharityResponsesInputTokens(body)
+	if err != nil {
+		return nil, infraerrors.BadRequest(errCharityInvalidResponses.Reason, "Unable to estimate Responses input tokens. "+charityResponsesGuide)
+	}
+	if tokens > service.CharityResponsesInputTokenLimit {
+		return nil, errCharityContextLimit
 	}
 	return body, nil
 }

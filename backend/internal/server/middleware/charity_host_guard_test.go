@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -89,4 +90,37 @@ func TestCharityHostGuard_IsolatesMainSiteAndServesCharitySPA(t *testing.T) {
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "admin-ok", w.Body.String())
+}
+
+func TestCharityKeyRequiresCharityHostBeforeAdmission(t *testing.T) {
+	key := &service.APIKey{ID: 123, Key: "sk-free-test"}
+	repo := &charityResponsesTestRepo{groups: []service.CharityGroup{
+		{ID: 1, GroupID: 2, ActiveAPIKeyID: &key.ID, Enabled: true},
+	}}
+	svc := service.NewCharityService(repo, nil, nil, nil, nil, nil, nil, nil, nil)
+	previous := getCharityAdmissionService()
+	SetCharityAdmissionService(svc)
+	t.Cleanup(func() { SetCharityAdmissionService(previous) })
+
+	r := gin.New()
+	r.Use(CharityHostGuard(svc, nil))
+	r.GET("/v1/models", func(c *gin.Context) {
+		res, aborted := checkCharityAPIKeyAdmission(c, key, nil, false, false)
+		if !aborted {
+			require.True(t, res.IsCharity)
+			defer res.Release()
+			c.Status(http.StatusOK)
+		}
+	})
+
+	outside := httptest.NewRecorder()
+	r.ServeHTTP(outside, httptest.NewRequest(http.MethodGet, "https://main.example/v1/models", nil))
+	require.Equal(t, http.StatusForbidden, outside.Code)
+	require.Contains(t, outside.Body.String(), "CHARITY_HOST_REQUIRED")
+	require.Contains(t, outside.Body.String(), "陕西省西安市或咸阳市")
+
+	dedicated := httptest.NewRecorder()
+	r.ServeHTTP(dedicated, httptest.NewRequest(http.MethodGet, "https://free.xjtu.shop/v1/models", nil))
+	require.Equal(t, http.StatusOK, dedicated.Code)
+	require.Zero(t, repo.quotaReads)
 }

@@ -2,12 +2,14 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -46,6 +48,10 @@ func TestCharityResponsesAdmission(t *testing.T) {
 
 	const simple = `{"model":"gpt-test","input":"hello"}`
 	const chat = `{"model":"legacy","messages":[{"role":"user","content":"hi"}]}`
+	atLimit := fmt.Sprintf(`{"model":"gpt-test","input":%q}`, strings.Repeat(" x", service.CharityResponsesInputTokenLimit))
+	overLimit := fmt.Sprintf(`{"model":"gpt-test","input":%q}`, strings.Repeat(" x", service.CharityResponsesInputTokenLimit+1))
+	compact := fmt.Sprintf(`{"model":"gpt-test","stream":true,"store":false,"input":[{"role":"user","content":%q},{"type":"compaction_trigger"}]}`, strings.Repeat(" x", 240_000))
+	const continued = `{"model":"gpt-test","previous_response_id":"resp_existing","input":"continue"}`
 	cases := []struct {
 		name, method, path, body string
 		key                      *service.APIKey
@@ -67,8 +73,15 @@ func TestCharityResponsesAdmission(t *testing.T) {
 		{"root responses passes", http.MethodPost, "/responses", simple, gptKey, "", 1},
 		{"codex responses passes", http.MethodPost, "/backend-api/codex/responses", `{"model":"gpt-test","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"tools":[{"type":"function","name":"clock","parameters":{"type":"object"}}]}`, gptKey, "", 1},
 		{"tool output passes", http.MethodPost, "/v1/responses", `{"model":"gpt-test","input":[{"type":"function_call","name":"clock","call_id":"call_1","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"done"}]}`, gptKey, "", 1},
+		{"272000 input tokens pass", http.MethodPost, "/v1/responses", atLimit, gptKey, "", 1},
+		{"272001 input tokens rejected before quota", http.MethodPost, "/v1/responses", overLimit, gptKey, "请压缩对话历史后重试，或开启新会话", 0},
+		{"root responses also limited", http.MethodPost, "/responses", overLimit, gptKey, "请压缩对话历史后重试，或开启新会话", 0},
+		{"codex responses also limited", http.MethodPost, "/backend-api/codex/responses", overLimit, gptKey, "请压缩对话历史后重试，或开启新会话", 0},
+		{"native compact passes intact", http.MethodPost, "/v1/responses", compact, gptKey, "", 1},
+		{"stateful continuation still passes", http.MethodPost, "/v1/responses", continued, gptKey, "", 1},
 		{"model discovery passes", http.MethodGet, "/v1/models", "", gptKey, "", 0},
 		{"other charity group passes", http.MethodPost, "/v1/chat/completions", chat, chatKey, "", 1},
+		{"other charity group does not have this cap", http.MethodPost, "/v1/responses", overLimit, chatKey, "", 1},
 		{"regular key passes", http.MethodPost, "/v1/chat/completions", chat, regularKey, "", 0},
 	}
 
@@ -78,6 +91,10 @@ func TestCharityResponsesAdmission(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.key != regularKey {
+				c.Request.Host = service.CharityDefaultHost
+				c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ctxkey.CharityHost, true))
+			}
 			res, aborted := checkCharityAPIKeyAdmission(c, tc.key, nil, false, false)
 			require.Equal(t, tc.quotaReads, repo.quotaReads-before)
 			if tc.wantError != "" {
@@ -85,8 +102,10 @@ func TestCharityResponsesAdmission(t *testing.T) {
 				require.Nil(t, res)
 				require.Equal(t, http.StatusBadRequest, w.Code)
 				require.Contains(t, w.Body.String(), tc.wantError)
-				require.Contains(t, w.Body.String(), "POST /v1/responses")
-				require.Contains(t, w.Body.String(), "docs?page=responses")
+				if tc.body != overLimit {
+					require.Contains(t, w.Body.String(), "POST /v1/responses")
+					require.Contains(t, w.Body.String(), "docs?page=responses")
+				}
 				return
 			}
 			require.False(t, aborted)

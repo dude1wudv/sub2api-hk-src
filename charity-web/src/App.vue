@@ -373,6 +373,9 @@
         </button>
       </div>
 
+      <p v-if="activeGroup.responses_only && activeClient === 'codex'" class="panel-sub">
+        {{ codexContextInstructions }}
+      </p>
       <div class="code-block">
         <pre><code>{{ activeSnippet }}</code></pre>
       </div>
@@ -452,7 +455,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useCharityTheme } from './useCharityTheme'
-import { publicKeyInstructions, responsesOnlyInstructions, responsesRequestInstructions } from './charityDocs'
+import {
+  codexContextInstructions,
+  publicKeyInstructions,
+  responsesOnlyInstructions,
+  responsesRequestInstructions
+} from './charityDocs'
 import {
   fetchCharityOverview,
   lookupCharityKeyStatus,

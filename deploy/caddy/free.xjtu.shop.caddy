@@ -1,26 +1,53 @@
 # free.xjtu.shop 公益 AI API 独立入口 Caddy 配置片段
-# 使用方式（HK 生产）：
-#   1. 将本文件复制到 /etc/caddy/free.xjtu.shop.caddy
-#   2. 在 /etc/caddy/Caddyfile 中增加：import /etc/caddy/free.xjtu.shop.caddy
-#   3. 校验并安全重载：
-#        sudo caddy validate --config /etc/caddy/Caddyfile
-#        sudo systemctl reload caddy
+# 部署前按同目录 README.md 生成并安装 charity-xian-xianyang.cidr.caddy。
 
-free.xjtu.shop {
-	encode zstd gzip
-
-	# 边缘层双重防护：彻底屏蔽主站管理面、登录、用户与支付接口
-	@blocked_main_site {
-		path /api/v1/admin* /api/v1/auth* /api/v1/user* /api/v1/users* /api/v1/chat* /api/v1/payment* /api/v1/mcp* /api/v1/redeem* /api/v1/subscriptions* /api/v1/announcements* /api/v1/settings* /api/v1/model-plaza* /api/v1/workbench* /internal/* /oauth/* /admin* /login* /register* /chat* /image2* /dashboard*
-		not path /chat/completions /chat/completions/
-	}
-	respond @blocked_main_site 404
-
+(charity_upstream) {
 	reverse_proxy 127.0.0.1:8080 {
 		flush_interval -1
 		header_up Host free.xjtu.shop
 		header_up CF-Connecting-IP {client_ip}
 		header_up X-Real-IP {client_ip}
 		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+free.xjtu.shop {
+	encode zstd gzip
+	import charity-xian-xianyang.cidr.caddy
+
+	# 边缘层双重防护：彻底屏蔽主站管理面、登录、用户与支付接口
+	@blocked_main_site {
+		path /api/v1/admin* /api/v1/auth* /api/v1/user* /api/v1/users* /api/v1/chat* /api/v1/payment* /api/v1/mcp* /api/v1/redeem* /api/v1/subscriptions* /api/v1/announcements* /api/v1/settings* /api/v1/model-plaza* /api/v1/workbench* /internal/* /oauth/* /admin* /login* /register* /chat* /image2* /dashboard*
+		not path /chat/completions /chat/completions/
+	}
+
+	@public_read {
+		method GET HEAD
+		path / /index.html /docs /docs/* /assets/* /favicon.ico /favicon.svg /health /healthz /api/v1/charity/overview
+	}
+	@public_key_status {
+		method POST
+		path /api/v1/charity/key-status
+	}
+	route {
+		respond @blocked_main_site 404
+
+		# 公共请求保留原方法和路径交给公益站。
+		handle @public_read {
+			import charity_upstream
+		}
+		handle @public_key_status {
+			import charity_upstream
+		}
+		handle @xian_xianyang_client {
+			import charity_upstream
+		}
+		handle {
+			header {
+				Content-Type application/json
+				Cache-Control no-store
+			}
+			respond `{"error":{"code":"CHARITY_REGION_RESTRICTED","message":"公益 API 仅允许公网出口 IP 归属地为陕西省西安市或咸阳市的请求。请检查代理、VPN 或服务器的出口网络。"}}` 403
+		}
 	}
 }
