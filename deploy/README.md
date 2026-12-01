@@ -57,6 +57,12 @@ docker compose up -d --no-deps --force-recreate sub2api
 
 This procedure deliberately leaves PostgreSQL and Redis data/services untouched. Verify health and migrations before treating the update as complete; database migrations are forward-only.
 
+For HK webhook releases, the root `Dockerfile` builds the main console and charity site in independent stages. A charity-only edit can reuse the main console and chat bundle. Both stages use the same pnpm store cache. Go module downloads and compilation use the HK builder's cache mounts. The fixed release SHA still enters the linked binary and image label.
+
+For PRs limited to `charity-web/`, the `frontend` check builds the charity site and runs its embedded resource test. Changes to documentation components that both sites import build both sites. Backend and release tooling changes continue through the full backend checks.
+
+To locate a slowdown, compare the PR's Actions job and step durations with the HK worker's release timestamps. The release keeps `audit/build-timing.json` and `audit/deploy-timing.json` on HK with separate timings for source checks, image build, asset manifest, backup, switch, and HTTP probes. The image build's `command-*.log` records which Docker steps were `CACHED`.
+
 ### HK production baseline (verified 2026-08-18)
 
 This workspace currently deploys commit `82ab68242dd2d7f51029ea7db8e0d65290d2f9d9` (Sub2API `0.1.178`) as `sub2api:hk-v0.1.178-merge-82ab68242-20260818` on the HK host. The `sub2api` container was `running/healthy` at verification time. Its managed Compose service uses `mem_limit: 2g`; the process runs with `GOMEMLIMIT=1800MiB`. These are dated production facts, not defaults for the portable Compose templates below.

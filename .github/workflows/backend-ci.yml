@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       frontend-only: ${{ steps.diff.outputs.frontend-only }}
+      charity-changed: ${{ steps.diff.outputs.charity-changed }}
+      charity-only: ${{ steps.diff.outputs.charity-only }}
     steps:
       - uses: actions/checkout@v6
         id: checkout
@@ -25,7 +27,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Detect frontend-only changes
+      - name: Classify changed paths
         id: diff
         if: steps.checkout.outcome == 'success'
         shell: bash
@@ -47,14 +49,33 @@ jobs:
           fi
           [[ -s "$changed_paths" ]] || exit 0
 
+          frontend_only=true
+          charity_changed=false
+          charity_only=true
           while IFS= read -r -d '' path; do
             case "$path" in
-              frontend/src/constants/platformCatalog.builtin.json) exit 0 ;;
-              frontend/*|chat-demo|image2-playground) ;;
-              *) exit 0 ;;
+              charity-web/*) charity_changed=true ;;
+              frontend/src/components/docs/*|frontend/src/components/icons/Icon.vue)
+                charity_changed=true
+                charity_only=false
+                ;;
+              frontend/src/constants/platformCatalog.builtin.json)
+                frontend_only=false
+                charity_only=false
+                ;;
+              frontend/*|chat-demo|image2-playground)
+                charity_only=false
+                ;;
+              *)
+                frontend_only=false
+                charity_only=false
+                ;;
             esac
           done < "$changed_paths"
-          echo "frontend-only=true" >> "$GITHUB_OUTPUT"
+          [[ "$charity_changed" == true ]] || charity_only=false
+          echo "frontend-only=$frontend_only" >> "$GITHUB_OUTPUT"
+          echo "charity-changed=$charity_changed" >> "$GITHUB_OUTPUT"
+          echo "charity-only=$charity_only" >> "$GITHUB_OUTPUT"
 
   shell:
     runs-on: ubuntu-latest
@@ -159,40 +180,69 @@ jobs:
           key: ${{ steps.go-cache.outputs.cache-key }}
 
   frontend:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Initialize only the chat fork
+        if: needs.changes.outputs.charity-only != 'true'
         run: git submodule update --init -- chat-demo
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
           version: 9
-          cache: true
+          cache: ${{ needs.changes.outputs.charity-only != 'true' }}
           cache_dependency_path: frontend/pnpm-lock.yaml
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: Install frontend dependencies
+        if: needs.changes.outputs.charity-only != 'true'
         working-directory: frontend
         run: pnpm install --frozen-lockfile
       - name: Chat bundle validation tests
+        if: needs.changes.outputs.charity-only != 'true'
         working-directory: frontend
         run: node --test scripts/build-chat.test.mjs
-      - name: Frontend typecheck and critical vitest
-        run: make test-frontend
+      - name: Frontend lint and critical Vitest
+        if: needs.changes.outputs.charity-only != 'true'
+        # The full build below type-checks the app and its Vite configuration.
+        run: |
+          pnpm --dir frontend run lint:check
+          make test-frontend-critical
       - name: Build frontend with embedded chat bundle
+        if: needs.changes.outputs.charity-only != 'true'
         working-directory: frontend
         run: pnpm run build
-      - uses: ./.github/actions/setup-go-cache
+      - name: Cache charity frontend dependencies
+        if: needs.changes.outputs.charity-changed == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/charity-pnpm-store
+          key: charity-pnpm-9-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('charity-web/pnpm-lock.yaml') }}
+      - name: Build charity frontend
+        if: needs.changes.outputs.charity-changed == 'true'
+        working-directory: charity-web
+        env:
+          npm_config_store_dir: ${{ runner.temp }}/charity-pnpm-store
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+      - name: Set up Go for embedded resource tests
+        uses: actions/setup-go@v6
         with:
           go-version-file: backend/go.mod
-          cache-dependency-key: ${{ hashFiles('backend/go.sum') }}
+          cache: false
       - name: Embedded chat resources and API bypass routing tests
+        if: needs.changes.outputs.charity-only != 'true'
         working-directory: backend
         run: go test -tags=embed ./internal/web -run '^TestChat|^TestDeepSeekSuiteAliases|^TestFrontendServer_Middleware|^TestServeEmbedded' -count=1
+      - name: Embedded charity resources test
+        if: needs.changes.outputs.charity-only == 'true'
+        working-directory: backend
+        run: go test -tags=embed ./internal/web -run '^TestServeEmbeddedCharityFrontend' -count=1
 
   golangci-lint:
     needs: changes
