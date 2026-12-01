@@ -371,6 +371,7 @@ class Release:
                 for name in names if Path(name).parent.as_posix() == 'backend/migrations' and name.endswith('.sql')}
 
     def build(self):
+        started = time.monotonic()
         require(not self.manifest_path.exists(), 'Release manifest already exists; use a new candidate SHA instead of overwriting evidence')
         current = self.inspect('sub2api')
         require(current['Config']['Labels'].get('org.opencontainers.image.revision') == self.expected,
@@ -402,11 +403,13 @@ class Release:
         require(fork == link[2], 'Fork checkout differs from gitlink')
         old = self.source_migrations(self.expected)
         allowed = migration_allowlist(old, self.source_migrations(self.sha))
+        source_ready = time.monotonic()
         image = 'sub2api:hk-chat-' + self.sha[:12]
-        self.run(['docker', 'build', '--build-arg', 'COMMIT=' + self.sha, '--build-arg', 'VERSION=' + self.sha,
+        self.run(['docker', 'build', '--progress=plain', '--build-arg', 'COMMIT=' + self.sha, '--build-arg', 'VERSION=' + self.sha,
                   '--label', 'org.opencontainers.image.revision=' + self.sha, '-t', image, str(self.src)])
         built = self.inspect(image)
         require(built['Config']['Labels'].get('org.opencontainers.image.revision') == self.sha, 'Built image revision mismatch')
+        image_ready = time.monotonic()
         # Record every embedded asset hash; verify bytes, not just filenames/health.
         staging = self.audit / 'embedded'
         require(not staging.is_symlink(), 'Unsafe generated artifact directory')
@@ -415,7 +418,7 @@ class Release:
         staging.mkdir(mode=0o700)
         # This target reuses exactly the cached frontend stage embedded above.
         builder = image + '-frontend'
-        self.run(['docker', 'build', '--target', 'frontend-builder', '-t', builder, str(self.src)])
+        self.run(['docker', 'build', '--progress=plain', '--target', 'frontend-builder', '-t', builder, str(self.src)])
         frontend_container = self.run(['docker', 'create', builder])
         try:
             self.run(['docker', 'cp', frontend_container + ':/app/backend/internal/web/dist/.', str(staging)])
@@ -424,6 +427,10 @@ class Release:
         assets = {path.relative_to(staging).as_posix(): digest(path.read_bytes()) for path in staging.rglob('*') if path.is_file()}
         require(all(name in assets for name in ('index.html', 'chat-app/index.html', 'chat-app/LICENSE')) and
                 any(name.startswith('chat-app/static/js/') for name in assets), 'Build is missing chat bundle/license')
+        self.save('build-timing.json', {'sha': self.sha,
+                  'source_and_migration_check_seconds': round(source_ready - started, 3),
+                  'image_build_seconds': round(image_ready - source_ready, 3),
+                  'asset_manifest_seconds': round(time.monotonic() - image_ready, 3)})
         self.manifest = {'version': 1, 'sha': self.sha, 'expected_current_sha': self.expected,
                          'fork_gitlink': fork, 'image': image, 'image_id': built['Id'],
                          'script_sha256': file_digest(Path(__file__)),
@@ -532,6 +539,7 @@ class Release:
         return result
 
     def deploy(self, manual=False):
+        started = time.monotonic()
         self.load()
         require(self.manifest['phase'] == 'built', 'Deploy requires a freshly built manifest')
         identity = None
@@ -547,7 +555,9 @@ class Release:
         require(self.expected in version, 'Running binary differs from expected current SHA')
         require(self.inspect(self.manifest['image'])['Id'] == self.manifest['image_id'], 'Candidate image tag changed')
         self.run(['caddy', 'validate', '--config', '/etc/caddy/Caddyfile'])
+        backup_started = time.monotonic()
         self.backup(before)
+        backup_ready = time.monotonic()
         old_migrations = json.loads((self.audit / 'migrations.before.json').read_text())
         baseline = set(self.source_migrations(self.expected))
         allowed = self.manifest['migration_allowlist']
@@ -568,6 +578,7 @@ class Release:
         self.manifest['phase'] = 'switching'
         self.persist()
         try:
+            switch_started = time.monotonic()
             # Recheck immediately before mutation, not only before a potentially slow dump.
             require(self.inspect('sub2api')['Id'] == app['Id'], 'Application replaced during backup')
             require(COMPOSE.read_bytes() == (self.audit / 'compose.before.yml').read_bytes(), 'Compose changed during backup')
@@ -582,7 +593,13 @@ class Release:
             self.compose('config', '--quiet')
             self.compose('up', '-d', '--no-deps', 'sub2api')
             self.guard_after()
+            health_started = time.monotonic()
             self.health_and_assets()
+            self.save('deploy-timing.json', {'sha': self.sha,
+                      'preflight_seconds': round(backup_started - started + switch_started - backup_ready, 3),
+                      'backup_seconds': round(backup_ready - backup_started, 3),
+                      'switch_and_invariants_seconds': round(health_started - switch_started, 3),
+                      'health_and_assets_seconds': round(time.monotonic() - health_started, 3)})
             self.manifest['phase'] = ('deployed-awaiting-user-acceptance' if manual
                                       else 'deployed-awaiting-real-acceptance')
             self.persist()

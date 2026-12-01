@@ -20,18 +20,30 @@ ARG NPM_CONFIG_REGISTRY=
 # -----------------------------------------------------------------------------
 # --platform=$BUILDPLATFORM: the frontend output is JS (arch-neutral), so build
 # it on the native host arch instead of under QEMU emulation for the target.
-FROM --platform=${BUILDPLATFORM} ${NODE_IMAGE} AS frontend-builder
+FROM --platform=${BUILDPLATFORM} ${NODE_IMAGE} AS frontend-toolchain
 ARG NPM_CONFIG_REGISTRY
 
-WORKDIR /app/frontend
+# Install pnpm (pinned to v9 to match CI and keep builds reproducible).
+RUN corepack enable && corepack prepare pnpm@9 --activate && \
+    if [ -n "${NPM_CONFIG_REGISTRY}" ]; then pnpm config set registry "${NPM_CONFIG_REGISTRY}"; fi
 
-# Install pnpm (pinned to v9 to match CI and keep builds reproducible)
-RUN corepack enable && corepack prepare pnpm@9 --activate
+# Changes to the charity site should invalidate only this frontend build.
+FROM frontend-toolchain AS charity-builder
+WORKDIR /app/charity-web
+COPY charity-web/package.json charity-web/pnpm-lock.yaml ./
+RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --prefer-offline
+COPY charity-web/ ./
+COPY frontend/src/components/docs/ /app/frontend/src/components/docs/
+COPY frontend/src/components/icons/Icon.vue /app/frontend/src/components/icons/Icon.vue
+RUN pnpm run build
+
+FROM frontend-toolchain AS frontend-builder
+WORKDIR /app/frontend
 
 # Install dependencies first (better caching)
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/store \
-    if [ -n "${NPM_CONFIG_REGISTRY}" ]; then pnpm config set registry "${NPM_CONFIG_REGISTRY}"; fi && \
     pnpm install --frozen-lockfile --prefer-offline
 
 # Keep the fork's lockfile and installation independent of the Vue workspace.
@@ -39,15 +51,6 @@ COPY chat-demo/package.json chat-demo/pnpm-lock.yaml /app/chat-demo/
 RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/store \
     cd /app/chat-demo && pnpm install --frozen-lockfile --prefer-offline
 COPY chat-demo/ /app/chat-demo/
-
-# Build standalone free.xjtu.shop charity frontend into /app/backend/internal/web/charity-dist.
-COPY charity-web/package.json charity-web/pnpm-lock.yaml /app/charity-web/
-RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/store \
-    cd /app/charity-web && pnpm install --frozen-lockfile --prefer-offline
-COPY charity-web/ /app/charity-web/
-COPY frontend/src/components/docs/ /app/frontend/src/components/docs/
-COPY frontend/src/components/icons/Icon.vue /app/frontend/src/components/icons/Icon.vue
-RUN cd /app/charity-web && pnpm run build
 
 # Copy frontend source and build.
 # LegalDocumentView.vue (admin-compliance gate) build-time imports
@@ -67,15 +70,8 @@ RUN pnpm run build
 # build (emulated networking here was dropping module fetches with EOF).
 FROM --platform=${BUILDPLATFORM} ${GOLANG_IMAGE} AS backend-builder
 
-# Build arguments for version info (set by CI)
-ARG VERSION=
-ARG COMMIT=docker
-ARG DATE
 ARG GOPROXY
 ARG GOSUMDB
-# Populated by buildx from the --platform target (e.g. linux/amd64).
-ARG TARGETOS
-ARG TARGETARCH
 
 ENV GOPROXY=${GOPROXY}
 ENV GOSUMDB=${GOSUMDB}
@@ -103,7 +99,14 @@ RUN find migrations -type f -name '*.sql' -exec sh -c \
 
 # Copy frontend dist and charity-dist from previous stage (must be after backend copy to avoid being overwritten)
 COPY --from=frontend-builder /app/backend/internal/web/dist ./internal/web/dist
-COPY --from=frontend-builder /app/backend/internal/web/charity-dist ./internal/web/charity-dist
+COPY --from=charity-builder /app/backend/internal/web/charity-dist ./internal/web/charity-dist
+
+# Keep revision-specific arguments below dependency and preparation layers.
+ARG VERSION=
+ARG COMMIT=docker
+ARG DATE
+ARG TARGETOS
+ARG TARGETARCH
 
 # Build the binary (BuildType=release for CI builds, embed frontend)
 # Version precedence: build arg VERSION > exact git tag > cmd/server/VERSION
