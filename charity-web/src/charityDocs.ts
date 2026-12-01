@@ -103,7 +103,12 @@ export function createCharityDocs(origin: string): DocsPage[] {
           id: 'responses',
           title: '发送 Responses 请求',
           endpoint: { method: 'POST', path: '/v1/responses', auth: 'apiKey' },
-          paragraphs: [chooseModel, responsesOnlyInstructions, responsesRequestInstructions],
+          paragraphs: [
+            chooseModel,
+            responsesOnlyInstructions,
+            responsesRequestInstructions,
+            '公益 GPT 续聊时，请把本轮消息连同相关历史或压缩结果一起放入 input。'
+          ],
           examples: {
             curl: buildIntegrationSnippet('curl', origin, publicKey, modelId, true),
             python: buildIntegrationSnippet('python', origin, publicKey, modelId, true)
