@@ -32,6 +32,7 @@ CHECKS = ('stream_saved', 'second_browser_cloud_history', 'edit_regenerate_branc
           'capability_boundaries', 'login_and_iframe_security')
 DOWNSTREAM_PORTAL_MIGRATION = '355_api_key_downstream_portal.sql'
 DOWNSTREAM_ERROR_INDEX_MIGRATION = '356_add_ops_error_logs_api_key_time_index_notx.sql'
+BILLING_USER_UNSETTLED_INDEX_MIGRATION = '363_billing_settlements_user_unsettled_index_notx.sql'
 APPROVED_AUXILIARY_MIGRATIONS = {
     '344_chat_auxiliary.sql': '9c05163ca0ff988bf29c021773f29e1215e778bb544785988597aa47c2113ffd',
     '350_external_quality_gpt62_models.sql': '8db623f7bff869489817faa77be39790ba7aa4a2f8071519ba2588e2b1eb0003',
@@ -43,6 +44,12 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     DOWNSTREAM_ERROR_INDEX_MIGRATION: '4ede098d15e27ab4902d6077716e6f6ae62827e9af9a568ce55931745b07c183',
     '357_charity_group_responses_only.sql': '1a6f64e1b760abed5b25365033e5b0a78bb6c81f60f2f0960a7bebfdc08207e6',
     '358_charity_github_accounts.sql': 'c6b47f9db7800fc495494968b89dcb8bbd15a4654362aa3dc70aa5a2ab733368',
+    '359_user_bark_notify.sql': '5ded5dd8f7048197ffa6f597a8f7d163f90b6f58d0ffeadd741b7f3dfdb6b265',
+    '360_user_personal_api_keys.sql': 'd84b838dfd2e32d6622743189f4cf4aaa0102f68dabdc08d1eb456b44c032136',
+    '361_user_group_watch_subscriptions.sql': '29f7c355276b35eb21455779e082510da4746f6bd12628ea71bc4b8e22614356',
+    '362_billing_balance_settlements.sql': '823eca88c0e87c7e2490df79304915de12b382b99c8ab3930b815c8d187328d4',
+    BILLING_USER_UNSETTLED_INDEX_MIGRATION: '5843965a54ad0aebfe448f1b1451c6a6a40e82698c1892518c05e54a2aa66d0b',
+    '364_live_balance_adjustment_outbox.sql': 'fc15fe07569a2addcd7ee9966e64ef1c7157e8e882e11ee6a040b3c00db81c08',
 }
 
 
@@ -248,12 +255,19 @@ class Release:
     def migrations(self):
         return dict(line.split('|', 1) for line in self.sql('SELECT filename, checksum FROM schema_migrations ORDER BY filename').splitlines())
 
-    def guard_downstream_error_index(self):
-        require(self.sql(
-            "SELECT EXISTS (SELECT 1 FROM pg_index WHERE "
-            "indexrelid = to_regclass('idx_ops_error_logs_api_key_time') "
-            "AND indrelid = to_regclass('ops_error_logs') AND indisvalid)"
-        ) == 't', 'Downstream error log index is missing or invalid')
+    def guard_migration_indexes(self, migrations):
+        indexes = (
+            (DOWNSTREAM_ERROR_INDEX_MIGRATION, 'idx_ops_error_logs_api_key_time', 'ops_error_logs'),
+            (BILLING_USER_UNSETTLED_INDEX_MIGRATION,
+             'idx_billing_balance_settlements_user_unsettled', 'billing_balance_settlements'),
+        )
+        for migration, index, table in indexes:
+            if migration in migrations:
+                require(self.sql(
+                    "SELECT EXISTS (SELECT 1 FROM pg_index WHERE "
+                    f"indexrelid = to_regclass('{index}') "
+                    f"AND indrelid = to_regclass('{table}') AND indisvalid)"
+                ) == 't', f'Index {index} is missing or invalid')
 
     def guard_downstream_rollback(self):
         if DOWNSTREAM_PORTAL_MIGRATION in self.migrations():
@@ -517,8 +531,7 @@ class Release:
         migration_before = json.loads((self.audit / 'migrations.before.json').read_text())
         migrations = self.migrations()
         verify_migrations(migration_before, migrations, self.manifest['migration_allowlist'])
-        if DOWNSTREAM_ERROR_INDEX_MIGRATION in self.manifest['migration_allowlist']:
-            self.guard_downstream_error_index()
+        self.guard_migration_indexes(self.manifest['migration_allowlist'])
         self.save('migrations.after.json', migrations)
         history = self.history(self.manifest['billing_cutoff_id'], 'history.after.json')
         result = verify_history(json.loads((self.audit / 'history.before.json').read_text()), history,
@@ -562,8 +575,7 @@ class Release:
                 'Database baseline has missing or unrelated migrations')
         require(all(old_migrations[name] == allowed[name] for name in old_migrations.keys() & allowed.keys()),
                 'Previously applied chat migration differs from candidate')
-        if DOWNSTREAM_ERROR_INDEX_MIGRATION in old_migrations.keys() & allowed.keys():
-            self.guard_downstream_error_index()
+        self.guard_migration_indexes(old_migrations.keys() & allowed.keys())
         self.manifest['preapplied_chat_migrations'] = sorted(old_migrations.keys() & allowed.keys())
         self.manifest['acceptance_mode'] = 'user_manual' if manual else 'automated'
         self.manifest['paid_acceptance'] = False
