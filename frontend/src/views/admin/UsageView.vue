@@ -85,7 +85,7 @@
           </button>
         </div>
 
-        <UsageFilters v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-[var(--atelier-border)]" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel">
+        <UsageFilters v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-[var(--atelier-border)]" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" :refreshing="activeTab === 'usage' ? recordsRefreshing : activeTab === 'errors' && errRefreshing" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel">
           <template #after-reset>
             <div v-if="activeTab !== 'ranking'" class="relative" ref="columnDropdownRef">
               <UiButton
@@ -125,7 +125,7 @@
           </template>
         </UsageFilters>
 
-        <div v-show="activeTab === 'usage'" class="overflow-hidden rounded-b-xl">
+        <div v-show="activeTab === 'usage'" class="overflow-hidden rounded-b-xl motion-reduce:[&_.animate-pulse]:animate-none" :aria-busy="loading || recordsRefreshing">
           <UsageTable
             flat
             :data="usageLogs"
@@ -138,9 +138,9 @@
             @userClick="handleUserClick"
             @ipGeoBatchFailed="handleIpGeoBatchFailed"
           />
-          <Pagination v-if="pagination.total > 0" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+          <Pagination v-if="usageTotal > 0" :page="pagination.page" :total="usageTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
         </div>
-        <div v-show="activeTab === 'errors'" class="overflow-hidden rounded-b-xl">
+        <div v-show="activeTab === 'errors'" class="overflow-hidden rounded-b-xl motion-reduce:[&_.animate-pulse]:animate-none" :aria-busy="errLoading || errRefreshing">
           <OpsErrorLogTable
             flat
             :rows="errRows" :total="errTotal" :loading="errLoading"
@@ -194,6 +194,7 @@ import { saveAs } from 'file-saver'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admin'; import { adminUsageAPI } from '@/api/admin/usage'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { useUsageRecords, useUsageRecordsResume } from '@/composables/useUsageRecords'
 import { formatReasoningEffort } from '@/utils/format'
 import { resolveUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import Pagination from '@/components/common/Pagination.vue'; import { UiButton, UiSegmented } from '@/ui'; import DateRangePicker from '@/components/common/DateRangePicker.vue'
@@ -217,7 +218,14 @@ type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
 type ModelDistributionSource = 'requested' | 'upstream' | 'mapping'
 const route = useRoute()
-const usageStats = ref<AdminUsageStatsResponse | null>(null); const usageLogs = ref<AdminUsageLog[]>([]); const loading = ref(false); const exporting = ref(false)
+const usageStats = ref<AdminUsageStatsResponse | null>(null); const exporting = ref(false)
+const usageRecords = useUsageRecords<AdminUsageLog>(cause => {
+  console.error('Failed to load usage logs:', cause)
+  appStore.showError(t('usage.failedToLoad'))
+})
+const { loading, refreshing: recordsRefreshing } = usageRecords
+const usageLogs = computed(() => usageRecords.result.value?.items ?? [])
+const usageTotal = computed(() => usageRecords.result.value?.total ?? 0)
 const trendData = ref<TrendDataPoint[]>([]); const requestedModelStats = ref<ModelStat[]>([]); const upstreamModelStats = ref<ModelStat[]>([]); const mappingModelStats = ref<ModelStat[]>([]); const groupStats = ref<GroupStat[]>([]); const chartsLoading = ref(false); const modelStatsLoading = ref(false); const granularity = ref<'day' | 'hour'>('hour')
 const modelDistributionMetric = ref<DistributionMetric>('tokens')
 const modelDistributionSource = ref<ModelDistributionSource>('requested')
@@ -233,7 +241,7 @@ const inboundEndpointStats = ref<EndpointStat[]>([])
 const upstreamEndpointStats = ref<EndpointStat[]>([])
 const endpointPathStats = ref<EndpointStat[]>([])
 const endpointStatsLoading = ref(false)
-let abortController: AbortController | null = null; let exportAbortController: AbortController | null = null
+let exportAbortController: AbortController | null = null
 let chartReqSeq = 0
 let statsReqSeq = 0
 let modelStatsReqSeq = 0
@@ -307,7 +315,7 @@ const defaultUsageFilters = (start: string, end: string): AdminUsageQueryParams 
   native_compaction_v2: null, billing_type: null, start_date: start, end_date: end
 })
 const filters = ref<AdminUsageQueryParams>(defaultUsageFilters(startDate.value, endDate.value))
-const pagination = reactive({ page: 1, page_size: getPersistedPageSize(), total: 0 })
+const pagination = reactive({ page: 1, page_size: getPersistedPageSize() })
 const sortState = reactive({
   sort_by: 'created_at',
   sort_order: 'desc' as 'asc' | 'desc'
@@ -400,15 +408,9 @@ const buildUsageListParams = (
   }
 }
 
-const loadLogs = async () => {
-  abortController?.abort(); const c = new AbortController(); abortController = c; loading.value = true
-  try {
-    const res = await adminAPI.usage.list(
-      buildUsageListParams(pagination.page, pagination.page_size, false),
-      { signal: c.signal }
-    )
-    if(!c.signal.aborted) { usageLogs.value = res.items; pagination.total = res.total }
-  } catch (error: any) { if(error?.name !== 'AbortError') console.error('Failed to load usage logs:', error) } finally { if(abortController === c) loading.value = false }
+const loadLogs = (staleOnly = false) => {
+  const params = buildUsageListParams(pagination.page, pagination.page_size, false)
+  void usageRecords.load(params, (query, signal) => adminAPI.usage.list(query, { signal }), staleOnly)
 }
 const loadStats = async (force = false) => {
   const seq = ++statsReqSeq
@@ -540,7 +542,7 @@ const applyFilters = () => {
   if (activeTab.value === 'errors') {
     loadAdminErrors()
   } else {
-    errRows.value = []
+    errorRecords.cancel()
   }
 }
 const refreshData = () => {
@@ -588,7 +590,7 @@ const exportToExcel = async () => {
   if (exporting.value) return; exporting.value = true; exportProgress.show = true
   const c = new AbortController(); exportAbortController = c
   try {
-    let p = 1; let total = pagination.total; let exportedCount = 0
+    let p = 1; let total = usageTotal.value; let exportedCount = 0
     const XLSX = await import('xlsx')
     const headers = [
       t('usage.time'), t('admin.usage.user'), t('admin.usage.username'), t('usage.apiKeyFilter'),
@@ -816,16 +818,21 @@ const rankingRef = ref<InstanceType<typeof UserTokenRanking> | null>(null)
 
 const switchTab = (tab: DetailTab) => {
   activeTab.value = tab
-  if (tab === 'errors' && errRows.value.length === 0) loadAdminErrors()
+  if (tab === 'usage') loadLogs(true)
+  if (tab === 'errors') loadAdminErrors(true)
   if (tab === 'ranking') rankingMounted.value = true
 }
 
 // Error tab state
-const errRows = ref<OpsErrorLog[]>([])
-const errLoading = ref(false)
+const errorRecords = useUsageRecords<OpsErrorLog>(cause => {
+  console.error('Failed to load admin errors:', cause)
+  appStore.showError(t('usage.errors.failedToLoad'))
+})
+const { loading: errLoading, refreshing: errRefreshing } = errorRecords
+const errRows = computed(() => errorRecords.result.value?.items ?? [])
 const errPage = ref(1)
 const errPageSize = ref(20)
-const errTotal = ref(0)
+const errTotal = computed(() => errorRecords.result.value?.total ?? 0)
 const errSortBy = ref('created_at')
 const errSortOrder = ref<'asc' | 'desc'>('desc')
 const showErrorModal = ref(false)
@@ -835,34 +842,24 @@ const selectedErrorId = ref<number | null>(null)
 const toRFC3339 = (d: string | undefined, endOfDay = false): string | undefined =>
   d ? new Date(d + (endOfDay ? 'T23:59:59.999' : 'T00:00:00')).toISOString() : undefined
 
-const loadAdminErrors = async () => {
-  errLoading.value = true
-  try {
-    const resp = await listErrorLogs({
-      page: errPage.value,
-      page_size: errPageSize.value,
-      view: 'all',
-      start_time: toRFC3339(filters.value.start_date),
-      end_time: toRFC3339(filters.value.end_date, true),
-      user_id: filters.value.user_id ?? undefined,
-      api_key_id: filters.value.api_key_id ?? undefined,
-      account_id: filters.value.account_id ?? undefined,
-      group_id: filters.value.group_id ?? undefined,
-      model: filters.value.model || undefined,
-      phase: filters.value.error_phase || undefined,
-      category: filters.value.error_category || undefined,
-      status_codes: filters.value.status_code != null ? String(filters.value.status_code) : undefined,
-      sort_by: errSortBy.value,
-      sort_order: errSortOrder.value,
-    })
-    errRows.value = resp.items
-    errTotal.value = resp.total
-  } catch (error) {
-    console.error('Failed to load admin errors:', error)
-    appStore.showError(t('usage.errors.failedToLoad'))
-  } finally {
-    errLoading.value = false
-  }
+const loadAdminErrors = (staleOnly = false) => {
+  void errorRecords.load({
+    page: errPage.value,
+    page_size: errPageSize.value,
+    view: 'all' as const,
+    start_time: toRFC3339(filters.value.start_date),
+    end_time: toRFC3339(filters.value.end_date, true),
+    user_id: filters.value.user_id ?? undefined,
+    api_key_id: filters.value.api_key_id ?? undefined,
+    account_id: filters.value.account_id ?? undefined,
+    group_id: filters.value.group_id ?? undefined,
+    model: filters.value.model || undefined,
+    phase: filters.value.error_phase || undefined,
+    category: filters.value.error_category || undefined,
+    status_codes: filters.value.status_code != null ? String(filters.value.status_code) : undefined,
+    sort_by: errSortBy.value,
+    sort_order: errSortOrder.value,
+  }, (params, signal) => listErrorLogs(params, { signal }), staleOnly)
 }
 
 const onErrSort = (sortBy: string, sortOrder: 'asc' | 'desc') => {
@@ -884,20 +881,29 @@ const handleColumnClickOutside = (event: MouseEvent) => {
   }
 }
 
+let chartLoadTimer: number | undefined
+useUsageRecordsResume(() => {
+  if (activeTab.value === 'usage') loadLogs(true)
+  if (activeTab.value === 'errors') loadAdminErrors(true)
+})
 onMounted(() => {
   applyRouteQueryFilters()
   void loadRouteUserFilterLabel()
   loadLogs()
   loadStats()
   loadModelStats(modelDistributionSource.value, true)
-  window.setTimeout(() => {
+  chartLoadTimer = window.setTimeout(() => {
     void loadChartData()
   }, 120)
   loadSavedColumns()
   loadSavedErrColumns()
   document.addEventListener('click', handleColumnClickOutside)
 })
-onUnmounted(() => { abortController?.abort(); exportAbortController?.abort(); document.removeEventListener('click', handleColumnClickOutside) })
+onUnmounted(() => {
+  window.clearTimeout(chartLoadTimer)
+  exportAbortController?.abort()
+  document.removeEventListener('click', handleColumnClickOutside)
+})
 
 watch(
   () => [route.query.start_date, route.query.end_date, route.query.user_id, route.query.model],

@@ -174,3 +174,40 @@ describe('useNavigationLoading', () => {
     })
   })
 })
+
+describe('workspace navigation feedback', () => {
+  it('delays the workspace skeleton and clears it when a route fails to load', () => {
+    vi.useFakeTimers()
+    const state = useNavigationLoading()
+
+    state.startNavigation(true)
+    vi.advanceTimersByTime(100)
+    expect(state.isLoading.value).toBe(true)
+    expect(state.showContentSkeleton.value).toBe(false)
+    vi.advanceTimersByTime(50)
+    expect(state.showContentSkeleton.value).toBe(true)
+
+    state.failRouteLoad()
+    expect(state.isLoading.value).toBe(false)
+    expect(state.showContentSkeleton.value).toBe(false)
+    expect(state.routeLoadFailed.value).toBe(true)
+
+    state.startNavigation()
+    vi.advanceTimersByTime(150)
+    expect(state.routeLoadFailed.value).toBe(false)
+    expect(state.showContentSkeleton.value).toBe(false)
+    state.endNavigation()
+  })
+
+  it('cancels a delayed skeleton after a fast navigation', () => {
+    vi.useFakeTimers()
+    const state = useNavigationLoading()
+
+    state.startNavigation(true)
+    vi.advanceTimersByTime(60)
+    state.endNavigation()
+    vi.advanceTimersByTime(150)
+    expect(state.isLoading.value).toBe(false)
+    expect(state.showContentSkeleton.value).toBe(false)
+  })
+})

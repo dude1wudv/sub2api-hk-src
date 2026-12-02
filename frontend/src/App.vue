@@ -24,7 +24,10 @@ const subscriptionStore = useSubscriptionStore()
 const announcementStore = useAnnouncementStore()
 const adminComplianceStore = useAdminComplianceStore()
 const adminSettingsStore = useAdminSettingsStore()
-const whiteLabel = computed(() => route.meta.whiteLabel === true)
+const whiteLabel = computed(() => {
+  const activeRoute = route.matched.length ? route : router.resolve(router.options.history.location)
+  return activeRoute.meta.whiteLabel === true
+})
 
 function updateDocumentTitle() {
   if (whiteLabel.value) return

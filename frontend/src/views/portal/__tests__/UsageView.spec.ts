@@ -87,6 +87,65 @@ describe('portal UsageView access and request races', () => {
     wrapper.unmount()
   })
 
+  it('shows a first-load skeleton and keeps the table and pagination through a failed refresh', async () => {
+    let finishFirst!: (value: { items: Array<{ id: number }>; total: number }) => void
+    query.mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve }))
+    const wrapper = mountUsage()
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Loading details…"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="usage-table"]').exists()).toBe(false)
+
+    finishFirst({ items: [{ id: 1 }], total: 20 })
+    await flushPromises()
+    const table = wrapper.get('[data-testid="usage-table"]').element
+    let failRefresh!: (error: Error) => void
+    query.mockReturnValueOnce(new Promise((_resolve, reject) => { failRefresh = reject }))
+    await wrapper.get('[aria-label="Refresh details"]').trigger('click')
+    expect(wrapper.get('[aria-label="Refresh details"]').attributes('aria-busy')).toBe('true')
+    expect(wrapper.get('[data-testid="usage-table"]').element).toBe(table)
+    expect(wrapper.get('[aria-label="Next page"]').attributes('disabled')).toBeUndefined()
+
+    failRefresh(new Error('Refresh failed'))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Refresh failed')
+    expect(wrapper.get('[data-testid="usage-table"]').element).toBe(table)
+    expect(wrapper.get('[data-testid="usage-table"]').text()).toBe('1')
+    wrapper.unmount()
+  })
+
+  it('refreshes only stale visible records on resume and removes its listeners on unmount', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const wrapper = mountUsage()
+    let totalRequests = 0
+    try {
+      await flushPromises()
+      window.dispatchEvent(new Event('focus'))
+      expect(query).toHaveBeenCalledOnce()
+
+      now.mockReturnValue(Date.now() + 60_000)
+      visibility.mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(query).toHaveBeenCalledOnce()
+
+      visibility.mockReturnValue('visible')
+      query.mockResolvedValueOnce({ items: [{ id: 2 }], total: 1 })
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('pageshow'))
+      expect(query).toHaveBeenCalledTimes(2)
+      await flushPromises()
+      expect(wrapper.get('[data-testid="usage-table"]').text()).toBe('2')
+    } finally {
+      wrapper.unmount()
+      now.mockReturnValue(Date.now() + 60_000)
+      window.dispatchEvent(new Event('focus'))
+      totalRequests = query.mock.calls.length
+      now.mockRestore()
+      visibility.mockRestore()
+    }
+    expect(totalRequests).toBe(2)
+  })
+
   it('keeps the filter panel open after applying valid filters', async () => {
     const wrapper = mountUsage()
     await flushPromises()
@@ -235,6 +294,7 @@ describe('portal UsageView access and request races', () => {
     await flushPromises()
     expect(usageSignal.aborted).toBe(true)
     expect(listMyErrorRequests).toHaveBeenCalledOnce()
+    expect(listMyErrorRequests).toHaveBeenCalledWith(expect.anything(), { signal: expect.any(AbortSignal) })
     expect(wrapper.get('[data-testid="error-table"]').text()).toBe('77')
 
     resolveUsage({ items: [{ id: 55 }], total: 1, pages: 1, page_size: 10 })

@@ -4,7 +4,7 @@ import { resolveAuthLanding } from '@/utils/authLanding'
  * Defines all application routes with lazy loading and navigation guards
  */
 
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
@@ -14,6 +14,7 @@ import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
+import { isRouteLoadError } from './routeLoadError'
 import { applyHkWorkspaceRoutes, installHkRouterHooks } from '@/hk/workspaceRoutes'
 import { updateDownstreamBranding } from '@/utils/branding'
 
@@ -826,6 +827,7 @@ let authInitialized = false
 
 // 初始化导航加载状态和预加载
 const navigationLoading = useNavigationLoadingState()
+let pendingNavigation: RouteLocationNormalized | undefined
 // 延迟初始化预加载，传入 router 实例
 let routePrefetch: ReturnType<typeof useRoutePrefetch> | null = null
 const BACKEND_MODE_ALLOWED_PATHS = ['/login', '/key-usage', '/setup', '/payment/result', '/payment/airwallex', '/legal', '/docs']
@@ -857,8 +859,11 @@ function isBackendModePublicRouteAllowed(path: string, hasPendingAuthSession: bo
 }
 
 router.beforeEach(async (to, from, next) => {
-  // 开始导航加载状态
-  navigationLoading.startNavigation()
+  pendingNavigation = to
+  navigationLoading.startNavigation(
+    Boolean(to.meta.appLayout && from.meta.appLayout && to.name !== from.name) &&
+      typeof to.matched[to.matched.length - 1]?.components?.default === 'function'
+  )
 
   if (to.meta.whiteLabel) {
     if (!from.meta.whiteLabel) updateDownstreamBranding()
@@ -875,13 +880,6 @@ router.beforeEach(async (to, from, next) => {
   }
 
   const appStore = useAppStore()
-  const adminSettingsStore = useAdminSettingsStore()
-  const customMenuItems = [
-    ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
-    ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
-  ]
-  document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
-
   // Check if route requires authentication
   const requiresAuth = to.meta.requiresAuth !== false // Default to true
   const requiresAdmin = to.meta.requiresAdmin === true
@@ -1066,9 +1064,22 @@ router.beforeEach(async (to, from, next) => {
 /**
  * Navigation guard: End loading and trigger prefetch
  */
-router.afterEach((to) => {
-  // 结束导航加载状态
-  navigationLoading.endNavigation()
+router.afterEach((to, _from, failure) => {
+  if (pendingNavigation === to) {
+    pendingNavigation = undefined
+    navigationLoading.endNavigation()
+  }
+  if (failure) return
+
+  if (!to.meta.whiteLabel) {
+    const appStore = useAppStore()
+    const authStore = useAuthStore()
+    const customMenuItems = [
+      ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
+      ...(authStore.isAdmin ? useAdminSettingsStore().customMenuItems : []),
+    ]
+    document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
+  }
 
   // 懒初始化预加载（首次导航时创建，传入 router 实例）
   if (!routePrefetch) {
@@ -1084,31 +1095,12 @@ installHkRouterHooks(router)
  * Navigation guard: Error handling
  * Handles dynamic import failures caused by deployment updates
  */
-router.onError((error) => {
+router.onError((error, to) => {
   console.error('Router error:', error)
-
-  // Check if this is a dynamic import failure (chunk loading error)
-  const isChunkLoadError =
-    error.message?.includes('Failed to fetch dynamically imported module') ||
-    error.message?.includes('Loading chunk') ||
-    error.message?.includes('Loading CSS chunk') ||
-    error.name === 'ChunkLoadError'
-
-  if (isChunkLoadError) {
-    // Avoid infinite reload loop by checking sessionStorage
-    const reloadKey = 'chunk_reload_attempted'
-    const lastReload = sessionStorage.getItem(reloadKey)
-    const now = Date.now()
-
-    // Allow reload if never attempted or more than 10 seconds ago
-    if (!lastReload || now - parseInt(lastReload) > 10000) {
-      sessionStorage.setItem(reloadKey, now.toString())
-      console.warn('Chunk load error detected, reloading page to fetch latest version...')
-      window.location.reload()
-    } else {
-      console.error('Chunk load error persists after reload. Please clear browser cache.')
-    }
-  }
+  if (pendingNavigation !== to) return
+  pendingNavigation = undefined
+  if (isRouteLoadError(error)) navigationLoading.failRouteLoad()
+  else navigationLoading.endNavigation()
 })
 
 export default router

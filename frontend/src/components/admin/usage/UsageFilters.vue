@@ -178,8 +178,9 @@
 
       <!-- Right: actions -->
       <div v-if="showActions" class="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto">
-        <button type="button" @click="$emit('refresh')" class="btn btn-secondary">
-          {{ t('common.refresh') }}
+        <button type="button" @click="$emit('refresh')" class="btn btn-secondary relative" :aria-label="t('common.refresh')" :aria-busy="refreshing" :disabled="refreshing">
+          <span :class="{ invisible: refreshing }">{{ t('common.refresh') }}</span>
+          <LoadingSpinner v-if="refreshing" size="sm" color="secondary" class="absolute motion-reduce:!animate-none" aria-hidden="true" />
         </button>
         <button type="button" @click="$emit('reset')" class="btn btn-secondary">
           {{ t('common.reset') }}
@@ -203,6 +204,7 @@ import { ref, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 import type { SimpleApiKey, SimpleUser } from '@/api/admin/usage'
 
@@ -211,6 +213,7 @@ type ModelValue = Record<string, any>
 interface Props {
   modelValue: ModelValue
   exporting: boolean
+  refreshing?: boolean
   startDate: string
   endDate: string
   showActions?: boolean
