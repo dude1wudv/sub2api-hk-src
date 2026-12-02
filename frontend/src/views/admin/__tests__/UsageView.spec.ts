@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, reactive, ref } from 'vue'
 
 import UsageView from '../UsageView.vue'
+import UsageTable from '@/components/admin/usage/UsageTable.vue'
+import OpsErrorLogTable from '../ops/components/OpsErrorLogTable.vue'
 
 const { list, exportList, getStats, getSnapshotV2, getById, getModelStats, listErrorLogs, routeQuery, aoaToSheet, sheetAddAoa, saveAs, xlsxWrite } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
@@ -176,7 +178,7 @@ const mountRouteFilteredUsageView = () => mount(UsageView, {
     UserBalanceHistoryModal: true, Pagination: true, Select: true,
     DateRangePicker: true, Icon: true, TokenUsageTrend: true,
     ModelDistributionChart: true, GroupDistributionChart: true,
-    EndpointDistributionChart: true, UserTokenRanking: true,
+    EndpointDistributionChart: true, UserTokenRanking: true, OpsErrorLogTable: true,
   } },
 })
 
@@ -234,6 +236,46 @@ describe('admin UsageView route filters', () => {
     await flushPromises()
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, model: 'model-a', user_id: 42 }), expect.anything())
     wrapper.unmount()
+  })
+
+  it('preserves rows on stale resume and switches to a skeleton when the route filters change', async () => {
+    let resolveFirst!: (value: { items: Array<{ id: number }>; total: number }) => void
+    list.mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve }))
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const wrapper = mountRouteFilteredUsageView()
+    try {
+      const table = wrapper.getComponent(UsageTable)
+      await flushPromises()
+      expect(table.props('loading')).toBe(true)
+      resolveFirst({ items: [{ id: 1 }], total: 20 })
+      await flushPromises()
+
+      let resolveRefresh!: (value: { items: Array<{ id: number }>; total: number }) => void
+      list.mockReturnValueOnce(new Promise(resolve => { resolveRefresh = resolve }))
+      vi.advanceTimersByTime(60_000)
+      window.dispatchEvent(new Event('focus'))
+      await flushPromises()
+      expect(table.props('loading')).toBe(false)
+      expect(table.props('data')).toEqual([{ id: 1 }])
+      expect(table.element.parentElement?.getAttribute('aria-busy')).toBe('true')
+
+      let resolveFiltered!: (value: { items: Array<{ id: number }>; total: number }) => void
+      list.mockReturnValueOnce(new Promise(resolve => { resolveFiltered = resolve }))
+      reactiveRouteQuery.model = 'other-model'
+      await flushPromises()
+      expect(list.mock.calls[1][1].signal.aborted).toBe(true)
+      expect(table.props('loading')).toBe(true)
+      expect(table.props('data')).toEqual([])
+
+      resolveFiltered({ items: [{ id: 3 }], total: 1 })
+      resolveRefresh({ items: [{ id: 2 }], total: 20 })
+      await flushPromises()
+      expect(table.props('data')).toEqual([{ id: 3 }])
+      expect(table.props('loading')).toBe(false)
+    } finally {
+      wrapper.unmount()
+      visibility.mockRestore()
+    }
   })
 
   it('shows the routed user while applying user_id to usage requests', async () => {
@@ -739,7 +781,35 @@ describe('admin UsageView errors tab filter forwarding', () => {
       model: 'gpt-5.3-codex',
       account_id: 7,
       group_id: 3,
-    }))
+    }), { signal: expect.any(AbortSignal) })
+  })
+
+  it('keeps error rows during refresh and ignores the response after a newer sort', async () => {
+    listErrorLogs.mockResolvedValueOnce({ items: [{ id: 1 }], total: 20 })
+    const wrapper = mountRouteFilteredUsageView()
+    try {
+      await wrapper.findAll('[data-testid="usage-detail-tab"]')[1].trigger('click')
+      await flushPromises()
+      const table = wrapper.getComponent(OpsErrorLogTable)
+      let resolveRefresh!: (value: { items: Array<{ id: number }>; total: number }) => void
+      listErrorLogs.mockReturnValueOnce(new Promise(resolve => { resolveRefresh = resolve }))
+      ;(wrapper.vm as any).refreshData()
+      await flushPromises()
+      expect(table.props('loading')).toBe(false)
+      expect(table.props('rows')).toEqual([{ id: 1 }])
+      expect(table.props('total')).toBe(20)
+
+      listErrorLogs.mockResolvedValueOnce({ items: [{ id: 3 }], total: 1 })
+      table.vm.$emit('sort', 'created_at', 'asc')
+      await flushPromises()
+      expect(listErrorLogs.mock.calls[1][1].signal.aborted).toBe(true)
+      resolveRefresh({ items: [{ id: 2 }], total: 20 })
+      await flushPromises()
+      expect(table.props('rows')).toEqual([{ id: 3 }])
+      expect(table.props('total')).toBe(1)
+    } finally {
+      wrapper.unmount()
+    }
   })
 })
 

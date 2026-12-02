@@ -22,10 +22,12 @@ import PortalUsageTable from '@/components/portal/PortalUsageTable.vue'
 import PortalUsageErrorTable from '@/components/portal/PortalUsageErrorTable.vue'
 import PortalUsageDetail from '@/components/portal/PortalUsageDetail.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import Icon from '@/components/icons/Icon.vue'
 import InflightRequests from '@/components/usage/InflightRequests.vue'
 import TrafficPanel from '@/components/usage/TrafficPanel.vue'
 import { formatDateLocalInput } from '@/utils/format'
+import { useUsageRecords, useUsageRecordsResume } from '@/composables/useUsageRecords'
 import { parseUsageRoute, usageFiltersQuery, usageDrilldownQuery, validUsageDate, type UsageDrilldown } from './usageRoute'
 import { UiButton, UiCheckbox, UiSegmented, UiSelect, UiStatusDot, UiTabs, type UiSelectOption } from '@/ui'
 
@@ -60,10 +62,22 @@ const trendError = ref('')
 const activeTab = ref<'usage' | 'errors'>('usage')
 const errorsEnabled = computed(() => app.cachedPublicSettings?.allow_user_view_error_requests === true)
 const subscriptionEnabled = computed(() => resolveFeatureFlag(app.cachedPublicSettings, FeatureFlags.subscription))
-const usageRows = ref<UsageLog[]>([])
-const errorRows = ref<UserErrorRequest[]>([])
-const rowsLoading = ref(false)
-const rowsError = ref('')
+const usageRecords = useUsageRecords<UsageLog>()
+const errorRecords = useUsageRecords<UserErrorRequest>()
+const activeRecords = computed(() => activeTab.value === 'usage' ? usageRecords : errorRecords)
+const usageRows = computed(() => usageRecords.result.value?.items ?? [])
+const errorRows = computed(() => errorRecords.result.value?.items ?? [])
+const rowsLoading = computed(() => activeRecords.value.loading.value)
+const rowsRefreshing = computed(() => activeRecords.value.refreshing.value)
+const rowsAvailable = computed(() => activeRecords.value.result.value !== null)
+const rowsTotal = computed(() => activeRecords.value.result.value?.total ?? 0)
+const rowsError = computed(() => {
+  const failed = activeRecords.value.error.value
+  if (!failed) return ''
+  return extractApiErrorMessage(failed.cause, activeTab.value === 'usage'
+    ? copy('用量明细加载失败，请重试。', 'Unable to load usage records. Please retry.')
+    : copy('错误记录加载失败，请重试。', 'Unable to load error records. Please retry.'))
+})
 const showFilters = ref(true)
 const showColumns = ref(false)
 const filterError = ref('')
@@ -71,11 +85,11 @@ const optionsError = ref('')
 const keys = ref<ApiKey[]>([])
 const groups = ref<Array<Pick<Group, 'id' | 'name'>>>([])
 const modelNames = ref<string[]>([])
-const pagination = reactive({ usage: { page: 1, size: 10, total: 0 }, errors: { page: 1, size: 10, total: 0 } })
+const pagination = reactive({ usage: { page: 1, size: 10 }, errors: { page: 1, size: 10 } })
 const sorting = reactive({ usage: { by: 'created_at', order: 'desc' as 'asc' | 'desc' }, errors: { by: 'created_at', order: 'desc' as 'asc' | 'desc' } })
 const pageState = computed(() => pagination[activeTab.value])
 const sortState = computed(() => sorting[activeTab.value])
-const totalPages = computed(() => Math.max(1, Math.ceil(pageState.value.total / pageState.value.size)))
+const totalPages = computed(() => Math.max(1, Math.ceil(rowsTotal.value / pageState.value.size)))
 const categoryOptions = computed<Record<string, string>>(() => zh.value ? { auth: '认证', rate_limit: '速率限制', quota: '额度', invalid_request: '请求参数', service_unavailable: '服务不可用', upstream: '上游', internal: '内部错误', cyber: '安全策略' } : { auth: 'Authentication', rate_limit: 'Rate limit', quota: 'Quota', invalid_request: 'Invalid request', service_unavailable: 'Service unavailable', upstream: 'Upstream', internal: 'Internal', cyber: 'Security policy' })
 
 const keySelectOptions = computed<UiSelectOption[]>(() => [
@@ -155,12 +169,10 @@ const errorDetail = ref<UserErrorRequestDetail | null>(null)
 const errorDetailLoading = ref(false)
 const errorDetailError = ref('')
 let disposed = false
-let listSequence = 0
 let overviewSequence = 0
 let detailSequence = 0
 let errorDetailSequence = 0
 let exportSequence = 0
-let listController: AbortController | null = null
 let exportController: AbortController | null = null
 const optionsController = new AbortController()
 
@@ -185,33 +197,17 @@ function errorParams(): UserErrorListParams {
   const filter = applied.value
   return { start_date: filter.start, end_date: filter.end, timezone, api_key_id: filter.key ? Number(filter.key) : undefined, model: filter.model.trim() || undefined, category: filter.category || undefined, status_code: filter.status ? Number(filter.status) : undefined }
 }
-async function loadRows() {
+function loadRows(staleOnly = false) {
   const tab = activeTab.value
   if (tab === 'errors' && !errorsEnabled.value) return
-  const sequence = ++listSequence
-  listController?.abort()
-  const controller = new AbortController()
-  listController = controller
-  rowsLoading.value = true
-  rowsError.value = ''
-  const state = pagination[tab]
-  const sort = sorting[tab]
-  try {
-    if (tab === 'usage') {
-      const result = await usageAPI.query({ ...usageParams(), page: state.page, page_size: state.size, sort_by: sort.by, sort_order: sort.order }, { signal: controller.signal })
-      if (disposed || sequence !== listSequence || controller.signal.aborted) return
-      usageRows.value = result.items
-      state.total = result.total
-    } else {
-      const result = await usageAPI.listMyErrorRequests({ ...errorParams(), page: state.page, page_size: state.size, sort_by: sort.by, sort_order: sort.order })
-      if (disposed || sequence !== listSequence || !errorsEnabled.value) return
-      errorRows.value = result.items
-      state.total = result.total
-    }
-  } catch (cause) {
-    if (!disposed && sequence === listSequence && !isUsageAbort(cause)) rowsError.value = extractApiErrorMessage(cause, tab === 'usage' ? copy('用量明细加载失败，请重试。', 'Unable to load usage records. Please retry.') : copy('错误记录加载失败，请重试。', 'Unable to load error records. Please retry.'))
-  } finally { if (!disposed && sequence === listSequence) rowsLoading.value = false }
+  const page = { page: pageState.value.page, page_size: pageState.value.size, sort_by: sortState.value.by, sort_order: sortState.value.order }
+  if (tab === 'usage') {
+    void usageRecords.load({ ...usageParams(), ...page }, (params, signal) => usageAPI.query(params, { signal }), staleOnly)
+  } else {
+    void errorRecords.load({ ...errorParams(), ...page }, (params, signal) => usageAPI.listMyErrorRequests(params, { signal }), staleOnly)
+  }
 }
+useUsageRecordsResume(() => { if (sectionTab.value === 'usage') loadRows(true) })
 async function loadOverview() {
   const sequence = ++overviewSequence
   overviewLoading.value = true
@@ -394,8 +390,13 @@ async function exportCsv() {
     if (!disposed && sequence === exportSequence && !isUsageAbort(cause)) { exportError.value = extractApiErrorMessage(cause, copy('导出失败，未生成文件。', 'Export failed. No file was created.')); exportProgress.value = '' }
   } finally { if (!disposed && sequence === exportSequence) exporting.value = false }
 }
-watch(activeTab, () => { showColumns.value = false; void loadRows() })
-watch(errorsEnabled, enabled => { if (!enabled) { closeErrorDetail(); errorDetail.value = null; errorRows.value = []; if (activeTab.value === 'errors') { cancelExport(); activeTab.value = 'usage' } } })
+watch(activeTab, (_tab, previous) => {
+  showColumns.value = false
+  if (previous === 'usage') usageRecords.cancel()
+  else errorRecords.cancel()
+  loadRows(true)
+})
+watch(errorsEnabled, enabled => { if (!enabled) { closeErrorDetail(); errorDetail.value = null; errorRecords.clear(); if (activeTab.value === 'errors') { cancelExport(); activeTab.value = 'usage' } } })
 watch(subscriptionEnabled, enabled => { if (!enabled && applied.value.billingType) { draft.billingType = ''; applied.value.billingType = ''; pagination.usage.page = 1; if (activeTab.value === 'usage') void loadRows() } })
 watch(() => route.query, query => {
   const restored = parseUsageRoute(query, defaultFilters())
@@ -410,10 +411,8 @@ watch(() => route.query, query => {
 onMounted(() => { restoreColumns(); void loadRows(); void loadOverview(); void loadOptions() })
 onBeforeUnmount(() => {
   disposed = true
-  listController?.abort()
   exportController?.abort()
   optionsController.abort()
-  listSequence += 1
   overviewSequence += 1
   detailSequence += 1
   errorDetailSequence += 1
@@ -711,17 +710,18 @@ watch(() => route.query.tab, (tab) => {
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <span class="mr-1 font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ zh ? `共 ${pageState.total} 条记录` : `${pageState.total} records` }}
+            <span v-if="rowsAvailable" class="mr-1 font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
+              {{ zh ? `共 ${rowsTotal} 条记录` : `${rowsTotal} records` }}
             </span>
             <UiButton
               variant="secondary"
               size="sm"
-              :disabled="rowsLoading"
+              :disabled="rowsLoading || rowsRefreshing"
+              :aria-busy="rowsRefreshing"
               :aria-label="copy('刷新明细', 'Refresh details')"
-              @click="loadRows"
+              @click="loadRows()"
             >
-              <Icon name="refresh" size="sm" />
+              <Icon name="refresh" size="sm" :class="{ 'motion-safe:animate-spin': rowsRefreshing }" />
             </UiButton>
             <UiButton
               variant="secondary"
@@ -764,23 +764,28 @@ watch(() => route.query.tab, (tab) => {
 
         <div
           v-if="rowsLoading"
-          class="flex min-h-[240px] items-center justify-center rounded-xl border border-[var(--atelier-border)] text-sm text-[var(--atelier-ink-muted)]"
+          class="rounded-xl border border-[var(--atelier-border)]"
           role="status"
+          :aria-label="copy('正在加载明细…', 'Loading details…')"
         >
-          {{ copy('正在加载明细…', 'Loading details…') }}
+          <div v-for="row in 5" :key="row" class="flex items-center gap-4 border-b border-[var(--atelier-border)] px-3 py-4 last:border-0 sm:gap-8 sm:px-4" aria-hidden="true">
+            <Skeleton width="22%" :height="16" class="motion-reduce:animate-none" />
+            <Skeleton width="35%" :height="16" class="motion-reduce:animate-none" />
+            <Skeleton width="18%" :height="16" class="ml-auto motion-reduce:animate-none" />
+          </div>
         </div>
         <div
-          v-else-if="rowsError"
-          class="rounded-xl border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-3 text-sm text-[var(--atelier-err)]"
+          v-if="rowsError"
+          class="mb-3 rounded-xl border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-3 text-sm text-[var(--atelier-err)]"
           role="alert"
         >
           {{ rowsError }}
-          <button type="button" class="ml-2 font-medium underline" @click="loadRows">
+          <button type="button" class="ml-2 font-medium underline" @click="loadRows()">
             {{ copy('重试', 'Retry') }}
           </button>
         </div>
         <PortalUsageTable
-          v-else-if="activeTab === 'usage'"
+          v-if="rowsAvailable && activeTab === 'usage'"
           :rows="usageRows"
           :columns="usageColumns"
           :sort-by="sorting.usage.by"
@@ -789,7 +794,7 @@ watch(() => route.query.tab, (tab) => {
           @detail="openDetail"
         />
         <PortalUsageErrorTable
-          v-else-if="errorsEnabled"
+          v-else-if="rowsAvailable && errorsEnabled"
           :rows="errorRows"
           :columns="errorColumns"
           :sort-by="sorting.errors.by"
@@ -800,7 +805,7 @@ watch(() => route.query.tab, (tab) => {
 
         <!-- Pagination -->
         <div
-          v-if="!rowsError && pageState.total > 0"
+          v-if="rowsTotal > 0"
           class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-4 text-xs text-[var(--atelier-ink-secondary)]"
         >
           <div class="flex items-center gap-2">
@@ -819,7 +824,7 @@ watch(() => route.query.tab, (tab) => {
 
           <div class="flex items-center gap-3">
             <span class="font-mono tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ zh ? `共 ${pageState.total} 条` : `${pageState.total} records` }} · {{ pageState.page }} / {{ totalPages }}
+              {{ zh ? `共 ${rowsTotal} 条` : `${rowsTotal} records` }} · {{ pageState.page }} / {{ totalPages }}
             </span>
             <div class="flex items-center gap-1.5">
               <UiButton
