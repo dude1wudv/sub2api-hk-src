@@ -240,6 +240,8 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyOpenAILowUpstreamRatePriorityEnabled:               "false",
 		SettingKeyOpenAIOAuthSchedulingRateMultiplier:                "1",
 		SettingKeyEnableAnthropicCacheTTL1hInjection:                 "false",
+		SettingKeyBillingBalancePreauthorizationEnabled:              "",
+		SettingKeyBillingInflightReservationEnabled:                  "",
 		SettingKeyRewriteMessageCacheControl:                         strconv.FormatBool(s.defaultRewriteMessageCacheControl()),
 		SettingKeyEnableClientDatelineNormalization:                  "true",
 		SettingKeyGatewayReasoningEffortDefault:                      `{"enabled":false,"rules":[]}`,
@@ -878,6 +880,16 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	result.ClaudeOAuthSystemPrompt = settings[SettingKeyClaudeOAuthSystemPrompt]
 	result.ClaudeOAuthSystemPromptBlocks = settings[SettingKeyClaudeOAuthSystemPromptBlocks]
 	result.EnableAnthropicCacheTTL1hInjection = settings[SettingKeyEnableAnthropicCacheTTL1hInjection] == "true"
+	if v, ok := settings[SettingKeyBillingBalancePreauthorizationEnabled]; ok && v != "" {
+		result.BalancePreauthorizationEnabled = v == "true"
+	} else if s.cfg != nil {
+		result.BalancePreauthorizationEnabled = s.cfg.Billing.BalancePreauthorizationEnabled
+	}
+	if v, ok := settings[SettingKeyBillingInflightReservationEnabled]; ok && v != "" {
+		result.InflightReservationEnabled = v == "true"
+	} else if s.cfg != nil {
+		result.InflightReservationEnabled = s.cfg.Billing.InflightReservation.Enabled
+	}
 	if v, ok := settings[SettingKeyRewriteMessageCacheControl]; ok && v != "" {
 		result.RewriteMessageCacheControl = v == "true"
 	} else {

@@ -4693,6 +4693,73 @@
             </div>
           </div>
 
+          <!-- Billing Runtime Preauthorization & Inflight Reservation Switches -->
+          <div class="card" data-testid="billing-runtime-hold-settings">
+            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+                {{ String(locale ?? "").startsWith("zh") ? "余额预扣与在途预留开关" : "Balance Preauthorization & Inflight Reservation" }}
+              </h2>
+              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {{
+                  String(locale ?? "").startsWith("zh")
+                    ? "控制网关余额请求执行持久化预扣（Preauthorization）或轻量级在途预留（Inflight Reservation）。建议灰度期间不同时开启两套扣减保护。"
+                    : "Controls durable balance preauthorization holds and lightweight inflight reservations on balance-billed gateway requests."
+                }}
+              </p>
+            </div>
+            <div class="space-y-4 p-6">
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <label class="font-medium text-gray-900 dark:text-white">
+                    {{ String(locale ?? "").startsWith("zh") ? "启用持久化余额预扣（Preauthorization）" : "Enable Balance Preauthorization" }}
+                  </label>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
+                    {{
+                      String(locale ?? "").startsWith("zh")
+                        ? "请求前在 Redis + PostgreSQL 账本原子锁定预估金额，并在流式输出期间动态补扣（默认关闭）。"
+                        : "Atomically holds estimated balance in Redis + PostgreSQL before forwarding and tops up during streaming (default off)."
+                    }}
+                  </p>
+                </div>
+                <Toggle
+                  v-model="form.billing_balance_preauthorization_enabled"
+                  data-testid="billing-balance-preauthorization-enabled"
+                />
+              </div>
+
+              <div class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700">
+                <div>
+                  <label class="font-medium text-gray-900 dark:text-white">
+                    {{ String(locale ?? "").startsWith("zh") ? "启用轻量级在途余额预留（Inflight Reservation）" : "Enable Inflight Balance Reservation" }}
+                  </label>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
+                    {{
+                      String(locale ?? "").startsWith("zh")
+                        ? "HK 既有并发防透支保护机制（默认开启）。若切换至持久化预扣建议先关闭此项避免双重预留。"
+                        : "Existing HK concurrent overdraft guard (default on). Disable when migrating to Balance Preauthorization to avoid overlapping holds."
+                    }}
+                  </p>
+                </div>
+                <Toggle
+                  v-model="form.billing_inflight_reservation_enabled"
+                  data-testid="billing-inflight-reservation-enabled"
+                />
+              </div>
+
+              <div
+                v-if="form.billing_balance_preauthorization_enabled && form.billing_inflight_reservation_enabled"
+                class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300"
+                role="status"
+              >
+                {{
+                  String(locale ?? "").startsWith("zh")
+                    ? "提示：两套余额保护开关当前同时开启，高并发低余额场景下可能叠加锁定可用额度。灰度验证持久化预扣稳定后可关闭在途预留。"
+                    : "Notice: Both balance hold switches are enabled simultaneously, which may stack reserved funds on low-balance concurrent traffic."
+                }}
+              </div>
+            </div>
+          </div>
+
           <!-- Upstream Billing Probe Settings -->
           <div class="card" data-testid="upstream-billing-probe-settings">
             <div
@@ -10004,6 +10071,9 @@ const form = reactive<SettingsForm>({
   subscription_expiry_notify_enabled: true,
   account_quota_notify_enabled: false,
   account_quota_notify_emails: [] as NotifyEmailEntry[],
+  // 计费运行时预扣 / 在途预留开关
+  billing_balance_preauthorization_enabled: false,
+  billing_inflight_reservation_enabled: true,
   // Channel Monitor feature switch
   channel_monitor_enabled: true,
   channel_monitor_mode: 'v1' as 'v1' | 'v2',
@@ -11748,6 +11818,9 @@ async function saveSettings() {
       account_quota_notify_emails: (
         form.account_quota_notify_emails || []
       ).filter((e) => e.email.trim() !== ""),
+      // 计费运行时预扣 / 在途预留开关
+      billing_balance_preauthorization_enabled: Boolean(form.billing_balance_preauthorization_enabled),
+      billing_inflight_reservation_enabled: Boolean(form.billing_inflight_reservation_enabled),
       // Channel Monitor feature switch
       channel_monitor_enabled: form.channel_monitor_enabled,
       channel_monitor_mode: form.channel_monitor_mode === 'v1' ? 'v1' : 'v2',

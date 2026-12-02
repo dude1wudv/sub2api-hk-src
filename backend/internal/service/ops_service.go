@@ -62,6 +62,8 @@ type OpsService struct {
 	systemLogSink               *OpsSystemLogSink
 	ingressRejectAggregator     *OpsIngressRejectAggregator
 	authCacheInvalidationWorker *AuthCacheInvalidationWorker
+	liveBalanceOutboxWorker     *LiveBalanceAdjustmentOutboxWorker
+	balanceSettlementWorker     *UsageBalanceSettlementWorker
 	apiKeyService               *APIKeyService
 
 	// cleanupReloader 由 wire 在 OpsCleanupService 构造完成后通过 SetCleanupReloader 注入。
@@ -99,6 +101,22 @@ func (s *OpsService) SetCleanupReloader(r CleanupReloader) {
 		return
 	}
 	s.cleanupReloader = r
+}
+
+// SetLiveBalanceOutboxWorker wires the live balance adjustment outbox worker for ops health reporting.
+func (s *OpsService) SetLiveBalanceOutboxWorker(w *LiveBalanceAdjustmentOutboxWorker) {
+	if s == nil {
+		return
+	}
+	s.liveBalanceOutboxWorker = w
+}
+
+// SetBalanceSettlementWorker wires the merge balance settlement worker for ops health reporting.
+func (s *OpsService) SetBalanceSettlementWorker(w *UsageBalanceSettlementWorker) {
+	if s == nil {
+		return
+	}
+	s.balanceSettlementWorker = w
 }
 
 // SetOpenAIQuotaAutoPauseSettingsSink 由 wire 注入，把最新的 quota auto-pause 全局默认

@@ -161,6 +161,20 @@
       </div>
     </section>
 
+    <!-- Official Vendor Status Strip -->
+    <VendorStatusBanner
+      :snapshot="vendorStatus.snapshot.value"
+      :vendors="vendorStatus.vendors.value"
+      :affected-vendors="vendorStatus.affectedVendors.value"
+      :active-incident-count="vendorStatus.activeIncidentCount.value"
+      :loading="vendorStatus.loading.value"
+      :refreshing="vendorStatus.refreshing.value"
+      :error="vendorStatus.error.value"
+      :cooldown-seconds="vendorStatus.cooldownSeconds.value"
+      @refresh="vendorStatus.load(true)"
+      @open-drawer="vendorDrawerOpen = true"
+    />
+
     <!-- Overview KPI Row -->
     <section
       v-if="snapshot"
@@ -229,6 +243,10 @@
         :coverage="matrix.coverage"
         :health-mode="healthMode"
         :show-throughput="showThroughput"
+        :can-watch="Boolean(authStore.user)"
+        :watched-group-ids="watchedGroupIds"
+        :watch-busy-group-ids="watchBusyGroupIds"
+        @toggle-watch="handleToggleGroupWatch"
       />
       <div
         v-else-if="loading"
@@ -237,6 +255,16 @@
         <span class="animate-pulse">{{ t('common.loading') }}</span>
       </div>
     </div>
+
+    <VendorStatusDrawer
+      :open="vendorDrawerOpen"
+      :snapshot="vendorStatus.snapshot.value"
+      :vendors="vendorStatus.vendors.value"
+      :refreshing="vendorStatus.refreshing.value"
+      :cooldown-seconds="vendorStatus.cooldownSeconds.value"
+      @close="vendorDrawerOpen = false"
+      @refresh="vendorStatus.load(true)"
+    />
 
     <!-- Detail Tabs: Models / Errors / Users -->
     <section class="atelier-surface flex min-h-0 flex-col overflow-hidden">
@@ -554,6 +582,10 @@ import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
+import VendorStatusBanner from '@/components/monitor/VendorStatusBanner.vue'
+import VendorStatusDrawer from '@/components/monitor/VendorStatusDrawer.vue'
+import { useVendorStatus } from '@/composables/useVendorStatus'
+import { groupWatchAPI } from '@/api/groupWatch'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -1024,7 +1056,49 @@ watch(showUserRanking, (allowed) => {
     activeTab.value = 'models'
   }
 })
-onMounted(() => void reload(false))
+const vendorStatus = useVendorStatus()
+const vendorDrawerOpen = ref(false)
+const watchedGroupIds = ref<number[]>([])
+const watchBusyGroupIds = ref<number[]>([])
+
+async function loadWatchedGroups() {
+  if (!authStore.user) {
+    watchedGroupIds.value = []
+    return
+  }
+  try {
+    watchedGroupIds.value = await groupWatchAPI.listSubscriptions()
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function handleToggleGroupWatch(groupId: number) {
+  if (!authStore.user || watchBusyGroupIds.value.includes(groupId)) return
+  watchBusyGroupIds.value = [...watchBusyGroupIds.value, groupId]
+  const currentlyWatched = watchedGroupIds.value.includes(groupId)
+  try {
+    if (currentlyWatched) {
+      await groupWatchAPI.unsubscribe(groupId)
+      watchedGroupIds.value = watchedGroupIds.value.filter(id => id !== groupId)
+    } else {
+      await groupWatchAPI.subscribe(groupId)
+      if (!watchedGroupIds.value.includes(groupId)) {
+        watchedGroupIds.value = [...watchedGroupIds.value, groupId]
+      }
+    }
+  } catch {
+    // Keep previous state on failure
+  } finally {
+    watchBusyGroupIds.value = watchBusyGroupIds.value.filter(id => id !== groupId)
+  }
+}
+
+onMounted(() => {
+  void reload(false)
+  void vendorStatus.load(false)
+  void loadWatchedGroups()
+})
 onBeforeUnmount(() => {
   controller?.abort()
   if (autoRefreshTimer) window.clearInterval(autoRefreshTimer)

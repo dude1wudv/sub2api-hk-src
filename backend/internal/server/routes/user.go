@@ -48,6 +48,12 @@ func RegisterUserRoutes(
 			user.GET("/api-keys/:id/usage/daily", panelRateLimiter.Heavy(), h.Usage.GetMyAPIKeyDailyUsage)
 			user.GET("/platform-quotas", h.User.GetMyPlatformQuotas)
 
+			// 个人管理 API Key（uak_，默认只读）
+			user.GET("/personal-api-key", h.APIKey.GetPersonalAPIKey)
+			user.POST("/personal-api-key", panelRateLimiter.Heavy(), h.APIKey.CreateOrRegeneratePersonalAPIKey)
+			user.PUT("/personal-api-key", panelRateLimiter.Heavy(), h.APIKey.UpdatePersonalAPIKeyPermissions)
+			user.DELETE("/personal-api-key", h.APIKey.DeletePersonalAPIKey)
+
 			// 通知邮箱管理
 			notifyEmail := user.Group("/notify-email")
 			{
@@ -55,6 +61,16 @@ func RegisterUserRoutes(
 				notifyEmail.POST("/verify", h.User.VerifyNotifyEmail)
 				notifyEmail.PUT("/toggle", h.User.ToggleNotifyEmail)
 				notifyEmail.DELETE("", h.User.RemoveNotifyEmail)
+			}
+
+			// Bark 手机推送配置
+			if h.Bark != nil {
+				bark := user.Group("/bark")
+				{
+					bark.GET("", h.Bark.GetBarkSettings)
+					bark.PUT("", h.Bark.UpdateBarkSettings)
+					bark.POST("/test", panelRateLimiter.Heavy(), h.Bark.TestBarkPush)
+				}
 			}
 
 			// TOTP 双因素认证
@@ -139,6 +155,20 @@ func RegisterUserRoutes(
 			announcements.POST("/:id/read", h.Announcement.MarkRead)
 		}
 
+		// 分组订阅与变更通知（改价 / 变黑不可用 / 恢复绿色）
+		if h.GroupWatch != nil {
+			groupWatch := authenticated.Group("/group-watch")
+			{
+				groupWatch.GET("/subscriptions", h.GroupWatch.ListSubscriptions)
+				groupWatch.PUT("/subscriptions/:group_id", h.GroupWatch.Subscribe)
+				groupWatch.DELETE("/subscriptions/:group_id", h.GroupWatch.Unsubscribe)
+				groupWatch.GET("/notifications/summary", h.GroupWatch.NotificationSummary)
+				groupWatch.GET("/notifications", h.GroupWatch.ListNotifications)
+				groupWatch.POST("/notifications/:id/read", h.GroupWatch.MarkNotificationRead)
+				groupWatch.POST("/notifications/read-all", h.GroupWatch.MarkAllNotificationsRead)
+			}
+		}
+
 		// 卡密兑换
 		redeem := authenticated.Group("/redeem")
 		{
@@ -161,6 +191,11 @@ func RegisterUserRoutes(
 		{
 			monitors.GET("", h.ChannelMonitor.List)
 			monitors.GET("/:id/status", h.ChannelMonitor.GetStatus)
+		}
+
+		// 模型厂商官方状态聚合（用户只读，含受限流保护的 ?refresh=1 强制刷新）
+		if h.VendorStatus != nil {
+			authenticated.GET("/vendor-status", h.VendorStatus.Get)
 		}
 
 		// V2 passive views require feature on + mode=v2.

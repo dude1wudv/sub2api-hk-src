@@ -1004,6 +1004,19 @@ func normalizeProxyProbeURLs(targets []ProbeURLConfig) ([]ProbeURLConfig, error)
 
 type BillingConfig struct {
 	CircuitBreaker CircuitBreakerConfig `mapstructure:"circuit_breaker"`
+	// BalancePreauthorizationEnabled controls request-time balance holds. When
+	// disabled, completed usage is still charged by the normal settlement path.
+	BalancePreauthorizationEnabled bool `mapstructure:"balance_preauthorization_enabled"`
+	// BalanceMergeSettlementEnabled routes completed balance charges through the
+	// durable billing_balance_settlements queue instead of issuing one
+	// UPDATE users SET balance per request. Off (default) keeps synchronous UPDATE.
+	BalanceMergeSettlementEnabled bool `mapstructure:"balance_merge_settlement_enabled"`
+	// BalanceMergeSettlementMaxBacklog caps pending charges waiting in the
+	// merge-settlement queue before falling back to synchronous charging.
+	BalanceMergeSettlementMaxBacklog int `mapstructure:"balance_merge_settlement_max_backlog"`
+	// BalanceMergeSettlementMaxAgeSeconds caps oldest pending charge age before
+	// falling back to synchronous charging.
+	BalanceMergeSettlementMaxAgeSeconds int `mapstructure:"balance_merge_settlement_max_age_seconds"`
 	// MinimumBalanceReserve is the conservative preflight floor for balance billing.
 	// Requests in balance mode are rejected when the cached balance is below this
 	// amount, even if it is still positive. Set to 0 to keep the legacy balance > 0 gate.
@@ -2314,6 +2327,10 @@ func setDefaults() {
 	viper.SetDefault("billing.circuit_breaker.failure_threshold", 5)
 	viper.SetDefault("billing.circuit_breaker.reset_timeout_seconds", 30)
 	viper.SetDefault("billing.circuit_breaker.half_open_requests", 3)
+	viper.SetDefault("billing.balance_preauthorization_enabled", false)
+	viper.SetDefault("billing.balance_merge_settlement_enabled", false)
+	viper.SetDefault("billing.balance_merge_settlement_max_backlog", 20000)
+	viper.SetDefault("billing.balance_merge_settlement_max_age_seconds", 30)
 	viper.SetDefault("billing.minimum_balance_reserve", 0.000001)
 	viper.SetDefault("billing.user_platform_quota_cache_ttl_seconds", 86400)
 	viper.SetDefault("billing.user_platform_quota_sentinel_ttl_seconds", 3600)
@@ -3400,6 +3417,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Billing.MinimumBalanceReserve < 0 {
 		return fmt.Errorf("billing.minimum_balance_reserve must be non-negative")
+	}
+	if c.Billing.BalanceMergeSettlementMaxBacklog < 0 || c.Billing.BalanceMergeSettlementMaxBacklog > 1_000_000 {
+		return fmt.Errorf("billing.balance_merge_settlement_max_backlog must be between 0 and 1000000")
+	}
+	if c.Billing.BalanceMergeSettlementMaxAgeSeconds < 0 || c.Billing.BalanceMergeSettlementMaxAgeSeconds > 86400 {
+		return fmt.Errorf("billing.balance_merge_settlement_max_age_seconds must be between 0 and 86400")
 	}
 	if c.Billing.InflightReservation.TTLSeconds < 0 || c.Billing.InflightReservation.DefaultMaxTokens < 0 ||
 		c.Billing.InflightReservation.MaxOutputTokens < 0 || c.Billing.InflightReservation.MaxInputTokens < 0 ||

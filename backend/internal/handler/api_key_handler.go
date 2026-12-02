@@ -21,8 +21,11 @@ import (
 
 // APIKeyHandler handles API key-related requests
 type APIKeyHandler struct {
-	apiKeyService     *service.APIKeyService
-	downstreamService *service.DownstreamPortalService
+	apiKeyService         *service.APIKeyService
+	downstreamService     *service.DownstreamPortalService
+	personalAPIKeyService *service.UserPersonalAPIKeyService
+	totpService           *service.TotpService
+	userService           *service.UserService
 }
 
 // NewAPIKeyHandler creates a new APIKeyHandler
@@ -34,6 +37,19 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
 
 func (h *APIKeyHandler) SetDownstreamPortalService(s *service.DownstreamPortalService) {
 	h.downstreamService = s
+}
+
+func (h *APIKeyHandler) SetPersonalAPIKeyDeps(
+	personalSvc *service.UserPersonalAPIKeyService,
+	totpSvc *service.TotpService,
+	userSvc *service.UserService,
+) {
+	if h == nil {
+		return
+	}
+	h.personalAPIKeyService = personalSvc
+	h.totpService = totpSvc
+	h.userService = userSvc
 }
 
 // CreateAPIKeyRequest represents the create API key request payload

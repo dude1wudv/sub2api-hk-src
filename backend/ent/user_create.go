@@ -381,6 +381,34 @@ func (_c *UserCreate) SetNillableRpmLimit(v *int) *UserCreate {
 	return _c
 }
 
+// SetBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field.
+func (_c *UserCreate) SetBarkDeviceKeyEncrypted(v string) *UserCreate {
+	_c.mutation.SetBarkDeviceKeyEncrypted(v)
+	return _c
+}
+
+// SetNillableBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field if the given value is not nil.
+func (_c *UserCreate) SetNillableBarkDeviceKeyEncrypted(v *string) *UserCreate {
+	if v != nil {
+		_c.SetBarkDeviceKeyEncrypted(*v)
+	}
+	return _c
+}
+
+// SetBarkNotifyEnabled sets the "bark_notify_enabled" field.
+func (_c *UserCreate) SetBarkNotifyEnabled(v bool) *UserCreate {
+	_c.mutation.SetBarkNotifyEnabled(v)
+	return _c
+}
+
+// SetNillableBarkNotifyEnabled sets the "bark_notify_enabled" field if the given value is not nil.
+func (_c *UserCreate) SetNillableBarkNotifyEnabled(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetBarkNotifyEnabled(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *UserCreate) AddAPIKeyIDs(ids ...int64) *UserCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -867,6 +895,14 @@ func (_c *UserCreate) defaults() error {
 		v := user.DefaultRpmLimit
 		_c.mutation.SetRpmLimit(v)
 	}
+	if _, ok := _c.mutation.BarkDeviceKeyEncrypted(); !ok {
+		v := user.DefaultBarkDeviceKeyEncrypted
+		_c.mutation.SetBarkDeviceKeyEncrypted(v)
+	}
+	if _, ok := _c.mutation.BarkNotifyEnabled(); !ok {
+		v := user.DefaultBarkNotifyEnabled
+		_c.mutation.SetBarkNotifyEnabled(v)
+	}
 	return nil
 }
 
@@ -958,6 +994,12 @@ func (_c *UserCreate) check() error {
 	}
 	if _, ok := _c.mutation.RpmLimit(); !ok {
 		return &ValidationError{Name: "rpm_limit", err: errors.New(`ent: missing required field "User.rpm_limit"`)}
+	}
+	if _, ok := _c.mutation.BarkDeviceKeyEncrypted(); !ok {
+		return &ValidationError{Name: "bark_device_key_encrypted", err: errors.New(`ent: missing required field "User.bark_device_key_encrypted"`)}
+	}
+	if _, ok := _c.mutation.BarkNotifyEnabled(); !ok {
+		return &ValidationError{Name: "bark_notify_enabled", err: errors.New(`ent: missing required field "User.bark_notify_enabled"`)}
 	}
 	return nil
 }
@@ -1085,6 +1127,14 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.RpmLimit(); ok {
 		_spec.SetField(user.FieldRpmLimit, field.TypeInt, value)
 		_node.RpmLimit = value
+	}
+	if value, ok := _c.mutation.BarkDeviceKeyEncrypted(); ok {
+		_spec.SetField(user.FieldBarkDeviceKeyEncrypted, field.TypeString, value)
+		_node.BarkDeviceKeyEncrypted = value
+	}
+	if value, ok := _c.mutation.BarkNotifyEnabled(); ok {
+		_spec.SetField(user.FieldBarkNotifyEnabled, field.TypeBool, value)
+		_node.BarkNotifyEnabled = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1902,6 +1952,30 @@ func (u *UserUpsert) AddRpmLimit(v int) *UserUpsert {
 	return u
 }
 
+// SetBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field.
+func (u *UserUpsert) SetBarkDeviceKeyEncrypted(v string) *UserUpsert {
+	u.Set(user.FieldBarkDeviceKeyEncrypted, v)
+	return u
+}
+
+// UpdateBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field to the value that was provided on create.
+func (u *UserUpsert) UpdateBarkDeviceKeyEncrypted() *UserUpsert {
+	u.SetExcluded(user.FieldBarkDeviceKeyEncrypted)
+	return u
+}
+
+// SetBarkNotifyEnabled sets the "bark_notify_enabled" field.
+func (u *UserUpsert) SetBarkNotifyEnabled(v bool) *UserUpsert {
+	u.Set(user.FieldBarkNotifyEnabled, v)
+	return u
+}
+
+// UpdateBarkNotifyEnabled sets the "bark_notify_enabled" field to the value that was provided on create.
+func (u *UserUpsert) UpdateBarkNotifyEnabled() *UserUpsert {
+	u.SetExcluded(user.FieldBarkNotifyEnabled)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -2364,6 +2438,34 @@ func (u *UserUpsertOne) AddRpmLimit(v int) *UserUpsertOne {
 func (u *UserUpsertOne) UpdateRpmLimit() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateRpmLimit()
+	})
+}
+
+// SetBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field.
+func (u *UserUpsertOne) SetBarkDeviceKeyEncrypted(v string) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetBarkDeviceKeyEncrypted(v)
+	})
+}
+
+// UpdateBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateBarkDeviceKeyEncrypted() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateBarkDeviceKeyEncrypted()
+	})
+}
+
+// SetBarkNotifyEnabled sets the "bark_notify_enabled" field.
+func (u *UserUpsertOne) SetBarkNotifyEnabled(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetBarkNotifyEnabled(v)
+	})
+}
+
+// UpdateBarkNotifyEnabled sets the "bark_notify_enabled" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateBarkNotifyEnabled() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateBarkNotifyEnabled()
 	})
 }
 
@@ -2995,6 +3097,34 @@ func (u *UserUpsertBulk) AddRpmLimit(v int) *UserUpsertBulk {
 func (u *UserUpsertBulk) UpdateRpmLimit() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateRpmLimit()
+	})
+}
+
+// SetBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field.
+func (u *UserUpsertBulk) SetBarkDeviceKeyEncrypted(v string) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetBarkDeviceKeyEncrypted(v)
+	})
+}
+
+// UpdateBarkDeviceKeyEncrypted sets the "bark_device_key_encrypted" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateBarkDeviceKeyEncrypted() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateBarkDeviceKeyEncrypted()
+	})
+}
+
+// SetBarkNotifyEnabled sets the "bark_notify_enabled" field.
+func (u *UserUpsertBulk) SetBarkNotifyEnabled(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetBarkNotifyEnabled(v)
+	})
+}
+
+// UpdateBarkNotifyEnabled sets the "bark_notify_enabled" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateBarkNotifyEnabled() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateBarkNotifyEnabled()
 	})
 }
 

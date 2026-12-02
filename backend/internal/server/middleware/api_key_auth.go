@@ -125,7 +125,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		// ── 2. 验证 Key 存在 ─────────────────────────────────────────
 
 		path := c.Request.URL.Path
-		billingInfoRequest := path == "/v1/sub2api/billing"
+		billingInfoRequest := isKeySelfServicePath(path)
 		directUsageLookup := billingInfoRequest || path == "/v1/usage" || path == "/antigravity/v1/usage"
 		getKey := apiKeyService.GetByKey
 		if directUsageLookup {

@@ -492,6 +492,8 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	}
 	updates[SettingKeyClaudeOAuthSystemPromptBlocks] = settings.ClaudeOAuthSystemPromptBlocks
 	updates[SettingKeyEnableAnthropicCacheTTL1hInjection] = strconv.FormatBool(settings.EnableAnthropicCacheTTL1hInjection)
+	updates[SettingKeyBillingBalancePreauthorizationEnabled] = strconv.FormatBool(settings.BalancePreauthorizationEnabled)
+	updates[SettingKeyBillingInflightReservationEnabled] = strconv.FormatBool(settings.InflightReservationEnabled)
 	updates[SettingKeyRewriteMessageCacheControl] = strconv.FormatBool(settings.RewriteMessageCacheControl)
 	updates[SettingKeyEnableClientDatelineNormalization] = strconv.FormatBool(settings.EnableClientDatelineNormalization)
 	updates[SettingKeyAntigravityUserAgentVersion] = antigravity.NormalizeUserAgentVersion(settings.AntigravityUserAgentVersion)
@@ -748,6 +750,10 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 		reasoningEffortDefault:           settings.GatewayReasoningEffortDefault,
 		expiresAt:                        time.Now().Add(gatewayForwardingCacheTTL).UnixNano(),
 	})
+	s.storeBillingPreauthorizationRuntime(BillingPreauthorizationRuntimeSettings{
+		BalanceHold:         settings.BalancePreauthorizationEnabled,
+		InflightReservation: settings.InflightReservationEnabled,
+	}, time.Now())
 	s.antigravityUAVersionSF.Forget("antigravity_user_agent_version")
 	antigravityUserAgentVersion := antigravity.NormalizeUserAgentVersion(settings.AntigravityUserAgentVersion)
 	if antigravityUserAgentVersion == "" {

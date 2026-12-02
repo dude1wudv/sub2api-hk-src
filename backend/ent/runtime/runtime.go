@@ -2819,6 +2819,14 @@ func init() {
 	userDescRpmLimit := userFields[21].Descriptor()
 	// user.DefaultRpmLimit holds the default value on creation for the rpm_limit field.
 	user.DefaultRpmLimit = userDescRpmLimit.Default.(int)
+	// userDescBarkDeviceKeyEncrypted is the schema descriptor for bark_device_key_encrypted field.
+	userDescBarkDeviceKeyEncrypted := userFields[22].Descriptor()
+	// user.DefaultBarkDeviceKeyEncrypted holds the default value on creation for the bark_device_key_encrypted field.
+	user.DefaultBarkDeviceKeyEncrypted = userDescBarkDeviceKeyEncrypted.Default.(string)
+	// userDescBarkNotifyEnabled is the schema descriptor for bark_notify_enabled field.
+	userDescBarkNotifyEnabled := userFields[23].Descriptor()
+	// user.DefaultBarkNotifyEnabled holds the default value on creation for the bark_notify_enabled field.
+	user.DefaultBarkNotifyEnabled = userDescBarkNotifyEnabled.Default.(bool)
 	userallowedgroupFields := schema.UserAllowedGroup{}.Fields()
 	_ = userallowedgroupFields
 	// userallowedgroupDescCreatedAt is the schema descriptor for created_at field.

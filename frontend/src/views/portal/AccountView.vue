@@ -71,11 +71,17 @@
             <span aria-hidden="true" class="text-[var(--atelier-ink-muted)]">↗</span>
           </a>
           <a
-            v-if="settings?.balance_low_notify_enabled"
+            href="#account-personal-api-key"
+            class="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+          >
+            <span>{{ copy('个人接口密钥', 'Personal API key') }}</span>
+            <span aria-hidden="true" class="text-[var(--atelier-ink-muted)]">↗</span>
+          </a>
+          <a
             href="#account-notifications"
             class="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
           >
-            <span>{{ copy('余额通知', 'Balance notifications') }}</span>
+            <span>{{ copy('通知与推送', 'Notifications & push') }}</span>
             <span aria-hidden="true" class="text-[var(--atelier-ink-muted)]">↗</span>
           </a>
           <a
@@ -225,14 +231,28 @@
           </div>
         </section>
 
-        <!-- Notifications -->
+        <!-- Personal API Key (uak_) -->
+        <PortalPersonalApiKeyCard />
+
+        <!-- Notifications & Push -->
         <section
-          v-if="settings?.balance_low_notify_enabled"
           id="account-notifications"
-          class="atelier-surface scroll-mt-16 p-6"
+          class="atelier-surface scroll-mt-16 overflow-hidden"
           :aria-label="copy('通知', 'Notifications')"
         >
-          <PortalAccountNotifications :default-threshold="settings.balance_low_notify_threshold ?? 0" />
+          <header class="border-b border-[var(--atelier-border)] px-6 py-4">
+            <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
+              {{ copy('通知与推送', 'Notifications & push') }}
+            </h2>
+          </header>
+          <div class="divide-y divide-[var(--atelier-border)] px-6">
+            <div v-if="settings?.balance_low_notify_enabled" class="py-4">
+              <PortalAccountNotifications :default-threshold="settings.balance_low_notify_threshold ?? 0" />
+            </div>
+            <div class="py-4">
+              <PortalBarkCard />
+            </div>
+          </div>
         </section>
 
         <!-- Motion Preferences -->
@@ -356,6 +376,8 @@ import type { User, UserAuthBindingStatus, UserAuthProvider } from '@/types'
 import PortalAccountDialog from '@/components/portal/PortalAccountDialog.vue'
 import PortalAccountSecurity from '@/components/portal/PortalAccountSecurity.vue'
 import PortalAccountNotifications from '@/components/portal/PortalAccountNotifications.vue'
+import PortalBarkCard from '@/components/portal/PortalBarkCard.vue'
+import PortalPersonalApiKeyCard from '@/components/portal/PortalPersonalApiKeyCard.vue'
 import '@/styles/PortalAccount.css'
 import { UiButton, UiStatusDot } from '@/ui'
 

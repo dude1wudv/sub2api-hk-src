@@ -795,6 +795,8 @@ func ProvideOpsService(
 	systemLogSink *OpsSystemLogSink,
 	settingService *SettingService,
 	authCacheInvalidationWorker *AuthCacheInvalidationWorker,
+	liveBalanceOutboxWorker *LiveBalanceAdjustmentOutboxWorker,
+	balanceSettlementWorker *UsageBalanceSettlementWorker,
 	apiKeyService *APIKeyService,
 ) *OpsService {
 	svc := NewOpsService(
@@ -817,6 +819,8 @@ func ProvideOpsService(
 		settingService.WarmOpenAIQuotaAutoPauseSettings(context.Background())
 	}
 	svc.authCacheInvalidationWorker = authCacheInvalidationWorker
+	svc.SetLiveBalanceOutboxWorker(liveBalanceOutboxWorker)
+	svc.SetBalanceSettlementWorker(balanceSettlementWorker)
 	svc.apiKeyService = apiKeyService
 	svc.StartRuntimeSettingsRefresh(context.Background())
 	return svc
@@ -867,7 +871,8 @@ func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo Sett
 	return svc
 }
 
-// ProvideBillingCacheService wires BillingCacheService with its RPM dependencies.
+// ProvideBillingCacheService wires BillingCacheService with its RPM dependencies
+// and injects SettingService so preauthorization/inflight switches read runtime settings.
 func ProvideBillingCacheService(
 	cache BillingCache,
 	userRepo UserRepository,
@@ -877,8 +882,11 @@ func ProvideBillingCacheService(
 	rateRepo UserGroupRateRepository,
 	cfg *config.Config,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
+	settingService *SettingService,
 ) *BillingCacheService {
-	return NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
+	svc := NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
+	svc.SetSettingServiceForBilling(settingService)
+	return svc
 }
 
 // ProvideAPIKeyService wires APIKeyService and connects rate-limit cache invalidation.
@@ -902,6 +910,10 @@ func ProvideAPIKeyService(
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
 	ProvideUsageBillingRepository,
+	ProvideUsageBalanceSettlementWorker,
+	ProvideLiveBalanceAdjustmentOutboxWorker,
+	NewBalancePreauthorizationService,
+	NewBalancePreauthorizationRecoveryWorker,
 	// Core services
 	ProvideAuthService,
 	ProvideGatewayModelCatalogService,
@@ -911,6 +923,7 @@ var ProviderSet = wire.NewSet(
 	NewUserService,
 	NewMCPOAuthService,
 	ProvideAPIKeyService,
+	NewUserPersonalAPIKeyService,
 	NewDownstreamPortalService,
 	NewWorkbenchIntegrationService,
 	ProvideAPIKeyAuthCacheInvalidator,
@@ -1035,6 +1048,8 @@ var ProviderSet = wire.NewSet(
 	ProvidePaymentOrderExpiryService,
 	ProvideSubscriptionPlanSaleWindowService,
 	ProvideBalanceNotifyService,
+	ProvideGroupWatchService,
+	ProvideVendorStatusService,
 	ProvideChannelMonitorService,
 	ProvideChannelMonitorRunner,
 	NewChannelMonitorQuotaFetcher,
@@ -1057,11 +1072,86 @@ func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo SettingRep
 	return NewPaymentConfigService(entClient, settingRepo, []byte(key))
 }
 
-// ProvideBalanceNotifyService creates BalanceNotifyService
-func ProvideBalanceNotifyService(emailService *EmailService, settingRepo SettingRepository, accountRepo AccountRepository, notificationEmailService *NotificationEmailService) *BalanceNotifyService {
+// ProvideBalanceNotifyService creates BalanceNotifyService and attaches email, Bark push,
+// cluster cooldown cache, and user lookup for merged settlement low-balance alerts.
+func ProvideBalanceNotifyService(
+	emailService *EmailService,
+	settingRepo SettingRepository,
+	accountRepo AccountRepository,
+	notificationEmailService *NotificationEmailService,
+	pushNotifier PushNotifier,
+	cooldownCache BalanceNotifyCooldownCache,
+	userRepo UserRepository,
+) *BalanceNotifyService {
 	svc := NewBalanceNotifyService(emailService, settingRepo, accountRepo)
 	svc.SetNotificationEmailService(notificationEmailService)
+	svc.SetPushNotifier(pushNotifier)
+	svc.SetCooldownCache(cooldownCache)
+	svc.SetUserReader(userRepo)
 	return svc
+}
+
+// ProvideUsageBalanceSettlementWorker builds the balance settlement worker. The
+// backlog guard and the low-balance observer are only armed while
+// billing.balance_merge_settlement_enabled is true; with the switch off the worker
+// is the plain legacy one.
+func ProvideUsageBalanceSettlementWorker(
+	repo UsageBalanceSettlementRepository,
+	cfg *config.Config,
+	notify *BalanceNotifyService,
+) *UsageBalanceSettlementWorker {
+	opts := UsageBalanceSettlementWorkerOptions{}
+	if cfg != nil && cfg.Billing.BalanceMergeSettlementEnabled {
+		opts.MergeEnabled = true
+		opts.MaxBacklog = int64(cfg.Billing.BalanceMergeSettlementMaxBacklog)
+		opts.MaxAge = time.Duration(cfg.Billing.BalanceMergeSettlementMaxAgeSeconds) * time.Second
+		if notify != nil {
+			opts.Observer = notify
+		}
+	}
+	return NewUsageBalanceSettlementWorkerWithOptions(repo, opts)
+}
+
+// ProvideGroupWatchService wires group-watch subscriptions, status transition
+// notifications, Bark push delivery, and admin group price-change callbacks.
+func ProvideGroupWatchService(
+	repo GroupWatchRepository,
+	monitorRepo ChannelMonitorV2Repository,
+	apiKeyService *APIKeyService,
+	settingRepo SettingRepository,
+	notificationEmailService *NotificationEmailService,
+	adminService AdminService,
+	pushNotifier PushNotifier,
+) *GroupWatchService {
+	svc := NewGroupWatchService(repo, monitorRepo, apiKeyService, settingRepo, notificationEmailService)
+	svc.SetPushNotifier(pushNotifier)
+	if setter, ok := adminService.(interface {
+		SetGroupPriceChangeNotifier(GroupPriceChangeNotifier)
+	}); ok {
+		setter.SetGroupPriceChangeNotifier(svc)
+	}
+	return svc
+}
+
+type redisVendorStatusCache struct {
+	client *redis.Client
+}
+
+func (c *redisVendorStatusCache) Get(ctx context.Context, key string) ([]byte, error) {
+	return c.client.Get(ctx, key).Bytes()
+}
+
+func (c *redisVendorStatusCache) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
+	return c.client.Set(ctx, key, value, ttl).Err()
+}
+
+// ProvideVendorStatusService constructs VendorStatusService with optional Redis shared cache.
+func ProvideVendorStatusService(rdb *redis.Client) *VendorStatusService {
+	var cache VendorStatusSnapshotCache
+	if rdb != nil {
+		cache = &redisVendorStatusCache{client: rdb}
+	}
+	return NewVendorStatusService(cache)
 }
 
 // ProvidePaymentService creates PaymentService and attaches notification email delivery.
@@ -1136,8 +1226,9 @@ func ProvideChannelMonitorV2Service(repo ChannelMonitorV2Repository, settingServ
 // ProvideChannelMonitorV2Aggregator starts the passive minute-rollup worker.
 // Aggregation only runs when channel_monitor_enabled=true and mode=v2 (and V2 config enabled).
 // Set CHANNEL_MONITOR_V2_DISABLE_AGGREGATOR=1 to skip Start (local demo with seeded facts).
-func ProvideChannelMonitorV2Aggregator(repo ChannelMonitorV2Repository, db *sql.DB, settingService *SettingService) *ChannelMonitorV2Aggregator {
+func ProvideChannelMonitorV2Aggregator(repo ChannelMonitorV2Repository, db *sql.DB, settingService *SettingService, groupWatch *GroupWatchService) *ChannelMonitorV2Aggregator {
 	aggregator := NewChannelMonitorV2Aggregator(repo, db, settingService)
+	aggregator.SetGroupWatchEvaluator(groupWatch)
 	if os.Getenv("CHANNEL_MONITOR_V2_DISABLE_AGGREGATOR") == "1" {
 		return aggregator
 	}

@@ -326,7 +326,8 @@
             <span class="font-mono font-semibold tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(availableBalance) }}</span>
           </RouterLink>
 
-          <div v-if="user">
+          <div v-if="user" class="flex items-center gap-1">
+            <GroupWatchInboxPopover />
             <AnnouncementBell />
           </div>
 
@@ -456,6 +457,7 @@ import { useI18n } from 'vue-i18n'
 import PatrickBrand from '@/components/brand/PatrickBrand.vue'
 import Icon from '@/components/icons/Icon.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
+import GroupWatchInboxPopover from '@/components/portal/GroupWatchInboxPopover.vue'
 import WorkspaceCommandPalette from '@/components/common/WorkspaceCommandPalette.vue'
 import MotionPreferenceToggle from '@/components/common/MotionPreferenceToggle.vue'
 import LiveActivityStrip from '@/components/portal/LiveActivityStrip.vue'

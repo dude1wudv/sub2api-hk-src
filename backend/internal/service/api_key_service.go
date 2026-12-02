@@ -1122,6 +1122,14 @@ func (s *APIKeyService) GetBillingGroupInfo(ctx context.Context, groupID int64, 
 	return &BillingGroupInfo{Name: name, Description: description}, nil
 }
 
+// ListActiveGroups returns all active groups for read-only key self-service catalogs.
+func (s *APIKeyService) ListActiveGroups(ctx context.Context) ([]Group, error) {
+	if s == nil || s.groupRepo == nil {
+		return nil, ErrServiceUnavailable
+	}
+	return s.groupRepo.ListActive(ctx)
+}
+
 // GetAvailableGroups 获取用户有权限绑定的分组列表
 // 返回用户可以选择的分组：
 // - 标准类型分组：公开的（非专属）或用户被明确允许的

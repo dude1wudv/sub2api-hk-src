@@ -741,6 +741,10 @@ export interface SystemSettings {
   account_quota_notify_enabled: boolean;
   account_quota_notify_emails: NotifyEmailEntry[];
 
+  // 计费运行时预扣 / 在途预留开关
+  billing_balance_preauthorization_enabled: boolean;
+  billing_inflight_reservation_enabled: boolean;
+
   // Channel Monitor feature switch
   channel_monitor_enabled: boolean;
   channel_monitor_mode?: 'v1' | 'v2';
@@ -1062,6 +1066,10 @@ export interface UpdateSettingsRequest {
   subscription_expiry_notify_enabled?: boolean;
   account_quota_notify_enabled?: boolean;
   account_quota_notify_emails?: NotifyEmailEntry[];
+
+  // 计费运行时预扣 / 在途预留开关
+  billing_balance_preauthorization_enabled?: boolean;
+  billing_inflight_reservation_enabled?: boolean;
 
   // Channel Monitor feature switch
   channel_monitor_enabled?: boolean;

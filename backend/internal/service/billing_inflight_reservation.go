@@ -215,7 +215,14 @@ func (s *BillingCacheService) inflightReservationConfig() (config.InflightReserv
 		return config.InflightReservationConfig{}, false
 	}
 	cfg := s.cfg.Billing.InflightReservation
-	if !cfg.Enabled || s.cfg.RunMode == config.RunModeSimple {
+	if s.cfg.RunMode == config.RunModeSimple {
+		return cfg, false
+	}
+	enabled := cfg.Enabled
+	if s.settingService != nil {
+		enabled = s.BillingPreauthorizationRuntime(context.Background()).InflightReservation
+	}
+	if !enabled {
 		return cfg, false
 	}
 	return cfg, true

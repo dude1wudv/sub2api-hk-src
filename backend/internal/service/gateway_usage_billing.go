@@ -449,12 +449,37 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 
 // The same normalized command is used for first apply and durable receipt replay.
 func applyPreparedUsageBilling(ctx context.Context, cmd *UsageBillingCommand, p *postUsageBillingParams, deps *billingDeps, repo UsageBillingRepository) (*UsageBillingApplyResult, error) {
+	guard, hasGuard := BalancePreauthorizationGuardFromContext(ctx)
+	balancePreauthorized := hasGuard && guard != nil && p != nil && !p.IsSubscriptionBill && p.Charity == nil && !p.SimpleModeKeyRateLimitOnly
+	if balancePreauthorized {
+		if !guard.IsCurrentOwner() {
+			return nil, ErrBalancePreauthorizationOwnershipTransferred
+		}
+		if cmd != nil {
+			cmd.BalancePreauthorized = true
+			cmd.Normalize()
+		}
+	}
 
 	applyCtx, cancelApply := detachedBillingContext(ctx)
-	result, err := repo.Apply(applyCtx, cmd)
+	result, applyErr := repo.Apply(applyCtx, cmd)
 	cancelApply()
-	if err != nil {
-		return nil, err
+
+	if balancePreauthorized {
+		finalizeCtx, finalizeCancel := detachedBillingContext(ctx)
+		finalizeAmount := 0.0
+		fingerprint := ""
+		if cmd != nil {
+			finalizeAmount = cmd.BalanceCost
+			fingerprint = cmd.RequestFingerprint
+		}
+		finalizeErr := guard.Finalize(finalizeCtx, finalizeAmount, fingerprint)
+		finalizeCancel()
+		if applyErr != nil || finalizeErr != nil {
+			return nil, errors.Join(applyErr, finalizeErr)
+		}
+	} else if applyErr != nil {
+		return nil, applyErr
 	}
 
 	if result == nil || !result.Applied {
@@ -577,10 +602,8 @@ func syncBalanceCacheAfterDeduction(ctx context.Context, p *postUsageBillingPara
 		}
 		return
 	}
-	if deps.billingCacheService.InflightReservationEnabled() {
-		// 在途预留开启时同步扣减余额缓存：计费任务结束后才会释放预留，
-		// 必须保证此时准入读取的缓存余额已反映本次扣费，否则释放与扣减之间
-		// 仍存在「在途=0 且余额未扣」的窗口。本函数运行在计费 worker 中，不在请求热路径。
+	if deps.billingCacheService.InflightReservationEnabled() || (result != nil && (result.BalanceSettlementDeferred || result.BalanceFinalizationPending)) {
+		// 在途预留或合并结算开启时同步扣减余额缓存，防止缓存回源读到尚未落库的更高余额。
 		err := deps.billingCacheService.DeductBalanceCache(ctx, p.User.ID, p.Cost.ActualCost)
 		if err == nil {
 			return
@@ -608,6 +631,9 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 		)
 		return
 	}
+	if balanceLowOwnedBySettlementWorker(result) {
+		return
+	}
 
 	oldBalance := resolveOldBalance(p, result)
 	slog.Debug("notifyBalanceLow: calling CheckBalanceAfterDeduction",
@@ -619,6 +645,12 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 		"result_has_new_balance", result != nil && result.NewBalance != nil,
 	)
 	deps.balanceNotifyService.CheckBalanceAfterDeduction(ctx, p.User, oldBalance, p.Cost.ActualCost)
+}
+
+func balanceLowOwnedBySettlementWorker(result *UsageBillingApplyResult) bool {
+	return result != nil &&
+		(result.BalanceSettlementDeferred || result.BalanceFinalizationPending) &&
+		UsageBalanceSettlementNotifierActive()
 }
 
 // resolveOldBalance returns the pre-deduction balance.

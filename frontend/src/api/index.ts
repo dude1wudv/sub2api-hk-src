@@ -23,6 +23,10 @@ export { passkeyAPI, type PasskeyCredentialSummary } from './passkey'
 export { default as announcementsAPI } from './announcements'
 export { channelMonitorUserAPI } from './channelMonitor'
 export { launchHelios, type HeliosLaunchResponse } from './helios'
+export { barkAPI } from './bark'
+export { personalApiKeyAPI } from './personalApiKey'
+export { vendorStatusAPI } from './vendorStatus'
+export { groupWatchAPI } from './groupWatch'
 
 // Admin APIs
 export { adminAPI } from './admin'

@@ -186,6 +186,65 @@ func (k *APIKey) CanAccessDownstreamPortal() bool {
 	return true
 }
 
+// DisplayPrefix returns a non-sensitive masked display prefix for key self-service responses.
+func (k *APIKey) DisplayPrefix() string {
+	if k == nil {
+		return ""
+	}
+	raw := strings.TrimSpace(k.Key)
+	if raw == "" {
+		return ""
+	}
+	if len(raw) <= 12 {
+		return raw
+	}
+	return raw[:10] + "..." + raw[len(raw)-4:]
+}
+
+// CandidateGroupIDs returns the ordered bound group IDs for this key (smart routing list or single group).
+func (k *APIKey) CandidateGroupIDs() []int64 {
+	if k == nil {
+		return nil
+	}
+	if len(k.RoutingGroupIDs) > 0 {
+		out := make([]int64, 0, len(k.RoutingGroupIDs))
+		seen := make(map[int64]struct{}, len(k.RoutingGroupIDs))
+		for _, id := range k.RoutingGroupIDs {
+			if id <= 0 {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, id)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	if k.GroupID != nil && *k.GroupID > 0 {
+		return []int64{*k.GroupID}
+	}
+	return nil
+}
+
+// RouteMode reports "none", "single", or "smart".
+func (k *APIKey) RouteMode() string {
+	ids := k.CandidateGroupIDs()
+	switch len(ids) {
+	case 0:
+		return "none"
+	case 1:
+		if len(k.RoutingGroupIDs) > 1 {
+			return "smart"
+		}
+		return "single"
+	default:
+		return "smart"
+	}
+}
+
 // APIKeyListFilters holds optional filtering parameters for listing API keys.
 type APIKeyListFilters struct {
 	Search   string

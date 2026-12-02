@@ -211,6 +211,8 @@ type SystemSettings struct {
 	ClaudeOAuthSystemPrompt                string                               `json:"claude_oauth_system_prompt"`
 	ClaudeOAuthSystemPromptBlocks          string                               `json:"claude_oauth_system_prompt_blocks"`
 	EnableAnthropicCacheTTL1hInjection     bool                                 `json:"enable_anthropic_cache_ttl_1h_injection"`
+	BalancePreauthorizationEnabled         bool                                 `json:"billing_balance_preauthorization_enabled"`
+	InflightReservationEnabled             bool                                 `json:"billing_inflight_reservation_enabled"`
 	RewriteMessageCacheControl             bool                                 `json:"rewrite_message_cache_control"`
 	EnableClientDatelineNormalization      bool                                 `json:"enable_client_dateline_normalization"`
 	GatewayReasoningEffortDefault          service.ReasoningEffortDefaultConfig `json:"gateway_reasoning_effort_default"`
