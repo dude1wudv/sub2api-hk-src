@@ -1174,4 +1174,3 @@ func isNonCanonicalIPv4Host(host string) bool {
 	}
 	return true
 }
-

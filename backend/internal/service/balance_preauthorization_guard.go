@@ -227,13 +227,6 @@ func (g *BalancePreauthorizationGuard) RepriceForRoute(ctx context.Context, requ
 	return nil
 }
 
-func wrapStreamOutputHoldTopUpFailure(err error) error {
-	if err == nil {
-		return nil
-	}
-	return fmt.Errorf("stream output hold top-up failed: %w", err)
-}
-
 func detachedBalancePreauthorizationWalletContext(parent context.Context) (context.Context, context.CancelFunc) {
 	base := context.Background()
 	if parent != nil {
