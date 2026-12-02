@@ -24,9 +24,13 @@ export function useNavigationLoading() {
 
   // 是否应该显示加载指示器（考虑防闪烁逻辑）
   const shouldShowLoading = ref(false)
+  const showContentSkeleton = ref(false)
+  const routeLoadFailed = ref(false)
+  let contentTimer: ReturnType<typeof setTimeout> | undefined
 
   // 防闪烁延迟时间（毫秒）
   const ANTI_FLICKER_DELAY = 100
+  const CONTENT_SKELETON_DELAY = 150
 
   /**
    * 清理计时器
@@ -36,22 +40,29 @@ export function useNavigationLoading() {
       clearTimeout(showLoadingTimer)
       showLoadingTimer = null
     }
+    clearTimeout(contentTimer)
+    contentTimer = undefined
+    showContentSkeleton.value = false
   }
 
   /**
    * 导航开始时调用
    */
-  const startNavigation = (): void => {
+  const startNavigation = (loadingWorkspacePage = false): void => {
     navigationStartTime = Date.now()
     _isLoading.value = true
 
     // 延迟显示加载指示器，实现防闪烁
     clearTimer()
+    routeLoadFailed.value = false
     showLoadingTimer = setTimeout(() => {
       if (_isLoading.value) {
         shouldShowLoading.value = true
       }
     }, ANTI_FLICKER_DELAY)
+    if (loadingWorkspacePage) {
+      contentTimer = setTimeout(() => { showContentSkeleton.value = true }, CONTENT_SKELETON_DELAY)
+    }
   }
 
   /**
@@ -78,10 +89,8 @@ export function useNavigationLoading() {
    * 重置所有状态（用于测试）
    */
   const resetState = (): void => {
-    clearTimer()
-    _isLoading.value = false
-    shouldShowLoading.value = false
-    navigationStartTime = null
+    endNavigation()
+    routeLoadFailed.value = false
   }
 
   /**
@@ -102,9 +111,15 @@ export function useNavigationLoading() {
 
   return {
     isLoading,
+    showContentSkeleton: readonly(showContentSkeleton),
+    routeLoadFailed: readonly(routeLoadFailed),
     isNavigating,
     startNavigation,
     endNavigation,
+    failRouteLoad() {
+      endNavigation()
+      routeLoadFailed.value = true
+    },
     cancelNavigation,
     resetState,
     getNavigationDuration,

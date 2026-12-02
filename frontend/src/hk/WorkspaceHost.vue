@@ -7,6 +7,7 @@ import UserShell from '@/components/layout/UserShell.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { useAdminSettingsStore } from '@/stores'
 import { workspaceChromeKey } from './useWorkspaceChrome'
+import WorkspaceRouteContent from './WorkspaceRouteContent.vue'
 
 const chrome = inject(workspaceChromeKey)
 if (!chrome) throw new Error('WorkspaceHost requires useWorkspaceChrome()')
@@ -22,10 +23,14 @@ const { locale } = useI18n()
       <button v-if="!adminSettingsStore.loading" type="button" class="btn btn-secondary" @click="adminSettingsStore.fetch(true)">{{ locale.startsWith('zh') ? '重新加载' : 'Try again' }}</button>
     </div>
     <AdminShell v-else-if="chrome.usesAppShell(viewRoute) && chrome.usesAdminShell(viewRoute)">
-      <component :is="Component" />
+      <WorkspaceRouteContent :route-key="String(viewRoute.name ?? viewRoute.path)">
+        <component :is="Component" />
+      </WorkspaceRouteContent>
     </AdminShell>
     <UserShell v-else-if="chrome.usesAppShell(viewRoute)">
-      <component :is="Component" />
+      <WorkspaceRouteContent :route-key="String(viewRoute.name ?? viewRoute.path)">
+        <component :is="Component" />
+      </WorkspaceRouteContent>
     </UserShell>
     <component :is="Component" v-else />
   </RouterView>

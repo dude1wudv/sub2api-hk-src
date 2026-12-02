@@ -4,12 +4,19 @@
  * 在页面顶部显示加载进度，提供导航反馈
  */
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
 
-const { isLoading } = useNavigationLoadingState()
+const { isLoading, routeLoadFailed } = useNavigationLoadingState()
+const { locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
 
 // 进度条可见性
 const isVisible = computed(() => isLoading.value)
+
+function reloadPage() {
+  window.location.reload()
+}
 </script>
 
 <template>
@@ -26,9 +33,27 @@ const isVisible = computed(() => isLoading.value)
       <div class="navigation-progress-bar" />
     </div>
   </Transition>
+  <div
+    v-if="routeLoadFailed"
+    role="alert"
+    class="navigation-recovery flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 text-sm shadow-lg dark:border-dark-600 dark:bg-dark-800"
+  >
+    <span>{{ zh ? '页面加载失败。网络恢复后可以刷新重试。' : 'The page failed to load. Reload once your connection is back.' }}</span>
+    <button class="btn btn-secondary btn-sm" type="button" @click="reloadPage">
+      {{ zh ? '刷新页面' : 'Reload page' }}
+    </button>
+  </div>
 </template>
 
 <style scoped>
+.navigation-recovery {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  inset-inline-end: 1rem;
+  max-width: calc(100vw - 2rem);
+  z-index: 9999;
+}
+
 .navigation-progress {
   position: fixed;
   top: 0;
@@ -92,18 +117,13 @@ const isVisible = computed(() => isLoading.value)
 
 /* 减少动画模式 */
 @media (prefers-reduced-motion: reduce) {
-  .navigation-progress-bar {
-    animation: progress-pulse 2s ease-in-out infinite;
+  .progress-fade-enter-active,
+  .progress-fade-leave-active {
+    transition: none;
   }
 
-  @keyframes progress-pulse {
-    0%,
-    100% {
-      opacity: 0.4;
-    }
-    50% {
-      opacity: 1;
-    }
+  .navigation-progress-bar {
+    animation: none;
   }
 }
 </style>

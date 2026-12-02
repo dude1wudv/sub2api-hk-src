@@ -8,16 +8,21 @@ import NavigationProgress from '../../common/NavigationProgress.vue'
 
 // Mock useNavigationLoadingState
 const mockIsLoading = ref(false)
+const mockRouteLoadFailed = ref(false)
 
 vi.mock('@/composables/useNavigationLoading', () => ({
   useNavigationLoadingState: () => ({
-    isLoading: mockIsLoading
+    isLoading: mockIsLoading,
+    routeLoadFailed: mockRouteLoadFailed
   })
 }))
+
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: ref('zh') }) }))
 
 describe('NavigationProgress', () => {
   beforeEach(() => {
     mockIsLoading.value = false
+    mockRouteLoadFailed.value = false
   })
 
   it('isLoading=false 时进度条应该隐藏', () => {
@@ -57,6 +62,17 @@ describe('NavigationProgress', () => {
 
     const bar = wrapper.find('.navigation-progress-bar')
     expect(bar.exists()).toBe(true)
+  })
+
+  it('offers a manual reload when a route could not load', async () => {
+    const wrapper = mount(NavigationProgress)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    mockRouteLoadFailed.value = true
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[role="alert"] button').text()).toBe('刷新页面')
+    wrapper.unmount()
   })
 
   it('应该正确响应 isLoading 状态变化', async () => {
