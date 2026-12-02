@@ -23,13 +23,22 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 363
+	candidateMigrationCount         = 369
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
-var currentOnlineFollowupMigrations = []string{
+var phaseOneMigrations = []string{
+	"364_live_balance_adjustment_outbox.sql",
+	"363_billing_settlements_user_unsettled_index_notx.sql",
+	"362_billing_balance_settlements.sql",
+	"361_user_group_watch_subscriptions.sql",
+	"360_user_personal_api_keys.sql",
+	"359_user_bark_notify.sql",
+}
+
+var currentOnlineFollowupMigrations = slices.Concat(phaseOneMigrations, []string{
 	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -56,9 +65,9 @@ var currentOnlineFollowupMigrations = []string{
 	"249_add_usage_logs_api_key_cost_index_notx.sql",
 	"250_openai_cache_write_ttl.sql",
 	"338_gemini_cached_content_charge_intent.sql",
-}
+})
 
-var postHKBaselineMigrations = []string{
+var postHKBaselineMigrations = slices.Concat(phaseOneMigrations, []string{
 	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -89,7 +98,7 @@ var postHKBaselineMigrations = []string{
 	"336_user_traffic_cursor_indexes_notx.sql",
 	"337_external_quality_history.sql",
 	"338_gemini_cached_content_charge_intent.sql",
-}
+})
 
 // Keep the 322-migration HK release fixed while later additive migrations evolve.
 // The immediately previous v0.2.16-hk1 release contains the first five entries.
@@ -104,7 +113,7 @@ var currentReleaseMigrations = []string{
 	"250_enable_gemini_image_generation_groups.sql",
 }
 
-var candidateOnlyMigrations = []string{
+var candidateOnlyMigrations = slices.Concat(phaseOneMigrations, []string{
 	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -182,7 +191,7 @@ var candidateOnlyMigrations = []string{
 	"336_user_traffic_cursor_indexes_notx.sql",
 	"337_external_quality_history.sql",
 	"338_gemini_cached_content_charge_intent.sql",
-}
+})
 
 func TestUpstreamMergeValidation_ProductionHistoryAndFreshSchemaConverge(t *testing.T) {
 	ctx := context.Background()
@@ -334,7 +343,7 @@ func TestUpstreamMergeValidation_CurrentOnlineHistoryAndFreshSchemaConverge(t *t
 func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t *testing.T) {
 	ctx := context.Background()
 	history := fstest.MapFS{}
-	followups := []string{
+	followups := slices.Concat(phaseOneMigrations, []string{
 		charityAccountsMigration,
 		charityResponsesOnlyMigration,
 		"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -353,7 +362,7 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 		"344_chat_auxiliary.sql", "345_group_usage_rollup_retention_guard.sql",
 		"346_widen_proxy_password.sql", "347_deepseek_suite.sql",
 		"348_external_quality_enterprise_source.sql",
-	}
+	})
 	for _, name := range migrationFiles(t, migrations.FS) {
 		if slices.Contains(followups, name) {
 			continue

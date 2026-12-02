@@ -224,16 +224,6 @@ func (s *BalanceNotifyService) CheckBalanceAfterDeductionWithKey(ctx context.Con
 	}
 }
 
-// balanceNotifyDeductionKey identifies one committed deduction. The billing
-// request ID alone can repeat across API keys, so the key ID keeps them apart.
-func balanceNotifyDeductionKey(apiKeyID int64, requestID string) string {
-	requestID = strings.TrimSpace(requestID)
-	if requestID == "" {
-		return ""
-	}
-	return strconv.FormatInt(apiKeyID, 10) + ":" + requestID
-}
-
 // balanceLowReminderKey scopes the balance-low delivery dedup. A deduction key
 // gives every newly committed crossing its own stable reminder key; callers
 // without one keep the historical per-UTC-day behavior.

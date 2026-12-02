@@ -6,14 +6,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
-
-	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-)
-
-const (
-	liveBalanceAdjustmentTimeout = 2 * time.Second
-	liveBalanceAdjustmentRetries = 3
 )
 
 var (
@@ -227,53 +219,4 @@ func applyExternalBalanceAdjustmentToCache(ctx context.Context, cache BillingCac
 	default:
 		return fmt.Errorf("unexpected live balance adjustment outcome: %d", result.Outcome)
 	}
-}
-
-func syncCommittedLiveBalanceAdjustment(cache *BillingCacheService, userID int64, eventID string, delta float64) {
-	if cache == nil || delta == 0 || math.IsNaN(delta) || math.IsInf(delta, 0) {
-		return
-	}
-	if cache.mergeSettlementEnabled() && delta < 0 {
-		syncCommittedLiveBalanceAdjustmentWith(
-			func(ctx context.Context) error {
-				return cache.DeductBalanceCache(ctx, userID, -delta)
-			},
-			userID,
-			eventID,
-			delta,
-		)
-		return
-	}
-	syncCommittedLiveBalanceAdjustmentWith(
-		func(ctx context.Context) error {
-			return cache.InvalidateUserBalance(ctx, userID)
-		},
-		userID,
-		eventID,
-		delta,
-	)
-}
-
-func syncCommittedLiveBalanceAdjustmentWith(apply func(context.Context) error, userID int64, eventID string, delta float64) {
-	ctx, cancel := context.WithTimeout(context.Background(), liveBalanceAdjustmentTimeout)
-	defer cancel()
-
-	var err error
-	for attempt := 0; attempt < liveBalanceAdjustmentRetries; attempt++ {
-		err = apply(ctx)
-		if err == nil {
-			return
-		}
-		if attempt+1 < liveBalanceAdjustmentRetries {
-			delay := time.Duration(attempt+1) * 25 * time.Millisecond
-			timer := time.NewTimer(delay)
-			select {
-			case <-timer.C:
-			case <-ctx.Done():
-				timer.Stop()
-				attempt = liveBalanceAdjustmentRetries
-			}
-		}
-	}
-	logger.LegacyPrintf("service.billing_cache", "Warning: legacy balance cache invalidation failed; durable live-wallet delivery remains queued user_id=%d event_id=%q delta=%.8f err=%v", userID, eventID, delta, err)
 }
