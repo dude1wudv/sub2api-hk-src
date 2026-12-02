@@ -29,9 +29,6 @@ export const responsesOnlyInstructions =
 export const responsesRequestInstructions =
   '正文填写 model 和 input。函数工具把 name、description 和 parameters 写在 tools 的条目内。工具执行后，把结果作为 function_call_output 传回，并使用对应的 call_id。'
 
-export const codexContextInstructions =
-  '公益 GPT 的上下文上限为 272,000 token，推荐在 240,000 token 时自动压缩。此示例仅适用于支持 v2 远程压缩的 Codex。'
-
 export function createCharityDocs(origin: string): DocsPage[] {
   return [
     {
@@ -105,8 +102,7 @@ export function createCharityDocs(origin: string): DocsPage[] {
           paragraphs: [
             chooseModel,
             responsesOnlyInstructions,
-            responsesRequestInstructions,
-            '公益 GPT 续聊时，请把本轮消息连同相关历史或压缩结果一起放入 input。'
+            responsesRequestInstructions
           ],
           examples: {
             curl: buildIntegrationSnippet('curl', origin, exampleKey, modelId, true),
@@ -118,8 +114,7 @@ export function createCharityDocs(origin: string): DocsPage[] {
           title: '用 Codex CLI 接入',
           paragraphs: [
             `将 ${exampleKey} 和 YOUR_MODEL_ID 替换为该分组的专属 Key 和可用模型 ID，再在 Bash 等兼容的终端运行。`,
-            '命令为本次启动指定 Responses 供应商，并通过 HTTP 请求接收流式响应。使用 Cherry Studio 等其他客户端时，请选择支持 OpenAI Responses 的供应商配置。',
-            codexContextInstructions
+            '命令为本次启动指定 Responses 供应商，并通过 HTTP 请求接收流式响应。使用 Cherry Studio 等其他客户端时，请选择支持 OpenAI Responses 的供应商配置。'
           ],
           examples: {
             shell: buildIntegrationSnippet('codex', origin, exampleKey, modelId, true)

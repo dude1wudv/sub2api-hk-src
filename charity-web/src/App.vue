@@ -91,6 +91,9 @@
           </template>
         </template>
       </p>
+      <p v-if="!loading && overview?.enabled && overview.pool_exhausted" class="panel-sub">
+        也可前往<a href="https://patrickapi.microedulab.com/">主站</a>注册使用。
+      </p>
 
       <div class="hero-stats">
         <div class="stat-item">
@@ -466,9 +469,6 @@
         </button>
       </div>
 
-      <p v-if="activeGroup.responses_only && activeClient === 'codex'" class="panel-sub">
-        {{ codexContextInstructions }}
-      </p>
       <div class="code-block">
         <pre><code>{{ activeSnippet }}</code></pre>
       </div>
@@ -507,6 +507,9 @@
         <template v-if="pendingGroup?.responses_only">
           <li>{{ responsesOnlyInstructions }}</li>
           <li>{{ responsesRequestInstructions }}</li>
+          <li v-if="pendingKeyAction?.action === 'claim' && pendingGroup.platform === 'openai'">
+            GPT 请求的输入上下文超过 272,000 token 时，按长上下文规则计费。
+          </li>
         </template>
       </ul>
       <p v-if="pendingKeyAction?.action !== 'reset'" class="instruction-links">
@@ -555,7 +558,6 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useCharityTheme } from './useCharityTheme'
 import {
-  codexContextInstructions,
   personalKeyInstructions,
   responsesOnlyInstructions,
   responsesRequestInstructions

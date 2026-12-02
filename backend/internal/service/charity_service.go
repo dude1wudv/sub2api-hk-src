@@ -233,7 +233,6 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 		GroupID:          cg.GroupID,
 		ClientIP:         strings.TrimSpace(clientIP),
 		UsageDate:        usageDate,
-		ResponsesOnly:    cg.ResponsesOnly,
 	}
 	if skipBilling {
 		return &CharityAdmissionResult{IsCharity: true, Meta: meta, Release: func() {}}, nil

@@ -11,7 +11,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
-	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -22,8 +21,6 @@ const charityResponsesGuide = "Send POST /v1/responses with JSON such as {\"mode
 var (
 	errCharityResponsesOnly    = infraerrors.BadRequest("CHARITY_RESPONSES_ONLY", "This public GPT group accepts Responses requests only. "+charityResponsesGuide)
 	errCharityInvalidResponses = infraerrors.BadRequest("CHARITY_INVALID_RESPONSES", "")
-	errCharityContextLimit     = infraerrors.BadRequest("CHARITY_CONTEXT_LIMIT_EXCEEDED",
-		"公益 GPT 单次输入最多 272,000 token。请压缩对话历史后重试，或开启新会话。")
 )
 
 func validateCharityResponsesRequest(c *gin.Context, cfg *config.Config) ([]byte, error) {
@@ -51,13 +48,6 @@ func validateCharityResponsesRequest(c *gin.Context, cfg *config.Config) ([]byte
 	if problem := charityResponsesBodyProblem(body); problem != "" {
 		return nil, infraerrors.BadRequest(errCharityInvalidResponses.Reason, problem+" "+charityResponsesGuide)
 	}
-	tokens, err := service.EstimateCharityResponsesInputTokens(body)
-	if err != nil {
-		return nil, infraerrors.BadRequest(errCharityInvalidResponses.Reason, "Unable to estimate Responses input tokens. "+charityResponsesGuide)
-	}
-	if tokens > service.CharityResponsesInputTokenLimit {
-		return nil, errCharityContextLimit
-	}
 	return body, nil
 }
 
@@ -65,9 +55,6 @@ func charityResponsesBodyProblem(body []byte) string {
 	body = bytes.TrimLeft(body, " \t\r\n")
 	if len(body) == 0 || body[0] != '{' || !utf8.Valid(body) || !gjson.ValidBytes(body) {
 		return "The request body must be a UTF-8 JSON object."
-	}
-	if field := charityResponsesContextReference(body); field != "" {
-		return fmt.Sprintf("公益 GPT 需要直接接收上下文来计算 token。移除 %q 后，请在 input 中直接发送相关消息或压缩结果。", field)
 	}
 	for _, field := range []string{"messages", "functions", "function_call", "max_tokens", "max_completion_tokens", "response_format", "stream_options", "n"} {
 		if gjson.GetBytes(body, field).Exists() {
@@ -94,42 +81,16 @@ func charityResponsesBodyProblem(body []byte) string {
 	return charityResponsesToolProblem(body)
 }
 
-func charityResponsesContextReference(body []byte) string {
-	var field string
-	// Inspect each occurrence so the gate and an upstream decoder cannot
-	// disagree about which duplicate value supplied the context.
-	gjson.ParseBytes(body).ForEach(func(key, value gjson.Result) bool {
-		switch strings.ToLower(key.Str) {
-		case "previous_response_id", "conversation", "prompt":
-			if value.Type != gjson.Null {
-				field = key.Str
-			}
-		case "input":
-			if !value.IsArray() {
-				return true
-			}
-			value.ForEach(func(_, item gjson.Result) bool {
-				item.ForEach(func(key, value gjson.Result) bool {
-					if strings.EqualFold(key.Str, "type") && value.Str == "item_reference" {
-						field = "item_reference"
-					}
-					return field == ""
-				})
-				return field == ""
-			})
-		}
-		return field == ""
-	})
-	return field
-}
-
 func charityResponsesInputProblem(body []byte) string {
 	input := gjson.GetBytes(body, "input")
 	if input.Exists() && !nonEmptyCharityResponsesString(input) && !input.IsArray() {
 		return "input must be a non-empty string or an array of Responses input items."
 	}
 	if (!input.Exists() || (input.IsArray() && input.Get("#").Int() == 0)) &&
-		!nonEmptyCharityResponsesString(gjson.GetBytes(body, "instructions")) {
+		!nonEmptyCharityResponsesString(gjson.GetBytes(body, "instructions")) &&
+		gjson.GetBytes(body, "previous_response_id").Type == gjson.Null &&
+		gjson.GetBytes(body, "conversation").Type == gjson.Null &&
+		gjson.GetBytes(body, "prompt").Type == gjson.Null {
 		return "Provide input or instructions."
 	}
 	if input.IsArray() {
