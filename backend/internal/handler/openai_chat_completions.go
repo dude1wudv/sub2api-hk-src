@@ -165,6 +165,17 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		return
 	}
 	defer func() { inflightRelease() }()
+	preauthRelease, err := preauthorizeTextGatewayForGin(c, h.balancePreauthorizer, h.gatewayService, apiKey, subscription, body, reqModel, time.Now(), gjson.GetBytes(body, "service_tier").String(), reqLog)
+	if err != nil {
+		reqLog.Info("openai_chat_completions.balance_preauthorization_rejected", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.handleStreamingAwareError(c, status, code, message, streamStarted)
+		return
+	}
+	defer func() { preauthRelease() }()
 
 	sessionHash := h.generateOpenAIRequestSessionHash(c, apiKey, reqModel, requestPlatform, body)
 	promptCacheKey := h.gatewayService.ExtractSessionID(c, body)

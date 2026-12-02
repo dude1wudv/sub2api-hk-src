@@ -84,7 +84,7 @@ func (p *PanelRateLimiter) userScoped(scope string, limitOf func(service.PanelRa
 			return
 		}
 		principal := adminaccess.FromContext(c.Request.Context())
-		if settings.ExemptAdmin && principal == nil {
+		if settings.ExemptAdmin && principal == nil && !IsUserPersonalAPIKeyAuth(c) {
 			if role, hasRole := GetUserRoleFromContext(c); hasRole && role == service.RoleAdmin {
 				c.Next()
 				return

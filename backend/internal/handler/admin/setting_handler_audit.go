@@ -473,6 +473,12 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.EnableAnthropicCacheTTL1hInjection != after.EnableAnthropicCacheTTL1hInjection {
 		changed = append(changed, "enable_anthropic_cache_ttl_1h_injection")
 	}
+	if before.BalancePreauthorizationEnabled != after.BalancePreauthorizationEnabled {
+		changed = append(changed, "billing_balance_preauthorization_enabled")
+	}
+	if before.InflightReservationEnabled != after.InflightReservationEnabled {
+		changed = append(changed, "billing_inflight_reservation_enabled")
+	}
 	if before.RewriteMessageCacheControl != after.RewriteMessageCacheControl {
 		changed = append(changed, "rewrite_message_cache_control")
 	}

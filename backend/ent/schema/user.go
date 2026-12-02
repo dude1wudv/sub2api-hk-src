@@ -120,6 +120,13 @@ func (User) Fields() []ent.Field {
 		// 用户级每分钟请求数上限（0 = 不限制）。仅当所在分组未设置 rpm_limit 时作为兜底生效。
 		field.Int("rpm_limit").
 			Default(0),
+
+		// Bark 移动端推送配置（device key 经 SecretEncryptor 加密存储）
+		field.String("bark_device_key_encrypted").
+			SchemaType(map[string]string{dialect.Postgres: "text"}).
+			Default(""),
+		field.Bool("bark_notify_enabled").
+			Default(false),
 	}
 }
 

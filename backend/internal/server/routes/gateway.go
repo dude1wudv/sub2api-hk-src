@@ -13,6 +13,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"github.com/tidwall/gjson"
 )
 
@@ -27,6 +28,35 @@ func RegisterGatewayRoutes(
 	settingService *service.SettingService,
 	compositeResolver *service.CompositeRouteResolver,
 	cfg *config.Config,
+	notifiers ...middleware.InsufficientBalanceNotifier,
+) {
+	RegisterGatewayRoutesWithRedis(
+		r,
+		h,
+		apiKeyAuth,
+		apiKeyService,
+		subscriptionService,
+		opsService,
+		settingService,
+		compositeResolver,
+		cfg,
+		nil,
+		notifiers...,
+	)
+}
+
+// RegisterGatewayRoutesWithRedis 注册 API 网关路由并注入可选的 Redis 客户端（用于 Key 自助查询限流）。
+func RegisterGatewayRoutesWithRedis(
+	r *gin.Engine,
+	h *handler.Handlers,
+	apiKeyAuth middleware.APIKeyAuthMiddleware,
+	apiKeyService *service.APIKeyService,
+	subscriptionService *service.SubscriptionService,
+	opsService *service.OpsService,
+	settingService *service.SettingService,
+	compositeResolver *service.CompositeRouteResolver,
+	cfg *config.Config,
+	redisClient *redis.Client,
 	notifiers ...middleware.InsufficientBalanceNotifier,
 ) {
 	bodyMemoryBudget := pkghttputil.NewBodyMemoryBudget(cfg.Gateway.RequestBodyMemoryBudgetBytes)
@@ -266,7 +296,7 @@ func RegisterGatewayRoutes(
 	gateway.Use(endpointNorm)
 	gateway.Use(gin.HandlerFunc(apiKeyAuth), middleware.UsageInflight)
 	gateway.GET("/sub2api/billing", h.Gateway.KeyBillingInfo)
-	gateway.GET("/sub2api/account", h.Gateway.KeyAccount)
+	registerKeySelfServiceRoutes(gateway, h, redisClient)
 	gateway.Use(groupModelAllowlist)
 	gateway.Use(rejectConflictingFields)
 	gateway.Use(compositeTarget)

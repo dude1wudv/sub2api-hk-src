@@ -180,6 +180,16 @@ func RpmLimit(v int) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldRpmLimit, v))
 }
 
+// BarkDeviceKeyEncrypted applies equality check predicate on the "bark_device_key_encrypted" field. It's identical to BarkDeviceKeyEncryptedEQ.
+func BarkDeviceKeyEncrypted(v string) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkNotifyEnabled applies equality check predicate on the "bark_notify_enabled" field. It's identical to BarkNotifyEnabledEQ.
+func BarkNotifyEnabled(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldBarkNotifyEnabled, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldCreatedAt, v))
@@ -1398,6 +1408,81 @@ func RpmLimitLT(v int) predicate.User {
 // RpmLimitLTE applies the LTE predicate on the "rpm_limit" field.
 func RpmLimitLTE(v int) predicate.User {
 	return predicate.User(sql.FieldLTE(FieldRpmLimit, v))
+}
+
+// BarkDeviceKeyEncryptedEQ applies the EQ predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedEQ(v string) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedNEQ applies the NEQ predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedNEQ(v string) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedIn applies the In predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedIn(vs ...string) predicate.User {
+	return predicate.User(sql.FieldIn(FieldBarkDeviceKeyEncrypted, vs...))
+}
+
+// BarkDeviceKeyEncryptedNotIn applies the NotIn predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedNotIn(vs ...string) predicate.User {
+	return predicate.User(sql.FieldNotIn(FieldBarkDeviceKeyEncrypted, vs...))
+}
+
+// BarkDeviceKeyEncryptedGT applies the GT predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedGT(v string) predicate.User {
+	return predicate.User(sql.FieldGT(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedGTE applies the GTE predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedGTE(v string) predicate.User {
+	return predicate.User(sql.FieldGTE(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedLT applies the LT predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedLT(v string) predicate.User {
+	return predicate.User(sql.FieldLT(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedLTE applies the LTE predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedLTE(v string) predicate.User {
+	return predicate.User(sql.FieldLTE(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedContains applies the Contains predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedContains(v string) predicate.User {
+	return predicate.User(sql.FieldContains(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedHasPrefix applies the HasPrefix predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedHasPrefix(v string) predicate.User {
+	return predicate.User(sql.FieldHasPrefix(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedHasSuffix applies the HasSuffix predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedHasSuffix(v string) predicate.User {
+	return predicate.User(sql.FieldHasSuffix(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedEqualFold applies the EqualFold predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedEqualFold(v string) predicate.User {
+	return predicate.User(sql.FieldEqualFold(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkDeviceKeyEncryptedContainsFold applies the ContainsFold predicate on the "bark_device_key_encrypted" field.
+func BarkDeviceKeyEncryptedContainsFold(v string) predicate.User {
+	return predicate.User(sql.FieldContainsFold(FieldBarkDeviceKeyEncrypted, v))
+}
+
+// BarkNotifyEnabledEQ applies the EQ predicate on the "bark_notify_enabled" field.
+func BarkNotifyEnabledEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldBarkNotifyEnabled, v))
+}
+
+// BarkNotifyEnabledNEQ applies the NEQ predicate on the "bark_notify_enabled" field.
+func BarkNotifyEnabledNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldBarkNotifyEnabled, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

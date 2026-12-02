@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	ippkg "github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -44,6 +45,55 @@ elseif ttl == -1 then
 end
 return {current, repaired}
 `)
+
+// 滑动窗口限流脚本：每次调用先清理窗口外旧成员，再判断窗口内计数是否达到上限。
+// 返回 {窗口内计数, 超限时最早成员离开窗口还需的毫秒数（未超限为 0）, 是否放行}。
+var rateLimitSlidingScript = redis.NewScript(`
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local key = KEYS[1]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+local count = redis.call('ZCARD', key)
+if count < limit then
+  redis.call('ZADD', key, now, ARGV[4])
+  redis.call('PEXPIRE', key, window)
+  return {count + 1, 0, 1}
+end
+local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+local retry = 0
+if oldest[2] then
+  retry = tonumber(oldest[2]) + window - now
+  if retry < 0 then retry = 0 end
+end
+return {count, retry, 0}
+`)
+
+var slidingMemberSeq uint64
+
+// rateLimitSlidingRun 允许测试覆写滑动窗口脚本执行逻辑。
+var rateLimitSlidingRun = func(ctx context.Context, client *redis.Client, key string, windowMillis int64, limit int64, member string) (int64, int64, bool, error) {
+	values, err := rateLimitSlidingScript.Run(ctx, client, []string{key}, time.Now().UnixNano()/int64(time.Millisecond), windowMillis, limit, member).Slice()
+	if err != nil {
+		return 0, 0, false, err
+	}
+	if len(values) < 3 {
+		return 0, 0, false, fmt.Errorf("rate limit sliding script returned %d values", len(values))
+	}
+	count, err := parseInt64(values[0])
+	if err != nil {
+		return 0, 0, false, err
+	}
+	retry, err := parseInt64(values[1])
+	if err != nil {
+		return 0, 0, false, err
+	}
+	allowed, err := parseInt64(values[2])
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return count, retry, allowed == 1, nil
+}
 
 // rateLimitRun 允许测试覆写脚本执行逻辑
 var rateLimitRun = func(ctx context.Context, client *redis.Client, key string, windowMillis int64) (int64, bool, error) {
@@ -108,6 +158,30 @@ func (r *RateLimiter) Allow(ctx context.Context, key string, limit int, window t
 		result.RetryAfter = window
 		if ttl, ttlErr := r.redis.PTTL(ctx, redisKey).Result(); ttlErr == nil && ttl > 0 {
 			result.RetryAfter = ttl
+		}
+	}
+	return result, nil
+}
+
+// AllowSliding 对给定 key（不含 "rate_limit:" 前缀）执行一次基于 Redis ZSET 的滑动窗口限流判定。
+func (r *RateLimiter) AllowSliding(ctx context.Context, key string, limit int, window time.Duration) (AllowResult, error) {
+	if r == nil || r.redis == nil || limit <= 0 {
+		return AllowResult{Allowed: true}, nil
+	}
+	redisKey := r.prefix + key
+	windowMillis := windowTTLMillis(window)
+	seq := atomic.AddUint64(&slidingMemberSeq, 1)
+	member := strconv.FormatInt(time.Now().UnixNano(), 10) + ":" + strconv.FormatUint(seq, 36)
+
+	count, retryMillis, allowed, err := rateLimitSlidingRun(ctx, r.redis, redisKey, windowMillis, int64(limit), member)
+	if err != nil {
+		return AllowResult{}, err
+	}
+	result := AllowResult{Allowed: allowed, Count: count}
+	if !result.Allowed {
+		result.RetryAfter = time.Duration(retryMillis) * time.Millisecond
+		if result.RetryAfter <= 0 {
+			result.RetryAfter = window
 		}
 	}
 	return result, nil

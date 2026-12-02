@@ -183,6 +183,17 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 	defer inflightRelease()
+	preauthRelease, err := preauthorizeTextGatewayForGin(c, h.balancePreauthorizer, h.gatewayService, apiKey, subscription, body, reqModel, time.Now(), "", reqLog)
+	if err != nil {
+		reqLog.Info("gateway.responses.balance_preauthorization_rejected", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.responsesErrorResponse(c, status, code, message)
+		return
+	}
+	defer preauthRelease()
 
 	// Parse request for session hash
 	// body 已在本函数开头用 gjson.ValidBytes 校验过，之后只经过 sjson 改写

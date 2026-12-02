@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"net/mail"
 	"strings"
 )
 
@@ -11,6 +12,21 @@ type NotifyEmailEntry struct {
 	Email    string `json:"email"`
 	Disabled bool   `json:"disabled"`
 	Verified bool   `json:"verified"`
+}
+
+// IsValidNotifyEmail reports whether an account email can be used as a notification
+// recipient. Synthetic/reserved sign-in addresses are intentionally excluded.
+func IsValidNotifyEmail(email string) bool {
+	email = strings.TrimSpace(email)
+	if email == "" || isReservedEmail(email) {
+		return false
+	}
+	parsed, err := mail.ParseAddress(email)
+	if err != nil || parsed.Address != email {
+		return false
+	}
+	at := strings.LastIndexByte(email, '@')
+	return at > 0 && at < len(email)-1 && strings.Contains(email[at+1:], ".")
 }
 
 // parseNotifyEmails parses a JSON string into []NotifyEmailEntry.

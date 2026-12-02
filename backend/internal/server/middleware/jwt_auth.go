@@ -8,16 +8,37 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
-// NewJWTAuthMiddleware 创建 JWT 认证中间件
+// NewJWTAuthMiddleware 创建 JWT 认证中间件（保留给现有单测调用）。
 func NewJWTAuthMiddleware(
 	authService *service.AuthService,
 	userService *service.UserService,
 	settingService *service.SettingService,
 	auditService *service.AuditLogService,
 ) JWTAuthMiddleware {
-	return JWTAuthMiddleware(jwtAuth(authService, userService, userService, settingService, auditService))
+	return JWTAuthMiddleware(jwtAuth(authService, userService, userService, settingService, auditService, nil, nil))
+}
+
+// NewJWTAuthMiddlewareWithPersonalAPIKey 创建支持 JWT 与用户个人接口密钥（uak_）的认证中间件（供 Wire 装配）。
+func NewJWTAuthMiddlewareWithPersonalAPIKey(
+	authService *service.AuthService,
+	userService *service.UserService,
+	settingService *service.SettingService,
+	auditService *service.AuditLogService,
+	personalKeyService *service.UserPersonalAPIKeyService,
+	redisClient *redis.Client,
+) JWTAuthMiddleware {
+	return JWTAuthMiddleware(jwtAuth(
+		authService,
+		userService,
+		userService,
+		settingService,
+		auditService,
+		personalKeyService,
+		newPersonalAPIKeyInvalidGuard(redisClient),
+	))
 }
 
 type jwtUserReader interface {
@@ -28,15 +49,34 @@ type userActivityToucher interface {
 	TouchLastActiveForUser(ctx context.Context, user *service.User)
 }
 
-// jwtAuth JWT认证中间件实现
+// jwtAuth JWT / 个人接口密钥（uak_）统一认证中间件实现
 func jwtAuth(
 	authService *service.AuthService,
 	userService jwtUserReader,
 	activityToucher userActivityToucher,
 	settingService *service.SettingService,
 	auditService *service.AuditLogService,
+	personalKeyAuth userPersonalAPIKeyAuthenticator,
+	invalidGuard personalAPIKeyInvalidAttemptGuard,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if hasConflictingPersonalAPIKeyHeaders(c) {
+			AbortWithError(c, 401, "CONFLICTING_AUTH_HEADERS", "Conflicting Authorization and X-API-Key headers")
+			return
+		}
+		if rawPersonalKey, isPersonalAttempt := extractPersonalAPIKeyFromRequest(c); isPersonalAttempt {
+			authenticatePersonalAPIKey(
+				c,
+				rawPersonalKey,
+				personalKeyAuth,
+				invalidGuard,
+				userService,
+				activityToucher,
+				auditService,
+			)
+			return
+		}
+
 		// 从Authorization header中提取token
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {

@@ -1,0 +1,222 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+)
+
+var (
+	errLiveBalanceWalletNotInitialized = errors.New("live balance wallet is not initialized")
+	errLiveBalanceWatermarkConflict    = errors.New("live balance outbox watermark conflict")
+	errLiveBalanceAdjustmentUserGone   = errors.New("live balance outbox user is gone")
+)
+
+// LiveBalanceCache defines the persistent Redis live wallet operations implemented
+// by the Redis billing cache without forcing existing test stubs to implement them.
+type LiveBalanceCache interface {
+	GetLiveBalance(ctx context.Context, userID int64) (balance float64, exists bool, err error)
+	AuthorizeLiveBalance(ctx context.Context, userID int64, attemptID string, fallbackBalance, holdAmount float64) (LiveBalanceResult, error)
+	TopUpLiveBalance(ctx context.Context, userID int64, attemptID string, targetHoldAmount float64) (LiveBalanceResult, error)
+	FinalizeLiveBalance(ctx context.Context, userID int64, attemptID string, actualAmount float64) (LiveBalanceResult, error)
+	RefundLiveBalance(ctx context.Context, userID int64, attemptID string) (LiveBalanceResult, error)
+	AdjustLiveBalance(ctx context.Context, userID int64, eventID string, delta float64) (LiveBalanceResult, error)
+}
+
+// LiveBalanceWatermarkState is the raw Redis projection state observed before a
+// conflict repair. Comparing these exact strings inside the rebuild script makes
+// the repair a compare-and-swap.
+type LiveBalanceWatermarkState struct {
+	WalletValue      string
+	WalletExists     bool
+	WatermarkValue   string
+	WatermarkExists  bool
+	GenerationValue  string
+	GenerationExists bool
+}
+
+type liveBalanceWatermarkHealer interface {
+	LoadLiveBalanceWatermarkState(ctx context.Context, userID int64) (LiveBalanceWatermarkState, error)
+	RebuildLiveBalanceAtWatermark(
+		ctx context.Context,
+		userID int64,
+		expected LiveBalanceWatermarkState,
+		balance float64,
+		watermark int64,
+	) (LiveBalanceResult, error)
+}
+
+// ApplyExternalBalanceAdjustment publishes one already-committed, non-usage
+// balance delta to the persistent Redis wallet.
+func (s *BillingCacheService) ApplyExternalBalanceAdjustment(ctx context.Context, userID int64, eventID string, delta float64) error {
+	if delta == 0 {
+		return nil
+	}
+	if s == nil || s.cache == nil {
+		return errors.New("live balance cache is unavailable")
+	}
+	return applyExternalBalanceAdjustmentToCache(ctx, s.cache, userID, eventID, delta)
+}
+
+type liveBalanceWatermarkedAdjustmentCache interface {
+	AdjustLiveBalanceAtWatermark(
+		ctx context.Context,
+		userID int64,
+		eventID string,
+		eventWatermark int64,
+		predecessorWatermark int64,
+		deltaUnits int64,
+	) (LiveBalanceResult, error)
+}
+
+type liveBalanceWatermarkedAdjustmentBatchCache interface {
+	AdjustLiveBalanceAtWatermarkBatch(
+		ctx context.Context,
+		userID int64,
+		events []LiveBalanceAdjustmentEvent,
+	) (LiveBalanceResult, error)
+}
+
+func (s *BillingCacheService) mergeSettlementEnabled() bool {
+	return s != nil && s.cfg != nil && s.cfg.Billing.BalanceMergeSettlementEnabled
+}
+
+func (s *BillingCacheService) shouldInvalidateLegacyBalanceForOutbox(events ...LiveBalanceAdjustmentEvent) bool {
+	if !s.mergeSettlementEnabled() {
+		return true
+	}
+	for _, event := range events {
+		if event.DeltaUnits > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *BillingCacheService) ApplyExternalBalanceOutboxAdjustment(
+	ctx context.Context,
+	event LiveBalanceAdjustmentEvent,
+) error {
+	if s == nil || s.cache == nil {
+		return errors.New("live balance cache is unavailable")
+	}
+	cache, ok := s.cache.(liveBalanceWatermarkedAdjustmentCache)
+	if !ok {
+		return errors.New("live balance cache does not support outbox watermarks")
+	}
+	if s.shouldInvalidateLegacyBalanceForOutbox(event) {
+		if err := s.cache.InvalidateUserBalance(ctx, event.UserID); err != nil {
+			return fmt.Errorf("invalidate legacy balance cache: %w", err)
+		}
+	}
+	result, err := cache.AdjustLiveBalanceAtWatermark(
+		ctx,
+		event.UserID,
+		event.RedisEventID(),
+		event.ID,
+		event.PredecessorID,
+		event.DeltaUnits,
+	)
+	if err != nil {
+		return err
+	}
+	switch result.Outcome {
+	case LiveBalanceOutcomeApplied, LiveBalanceOutcomeIdempotent:
+		return nil
+	case LiveBalanceOutcomeNotFound:
+		return fmt.Errorf("%w: user_id=%d", errLiveBalanceWalletNotInitialized, event.UserID)
+	case LiveBalanceOutcomeConflict:
+		return fmt.Errorf(
+			"%w: user_id=%d event_id=%d predecessor_id=%d",
+			errLiveBalanceWatermarkConflict,
+			event.UserID,
+			event.ID,
+			event.PredecessorID,
+		)
+	default:
+		return fmt.Errorf("unexpected live balance outbox outcome: %d", result.Outcome)
+	}
+}
+
+func (s *BillingCacheService) ApplyExternalBalanceOutboxAdjustments(
+	ctx context.Context,
+	events []LiveBalanceAdjustmentEvent,
+) error {
+	if len(events) == 0 {
+		return nil
+	}
+	if s == nil || s.cache == nil {
+		return errors.New("live balance cache is unavailable")
+	}
+	userID := events[0].UserID
+	if userID <= 0 {
+		return errors.New("invalid live balance outbox batch user")
+	}
+	for i, event := range events {
+		if event.UserID != userID || event.ID <= 0 || event.PredecessorID < 0 || event.DeltaUnits == 0 {
+			return fmt.Errorf("invalid live balance outbox batch at index %d", i)
+		}
+		if i > 0 && (event.ID <= events[i-1].ID || event.PredecessorID != events[i-1].ID) {
+			return fmt.Errorf("non-contiguous live balance outbox batch at index %d", i)
+		}
+	}
+	cache, ok := s.cache.(liveBalanceWatermarkedAdjustmentBatchCache)
+	if !ok {
+		return errors.New("live balance cache does not support batched outbox watermarks")
+	}
+	if s.shouldInvalidateLegacyBalanceForOutbox(events...) {
+		if err := s.cache.InvalidateUserBalance(ctx, userID); err != nil {
+			return fmt.Errorf("invalidate legacy balance cache: %w", err)
+		}
+	}
+	result, err := cache.AdjustLiveBalanceAtWatermarkBatch(ctx, userID, events)
+	if err != nil {
+		return err
+	}
+	switch result.Outcome {
+	case LiveBalanceOutcomeApplied, LiveBalanceOutcomeIdempotent:
+		return nil
+	case LiveBalanceOutcomeNotFound:
+		return fmt.Errorf("%w: user_id=%d", errLiveBalanceWalletNotInitialized, userID)
+	case LiveBalanceOutcomeConflict:
+		return fmt.Errorf(
+			"%w: user_id=%d first_event_id=%d last_event_id=%d",
+			errLiveBalanceWatermarkConflict,
+			userID,
+			events[0].ID,
+			events[len(events)-1].ID,
+		)
+	default:
+		return fmt.Errorf("unexpected live balance batch outcome: %d", result.Outcome)
+	}
+}
+
+func applyExternalBalanceAdjustmentToCache(ctx context.Context, cache BillingCache, userID int64, eventID string, delta float64) error {
+	if cache == nil || delta == 0 {
+		return nil
+	}
+	if userID <= 0 || strings.TrimSpace(eventID) == "" || math.IsNaN(delta) || math.IsInf(delta, 0) {
+		return fmt.Errorf("invalid live balance adjustment: user_id=%d event_id_present=%t delta=%v", userID, strings.TrimSpace(eventID) != "", delta)
+	}
+	if err := cache.InvalidateUserBalance(ctx, userID); err != nil {
+		return fmt.Errorf("invalidate legacy balance cache: %w", err)
+	}
+	liveCache, ok := cache.(LiveBalanceCache)
+	if !ok {
+		return nil
+	}
+	result, err := liveCache.AdjustLiveBalance(ctx, userID, eventID, delta)
+	if err != nil {
+		return err
+	}
+	switch result.Outcome {
+	case LiveBalanceOutcomeApplied, LiveBalanceOutcomeIdempotent, LiveBalanceOutcomeNotFound:
+		return nil
+	case LiveBalanceOutcomeConflict:
+		return fmt.Errorf("live balance adjustment event conflict: user_id=%d event_id=%q", userID, eventID)
+	default:
+		return fmt.Errorf("unexpected live balance adjustment outcome: %d", result.Outcome)
+	}
+}

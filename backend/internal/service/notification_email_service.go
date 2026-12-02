@@ -33,6 +33,9 @@ const (
 	NotificationEmailEventCyberPolicyNotice           = "content_moderation.cyber_policy_notice"
 	NotificationEmailEventOpsAlert                    = "ops.alert"
 	NotificationEmailEventOpsScheduledReport          = "ops.scheduled_report"
+	NotificationEmailEventGroupWatchPriceChanged      = "group.watch_price_changed"
+	NotificationEmailEventGroupWatchStatusBlack       = "group.watch_status_black"
+	NotificationEmailEventGroupWatchStatusGreen       = "group.watch_status_green"
 
 	notificationEmailTemplateKeyPrefix    = "notification_email_template:"
 	notificationEmailPreferenceKeyPrefix  = "notification_email_preference:"
@@ -528,6 +531,18 @@ func (s *NotificationEmailService) runtimeVariables(ctx context.Context, event, 
 	variables := s.sampleVariables(ctx, event, locale)
 	for key, value := range input.Variables {
 		variables[key] = value
+	}
+	if event == NotificationEmailEventGroupWatchPriceChanged ||
+		event == NotificationEmailEventGroupWatchStatusBlack ||
+		event == NotificationEmailEventGroupWatchStatusGreen {
+		for _, key := range []string{
+			"group_name", "platform", "price_change_summary", "status_reason",
+			"cache_rate", "availability_rate", "changed_at", "channel_status_url",
+		} {
+			if _, ok := input.Variables[key]; !ok {
+				variables[key] = "-"
+			}
+		}
 	}
 	if event == NotificationEmailEventOpsScheduledReport {
 		// Scheduled reports may be sent by integrations that only provide report_html.
@@ -1034,6 +1049,9 @@ var notificationEmailEventOrder = []string{
 	NotificationEmailEventCyberPolicyNotice,
 	NotificationEmailEventOpsAlert,
 	NotificationEmailEventOpsScheduledReport,
+	NotificationEmailEventGroupWatchPriceChanged,
+	NotificationEmailEventGroupWatchStatusBlack,
+	NotificationEmailEventGroupWatchStatusGreen,
 }
 
 var notificationEmailEventDefinitions = map[string]NotificationEmailEventInfo{
@@ -1151,6 +1169,30 @@ var notificationEmailEventDefinitions = map[string]NotificationEmailEventInfo{
 			),
 			append(append([]string{}, notificationEmailOpsSummaryPlaceholders...), "report_detail_display", "report_html")...,
 		),
+	},
+	NotificationEmailEventGroupWatchPriceChanged: {
+		Event:        NotificationEmailEventGroupWatchPriceChanged,
+		Label:        "订阅分组改价通知",
+		Description:  "用户订阅的渠道分组发生倍率或计费价格变动时发送。",
+		Category:     "subscription",
+		Optional:     true,
+		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...), "group_name", "platform", "price_change_summary", "changed_at", "channel_status_url", "unsubscribe_url"),
+	},
+	NotificationEmailEventGroupWatchStatusBlack: {
+		Event:        NotificationEmailEventGroupWatchStatusBlack,
+		Label:        "订阅分组不可用告警",
+		Description:  "用户订阅的渠道分组状态变为黑色不可用（缓存率 < 30% 或可用率 < 30%）时发送。",
+		Category:     "subscription",
+		Optional:     true,
+		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...), "group_name", "platform", "cache_rate", "availability_rate", "status_reason", "changed_at", "channel_status_url", "unsubscribe_url"),
+	},
+	NotificationEmailEventGroupWatchStatusGreen: {
+		Event:        NotificationEmailEventGroupWatchStatusGreen,
+		Label:        "订阅分组恢复可用通知",
+		Description:  "用户订阅的渠道分组从黑色不可用状态恢复为绿色可用（缓存率 >= 30% 且可用率 >= 80%）时发送。",
+		Category:     "subscription",
+		Optional:     true,
+		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...), "group_name", "platform", "cache_rate", "availability_rate", "changed_at", "channel_status_url", "unsubscribe_url"),
 	},
 }
 
@@ -1434,6 +1476,86 @@ var notificationEmailOfficialTemplates = map[string]map[string]notificationEmail
 		notificationEmailLocaleChinese: {
 			Subject: "[运维报表] {{report_name}}",
 			HTML:    notificationEmailOpsScheduledReportTemplate(notificationEmailLocaleChinese),
+		},
+	},
+	NotificationEmailEventGroupWatchPriceChanged: {
+		notificationEmailDefaultLocale: {
+			Subject: "[{{site_name}}] Pricing updated for {{group_name}}",
+			HTML: notificationEmailCard("#d97706", "Group pricing updated", `
+<p>Hello {{recipient_name}},</p>
+<p>Pricing for your subscribed group <strong>{{group_name}}</strong> ({{platform}}) has changed:</p>
+<p><strong>{{price_change_summary}}</strong></p>
+<p>Time: {{changed_at}}</p>
+<p><a class="button" href="{{channel_status_url}}">View channel status</a></p>
+<p class="muted"><a href="{{unsubscribe_url}}">Unsubscribe from group price alerts</a></p>`),
+		},
+		notificationEmailLocaleChinese: {
+			Subject: "[{{site_name}}] 分组调价通知 - {{group_name}}",
+			HTML: notificationEmailCard("#d97706", "分组价格变动通知", `
+<p>{{recipient_name}}，您好：</p>
+<p>您订阅的分组 <strong>{{group_name}}</strong>（{{platform}}）发生价格调整：</p>
+<p><strong>{{price_change_summary}}</strong></p>
+<p>变更时间：{{changed_at}}</p>
+<p><a class="button" href="{{channel_status_url}}">查看渠道状态</a></p>
+<p class="muted"><a href="{{unsubscribe_url}}">退订分组改价邮件通知</a></p>`),
+		},
+	},
+	NotificationEmailEventGroupWatchStatusBlack: {
+		notificationEmailDefaultLocale: {
+			Subject: "[{{site_name}}] Group unavailable - {{group_name}}",
+			HTML: notificationEmailCard("#18181b", "Group unavailable", `
+<p>Hello {{recipient_name}},</p>
+<p>Your subscribed group <strong>{{group_name}}</strong> ({{platform}}) has turned <strong>unavailable (black)</strong>.</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>Availability</td><td>{{availability_rate}}</td></tr>
+  <tr><td>Cache rate</td><td>{{cache_rate}}</td></tr>
+  <tr><td>Reason</td><td>{{status_reason}}</td></tr>
+  <tr><td>Time</td><td>{{changed_at}}</td></tr>
+</table>
+<p><a class="button" href="{{channel_status_url}}">View channel status</a></p>
+<p class="muted"><a href="{{unsubscribe_url}}">Unsubscribe from group outage alerts</a></p>`),
+		},
+		notificationEmailLocaleChinese: {
+			Subject: "[{{site_name}}] 分组不可用告警 - {{group_name}}",
+			HTML: notificationEmailCard("#18181b", "分组不可用告警", `
+<p>{{recipient_name}}，您好：</p>
+<p>您订阅的分组 <strong>{{group_name}}</strong>（{{platform}}）状态已变为<strong>黑色不可用</strong>。</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>可用率</td><td>{{availability_rate}}</td></tr>
+  <tr><td>缓存率</td><td>{{cache_rate}}</td></tr>
+  <tr><td>触发原因</td><td>{{status_reason}}</td></tr>
+  <tr><td>检测时间</td><td>{{changed_at}}</td></tr>
+</table>
+<p><a class="button" href="{{channel_status_url}}">查看渠道状态</a></p>
+<p class="muted"><a href="{{unsubscribe_url}}">退订分组不可用邮件通知</a></p>`),
+		},
+	},
+	NotificationEmailEventGroupWatchStatusGreen: {
+		notificationEmailDefaultLocale: {
+			Subject: "[{{site_name}}] Group recovered - {{group_name}}",
+			HTML: notificationEmailCard("#16a34a", "Group recovered", `
+<p>Hello {{recipient_name}},</p>
+<p>Your subscribed group <strong>{{group_name}}</strong> ({{platform}}) has recovered to <strong>available (green)</strong>.</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>Availability</td><td>{{availability_rate}}</td></tr>
+  <tr><td>Cache rate</td><td>{{cache_rate}}</td></tr>
+  <tr><td>Time</td><td>{{changed_at}}</td></tr>
+</table>
+<p><a class="button" href="{{channel_status_url}}">View channel status</a></p>
+<p class="muted"><a href="{{unsubscribe_url}}">Unsubscribe from group recovery alerts</a></p>`),
+		},
+		notificationEmailLocaleChinese: {
+			Subject: "[{{site_name}}] 分组已恢复可用 - {{group_name}}",
+			HTML: notificationEmailCard("#16a34a", "分组恢复可用通知", `
+<p>{{recipient_name}}，您好：</p>
+<p>您订阅的分组 <strong>{{group_name}}</strong>（{{platform}}）状态已恢复为<strong>绿色可用</strong>。</p>
+<table style="width:100%;border-collapse:collapse;">
+  <tr><td>可用率</td><td>{{availability_rate}}</td></tr>
+  <tr><td>缓存率</td><td>{{cache_rate}}</td></tr>
+  <tr><td>恢复时间</td><td>{{changed_at}}</td></tr>
+</table>
+<p><a class="button" href="{{channel_status_url}}">查看渠道状态</a></p>
+<p class="muted"><a href="{{unsubscribe_url}}">退订分组恢复邮件通知</a></p>`),
 		},
 	},
 }

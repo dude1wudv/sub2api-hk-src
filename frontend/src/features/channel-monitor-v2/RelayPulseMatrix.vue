@@ -59,6 +59,13 @@
             <div class="dimension-cell flex min-w-0 items-center gap-2" :title="rowLabel(entry.row)">
               <span :class="['status-dot', cellClass(entry.row.health, entry.row.metrics.request_count)]"></span>
               <strong class="dimension-name truncate text-xs font-semibold">{{ rowLabel(entry.row) }}</strong>
+              <GroupWatchBellButton
+                v-if="canWatch && entry.row.group_id && entry.row.group_id > 0"
+                :subscribed="watchedSet.has(entry.row.group_id)"
+                :busy="busySet.has(entry.row.group_id)"
+                :group-name="entry.row.group_name || rowLabel(entry.row)"
+                @toggle="emit('toggle-watch', entry.row.group_id)"
+              />
             </div>
             <strong class="summary-value text-xs font-medium tabular-nums">
               {{ successRate(entry.row.metrics) }}
@@ -181,6 +188,7 @@ import type {
 } from '@/api/channelMonitorV2'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/icons/Icon.vue'
+import GroupWatchBellButton from '@/components/monitor/GroupWatchBellButton.vue'
 import {
   formatLatencyPrivacy,
   formatMonitorMs,
@@ -211,9 +219,24 @@ const props = withDefaults(
     healthMode: HealthMode
     /** When false, RPM/TPM are omitted from tooltips (user scale privacy). */
     showThroughput?: boolean
+    canWatch?: boolean
+    watchedGroupIds?: number[]
+    watchBusyGroupIds?: number[]
   }>(),
-  { showThroughput: true },
+  {
+    showThroughput: true,
+    canWatch: false,
+    watchedGroupIds: () => [],
+    watchBusyGroupIds: () => [],
+  },
 )
+
+const emit = defineEmits<{
+  (e: 'toggle-watch', groupId: number): void
+}>()
+
+const watchedSet = computed(() => new Set(props.watchedGroupIds))
+const busySet = computed(() => new Set(props.watchBusyGroupIds))
 
 type AlignedSlot = { start: string; bucket?: MonitorMatrixBucket }
 

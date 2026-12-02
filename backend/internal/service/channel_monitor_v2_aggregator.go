@@ -66,6 +66,17 @@ type ChannelMonitorV2Aggregator struct {
 	unsub         func()
 	ctx           context.Context
 	cancel        context.CancelFunc
+	groupWatch    GroupMonitorWatchEvaluator
+}
+
+// SetGroupWatchEvaluator attaches the optional GroupWatch transition evaluator.
+func (s *ChannelMonitorV2Aggregator) SetGroupWatchEvaluator(e GroupMonitorWatchEvaluator) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.groupWatch = e
+	s.mu.Unlock()
 }
 
 func NewChannelMonitorV2Aggregator(repo ChannelMonitorV2Repository, db *sql.DB, settings channelMonitorRuntimeReader) *ChannelMonitorV2Aggregator {
@@ -259,6 +270,12 @@ func (s *ChannelMonitorV2Aggregator) runOnce() {
 	if err := s.repo.RecomputeRange(ctx, now.Add(-channelMonitorV2RecentOverlap), now); err != nil {
 		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] overlap aggregation failed: %v", err)
 		return
+	}
+	s.mu.Lock()
+	groupWatch := s.groupWatch
+	s.mu.Unlock()
+	if groupWatch != nil {
+		groupWatch.EvaluateMonitorTransitions(ctx, now)
 	}
 
 	// Phase 2: walk history backward at most one chunk per tick until retention max (90d).

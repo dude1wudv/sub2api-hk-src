@@ -743,6 +743,16 @@ type adminServiceImpl struct {
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
+	// 分组调价后通知订阅者；可为 nil
+	groupPriceChangeNotifier GroupPriceChangeNotifier
+}
+
+// SetGroupPriceChangeNotifier attaches the optional GroupWatch price-change notifier.
+func (s *adminServiceImpl) SetGroupPriceChangeNotifier(notifier GroupPriceChangeNotifier) {
+	if s == nil {
+		return
+	}
+	s.groupPriceChangeNotifier = notifier
 }
 
 // ChannelCacheInvalidator 失效渠道缓存。

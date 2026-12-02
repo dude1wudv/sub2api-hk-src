@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"net/http"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/notify"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	"github.com/Wei-Shaw/sub2api/internal/repository"
 	"github.com/Wei-Shaw/sub2api/internal/securityaudit"
@@ -47,6 +49,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		// Server layer ProviderSet
 		server.ProviderSet,
 
+		// Notification channels (kept outside internal/service to avoid import cycles)
+		provideUserBarkService,
+		providePushNotifier,
+
 		// Privacy client factory for OpenAI training opt-out
 		providePrivacyClientFactory,
 
@@ -63,6 +69,14 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		wire.Struct(new(Application), "Server", "PromptAudit", "PluginManager", "Cleanup"),
 	)
 	return nil, nil
+}
+
+func provideUserBarkService(db *sql.DB, encryptor service.SecretEncryptor) *notify.UserBarkService {
+	return notify.NewUserBarkService(db, notify.AdaptEncryptor(encryptor))
+}
+
+func providePushNotifier(barkSvc *notify.UserBarkService) service.PushNotifier {
+	return notify.NewPushAdapter(barkSvc)
 }
 
 func providePrivacyClientFactory() service.PrivacyClientFactory {
@@ -97,6 +111,9 @@ func provideCleanup(
 	opsIngressReject *service.OpsIngressRejectAggregator,
 	apiKeyService *service.APIKeyService,
 	authCacheInvalidationWorker *service.AuthCacheInvalidationWorker,
+	usageBalanceSettlementWorker *service.UsageBalanceSettlementWorker,
+	liveBalanceOutboxWorker *service.LiveBalanceAdjustmentOutboxWorker,
+	balancePreauthRecoveryWorker *service.BalancePreauthorizationRecoveryWorker,
 	schedulerSnapshot *service.SchedulerSnapshotService,
 	tokenRefresh *service.TokenRefreshService,
 	accountExpiry *service.AccountExpiryService,
@@ -195,6 +212,24 @@ func provideCleanup(
 			{"AuthCacheInvalidationWorker", func() error {
 				if authCacheInvalidationWorker != nil {
 					authCacheInvalidationWorker.Stop()
+				}
+				return nil
+			}},
+			{"UsageBalanceSettlementWorker", func() error {
+				if usageBalanceSettlementWorker != nil {
+					usageBalanceSettlementWorker.Stop()
+				}
+				return nil
+			}},
+			{"LiveBalanceAdjustmentOutboxWorker", func() error {
+				if liveBalanceOutboxWorker != nil {
+					liveBalanceOutboxWorker.Stop()
+				}
+				return nil
+			}},
+			{"BalancePreauthorizationRecoveryWorker", func() error {
+				if balancePreauthRecoveryWorker != nil {
+					balancePreauthRecoveryWorker.Stop()
 				}
 				return nil
 			}},

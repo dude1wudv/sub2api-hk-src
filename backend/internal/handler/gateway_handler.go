@@ -56,6 +56,14 @@ type GatewayHandler struct {
 	cfg                        *config.Config
 	settingService             *service.SettingService
 	modelMetadataCatalog       *service.ModelMetadataCatalog
+	balancePreauthorizer       *service.BalancePreauthorizationService
+}
+
+// SetBalancePreauthorizer attaches the optional balance preauthorization service.
+func (h *GatewayHandler) SetBalancePreauthorizer(p *service.BalancePreauthorizationService) {
+	if h != nil {
+		h.balancePreauthorizer = p
+	}
 }
 
 // NewGatewayHandler creates a new GatewayHandler
@@ -296,6 +304,17 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		return
 	}
 	defer func() { inflightRelease() }()
+	preauthRelease, err := preauthorizeTextGatewayForGin(c, h.balancePreauthorizer, h.gatewayService, apiKey, subscription, body, reqModel, timezone.Now(), "", reqLog)
+	if err != nil {
+		reqLog.Info("gateway.balance_preauthorization_rejected", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.handleStreamingAwareError(c, status, code, message, streamStarted)
+		return
+	}
+	defer func() { preauthRelease() }()
 
 	// 设置请求所属分组 ID（用于渠道级功能判断，如 WebSearch 模拟）
 	parsedReq.GroupID = apiKey.GroupID
@@ -2245,6 +2264,13 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 		}
 		return http.StatusServiceUnavailable, "billing_service_error", msg, 0
 	}
+	if errors.Is(err, service.ErrBalanceWithholdingFailed) {
+		msg := pkgerrors.Message(err)
+		if msg == "" {
+			msg = "Insufficient balance, withholding failed"
+		}
+		return http.StatusForbidden, "insufficient_balance", msg, 0
+	}
 	if errors.Is(err, service.ErrAPIKeyRateLimit5hExceeded) {
 		msg := pkgerrors.Message(err)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
@@ -2311,7 +2337,7 @@ func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task serv
 	if task == nil {
 		return
 	}
-	if service.CharityAdmissionFromContext(parent) != nil {
+	if _, hasPreauth := service.BalancePreauthorizationGuardFromContext(parent); hasPreauth || service.CharityAdmissionFromContext(parent) != nil {
 		h.submitMandatoryUsageRecordTask(parent, task)
 		return
 	}

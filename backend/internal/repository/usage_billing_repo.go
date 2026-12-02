@@ -5,18 +5,41 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/lib/pq"
 )
 
+const usageBillingMergeFallbackLogInterval = time.Minute
+
 type usageBillingRepository struct {
-	db *sql.DB
+	db                     *sql.DB
+	mergeBalanceSettlement bool
+	lastMergeFallbackLog   atomic.Int64
 }
 
 func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) service.UsageBillingBatchRepository {
-	return &usageBillingRepository{db: sqlDB}
+	return newUsageBillingRepository(sqlDB, nil)
+}
+
+func ProvideUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB, cfg *config.Config) service.UsageBillingBatchRepository {
+	return newUsageBillingRepository(sqlDB, cfg)
+}
+
+func newUsageBillingRepository(sqlDB *sql.DB, cfg *config.Config) service.UsageBillingBatchRepository {
+	mergeBalanceSettlement := false
+	if cfg != nil {
+		mergeBalanceSettlement = cfg.Billing.BalanceMergeSettlementEnabled
+	}
+	return &usageBillingRepository{
+		db:                     sqlDB,
+		mergeBalanceSettlement: mergeBalanceSettlement,
+	}
 }
 
 func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBillingCommand) (_ *service.UsageBillingApplyResult, err error) {
@@ -47,7 +70,15 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 		return nil, err
 	}
 	if !applied {
-		return &service.UsageBillingApplyResult{Applied: false}, nil
+		result := &service.UsageBillingApplyResult{Applied: false}
+		if cmd.BalancePreauthorized {
+			pending, pendingErr := r.isBalanceFinalizationPendingTx(ctx, tx, cmd.RequestID, cmd.APIKeyID)
+			if pendingErr != nil {
+				return nil, pendingErr
+			}
+			result.BalanceFinalizationPending = pending
+		}
+		return result, nil
 	}
 
 	result := &service.UsageBillingApplyResult{Applied: true}
@@ -178,13 +209,25 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		}
 	}
 
-	if cmd.BalanceCost > 0 {
-		newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
-		if err != nil {
+	if cmd.BalancePreauthorized {
+		if err := beginUsageBillingBalanceFinalization(ctx, tx, cmd); err != nil {
 			return err
 		}
-		result.NewBalance = &newBalance
-		result.BalanceOverdrafted = !sufficient
+		result.BalanceFinalizationPending = true
+	} else if cmd.BalanceCost > 0 {
+		if r.balanceMergeSettlementActive() {
+			if err := enqueueUsageBillingBalance(ctx, tx, cmd); err != nil {
+				return err
+			}
+			result.BalanceSettlementDeferred = true
+		} else {
+			newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
+			if err != nil {
+				return err
+			}
+			result.NewBalance = &newBalance
+			result.BalanceOverdrafted = !sufficient
+		}
 	}
 
 	// Key 已不存在时跳过其自身的额度/限速计数，其余结算项不受影响。
@@ -217,6 +260,111 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		}
 	}
 
+	return nil
+}
+
+func beginUsageBillingBalanceFinalization(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
+	result, err := tx.ExecContext(ctx, `
+		UPDATE billing_balance_settlements
+		SET status = $5,
+			amount_usd = CASE WHEN status = $5 THEN amount_usd ELSE $3 END,
+			request_fingerprint = CASE WHEN status = $5 THEN request_fingerprint ELSE $4 END,
+			updated_at = CASE WHEN status = $5 THEN updated_at ELSE NOW() END
+		WHERE request_id = $1
+			AND api_key_id = $2
+			AND (
+				status = $6
+				OR (status = $5 AND amount_usd = $3 AND request_fingerprint = $4)
+			)
+	`, cmd.RequestID, cmd.APIKeyID, cmd.BalanceCost, cmd.RequestFingerprint,
+		service.BalanceSettlementFinalizationPending,
+		service.BalanceSettlementAuthorized,
+	)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return service.ErrUsageBillingRequestConflict
+	}
+	return nil
+}
+
+func (r *usageBillingRepository) isBalanceFinalizationPendingTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	requestID string,
+	apiKeyID int64,
+) (bool, error) {
+	var status int16
+	err := tx.QueryRowContext(ctx, `
+		SELECT status
+		FROM billing_balance_settlements
+		WHERE request_id = $1 AND api_key_id = $2
+	`, requestID, apiKeyID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return status == service.BalanceSettlementFinalizationPending, nil
+}
+
+func (r *usageBillingRepository) balanceMergeSettlementActive() bool {
+	if r == nil || !r.mergeBalanceSettlement {
+		return false
+	}
+	if !service.UsageBalanceSettlementConsumerRunning() {
+		now := time.Now().UnixNano()
+		prev := r.lastMergeFallbackLog.Load()
+		if now-prev >= int64(usageBillingMergeFallbackLogInterval) &&
+			r.lastMergeFallbackLog.CompareAndSwap(prev, now) {
+			logger.LegacyPrintf("repository.usage_billing",
+				"ALERT: billing.balance_merge_settlement_enabled=true but no balance settlement consumer is running; falling back to synchronous balance deduction")
+		}
+		return false
+	}
+	if service.UsageBalanceSettlementBacklogFallbackActive() {
+		service.RecordUsageBalanceSettlementFallbackCharge()
+		return false
+	}
+	return true
+}
+
+func enqueueUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
+	var status int16
+	err := tx.QueryRowContext(ctx, `
+		INSERT INTO billing_balance_settlements (
+			request_id,
+			api_key_id,
+			request_fingerprint,
+			user_id,
+			amount_usd,
+			status
+		)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (request_id, api_key_id) DO NOTHING
+		RETURNING status
+	`, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, cmd.UserID, cmd.BalanceCost,
+		service.BalanceSettlementPending,
+	).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return service.ErrUsageBillingRequestConflict
+	}
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
+			return service.ErrUserNotFound
+		}
+		return err
+	}
+	if status != service.BalanceSettlementPending {
+		return service.ErrUsageBillingRequestConflict
+	}
 	return nil
 }
 
@@ -338,6 +486,11 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 {
 		return &service.BatchImageBalanceHoldResult{}, nil
+	}
+	if strings.TrimSpace(cmd.PreauthRequestID) != "" {
+		if err := advanceDirectPGHoldToFinalizationPending(ctx, tx, cmd.PreauthRequestID, cmd.APIKeyID, cmd.HoldAmount); err != nil {
+			return nil, err
+		}
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `

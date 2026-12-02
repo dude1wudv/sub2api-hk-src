@@ -52,6 +52,14 @@ type OpenAIGatewayHandler struct {
 	maxAccountSwitches         int
 	cfg                        *config.Config
 	settingService             *service.SettingService
+	balancePreauthorizer       *service.BalancePreauthorizationService
+}
+
+// SetBalancePreauthorizer attaches the optional balance preauthorization service.
+func (h *OpenAIGatewayHandler) SetBalancePreauthorizer(p *service.BalancePreauthorizationService) {
+	if h != nil {
+		h.balancePreauthorizer = p
+	}
 }
 
 type openAIWSTurnChannelMappingSnapshot struct {
@@ -275,6 +283,7 @@ func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecord
 	done := func() {}
 	if parent != nil {
 		done = service.InflightReservationFromContext(parent).Acquire()
+		task, _ = transferBalancePreauthorizationUsageTask(parent, task)
 	}
 	requestContext := usageRecordContext(parent, context.Background())
 	return func(ctx context.Context) {
@@ -725,6 +734,17 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 	defer func() { inflightRelease() }()
+	preauthRelease, err := preauthorizeTextGatewayForGin(c, h.balancePreauthorizer, h.gatewayService, apiKey, subscription, body, reqModel, time.Now(), gjson.GetBytes(body, "service_tier").String(), reqLog)
+	if err != nil {
+		reqLog.Info("openai.balance_preauthorization_rejected", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.handleStreamingAwareError(c, status, code, message, streamStarted)
+		return
+	}
+	defer func() { preauthRelease() }()
 
 	// Generate session hash. Multi-protocol API-key clients such as Magpie often
 	// resend the full conversation without a stable session header or
@@ -1426,6 +1446,16 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		return
 	}
 	defer inflightDone()
+	preauthDone, preauthErr := preauthorizeTextGatewayForGin(c, h.balancePreauthorizer, h.gatewayService, apiKey, subscription, body, reqModel, time.Now(), gjson.GetBytes(body, "service_tier").String(), reqLog)
+	if preauthErr != nil {
+		status, code, message, retryAfter := billingErrorDetails(preauthErr)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.anthropicStreamingAwareError(c, status, code, message, streamStarted)
+		return
+	}
+	defer preauthDone()
 
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, body)
 	promptCacheKey := h.gatewayService.ExtractSessionID(c, body)
@@ -3752,7 +3782,7 @@ func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, tas
 	if task == nil {
 		return
 	}
-	if service.CharityAdmissionFromContext(parent) != nil {
+	if _, hasPreauth := service.BalancePreauthorizationGuardFromContext(parent); hasPreauth || service.CharityAdmissionFromContext(parent) != nil {
 		h.submitMandatoryUsageRecordTask(parent, task)
 		return
 	}

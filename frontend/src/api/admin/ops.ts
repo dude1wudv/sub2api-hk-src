@@ -1321,6 +1321,53 @@ async function updateMetricThresholds(thresholds: OpsMetricThresholds): Promise<
   await apiClient.put('/admin/ops/settings/metric-thresholds', thresholds)
 }
 
+export interface OpsUsageBalanceSettlementHealth {
+  merge_enabled: boolean
+  consumer_running: boolean
+  pending: number
+  pending_capped?: boolean
+  oldest_age_ms: number
+  max_backlog: number
+  max_age_seconds: number
+  fallback_active: boolean
+  fallback_since?: string | null
+  fallback_transitions: number
+  fallback_charges: number
+  last_sample_at?: string | null
+  flushes: number
+  events: number
+  failures: number
+  sample_failures: number
+  observer_dropped: number
+  stats_error?: string
+}
+
+export interface OpsLiveBalanceOutboxHealth {
+  running: boolean
+  processed: number
+  retries: number
+  failures: number
+  conflicts: number
+  healed: number
+  heal_failures: number
+  abandoned: number
+  cleaned: number
+  pending: number
+  delivered: number
+  oldest_lag: number
+  max_attempts: number
+  last_error?: string
+  stats_error?: string
+  balance_settlement?: OpsUsageBalanceSettlementHealth | null
+}
+
+async function getLiveBalanceOutboxHealth(options?: OpsRequestOptions): Promise<OpsLiveBalanceOutboxHealth> {
+  const { data } = await apiClient.get<OpsLiveBalanceOutboxHealth>('/admin/ops/live-balance-outbox/health', {
+    signal: options?.signal,
+  })
+  return data
+}
+
 export const opsAPI = {
   getDashboardSnapshotV2,
   getDashboardOverview,
@@ -1371,7 +1418,8 @@ export const opsAPI = {
   updateMetricThresholds,
   listSystemLogs,
   cleanupSystemLogs,
-  getSystemLogSinkHealth
+  getSystemLogSinkHealth,
+  getLiveBalanceOutboxHealth
 }
 
 export default opsAPI

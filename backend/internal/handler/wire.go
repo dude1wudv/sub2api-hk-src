@@ -115,6 +115,7 @@ func ProvideGatewayHandler(
 	coordinator *securityaudit.Coordinator,
 	geminiCachedContentService *service.GeminiCachedContentService,
 	modelMetadataCatalog *service.ModelMetadataCatalog,
+	balancePreauth *service.BalancePreauthorizationService,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
@@ -122,6 +123,7 @@ func ProvideGatewayHandler(
 	h.securityAuditCoordinator = coordinator
 	h.geminiCachedContentService = geminiCachedContentService
 	h.modelMetadataCatalog = modelMetadataCatalog
+	h.SetBalancePreauthorizer(balancePreauth)
 	return h
 }
 
@@ -139,6 +141,7 @@ func ProvideOpenAIGatewayHandler(
 	cfg *config.Config,
 	coordinator *securityaudit.Coordinator,
 	compositeResolver *service.CompositeRouteResolver,
+	balancePreauth *service.BalancePreauthorizationService,
 ) *OpenAIGatewayHandler {
 	gatewayService.SetPluginManager(pluginManager)
 	h := NewOpenAIGatewayHandler(gatewayService, concurrencyService, billingCacheService, apiKeyService,
@@ -147,6 +150,7 @@ func ProvideOpenAIGatewayHandler(
 	h.settingService = gatewayService.SettingService()
 	h.securityAuditCoordinator = coordinator
 	h.grokMediaEligibilityProber = grokQuotaService
+	h.SetBalancePreauthorizer(balancePreauth)
 	return h
 }
 
@@ -182,9 +186,16 @@ func ProvideAdminSettingHandler(settingService *service.SettingService, emailSer
 	return h
 }
 
-func ProvideAPIKeyHandler(apiKeyService *service.APIKeyService, downstreamService *service.DownstreamPortalService) *APIKeyHandler {
+func ProvideAPIKeyHandler(
+	apiKeyService *service.APIKeyService,
+	downstreamService *service.DownstreamPortalService,
+	personalKeyService *service.UserPersonalAPIKeyService,
+	totpService *service.TotpService,
+	userService *service.UserService,
+) *APIKeyHandler {
 	h := NewAPIKeyHandler(apiKeyService)
 	h.SetDownstreamPortalService(downstreamService)
+	h.SetPersonalAPIKeyDeps(personalKeyService, totpService, userService)
 	return h
 }
 
@@ -205,6 +216,7 @@ func ProvideUsageHandler(
 func ProvideHandlers(
 	authHandler *AuthHandler,
 	userHandler *UserHandler,
+	barkHandler *UserBarkHandler,
 	mcpOAuthHandler *MCPOAuthHandler,
 	apiKeyHandler *APIKeyHandler,
 	usageHandler *UsageHandler,
@@ -213,6 +225,8 @@ func ProvideHandlers(
 	announcementHandler *AnnouncementHandler,
 	channelMonitorUserHandler *ChannelMonitorUserHandler,
 	channelMonitorV2Handler *ChannelMonitorV2Handler,
+	vendorStatusHandler *VendorStatusHandler,
+	groupWatchHandler *GroupWatchHandler,
 	adminHandlers *AdminHandlers,
 	gatewayHandler *GatewayHandler,
 	openaiGatewayHandler *OpenAIGatewayHandler,
@@ -240,6 +254,7 @@ func ProvideHandlers(
 	return &Handlers{
 		Auth:             authHandler,
 		User:             userHandler,
+		Bark:             barkHandler,
 		MCPOAuth:         mcpOAuthHandler,
 		APIKey:           apiKeyHandler,
 		Usage:            usageHandler,
@@ -248,6 +263,8 @@ func ProvideHandlers(
 		Announcement:     announcementHandler,
 		ChannelMonitor:   channelMonitorUserHandler,
 		ChannelMonitorV2: channelMonitorV2Handler,
+		VendorStatus:     vendorStatusHandler,
+		GroupWatch:       groupWatchHandler,
 		Admin:            adminHandlers,
 		Gateway:          gatewayHandler,
 		OpenAIGateway:    openaiGatewayHandler,
@@ -271,6 +288,7 @@ var ProviderSet = wire.NewSet(
 	// Top-level handlers
 	NewAuthHandler,
 	NewUserHandler,
+	NewUserBarkHandler,
 	NewMCPOAuthHandler,
 	ProvideAPIKeyHandler,
 	ProvideUsageHandler,
@@ -280,6 +298,8 @@ var ProviderSet = wire.NewSet(
 	NewAnnouncementHandler,
 	NewChannelMonitorUserHandler,
 	NewChannelMonitorV2Handler,
+	NewVendorStatusHandler,
+	NewGroupWatchHandler,
 	ProvideGatewayHandler,
 	ProvideOpenAIGatewayHandler,
 	NewTotpHandler,

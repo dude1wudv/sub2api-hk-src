@@ -65,6 +65,10 @@ const (
 	FieldTotalRecharged = "total_recharged"
 	// FieldRpmLimit holds the string denoting the rpm_limit field in the database.
 	FieldRpmLimit = "rpm_limit"
+	// FieldBarkDeviceKeyEncrypted holds the string denoting the bark_device_key_encrypted field in the database.
+	FieldBarkDeviceKeyEncrypted = "bark_device_key_encrypted"
+	// FieldBarkNotifyEnabled holds the string denoting the bark_notify_enabled field in the database.
+	FieldBarkNotifyEnabled = "bark_notify_enabled"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -329,6 +333,8 @@ var Columns = []string{
 	FieldBalanceNotifyExtraEmails,
 	FieldTotalRecharged,
 	FieldRpmLimit,
+	FieldBarkDeviceKeyEncrypted,
+	FieldBarkNotifyEnabled,
 }
 
 var (
@@ -403,6 +409,10 @@ var (
 	DefaultTotalRecharged float64
 	// DefaultRpmLimit holds the default value on creation for the "rpm_limit" field.
 	DefaultRpmLimit int
+	// DefaultBarkDeviceKeyEncrypted holds the default value on creation for the "bark_device_key_encrypted" field.
+	DefaultBarkDeviceKeyEncrypted string
+	// DefaultBarkNotifyEnabled holds the default value on creation for the "bark_notify_enabled" field.
+	DefaultBarkNotifyEnabled bool
 )
 
 // OrderOption defines the ordering options for the User queries.
@@ -536,6 +546,16 @@ func ByTotalRecharged(opts ...sql.OrderTermOption) OrderOption {
 // ByRpmLimit orders the results by the rpm_limit field.
 func ByRpmLimit(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRpmLimit, opts...).ToFunc()
+}
+
+// ByBarkDeviceKeyEncrypted orders the results by the bark_device_key_encrypted field.
+func ByBarkDeviceKeyEncrypted(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBarkDeviceKeyEncrypted, opts...).ToFunc()
+}
+
+// ByBarkNotifyEnabled orders the results by the bark_notify_enabled field.
+func ByBarkNotifyEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBarkNotifyEnabled, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

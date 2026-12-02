@@ -8,12 +8,23 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
 
 var ErrUsageBillingRequestIDRequired = errors.New("usage billing request_id is required")
 var ErrUsageBillingRequestConflict = errors.New("usage billing request fingerprint conflict")
+
+const (
+	BalanceSettlementPrepared int16 = iota
+	BalanceSettlementAuthorized
+	BalanceSettlementFinalizationPending
+	BalanceSettlementPending
+	BalanceSettlementApplied
+	BalanceSettlementRefunded
+	BalanceSettlementTerminal
+)
 
 // UsageBillingCommand describes one billable request that must be applied at most once.
 type UsageBillingCommand struct {
@@ -37,11 +48,12 @@ type UsageBillingCommand struct {
 	ImageCount          int
 	MediaType           string
 
-	BalanceCost         float64
-	SubscriptionCost    float64
-	APIKeyQuotaCost     float64
-	APIKeyRateLimitCost float64
-	AccountQuotaCost    float64
+	BalanceCost          float64
+	BalancePreauthorized bool
+	SubscriptionCost     float64
+	APIKeyQuotaCost      float64
+	APIKeyRateLimitCost  float64
+	AccountQuotaCost     float64
 
 	// AccountQuotaHasDailyLimit / AccountQuotaHasWeeklyLimit 记录构造命令时账号是否设置了日/周上限，
 	// 只用于选择账号配额累加语句，不参与幂等指纹；实际累加哪些维度以数据库中的账号配置为准。
@@ -183,11 +195,35 @@ type AccountQuotaState struct {
 }
 
 type UsageBillingApplyResult struct {
-	Applied              bool
-	APIKeyQuotaExhausted bool
-	NewBalance           *float64           // post-deduction balance (nil = no balance deduction)
-	BalanceOverdrafted   bool               // true when the sufficient-balance guard missed and debt was still recorded
-	QuotaState           *AccountQuotaState // post-increment quota state (nil = no quota increment)
+	Applied                    bool
+	BalanceFinalizationPending bool
+	BalanceSettlementDeferred  bool
+	APIKeyQuotaExhausted       bool
+	NewBalance                 *float64           // post-deduction balance (nil = no balance deduction)
+	BalanceOverdrafted         bool               // true when the sufficient-balance guard missed and debt was still recorded
+	QuotaState                 *AccountQuotaState // post-increment quota state (nil = no quota increment)
+}
+
+type BalancePreauthorizationCommand struct {
+	RequestID                string
+	APIKeyID                 int64
+	UserID                   int64
+	AuthorizationFingerprint string
+	HoldAmount               float64
+	ExpiresAt                time.Time
+}
+
+type BalancePreauthorizationRecord struct {
+	RequestID                string
+	APIKeyID                 int64
+	UserID                   int64
+	RequestFingerprint       string
+	AuthorizationFingerprint string
+	HoldAmount               float64
+	Amount                   float64
+	Status                   int16
+	ExpiresAt                time.Time
+	UpdatedAt                time.Time
 }
 
 // BatchImageBalanceHoldCommand describes an idempotent balance hold operation.
@@ -200,6 +236,7 @@ type BatchImageBalanceHoldCommand struct {
 	BatchID            string
 	HoldAmount         float64
 	ActualAmount       float64
+	PreauthRequestID   string
 }
 
 func (c *BatchImageBalanceHoldCommand) Normalize() {
@@ -243,6 +280,26 @@ type UsageBillingRepository interface {
 	ReserveBatchImageBalance(ctx context.Context, cmd *BatchImageBalanceHoldCommand) (*BatchImageBalanceHoldResult, error)
 	CaptureBatchImageBalance(ctx context.Context, cmd *BatchImageBalanceHoldCommand) (*BatchImageBalanceHoldResult, error)
 	ReleaseBatchImageBalance(ctx context.Context, cmd *BatchImageBalanceHoldCommand) (*BatchImageBalanceHoldResult, error)
+}
+
+// UsageBalanceSettlementResult describes one user-level database update after
+// multiple immutable request charges have been coalesced.
+type UsageBalanceSettlementResult struct {
+	UserID              int64
+	EventCount          int
+	Amount              float64
+	NewBalance          float64
+	NotifyEnabled       bool
+	NotifyThreshold     *float64
+	NotifyThresholdType string
+	TotalRecharged      float64
+	BarkNotifyEnabled   bool
+}
+
+// UsageBalanceSettlementRepository is the durable consumer side of balance billing.
+type UsageBalanceSettlementRepository interface {
+	FlushPendingBalanceSettlements(ctx context.Context, limit int) ([]UsageBalanceSettlementResult, error)
+	DeleteAppliedBalanceSettlements(ctx context.Context, before time.Time, limit int) (int64, error)
 }
 
 // UsageBillingBatchOutcome 是合并结算中单条命令的结果：Err 非空时 Result 为 nil。

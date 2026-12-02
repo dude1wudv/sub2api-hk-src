@@ -73,6 +73,9 @@ type Handlers struct {
 	Chat             *ChatHandler
 	Charity          *CharityHandler
 	Downstream       *DownstreamHandler
+	Bark             *UserBarkHandler
+	VendorStatus     *VendorStatusHandler
+	GroupWatch       *GroupWatchHandler
 }
 
 // BuildInfo contains build-time information
