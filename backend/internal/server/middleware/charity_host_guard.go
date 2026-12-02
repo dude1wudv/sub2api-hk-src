@@ -241,14 +241,6 @@ func checkCharityAPIKeyAdmission(
 }
 
 func abortCharityError(c *gin.Context, err error, googleStyle bool) {
-	if errors.Is(err, errCharityContextLimit) {
-		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": gin.H{
-			"type":    "invalid_request_error",
-			"code":    "context_length_exceeded",
-			"message": infraerrors.Message(err),
-		}})
-		return
-	}
 	if errors.Is(err, errCharityResponsesOnly) || errors.Is(err, errCharityInvalidResponses) {
 		writeGatewayInvalidRequest(c, http.StatusBadRequest, infraerrors.Message(err))
 		c.Abort()

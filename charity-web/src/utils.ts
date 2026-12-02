@@ -68,16 +68,13 @@ export function buildIntegrationSnippet(
         return [
           `export CHARITY_API_KEY=${shellQuote(key)}`,
           `codex --model ${shellQuote(model)} \\`,
-          `  -c 'model_context_window=272000' \\`,
-          `  -c 'model_auto_compact_token_limit=240000' \\`,
           `  -c 'model_provider="charity"' \\`,
           `  -c 'model_providers.charity.name="Charity API"' \\`,
           `  -c ${shellQuote(`model_providers.charity.base_url=${JSON.stringify(`${base}/v1`)}`)} \\`,
           `  -c 'model_providers.charity.env_key="CHARITY_API_KEY"' \\`,
           `  -c 'model_providers.charity.wire_api="responses"' \\`,
           `  -c 'model_providers.charity.requires_openai_auth=false' \\`,
-          `  -c 'model_providers.charity.supports_websockets=false' \\`,
-          `  -c 'model_providers.charity.capabilities.remote_compaction="v2"'`
+          `  -c 'model_providers.charity.supports_websockets=false'`
         ].join('\n')
       }
       return [
