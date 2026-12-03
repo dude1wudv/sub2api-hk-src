@@ -168,12 +168,13 @@ class ChatReleaseTests(unittest.TestCase):
 
             row = {'id': 1, 'created_at': '2026-11-14T00:00:00+00:00', 'actual_cost': 0.5, 'old_nullable': None}
             baseline = fingerprint(row)
-            null_snapshots = {'chat_auxiliary_usage': None, 'downstream_rate_multiplier': None, 'downstream_cost': None}
+            null_snapshots = {'chat_auxiliary_usage': None, 'downstream_rate_multiplier': None, 'downstream_cost': None, 'team_id': None}
             self.assertEqual(baseline, fingerprint({**row, **null_snapshots}))
             for changed in ({**row, 'actual_cost': 0.6},
                             {**row, 'chat_auxiliary_usage': {'kind': 'tts'}},
                             {**row, 'downstream_rate_multiplier': 1.25},
                             {**row, 'downstream_cost': 0},
+                            {**row, 'team_id': 1},
                             {**row, 'unexpected_column': None},
                             {key: value for key, value in row.items() if key != 'old_nullable'}):
                 self.assertNotEqual(baseline, fingerprint(changed))

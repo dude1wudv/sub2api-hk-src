@@ -71,6 +71,7 @@ func preauthorizeTextGatewayRequest(
 		RequestID:                 reqID,
 		APIKeyID:                  apiKey.ID,
 		UserID:                    userID,
+		TeamID:                    apiKey.TeamID,
 		AuthorizationFingerprint:  payloadHash,
 		BillingType:               billingType,
 		BillableInputBytes:        len(body),

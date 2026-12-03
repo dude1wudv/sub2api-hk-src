@@ -78,17 +78,25 @@ func reserveInflightBalanceCtx(
 	if billing == nil || estimator == nil || apiKey == nil || apiKey.User == nil || !billing.InflightReservationEnabled() || service.CharityAdmittedKey(ctx, apiKey) {
 		return ctx, inflightNoop, nil
 	}
-	if apiKey.Group != nil && apiKey.Group.IsSubscriptionType() && subscription != nil {
-		return ctx, inflightNoop, nil
+	if apiKey.Group != nil && apiKey.Group.IsSubscriptionType() {
+		if apiKey.TeamID != nil {
+			return ctx, inflightNoop, service.ErrTeamSubscriptionDenied
+		}
+		if subscription != nil {
+			return ctx, inflightNoop, nil
+		}
 	}
 	estimate, priced := estimator.EstimateInflightReservation(ctx, apiKey, req)
 	if !priced && billing.InflightReservationFailClosedOnUnpriced() {
+		if apiKey.TeamID != nil {
+			return ctx, inflightNoop, service.ErrInsufficientTeamBalance
+		}
 		return ctx, inflightNoop, service.ErrInsufficientBalance
 	}
 	if estimate <= 0 {
 		return ctx, inflightNoop, nil
 	}
-	res, err := billing.ReserveInflight(ctx, apiKey.User, apiKey.Group, subscription, estimate)
+	res, err := billing.ReserveAPIKeyInflight(ctx, apiKey, subscription, estimate)
 	if err != nil {
 		return ctx, inflightNoop, err
 	}

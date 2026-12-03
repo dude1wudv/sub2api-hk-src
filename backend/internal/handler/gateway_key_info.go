@@ -57,6 +57,7 @@ type keyInfoGroupRef struct {
 }
 
 type keyInfoResponse struct {
+	Team             *teamKeyView      `json:"team,omitempty"`
 	Object           string            `json:"object"`
 	SchemaVersion    int               `json:"schema_version"`
 	ID               int64             `json:"id"`
@@ -85,6 +86,7 @@ func (h *GatewayHandler) KeyInfo(c *gin.Context) {
 	}
 	now := timezone.Now()
 	resp := keyInfoResponse{
+		Team:             teamKeyMetadata(apiKey),
 		Object:           "sub2api.key",
 		SchemaVersion:    keyInfoSchemaVersion,
 		ID:               apiKey.ID,
@@ -228,6 +230,7 @@ type keyInfoGroup struct {
 }
 
 type keyInfoGroupsResponse struct {
+	Team          *teamKeyView   `json:"team,omitempty"`
 	Object        string         `json:"object"`
 	SchemaVersion int            `json:"schema_version"`
 	Groups        []keyInfoGroup `json:"groups"`
@@ -249,10 +252,14 @@ func (h *GatewayHandler) KeyGroups(c *gin.Context) {
 	ctx := c.Request.Context()
 	readCtx, cancel := context.WithTimeout(ctx, keyInfoQueryBudget)
 	defer cancel()
-	available, err := h.keyInfoAvailableGroups(readCtx, apiKey.UserID)
-	if err != nil {
-		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Group information is temporarily unavailable")
-		return
+	var available []service.Group
+	if apiKey.TeamID == nil {
+		var err error
+		available, err = h.keyInfoAvailableGroups(readCtx, apiKey.UserID)
+		if err != nil {
+			h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Group information is temporarily unavailable")
+			return
+		}
 	}
 
 	bound := make(map[int64]int)
@@ -284,6 +291,7 @@ func (h *GatewayHandler) KeyGroups(c *gin.Context) {
 
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, keyInfoGroupsResponse{
+		Team:          teamKeyMetadata(apiKey),
 		Object:        "sub2api.key_groups",
 		SchemaVersion: keyInfoSchemaVersion,
 		Groups:        out,
@@ -294,7 +302,10 @@ func (h *GatewayHandler) KeyGroups(c *gin.Context) {
 
 func (h *GatewayHandler) buildKeyInfoGroup(ctx context.Context, apiKey *service.APIKey, g *service.Group, bound, primary bool, now time.Time) keyInfoGroup {
 	baseRate := g.RateMultiplier
-	resolved := h.resolveKeyInfoGroupRate(ctx, apiKey.UserID, g)
+	resolved := baseRate
+	if apiKey.TeamID == nil {
+		resolved = h.resolveKeyInfoGroupRate(ctx, apiKey.UserID, g)
+	}
 	peak := g.PeakMultiplierAt(now)
 	item := keyInfoGroup{
 		ID:                      g.ID,
@@ -447,6 +458,7 @@ type keyUsageBlock struct {
 }
 
 type keyUsageResponse struct {
+	Team          *teamKeyView                       `json:"team,omitempty"`
 	Object        string                             `json:"object"`
 	SchemaVersion int                                `json:"schema_version"`
 	Timezone      string                             `json:"timezone"`
@@ -507,7 +519,7 @@ func (h *GatewayHandler) KeyUsage(c *gin.Context) {
 
 	statsCtx, cancel := context.WithTimeout(c.Request.Context(), keyInfoQueryBudget*2)
 	defer cancel()
-	resp := keyUsageResponse{Object: "sub2api.key_usage", SchemaVersion: keyInfoSchemaVersion, Timezone: loc.String(), ObservedAt: now.UTC()}
+	resp := keyUsageResponse{Team: teamKeyMetadata(apiKey), Object: "sub2api.key_usage", SchemaVersion: keyInfoSchemaVersion, Timezone: loc.String(), ObservedAt: now.UTC()}
 	partial := make([]string, 0, 3)
 
 	block := func(label string, start, endExclusive time.Time) (keyUsageBlock, bool) {

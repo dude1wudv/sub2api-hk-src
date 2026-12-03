@@ -60,6 +60,9 @@ func trackUsageInflight(c *gin.Context) func() {
 	if accountID, ok := c.Request.Context().Value(ctxkey.AccountID).(int64); ok {
 		snap.AccountID = accountID
 	}
+	if key, ok := GetAPIKeyFromContext(c); ok && key != nil && key.TeamID != nil {
+		snap.TeamID = *key.TeamID
+	}
 	snap.ReservedAmount = service.InflightReservationFromContext(c.Request.Context()).Amount()
 	fillUsageInflightDisplay(c, &snap)
 

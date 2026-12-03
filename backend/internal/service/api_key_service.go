@@ -322,6 +322,8 @@ type RateLimitCacheInvalidator interface {
 }
 
 type APIKeyService struct {
+	teamRepo                  TeamRepository
+	teamSettings              *SettingService
 	apiKeyRepo                APIKeyRepository
 	userRepo                  UserRepository
 	groupRepo                 GroupRepository
@@ -838,7 +840,7 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	}
 
 	// 验证所有权
-	if apiKey.UserID != userID {
+	if apiKey.UserID != userID || apiKey.TeamID != nil {
 		return nil, ErrInsufficientPerms
 	}
 

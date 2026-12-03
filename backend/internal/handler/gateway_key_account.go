@@ -41,6 +41,7 @@ type keyAccountUsageBlock struct {
 }
 
 type keyAccountResponse struct {
+	Team          *teamKeyView              `json:"team,omitempty"`
 	Object        string                    `json:"object"`
 	SchemaVersion int                       `json:"schema_version"`
 	Timezone      string                    `json:"timezone"`
@@ -86,6 +87,28 @@ func (h *GatewayHandler) KeyAccount(c *gin.Context) {
 		SchemaVersion: keyAccountSchemaVersion,
 		Timezone:      loc.String(),
 		ObservedAt:    now.UTC(),
+	}
+	if apiKey.TeamID != nil {
+		resp.Team = teamKeyMetadata(apiKey)
+		if wallet, err := h.apiKeyService.GetTeamWallet(ctx, *apiKey.TeamID); err == nil && wallet != nil {
+			resp.Balance = &keyAccountBalance{Wallet: wallet.Balance, Frozen: wallet.Frozen, Unit: keyAccountUnit}
+		} else {
+			resp.Partial = append(resp.Partial, "balance")
+		}
+		if summary, err := h.apiKeyService.GetTeamDayUsageSummary(ctx, *apiKey.TeamID, now); err == nil && summary != nil {
+			resp.Today = &keyAccountUsageBlock{Label: "today", Start: summary.Date, End: summary.Date,
+				KeyAccountDayUsage: service.KeyAccountDayUsage{
+					Requests: summary.Requests, InputTokens: summary.InputTokens, OutputTokens: summary.OutputTokens,
+					CacheReadTokens: summary.CacheReadTokens, CacheWriteTokens: summary.CacheWriteTokens,
+					TotalTokens: summary.TotalTokens, Cost: summary.Cost, ActualCost: summary.ActualCost,
+				},
+			}
+		} else {
+			resp.Partial = append(resp.Partial, "today")
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, resp)
+		return
 	}
 	partial := make([]string, 0, 3)
 

@@ -11,7 +11,7 @@ func ResolveBalancePreauthorizationRequestID(ctx context.Context) string {
 }
 
 func BalancePreauthorizationBillingType(apiKey *APIKey, subscription *UserSubscription) int8 {
-	if subscription != nil && apiKey != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType() {
+	if subscription != nil && apiKey != nil && apiKey.TeamID == nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType() {
 		return BillingTypeSubscription
 	}
 	return BillingTypeBalance
@@ -47,7 +47,7 @@ func (s *GatewayService) BalancePreauthorizationCostInput(
 		multiplier = s.cfg.Default.RateMultiplier
 	}
 	if s != nil && apiKey != nil && apiKey.GroupID != nil && apiKey.Group != nil {
-		multiplier = s.getUserGroupRateMultiplier(ctx, apiKey.UserID, *apiKey.GroupID, apiKey.Group.RateMultiplier)
+		multiplier = s.resolveAPIKeyRateMultiplier(ctx, apiKey, *apiKey.GroupID, apiKey.Group.RateMultiplier)
 	}
 	multiplier, _ = computePeakAwareMultipliers(apiKey, multiplier, pricingAt)
 	return CostInput{
@@ -74,7 +74,7 @@ func (s *OpenAIGatewayService) BalancePreauthorizationCostInput(
 		multiplier = s.cfg.Default.RateMultiplier
 	}
 	if s != nil && apiKey != nil && apiKey.GroupID != nil && apiKey.Group != nil {
-		multiplier = s.ResolveUserGroupRateMultiplier(ctx, apiKey.UserID, *apiKey.GroupID, apiKey.Group.RateMultiplier)
+		multiplier = s.resolveAPIKeyRateMultiplier(ctx, apiKey, *apiKey.GroupID, apiKey.Group.RateMultiplier)
 	}
 	multiplier, _ = computePeakAwareMultipliers(apiKey, multiplier, pricingAt)
 	return CostInput{
@@ -136,4 +136,14 @@ func TransferBalancePreauthorizationToUsageTask(
 	return func(ctx context.Context) {
 		task(ContextWithBalancePreauthorizationGuard(ctx, workerGuard))
 	}, true
+}
+
+func (s *GatewayService) resolveAPIKeyRateMultiplier(ctx context.Context, key *APIKey, groupID int64, rate float64) float64 {
+ if key == nil || key.TeamID != nil { return rate }
+ return s.ResolveUserGroupRateMultiplier(ctx, key.UserID, groupID, rate)
+}
+
+func (s *OpenAIGatewayService) resolveAPIKeyRateMultiplier(ctx context.Context, key *APIKey, groupID int64, rate float64) float64 {
+ if key == nil || key.TeamID != nil { return rate }
+ return s.ResolveUserGroupRateMultiplier(ctx, key.UserID, groupID, rate)
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 31 // v31: downstream portal billing flags
+const apiKeyAuthSnapshotVersion = 32 // v32: team ownership and membership
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -342,6 +342,9 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		APIKeyID:                 apiKey.ID,
 		UserID:                   apiKey.UserID,
 		GroupID:                  apiKey.GroupID,
+		TeamID:                   apiKey.TeamID,
+		Team:                     apiKey.Team,
+		TeamMember:               apiKey.TeamMember,
 		RoutingGroupIDs:          append([]int64{}, apiKey.RoutingGroupIDs...),
 		Name:                     apiKey.Name,
 		Status:                   apiKey.Status,
@@ -463,6 +466,9 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		ID:                       snapshot.APIKeyID,
 		UserID:                   snapshot.UserID,
 		GroupID:                  snapshot.GroupID,
+		TeamID:                   snapshot.TeamID,
+		Team:                     snapshot.Team,
+		TeamMember:               snapshot.TeamMember,
 		RoutingGroupIDs:          append([]int64{}, snapshot.RoutingGroupIDs...),
 		Key:                      key,
 		Name:                     snapshot.Name,

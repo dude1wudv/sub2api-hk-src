@@ -143,6 +143,7 @@ func advanceDirectPGHoldToFinalizationPending(
 	requestID string,
 	apiKeyID int64,
 	holdAmount float64,
+	teamID *int64,
 ) error {
 	if tx == nil {
 		return errors.New("usage billing direct PG hold transaction is nil")
@@ -167,6 +168,7 @@ func advanceDirectPGHoldToFinalizationPending(
 			updated_at = CASE WHEN status IN ($5, $6) THEN updated_at ELSE NOW() END
 		WHERE request_id = $1
 			AND api_key_id = $2
+			AND team_id IS NOT DISTINCT FROM $8::bigint
 			AND (
 				status = $7
 				OR (
@@ -178,7 +180,7 @@ func advanceDirectPGHoldToFinalizationPending(
 	`, requestID, apiKeyID, holdAmount, fingerprint,
 		service.BalanceSettlementFinalizationPending,
 		service.BalanceSettlementApplied,
-		service.BalanceSettlementAuthorized,
+		service.BalanceSettlementAuthorized, teamID,
 	)
 	return balancePreauthorizationTransitionResult(result, err, service.BalanceSettlementFinalizationPending)
 }

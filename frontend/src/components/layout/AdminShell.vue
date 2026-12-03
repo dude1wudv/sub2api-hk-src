@@ -407,6 +407,11 @@ const navigationSections = computed(() => {
     label: zh.value ? group.zh : group.en,
     items: group.items.map((item) => ({ path: item.path, label: t(item.key), icon: item.icon, iconSvg: '' }))
   }))
+  if (app.cachedPublicSettings?.teams_enabled === true) {
+    groups.find(group => group.id === 'billing')?.items.push({
+      path: '/admin/teams', label: t('admin.teams.title'), icon: 'users', iconSvg: '',
+    })
+  }
   const system = groups.find((group) => group.id === 'system')!
   if (auth.isSimpleMode) system.items.unshift({ path: '/keys', label: t('nav.apiKeys'), icon: 'key', iconSvg: '' })
   for (const item of [...settings.customMenuItems]

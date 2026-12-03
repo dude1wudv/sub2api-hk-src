@@ -301,6 +301,7 @@ func batchImageOwnerFromContext(c *gin.Context) (service.BatchImageOwner, bool) 
 	}
 	return service.BatchImageOwner{
 		UserID:   apiKey.UserID,
+		TeamID: apiKey.TeamID,
 		APIKeyID: apiKey.ID,
 		GroupID:  apiKey.GroupID,
 	}, true

@@ -4,6 +4,9 @@ import "time"
 
 // APIKeyAuthSnapshot API Key 认证缓存快照（仅包含认证所需字段）
 type APIKeyAuthSnapshot struct {
+	TeamID                *int64                   `json:"team_id,omitempty"`
+	Team                  *APIKeyTeamContext       `json:"team,omitempty"`
+	TeamMember            *APIKeyTeamMemberContext `json:"team_member,omitempty"`
 	AnthropicCacheTTLMode string                   `json:"anthropic_cache_ttl_mode"`
 	ConcurrencyLimit      int                      `json:"concurrency_limit"`
 	RoutingGroupIDs       []int64                  `json:"routing_group_ids,omitempty"`

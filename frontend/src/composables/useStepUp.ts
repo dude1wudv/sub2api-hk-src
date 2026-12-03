@@ -16,6 +16,7 @@ import { ref } from 'vue'
 
 /** Error codes the backend uses to signal step-up state. */
 const STEP_UP_REQUIRED = 'STEP_UP_REQUIRED'
+const VERIFICATION_REQUIRED = 'VERIFICATION_REQUIRED'
 const STEP_UP_TOTP_NOT_ENABLED = 'STEP_UP_TOTP_NOT_ENABLED'
 const STEP_UP_ADMIN_API_KEY_FORBIDDEN = 'STEP_UP_ADMIN_API_KEY_FORBIDDEN'
 
@@ -46,11 +47,12 @@ interface ApiError {
 function markerOf(err: unknown): string {
   const e = (err ?? {}) as ApiError
   const candidates = [e.code, e.reason].map((v) => (typeof v === 'string' ? v : ''))
-  return candidates.find((v) => v.startsWith('STEP_UP')) || ''
+  return candidates.find((v) => v.startsWith('STEP_UP') || v === VERIFICATION_REQUIRED) || ''
 }
 
 export function isStepUpRequired(err: unknown): boolean {
-  return markerOf(err) === STEP_UP_REQUIRED
+  const marker = markerOf(err)
+  return marker === STEP_UP_REQUIRED || marker === VERIFICATION_REQUIRED
 }
 
 export function isStepUpBlocked(err: unknown): boolean {

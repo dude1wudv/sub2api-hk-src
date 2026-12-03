@@ -292,6 +292,7 @@ export interface PublicSettings {
   allow_user_view_error_requests?: boolean
   /** True when the deployment configures MCP_PUBLIC_URL; MCP is disabled otherwise. */
   mcp_enabled?: boolean
+  teams_enabled?: boolean
 }
 
 export interface AuthResponse {
@@ -609,6 +610,7 @@ export interface Group {
   is_exclusive: boolean
   status: 'active' | 'inactive'
   subscription_type: SubscriptionType
+  charity_enabled?: boolean
   daily_reset_mode?: DailyResetMode
   daily_limit_usd: number | null
   weekly_limit_usd: number | null

@@ -141,21 +141,22 @@ func (r *usageBillingRepository) claimUsageBillingRequest(ctx context.Context, t
 }
 
 func (r *usageBillingRepository) ReserveBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
-	return r.applyBatchImageBalanceHold(ctx, cmd, reserveUsageBillingBatchImageBalance)
+	return r.applyBatchImageBalanceHold(ctx, cmd, reserveUsageBillingBatchImageBalance, service.BatchImageHoldRequestID, nil)
 }
 
 func (r *usageBillingRepository) CaptureBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
-	return r.applyBatchImageBalanceHold(ctx, cmd, captureUsageBillingBatchImageBalance)
+	return r.applyBatchImageBalanceHold(ctx, cmd, captureUsageBillingBatchImageBalance, service.BatchImageCaptureRequestID, service.BatchImageReleaseRequestID)
 }
 
 func (r *usageBillingRepository) ReleaseBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
-	return r.applyBatchImageBalanceHold(ctx, cmd, releaseUsageBillingBatchImageBalance)
+	return r.applyBatchImageBalanceHold(ctx, cmd, releaseUsageBillingBatchImageBalance, service.BatchImageReleaseRequestID, service.BatchImageCaptureRequestID)
 }
 
 func (r *usageBillingRepository) applyBatchImageBalanceHold(
 	ctx context.Context,
 	cmd *service.BatchImageBalanceHoldCommand,
 	apply func(context.Context, *sql.Tx, *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error),
+	requestID, oppositeRequestID func(string) string,
 ) (_ *service.BatchImageBalanceHoldResult, err error) {
 	if cmd == nil {
 		return &service.BatchImageBalanceHoldResult{}, nil
@@ -178,12 +179,25 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		}
 	}()
 
+	if cmd.TeamID != nil && (*cmd.TeamID <= 0 || cmd.BatchID == "" || cmd.RequestID != requestID(cmd.BatchID)) {
+		return nil, service.ErrUsageBillingRequestConflict
+	}
 	applied, err := r.claimUsageBillingRequest(ctx, tx, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint)
 	if err != nil {
 		return nil, err
 	}
 	if !applied {
 		return &service.BatchImageBalanceHoldResult{Applied: false}, nil
+	}
+
+	if cmd.TeamID != nil && oppositeRequestID != nil && (cmd.HoldAmount > 0 || cmd.ActualAmount > 0) {
+		canSettle, err := checkTeamBatchImageHold(ctx, tx, cmd, oppositeRequestID(cmd.BatchID))
+		if err != nil {
+			return nil, err
+		}
+		if !canSettle {
+			return &service.BatchImageBalanceHoldResult{}, nil
+		}
 	}
 
 	result, err := apply(ctx, tx, cmd)
@@ -203,6 +217,9 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 }
 
 func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, result *service.UsageBillingApplyResult) error {
+	if cmd.TeamID != nil && (*cmd.TeamID <= 0 || cmd.SubscriptionCost > 0 || cmd.CharityGroupID > 0) {
+		return service.ErrUsageBillingRequestConflict
+	}
 	if cmd.SubscriptionCost > 0 && cmd.SubscriptionID != nil {
 		if err := incrementUsageBillingSubscription(ctx, tx, *cmd.SubscriptionID, cmd.SubscriptionCost); err != nil {
 			return err
@@ -214,8 +231,25 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 			return err
 		}
 		result.BalanceFinalizationPending = true
+		if cmd.TeamID != nil && *cmd.TeamID > 0 && cmd.BalanceCost > 0 {
+			_, _, budgetExhausted, memberQuotaExhausted, err := deductTeamUsageBillingBalance(ctx, tx, *cmd.TeamID, cmd.UserID, cmd.BalanceCost, false)
+			if err != nil {
+				return err
+			}
+			result.TeamBudgetExhausted = budgetExhausted
+			result.TeamMemberQuotaExhausted = memberQuotaExhausted
+		}
 	} else if cmd.BalanceCost > 0 {
-		if r.balanceMergeSettlementActive() {
+		if cmd.TeamID != nil {
+			newBalance, sufficient, budgetExhausted, memberQuotaExhausted, err := deductTeamUsageBillingBalance(ctx, tx, *cmd.TeamID, cmd.UserID, cmd.BalanceCost, true)
+			if err != nil {
+				return err
+			}
+			result.NewBalance = &newBalance
+			result.BalanceOverdrafted = !sufficient
+			result.TeamBudgetExhausted = budgetExhausted
+			result.TeamMemberQuotaExhausted = memberQuotaExhausted
+		} else if r.balanceMergeSettlementActive() {
 			if err := enqueueUsageBillingBalance(ctx, tx, cmd); err != nil {
 				return err
 			}
@@ -260,10 +294,25 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 		}
 	}
 
+	// Persist team_usage_daily inside the same dedup-guarded transaction so daily
+	// rollups are crash-recoverable and exact-once (retries observing Applied=false
+	// never drop or double-count daily usage).
+	if cmd.TeamID != nil && *cmd.TeamID > 0 && cmd.UserID > 0 && strings.TrimSpace(cmd.TeamUsageBucketDate) != "" {
+		if err := upsertTeamUsageDailyTx(ctx, tx, cmd); err != nil {
+			return err
+		}
+		result.TeamUsageDailyRecorded = true
+	}
+
 	return nil
 }
 
 func beginUsageBillingBalanceFinalization(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
+	if cmd != nil && cmd.TeamID != nil && *cmd.TeamID > 0 {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock_shared($1::bigint)`, teamBalanceWithdrawLockKey(*cmd.TeamID)); err != nil {
+			return err
+		}
+	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE billing_balance_settlements
 		SET status = $5,
@@ -272,13 +321,14 @@ func beginUsageBillingBalanceFinalization(ctx context.Context, tx *sql.Tx, cmd *
 			updated_at = CASE WHEN status = $5 THEN updated_at ELSE NOW() END
 		WHERE request_id = $1
 			AND api_key_id = $2
+			AND team_id IS NOT DISTINCT FROM $7::bigint
 			AND (
 				status = $6
 				OR (status = $5 AND amount_usd = $3 AND request_fingerprint = $4)
 			)
 	`, cmd.RequestID, cmd.APIKeyID, cmd.BalanceCost, cmd.RequestFingerprint,
 		service.BalanceSettlementFinalizationPending,
-		service.BalanceSettlementAuthorized,
+		service.BalanceSettlementAuthorized, cmd.TeamID,
 	)
 	if err != nil {
 		return err
@@ -336,6 +386,20 @@ func (r *usageBillingRepository) balanceMergeSettlementActive() bool {
 }
 
 func enqueueUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) error {
+	var teamID sql.NullInt64
+	if cmd.TeamID != nil && *cmd.TeamID > 0 {
+		teamID = sql.NullInt64{Int64: *cmd.TeamID, Valid: true}
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock_shared($1::bigint)`, teamBalanceWithdrawLockKey(*cmd.TeamID)); err != nil {
+			return err
+		}
+		exists, existsErr := teamExistsForBilling(ctx, tx, *cmd.TeamID)
+		if existsErr != nil {
+			return existsErr
+		}
+		if !exists {
+			return service.ErrTeamNotFound
+		}
+	}
 	var status int16
 	err := tx.QueryRowContext(ctx, `
 		INSERT INTO billing_balance_settlements (
@@ -343,13 +407,14 @@ func enqueueUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Us
 			api_key_id,
 			request_fingerprint,
 			user_id,
+			team_id,
 			amount_usd,
 			status
 		)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 		RETURNING status
-	`, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, cmd.UserID, cmd.BalanceCost,
+	`, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, cmd.UserID, teamID, cmd.BalanceCost,
 		service.BalanceSettlementPending,
 	).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -484,11 +549,14 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 }
 
 func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+	if cmd.TeamID != nil && *cmd.TeamID > 0 {
+		return reserveTeamBatchImageBalance(ctx, tx, cmd)
+	}
 	if cmd.HoldAmount <= 0 {
 		return &service.BatchImageBalanceHoldResult{}, nil
 	}
 	if strings.TrimSpace(cmd.PreauthRequestID) != "" {
-		if err := advanceDirectPGHoldToFinalizationPending(ctx, tx, cmd.PreauthRequestID, cmd.APIKeyID, cmd.HoldAmount); err != nil {
+		if err := advanceDirectPGHoldToFinalizationPending(ctx, tx, cmd.PreauthRequestID, cmd.APIKeyID, cmd.HoldAmount, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -516,6 +584,9 @@ func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 }
 
 func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+	if cmd.TeamID != nil && *cmd.TeamID > 0 {
+		return captureTeamBatchImageBalance(ctx, tx, cmd)
+	}
 	if cmd.HoldAmount <= 0 && cmd.ActualAmount <= 0 {
 		return &service.BatchImageBalanceHoldResult{}, nil
 	}
@@ -548,6 +619,9 @@ func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 }
 
 func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+	if cmd.TeamID != nil && *cmd.TeamID > 0 {
+		return releaseTeamBatchImageBalance(ctx, tx, cmd)
+	}
 	if cmd.HoldAmount <= 0 {
 		return &service.BatchImageBalanceHoldResult{}, nil
 	}

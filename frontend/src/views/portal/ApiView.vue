@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-6">
+    <TeamWorkspaceLink />
     <!-- Minimal Page Header -->
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2.5">
@@ -514,6 +515,7 @@
 </template>
 
 <script setup lang="ts">
+import TeamWorkspaceLink from '@/components/portal/teams/TeamWorkspaceLink.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

@@ -145,6 +145,12 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: go test -race -tags=unit ./internal/server/middleware ./internal/repository ./internal/service -run 'TestUsageInflight|TestTrackUsageInflight|TestBalanceRejection|TestModelMetadataCatalog|TestIncomplete|TestOpenAIIncomplete|TestOpenAIWSIncomplete|TestHTTPUpstreamForwardSettlesPartialUsageAfterClientDisconnect|TestPricingStartup|TestSchedulerSnapshotRecoversTransient|TestSchedulerSnapshotFiltersTimeBlocked|TestSchedulerFallback|TestGroupForcedOpenAI|TestForcedTier|TestOpenAICompactFallbackReevaluates|TestPrepareOpenAICompactFallbackReapplies' -count=1
+      - name: Team wallet concurrency tests
+        if: matrix.suite == 'race'
+        working-directory: backend
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -tags=integration ./internal/repository -run '^TestTeamWallet' -count=1
       - name: Integration tests
         if: matrix.suite == 'integration'
         working-directory: backend

@@ -5,6 +5,7 @@ package ctxkey
 type Key string
 
 const (
+	TeamID Key = "ctx_team_id"
 	// ForcePlatform 强制平台（用于 /antigravity 路由），由 middleware.ForcePlatform 设置
 	ForcePlatform Key = "ctx_force_platform"
 

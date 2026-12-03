@@ -209,6 +209,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			return
 		}
 
+		if !authorizeTeamKey(c, apiKeyService, apiKey, cfg, c.Request.URL.Path == "/v1/usage" || billingInfoRequest || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path), false) {
+			return
+		}
 		admissionCleanup := InstallAPIKeyAdmissionOwner(c, apiKeyService, apiKeyString, ip.GetSecurityClientIP(c, cfg.TrustForwardedIPForAPIKeyACL()), apiKey, false)
 		defer admissionCleanup()
 		if len(apiKey.RoutingGroupIDs) > 0 {
@@ -243,7 +246,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		if charityAborted {
 			return
 		}
-		if cfg.RunMode == config.RunModeSimple || (charityRes != nil && charityRes.IsCharity) {
+		if apiKey.TeamID == nil && (cfg.RunMode == config.RunModeSimple || (charityRes != nil && charityRes.IsCharity)) {
 			if charityRes != nil && charityRes.Release != nil {
 				defer charityRes.Release()
 			}
@@ -331,7 +334,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 					AbortWithError(c, status, code, validateErr.Error())
 					return
 				}
-			} else {
+			} else if apiKey.TeamID == nil {
 				// 非订阅模式 或 订阅模式但 subscriptionService 未注入：回退到余额检查
 				if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
 					if len(gateways) > 0 && gateways[0].balanceNotifier != nil {

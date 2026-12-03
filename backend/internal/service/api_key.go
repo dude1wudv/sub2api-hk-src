@@ -30,6 +30,9 @@ func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
 }
 
 type APIKey struct {
+	TeamID          *int64
+	Team            *APIKeyTeamContext
+	TeamMember      *APIKeyTeamMemberContext
 	ID              int64
 	UserID          int64
 	Key             string
@@ -251,4 +254,76 @@ type APIKeyListFilters struct {
 	Status   string
 	GroupID  *int64 // nil=不筛选, 0=无分组, >0=指定分组
 	KeyScope string // ""|"all"|"downstream"|"self"
+}
+
+// APIKeyTeamContext carries cached team metadata on a team-scoped API key.
+type APIKeyTeamContext struct {
+	ID                 int64
+	Name               string
+	Status             string
+	OwnerUserID        int64
+	Balance            float64
+	DailyLimitUSD      *float64
+	DailyUsageUSD      float64
+	DailyWindowStart   *time.Time
+	MonthlyLimitUSD    *float64
+	MonthlyUsageUSD    float64
+	MonthlyWindowStart *time.Time
+}
+
+// IsActive reports whether the team exists and is active.
+func (t *APIKeyTeamContext) IsActive() bool {
+	return t != nil && t.ID > 0 && t.Status == TeamStatusActive
+}
+
+// EffectiveDailyUsage returns the current 24h team usage, or 0 if expired.
+func (t *APIKeyTeamContext) EffectiveDailyUsage() float64 {
+	if t == nil || IsWindowExpired(t.DailyWindowStart, RateLimitWindow1d) {
+		return 0
+	}
+	return t.DailyUsageUSD
+}
+
+// EffectiveMonthlyUsage returns the current 30d team usage, or 0 if expired.
+func (t *APIKeyTeamContext) EffectiveMonthlyUsage() float64 {
+	if t == nil || IsWindowExpired(t.MonthlyWindowStart, 30*24*time.Hour) {
+		return 0
+	}
+	return t.MonthlyUsageUSD
+}
+
+// IsBudgetExhausted reports whether the team has reached its daily or monthly spend limit.
+func (t *APIKeyTeamContext) IsBudgetExhausted() bool {
+	if t == nil {
+		return false
+	}
+	if t.DailyLimitUSD != nil && *t.DailyLimitUSD > 0 && t.EffectiveDailyUsage() >= *t.DailyLimitUSD {
+		return true
+	}
+	if t.MonthlyLimitUSD != nil && *t.MonthlyLimitUSD > 0 && t.EffectiveMonthlyUsage() >= *t.MonthlyLimitUSD {
+		return true
+	}
+	return false
+}
+
+// APIKeyTeamMemberContext carries cached membership metadata for the creator of a team key.
+type APIKeyTeamMemberContext struct {
+	ID         int64
+	Role       string
+	Status     string
+	QuotaLimit float64
+	QuotaUsed  float64
+}
+
+// IsActive reports whether the team membership exists and is active.
+func (m *APIKeyTeamMemberContext) IsActive() bool {
+	return m != nil && m.ID > 0 && m.Status == TeamMemberStatusActive
+}
+
+// IsQuotaExhausted reports whether the member's quota limit (when > 0) is exhausted.
+func (m *APIKeyTeamMemberContext) IsQuotaExhausted() bool {
+	if m == nil || m.QuotaLimit <= 0 {
+		return false
+	}
+	return m.QuotaUsed >= m.QuotaLimit
 }

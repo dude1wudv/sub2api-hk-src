@@ -35,6 +35,7 @@ import riskControlAPI from './riskControl'
 import adminComplianceAPI from './compliance'
 import auditAPI from './audit'
 import pluginsAPI from './plugins'
+import adminTeamsAPI from './teams'
 
 /**
  * Unified admin API object for convenient access
@@ -71,6 +72,7 @@ export const adminAPI = {
   riskControl: riskControlAPI,
   compliance: adminComplianceAPI,
   audit: auditAPI,
+  teams: adminTeamsAPI,
   plugins: pluginsAPI
 }
 

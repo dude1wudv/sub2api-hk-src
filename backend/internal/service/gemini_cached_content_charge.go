@@ -89,7 +89,7 @@ func (s *GatewayService) ApplyCachedContentCharge(ctx context.Context, intent *G
 		return errors.New("cached content settlement is unavailable")
 	}
 	cmd := &intent.Command
-	if !strings.HasPrefix(cmd.RequestID, GeminiCachedContentUsageRequestIDPrefix) || cmd.RequestID != intent.Usage.RequestID || cmd.UserID != intent.Usage.UserID || cmd.APIKeyID != intent.Usage.APIKeyID || cmd.AccountID != intent.Usage.AccountID {
+	if !strings.HasPrefix(cmd.RequestID, GeminiCachedContentUsageRequestIDPrefix) || cmd.RequestID != intent.Usage.RequestID || cmd.UserID != intent.Usage.UserID || cmd.APIKeyID != intent.Usage.APIKeyID || cmd.AccountID != intent.Usage.AccountID || !samePreauthorizationTeam(cmd.TeamID, intent.Usage.TeamID) {
 		return errors.New("cached content charge identity conflict")
 	}
 	result, err := s.usageBillingRepo.Apply(ctx, cmd)
@@ -97,7 +97,13 @@ func (s *GatewayService) ApplyCachedContentCharge(ctx context.Context, intent *G
 		return err
 	}
 	if s.billingCacheService != nil {
-		_ = s.billingCacheService.InvalidateUserBalance(ctx, cmd.UserID)
+		if cmd.TeamID != nil {
+			if err := s.billingCacheService.InvalidateTeamBalance(ctx, *cmd.TeamID); err != nil {
+				s.billingCacheService.scheduleTeamBalanceReconcileInvalidation(*cmd.TeamID)
+			}
+		} else {
+			_ = s.billingCacheService.InvalidateUserBalance(ctx, cmd.UserID)
+		}
 		if cmd.SubscriptionID != nil && intent.Usage.GroupID != nil {
 			_ = s.billingCacheService.InvalidateSubscription(ctx, cmd.UserID, *intent.Usage.GroupID)
 		}
@@ -109,7 +115,7 @@ func (s *GatewayService) ApplyCachedContentCharge(ctx context.Context, intent *G
 		if s.deferredService != nil {
 			s.deferredService.ScheduleLastUsedUpdate(cmd.AccountID)
 		}
-		if !intent.SimpleModeKeyRateLimitOnly && cmd.BalanceCost > 0 && intent.QuotaPlatform != "" && s.userPlatformQuotaRepo != nil && s.billingCacheService != nil {
+		if cmd.TeamID == nil && !intent.SimpleModeKeyRateLimitOnly && cmd.BalanceCost > 0 && intent.QuotaPlatform != "" && s.userPlatformQuotaRepo != nil && s.billingCacheService != nil {
 			if s.billingCacheService.HasUserPlatformQuotaLimit(ctx, cmd.UserID, intent.QuotaPlatform) {
 				s.billingCacheService.IncrementUserPlatformQuotaUsage(cmd.UserID, intent.QuotaPlatform, cmd.BalanceCost)
 				if s.cfg == nil || !s.cfg.Database.UserPlatformQuotaFlusherEnabled {
@@ -120,7 +126,7 @@ func (s *GatewayService) ApplyCachedContentCharge(ctx context.Context, intent *G
 		if s.balanceNotifyService != nil && !intent.SimpleModeKeyRateLimitOnly {
 			params := &postUsageBillingParams{
 				Cost: &CostBreakdown{ActualCost: cmd.BalanceCost, TotalCost: intent.Usage.TotalCost},
-				User: &User{ID: cmd.UserID}, APIKey: &APIKey{ID: cmd.APIKeyID, UserID: cmd.UserID},
+				User: &User{ID: cmd.UserID}, APIKey: &APIKey{ID: cmd.APIKeyID, UserID: cmd.UserID, TeamID: cmd.TeamID},
 				Account:            &Account{ID: cmd.AccountID, Type: cmd.AccountType},
 				IsSubscriptionBill: cmd.SubscriptionID != nil,
 			}

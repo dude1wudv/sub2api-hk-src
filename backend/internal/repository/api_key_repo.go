@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,7 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 		SetName(key.Name).
 		SetStatus(key.Status).
 		SetNillableGroupID(key.GroupID).
+		SetNillableTeamID(key.TeamID).
 		SetNillableLastUsedAt(key.LastUsedAt).
 		SetQuota(key.Quota).
 		SetQuotaUsed(key.QuotaUsed).
@@ -100,7 +102,7 @@ func (r *apiKeyRepository) GetByID(ctx context.Context, id int64) (*service.APIK
 //   - 适用于删除等只需 key 与用户 ID 的场景
 func (r *apiKeyRepository) GetKeyAndOwnerID(ctx context.Context, id int64) (string, int64, error) {
 	m, err := r.activeQuery().
-		Where(apikey.IDEQ(id)).
+		Where(apikey.IDEQ(id), apikey.TeamIDIsNil()).
 		Select(apikey.FieldKey, apikey.FieldUserID).
 		Only(ctx)
 	if err != nil {
@@ -151,6 +153,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldRateLimit5h,
 			apikey.FieldRateLimit1d,
 			apikey.FieldRateLimit7d,
+			apikey.FieldTeamID,
 			apikey.FieldDownstreamEnabled,
 			apikey.FieldDownstreamSlug,
 			apikey.FieldDownstreamRateMultiplier,
@@ -257,7 +260,11 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 		}
 		return nil, err
 	}
-	return apiKeyEntityToService(m), nil
+	result := apiKeyEntityToService(m)
+	if err := r.LoadTeamAuthContext(ctx, result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fields service.APIKeyUpdateFields) error {
@@ -495,7 +502,7 @@ func (r *apiKeyRepository) deleteWithTombstone(ctx context.Context, exec *dbent.
 }
 
 func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service.APIKeyListFilters) *dbent.APIKeyQuery {
-	q := r.activeQuery().Where(apikey.UserIDEQ(userID))
+	q := r.activeQuery().Where(apikey.UserIDEQ(userID), apikey.TeamIDIsNil())
 
 	if filters.Search != "" {
 		q = q.Where(apikey.Or(
@@ -669,7 +676,7 @@ func (r *apiKeyRepository) VerifyOwnership(ctx context.Context, userID int64, ap
 	}
 
 	ids, err := r.client.APIKey.Query().
-		Where(apikey.UserIDEQ(userID), apikey.IDIn(apiKeyIDs...), apikey.DeletedAtIsNil()).
+		Where(apikey.UserIDEQ(userID), apikey.TeamIDIsNil(), apikey.IDIn(apiKeyIDs...), apikey.DeletedAtIsNil()).
 		IDs(ctx)
 	if err != nil {
 		return nil, err
@@ -1009,6 +1016,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		ConcurrencyLimit:            m.ConcurrencyLimit,
 		RoutingGroupIDs:             append([]int64{}, m.RoutingGroupIds...),
 		ID:                          m.ID,
+		TeamID:                      m.TeamID,
 		UserID:                      m.UserID,
 		Key:                         m.Key,
 		Name:                        m.Name,
@@ -1193,4 +1201,242 @@ func derefString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func (r *apiKeyRepository) LoadTeamAuthContext(ctx context.Context, key *service.APIKey) error {
+	if r == nil || r.sql == nil || key == nil || key.TeamID == nil || *key.TeamID <= 0 {
+		return nil
+	}
+	key.Team = nil
+	key.TeamMember = nil
+	var (
+		teamID          int64
+		teamName        string
+		teamStatus      string
+		ownerUserID     int64
+		balance         float64
+		dailyLimit      sql.NullFloat64
+		dailyUsage      float64
+		dailyWinStart   sql.NullTime
+		monthlyLimit    sql.NullFloat64
+		monthlyUsage    float64
+		monthlyWinStart sql.NullTime
+
+		memberID         sql.NullInt64
+		memberRole       sql.NullString
+		memberStatus     sql.NullString
+		memberQuotaLimit sql.NullFloat64
+		memberQuotaUsed  sql.NullFloat64
+	)
+	err := scanSingleRow(ctx, r.sql, `
+		SELECT
+			t.id, t.name, t.status, t.owner_user_id,
+			t.balance::double precision,
+			t.daily_limit_usd::double precision, t.daily_usage_usd::double precision, t.daily_window_start,
+			t.monthly_limit_usd::double precision, t.monthly_usage_usd::double precision, t.monthly_window_start,
+			tm.id, tm.role, tm.status,
+			tm.quota_limit::double precision, tm.quota_used::double precision
+		FROM teams t
+		LEFT JOIN team_members tm
+			ON tm.team_id = t.id AND tm.user_id = $2 AND tm.deleted_at IS NULL
+		WHERE t.id = $1 AND t.deleted_at IS NULL
+	`, []any{*key.TeamID, key.UserID},
+		&teamID, &teamName, &teamStatus, &ownerUserID,
+		&balance,
+		&dailyLimit, &dailyUsage, &dailyWinStart,
+		&monthlyLimit, &monthlyUsage, &monthlyWinStart,
+		&memberID, &memberRole, &memberStatus,
+		&memberQuotaLimit, &memberQuotaUsed,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("load team auth context: %w", err)
+	}
+	teamCtx := &service.APIKeyTeamContext{
+		ID:              teamID,
+		Name:            teamName,
+		Status:          teamStatus,
+		OwnerUserID:     ownerUserID,
+		Balance:         balance,
+		DailyUsageUSD:   dailyUsage,
+		MonthlyUsageUSD: monthlyUsage,
+	}
+	if dailyLimit.Valid {
+		v := dailyLimit.Float64
+		teamCtx.DailyLimitUSD = &v
+	}
+	if dailyWinStart.Valid {
+		t := dailyWinStart.Time
+		teamCtx.DailyWindowStart = &t
+	}
+	if monthlyLimit.Valid {
+		v := monthlyLimit.Float64
+		teamCtx.MonthlyLimitUSD = &v
+	}
+	if monthlyWinStart.Valid {
+		t := monthlyWinStart.Time
+		teamCtx.MonthlyWindowStart = &t
+	}
+	key.Team = teamCtx
+	if memberID.Valid {
+		key.TeamMember = &service.APIKeyTeamMemberContext{
+			ID:         memberID.Int64,
+			Role:       memberRole.String,
+			Status:     memberStatus.String,
+			QuotaLimit: memberQuotaLimit.Float64,
+			QuotaUsed:  memberQuotaUsed.Float64,
+		}
+	}
+	return nil
+}
+
+func (r *apiKeyRepository) apiKeyListByTeamIDQuery(teamID int64, onlyUserID *int64, filters service.APIKeyListFilters) *dbent.APIKeyQuery {
+	q := r.activeQuery().Where(apikey.TeamIDEQ(teamID))
+	if onlyUserID != nil && *onlyUserID > 0 {
+		q = q.Where(apikey.UserIDEQ(*onlyUserID))
+	}
+	if filters.Search != "" {
+		q = q.Where(apikey.Or(
+			apikey.NameContainsFold(filters.Search),
+			apikey.KeyContainsFold(filters.Search),
+		))
+	}
+	if filters.Status != "" {
+		q = q.Where(apikey.StatusEQ(filters.Status))
+	}
+	if filters.GroupID != nil {
+		if *filters.GroupID == 0 {
+			q = q.Where(apikey.GroupIDIsNil())
+		} else {
+			q = q.Where(apikey.GroupIDEQ(*filters.GroupID))
+		}
+	}
+	return q
+}
+
+func (r *apiKeyRepository) ListByTeamID(
+	ctx context.Context,
+	teamID int64,
+	onlyUserID *int64,
+	params pagination.PaginationParams,
+	filters service.APIKeyListFilters,
+) ([]service.APIKey, *pagination.PaginationResult, error) {
+	q := r.apiKeyListByTeamIDQuery(teamID, onlyUserID, filters)
+
+	total, err := q.Count(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	keysQuery := q.
+		WithUser().
+		WithGroup().
+		Offset(params.Offset()).
+		Limit(params.Limit())
+	for _, order := range apiKeyListOrder(params) {
+		keysQuery = keysQuery.Order(order)
+	}
+
+	keys, err := keysQuery.All(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	outKeys := make([]service.APIKey, 0, len(keys))
+	for i := range keys {
+		outKeys = append(outKeys, *apiKeyEntityToService(keys[i]))
+	}
+	if err := r.attachLastUsedIPs(ctx, outKeys); err != nil {
+		return nil, nil, err
+	}
+
+	return outKeys, paginationResultFromTotal(int64(total), params), nil
+}
+
+func (r *apiKeyRepository) CountActiveByTeamID(ctx context.Context, teamID int64) (int64, error) {
+	count, err := r.activeQuery().
+		Where(apikey.TeamIDEQ(teamID), apikey.StatusNEQ(service.StatusAPIKeyDisabled)).
+		Count(ctx)
+	return int64(count), err
+}
+
+func (r *apiKeyRepository) DisableTeamKeysByTeamID(ctx context.Context, teamID int64) error {
+	return r.DisableTeamKeysByTeamIDTx(ctx, nil, teamID)
+}
+
+func (r *apiKeyRepository) DisableTeamKeysByTeamIDTx(ctx context.Context, tx *sql.Tx, teamID int64) error {
+	if teamID <= 0 {
+		return nil
+	}
+	exec := r.sql
+	if tx != nil {
+		exec = tx
+	}
+	if exec == nil {
+		_, err := r.client.APIKey.Update().
+			Where(apikey.TeamIDEQ(teamID), apikey.DeletedAtIsNil(), apikey.StatusNEQ(service.StatusAPIKeyDisabled)).
+			SetStatus(service.StatusAPIKeyDisabled).
+			SetUpdatedAt(time.Now()).
+			Save(ctx)
+		return err
+	}
+	_, err := exec.ExecContext(ctx, `
+		UPDATE api_keys
+		   SET status = $1, updated_at = NOW()
+		 WHERE team_id = $2 AND deleted_at IS NULL AND status <> $1
+	`, service.StatusAPIKeyDisabled, teamID)
+	return err
+}
+
+func (r *apiKeyRepository) DisableTeamKeysByTeamAndUserID(ctx context.Context, teamID, userID int64) error {
+	return r.DisableTeamKeysByTeamAndUserIDTx(ctx, nil, teamID, userID)
+}
+
+func (r *apiKeyRepository) DisableTeamKeysByTeamAndUserIDTx(ctx context.Context, tx *sql.Tx, teamID, userID int64) error {
+	if teamID <= 0 || userID <= 0 {
+		return nil
+	}
+	exec := r.sql
+	if tx != nil {
+		exec = tx
+	}
+	if exec == nil {
+		_, err := r.client.APIKey.Update().
+			Where(apikey.TeamIDEQ(teamID), apikey.UserIDEQ(userID), apikey.DeletedAtIsNil(), apikey.StatusNEQ(service.StatusAPIKeyDisabled)).
+			SetStatus(service.StatusAPIKeyDisabled).
+			SetUpdatedAt(time.Now()).
+			Save(ctx)
+		return err
+	}
+	_, err := exec.ExecContext(ctx, `
+		UPDATE api_keys
+		   SET status = $1, updated_at = NOW()
+		 WHERE team_id = $2 AND user_id = $3 AND deleted_at IS NULL AND status <> $1
+	`, service.StatusAPIKeyDisabled, teamID, userID)
+	return err
+}
+
+func (r *apiKeyRepository) ListKeyHashesByTeamID(ctx context.Context, teamID int64) ([]string, error) {
+	return r.listTeamCacheKeys(ctx, teamID, 0)
+}
+
+func (r *apiKeyRepository) ListKeyHashesByTeamAndUserID(ctx context.Context, teamID, userID int64) ([]string, error) {
+	return r.listTeamCacheKeys(ctx, teamID, userID)
+}
+
+func (r *apiKeyRepository) listTeamCacheKeys(ctx context.Context, teamID, userID int64) ([]string, error) {
+	q := r.activeQuery().Where(apikey.TeamIDEQ(teamID))
+	if userID > 0 {
+		q.Where(apikey.UserIDEQ(userID))
+	}
+	keys, err := q.Select(apikey.FieldKey).Strings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i, key := range keys {
+		keys[i] = fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+	}
+	return keys, nil
 }

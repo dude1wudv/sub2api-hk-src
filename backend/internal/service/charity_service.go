@@ -148,6 +148,16 @@ func (s *CharityService) getSnapshot(ctx context.Context) (*charitySnapshot, err
 	return fresh, nil
 }
 
+// IsTeamRestrictedCharityGroup reports whether a group belongs to the charity pool.
+func (s *CharityService) IsTeamRestrictedCharityGroup(ctx context.Context, groupID int64) (bool, error) {
+	snap, err := s.getSnapshot(ctx)
+	if err != nil {
+		return false, err
+	}
+	_, exists := snap.byGroupID[groupID]
+	return exists, nil
+}
+
 // IsCharityHost 判断给定 Host 头是否属于公益站独立域名（如 free.xjtu.shop）。
 func (s *CharityService) IsCharityHost(ctx context.Context, rawHost string) bool {
 	if s == nil {

@@ -20,6 +20,7 @@ const UsageInflightRequestContextKey = "usage_inflight_request_context"
 type UsageInflightSnapshot struct {
 	RequestID        string    `json:"request_id"`
 	UserID           int64     `json:"user_id"`
+	TeamID           int64     `json:"team_id,omitempty"`
 	APIKeyID         int64     `json:"api_key_id"`
 	GroupID          int64     `json:"group_id,omitempty"`
 	AccountID        int64     `json:"account_id,omitempty"`
@@ -168,6 +169,13 @@ func NormalizeUsageRequestIDKey(requestID string) string {
 	return billingRequestIDBase(requestID)
 }
 
+// UsageInflightDedupKey builds a composite (api_key_id, normalized_request_id)
+// key so settled rows from one key do not suppress another member's in-flight
+// request that happens to share the same normalized request ID.
+func UsageInflightDedupKey(apiKeyID int64, requestID string) string {
+	return strconv.FormatInt(apiKeyID, 10) + "\x00" + billingRequestIDBase(requestID)
+}
+
 func filterUsageInflight(rows []UsageInflightSnapshot, filters usagestats.UsageLogFilters, finished map[string]struct{}) []UsageInflightSnapshot {
 	if filters.BillingType != nil || strings.TrimSpace(filters.BillingMode) != "" || filters.UpstreamModelMismatch != nil {
 		return nil
@@ -179,6 +187,9 @@ func filterUsageInflight(rows []UsageInflightSnapshot, filters usagestats.UsageL
 	model := strings.TrimSpace(filters.Model)
 	requestID := strings.TrimSpace(filters.RequestID)
 	for _, row := range rows {
+		if (filters.TeamID != nil && row.TeamID != *filters.TeamID) || (filters.PersonalOnly && filters.TeamID == nil && row.TeamID != 0) {
+			continue
+		}
 		if row.RequestID == "" {
 			continue
 		}

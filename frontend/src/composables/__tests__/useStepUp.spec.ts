@@ -16,6 +16,10 @@ describe('useStepUp error classification', () => {
     expect(isStepUpRequired(null)).toBe(false)
   })
 
+  it('treats direct identity verification requests as step-up prompts', () => {
+    expect(isStepUpRequired({ status: 403, code: 'VERIFICATION_REQUIRED' })).toBe(true)
+  })
+
   it('detects blocked (non-retryable) step-up errors', () => {
     expect(isStepUpBlocked({ code: 'STEP_UP_TOTP_NOT_ENABLED' })).toBe(true)
     expect(isStepUpBlocked({ reason: 'STEP_UP_ADMIN_API_KEY_FORBIDDEN' })).toBe(true)

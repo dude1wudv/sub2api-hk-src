@@ -74,6 +74,26 @@ const cardShopPaths = new Set(['/purchase', '/orders'])
 
 const extraRoutes: RouteRecordRaw[] = [
   {
+    path: '/teams', name: 'Teams',
+    component: () => import('@/views/portal/TeamsView.vue'),
+    meta: { requiresTeams: true, appLayout: true, titleKey: 'teams.title' },
+  },
+  {
+    path: '/teams/invite/:token', name: 'TeamInvite',
+    component: () => import('@/views/portal/TeamInviteAcceptView.vue'),
+    meta: { requiresAuth: false, requiresTeams: true, appLayout: () => useAuthStore().isAuthenticated, titleKey: 'teams.invitePage.title' },
+  },
+  {
+    path: '/teams/:id', name: 'TeamWorkspace',
+    component: () => import('@/views/portal/TeamWorkspaceView.vue'),
+    meta: { requiresTeams: true, appLayout: true, titleKey: 'teams.workspace.title' },
+  },
+  {
+    path: '/admin/teams', name: 'AdminTeams',
+    component: () => import('@/views/admin/TeamsView.vue'),
+    meta: { requiresAdmin: true, requiresTeams: true, appLayout: true, titleKey: 'admin.teams.title' },
+  },
+  {
     path: '/auth/landing',
     name: 'AuthLanding',
     component: { render: () => null },

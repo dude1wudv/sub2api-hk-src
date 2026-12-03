@@ -130,6 +130,7 @@ type PerRequestPreauthorizationEstimate struct {
 }
 
 type BalancePreauthorizationRequest struct {
+	TeamID *int64
 	RequestID                 string
 	APIKeyID                  int64
 	UserID                    int64
@@ -189,6 +190,11 @@ func (s *BalancePreauthorizationService) Preauthorize(
 	if err := validateBalancePreauthorizationRequest(&request); err != nil {
 		return nil, balancePreauthorizationUnavailable(err)
 	}
+	if request.TeamID != nil {
+		var err error
+		s, err = s.forTeamPreauthorization(*request.TeamID)
+		if err != nil { return nil, err }
+	}
 	if s.costCalculator == nil || s.snapshotReader == nil || s.wallet == nil || s.watermarkWallet == nil || s.repo == nil {
 		return nil, balancePreauthorizationUnavailable(errors.New("balance preauthorization dependency is unavailable"))
 	}
@@ -206,6 +212,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 		RequestID:                requestID,
 		APIKeyID:                 request.APIKeyID,
 		UserID:                   request.UserID,
+		TeamID: request.TeamID,
 		AuthorizationFingerprint: fingerprint,
 		HoldAmount:               holdAmount,
 	})
@@ -213,7 +220,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 		return nil, balancePreauthorizationUnavailable(err)
 	}
 	if record == nil || record.RequestID != requestID || record.APIKeyID != request.APIKeyID ||
-		record.UserID != request.UserID ||
+		record.UserID != request.UserID || !samePreauthorizationTeam(record.TeamID, request.TeamID) ||
 		record.HoldAmount != holdAmount ||
 		(record.Status != BalanceSettlementPrepared && record.Status != BalanceSettlementAuthorized) {
 		return nil, balancePreauthorizationUnavailable(fmt.Errorf("unexpected balance preauthorization state: %v", balancePreauthorizationRecordStatus(record)))
@@ -244,6 +251,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 
 	core := &balancePreauthorizationGuardCore{
 		service:       s,
+		teamID: cloneInt64Pointer(request.TeamID),
 		requestID:     requestID,
 		apiKeyID:      request.APIKeyID,
 		userID:        request.UserID,

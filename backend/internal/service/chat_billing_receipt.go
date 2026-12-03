@@ -72,7 +72,7 @@ func decodeChatBillingReceipt(raw json.RawMessage) (*ChatBillingReceipt, error) 
 		return nil, ErrChatInvalid
 	}
 	cmd := r.Command
-	if (!strings.HasPrefix(cmd.RequestID, "chat_auxiliary:") && !strings.HasPrefix(cmd.RequestID, "deepseek_suite:")) || len(cmd.RequestFingerprint) != 64 || cmd.UserID != r.User.ID || cmd.UserID != r.Log.UserID || cmd.APIKeyID != r.Log.APIKeyID || cmd.AccountID != r.Log.AccountID || cmd.RequestID != r.Log.RequestID {
+	if (!strings.HasPrefix(cmd.RequestID, "chat_auxiliary:") && !strings.HasPrefix(cmd.RequestID, "deepseek_suite:")) || len(cmd.RequestFingerprint) != 64 || cmd.UserID != r.User.ID || cmd.UserID != r.Log.UserID || cmd.APIKeyID != r.Log.APIKeyID || cmd.AccountID != r.Log.AccountID || cmd.RequestID != r.Log.RequestID || !samePreauthorizationTeam(cmd.TeamID, r.Log.TeamID) {
 		return nil, ErrChatInvalid
 	}
 	return &r, nil
@@ -80,7 +80,7 @@ func decodeChatBillingReceipt(raw json.RawMessage) (*ChatBillingReceipt, error) 
 
 func (r *ChatBillingReceipt) post(updater APIKeyQuotaUpdater) *postUsageBillingParams {
 	user := r.User
-	p := &postUsageBillingParams{Cost: r.Cost, User: &User{ID: user.ID, Email: user.Email, Username: user.Username, Balance: user.Balance, BalanceNotifyEnabled: user.BalanceNotifyEnabled, BalanceNotifyThresholdType: user.BalanceNotifyThresholdType, BalanceNotifyThreshold: user.BalanceNotifyThreshold, BalanceNotifyExtraEmails: user.BalanceNotifyExtraEmails, TotalRecharged: user.TotalRecharged}, APIKey: &APIKey{ID: r.Command.APIKeyID, UserID: user.ID, GroupID: r.GroupID, Quota: r.KeyQuota, RateLimit5h: r.KeyLimits[0], RateLimit1d: r.KeyLimits[1], RateLimit7d: r.KeyLimits[2]}, Account: &Account{ID: r.Command.AccountID, Type: r.Command.AccountType, Name: r.AccountName, Platform: r.AccountPlatform, Extra: r.AccountExtra}, IsSubscriptionBill: r.SubscriptionBill, AccountRateMultiplier: r.AccountRateMultiplier, APIKeyService: updater, Platform: r.Platform}
+	p := &postUsageBillingParams{Cost: r.Cost, User: &User{ID: user.ID, Email: user.Email, Username: user.Username, Balance: user.Balance, BalanceNotifyEnabled: user.BalanceNotifyEnabled, BalanceNotifyThresholdType: user.BalanceNotifyThresholdType, BalanceNotifyThreshold: user.BalanceNotifyThreshold, BalanceNotifyExtraEmails: user.BalanceNotifyExtraEmails, TotalRecharged: user.TotalRecharged}, APIKey: &APIKey{ID: r.Command.APIKeyID, UserID: user.ID, TeamID: r.Command.TeamID, GroupID: r.GroupID, Quota: r.KeyQuota, RateLimit5h: r.KeyLimits[0], RateLimit1d: r.KeyLimits[1], RateLimit7d: r.KeyLimits[2]}, Account: &Account{ID: r.Command.AccountID, Type: r.Command.AccountType, Name: r.AccountName, Platform: r.AccountPlatform, Extra: r.AccountExtra}, IsSubscriptionBill: r.SubscriptionBill, AccountRateMultiplier: r.AccountRateMultiplier, APIKeyService: updater, Platform: r.Platform}
 	if r.Command.SubscriptionID != nil {
 		p.Subscription = &UserSubscription{ID: *r.Command.SubscriptionID}
 	}

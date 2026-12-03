@@ -7336,6 +7336,13 @@
               </div>
               <Toggle v-model="form.available_channels_enabled" />
             </div>
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <p class="text-sm font-medium">{{ t('teams.title') }}</p>
+                <p class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.description') }}</p>
+              </div>
+              <Toggle v-model="form.teams_enabled" :aria-label="t('teams.title')" />
+            </div>
           </div>
         </div>
 
@@ -10083,6 +10090,7 @@ const form = reactive<SettingsForm>({
   channel_monitor_hide_user_ranking: false,
   // Available Channels feature switch
   available_channels_enabled: false,
+  teams_enabled: false,
   // Subscription feature switch (user sidebar "My Subscriptions" entry)
   subscription_enabled: true,
   // Model Plaza feature switches + description
@@ -11831,6 +11839,7 @@ async function saveSettings() {
       channel_monitor_hide_user_ranking: Boolean(form.channel_monitor_hide_user_ranking),
       // Available Channels feature switch
       available_channels_enabled: form.available_channels_enabled,
+      teams_enabled: form.teams_enabled,
       // Subscription feature switch
       subscription_enabled: form.subscription_enabled,
       // Model Plaza feature switches + description

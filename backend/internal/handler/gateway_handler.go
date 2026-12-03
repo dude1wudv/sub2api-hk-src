@@ -675,7 +675,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	currentAPIKey := apiKey
 	currentSubscription := subscription
 	var fallbackGroupID *int64
-	if apiKey.Group != nil && len(apiKey.RoutingGroupIDs) == 0 {
+	if apiKey.TeamID == nil && apiKey.Group != nil && len(apiKey.RoutingGroupIDs) == 0 {
 		fallbackGroupID = apiKey.Group.FallbackGroupIDOnInvalidRequest
 	}
 	fallbackUsed := false
@@ -1377,6 +1377,21 @@ func (h *GatewayHandler) Usage(c *gin.Context) {
 		if stats, err := h.usageService.GetAPIKeyModelStats(ctx, apiKey.ID, startTime, endTime); err == nil && len(stats) > 0 {
 			modelStats = stats
 		}
+	}
+
+	if apiKey.TeamID != nil {
+		team := teamKeyMetadata(apiKey)
+		if team == nil {
+			h.errorResponse(c, http.StatusForbidden, "permission_error", "The team wallet is unavailable")
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{
+			"mode": "team", "isValid": true, "planName": team.Name, "unit": "USD",
+			"remaining": team.Balance, "balance": team.Balance, "team": team,
+			"usage": usageData, "daily_usage": dailyUsage, "model_stats": modelStats,
+		})
+		return
 	}
 
 	// 判断模式: key 有总额度或速率限制 → quota_limited，否则 → unrestricted

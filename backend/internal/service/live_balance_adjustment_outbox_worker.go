@@ -17,9 +17,11 @@ import (
 // LiveBalanceAdjustmentOutboxWorker delivers PostgreSQL-committed external
 // balance changes to Redis.
 type LiveBalanceAdjustmentOutboxWorker struct {
-	repo     LiveBalanceAdjustmentOutboxRepository
-	applier  liveBalanceAdjustmentApplier
-	workerID string
+	repo        LiveBalanceAdjustmentOutboxRepository
+	applier     liveBalanceAdjustmentApplier
+	teamRepo    TeamLiveBalanceAdjustmentOutboxRepository
+	teamApplier teamLiveBalanceAdjustmentApplier
+	workerID    string
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -49,8 +51,10 @@ func ProvideLiveBalanceAdjustmentOutboxWorker(
 	billingRepo UsageBillingRepository,
 ) *LiveBalanceAdjustmentOutboxWorker {
 	snapshotReader, _ := billingRepo.(balancePreauthorizationSnapshotReader)
+	teamSnapshotReader, _ := billingRepo.(TeamLiveBalanceSnapshotReader)
 	applier := newRecoveringLiveBalanceAdjustmentApplier(cache, snapshotReader)
 	worker := newLiveBalanceAdjustmentOutboxWorker(repo, applier)
+	worker.teamApplier = newRecoveringTeamLiveBalanceAdjustmentApplier(cache, teamSnapshotReader)
 	startBackgroundJob(worker.Start)
 	return worker
 }
@@ -63,6 +67,8 @@ func newLiveBalanceAdjustmentOutboxWorker(
 	worker := &LiveBalanceAdjustmentOutboxWorker{
 		repo: repo, applier: applier, workerID: uuid.NewString(), ctx: ctx, cancel: cancel,
 	}
+	worker.teamRepo, _ = repo.(TeamLiveBalanceAdjustmentOutboxRepository)
+	worker.teamApplier, _ = applier.(teamLiveBalanceAdjustmentApplier)
 	worker.lastError.Store("")
 	return worker
 }
@@ -78,7 +84,35 @@ func (w *LiveBalanceAdjustmentOutboxWorker) Start() {
 		w.running.Store(true)
 		w.wg.Add(1)
 		go w.run()
+		if w.teamRepo != nil && w.teamApplier != nil {
+			w.wg.Add(1)
+			go w.runTeam()
+		}
 	})
+}
+
+func (w *LiveBalanceAdjustmentOutboxWorker) runTeam() {
+	defer w.wg.Done()
+	pollTimer := time.NewTimer(0)
+	defer pollTimer.Stop()
+	pollDelay := liveBalanceOutboxPollInterval
+	for {
+		select {
+		case <-w.ctx.Done():
+			return
+		case <-pollTimer.C:
+			count, err := w.processTeamBatchLimit(w.ctx, liveBalanceOutboxBatchSize)
+			if err != nil && w.ctx.Err() == nil {
+				w.recordFailure("claim_team", 0, err)
+			}
+			if err != nil || count == 0 {
+				pollDelay = min(2*pollDelay, liveBalanceOutboxPollMaxInterval)
+			} else {
+				pollDelay = liveBalanceOutboxPollInterval
+			}
+			pollTimer.Reset(pollDelay)
+		}
+	}
 }
 
 func (w *LiveBalanceAdjustmentOutboxWorker) Stop() {
