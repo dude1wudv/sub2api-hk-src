@@ -55,18 +55,18 @@ async function join() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl space-y-4 px-4 py-6 text-[var(--atelier-ink)]">
-    <PortalPageHeader :title="t('teams.invitePage.title')" />
+  <div class="mx-auto min-w-0 max-w-xl space-y-4 px-4 py-6 text-[var(--atelier-ink)]">
+    <PortalPageHeader class="[&_h1]:text-xl [&_h1]:font-semibold" :title="t('teams.invitePage.title')" />
     <p v-if="loading" role="status">{{ t('common.loading') }}</p>
-    <p v-if="error" role="alert" class="text-sm text-[var(--atelier-err)]">{{ error }}</p>
+    <p v-if="error" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ error }}</p>
     <section v-if="preview" class="atelier-surface space-y-4 p-5">
       <div class="space-y-1">
-        <h2 class="text-lg font-semibold">{{ preview.team_name }}</h2>
-        <p v-if="preview.team_description" class="break-words text-sm text-[var(--atelier-ink-muted)]">{{ preview.team_description }}</p>
+        <h2 class="text-lg font-semibold [overflow-wrap:anywhere]">{{ preview.team_name }}</h2>
+        <p v-if="preview.team_description" class="[overflow-wrap:anywhere] text-sm text-[var(--atelier-ink-muted)]">{{ preview.team_description }}</p>
       </div>
-      <dl class="grid grid-cols-2 gap-3 text-sm">
-        <div><dt>{{ t('teams.invitePage.inviterLabel') }}</dt><dd>{{ preview.inviter_name || '—' }}</dd></div>
-        <div><dt>{{ t('teams.invitePage.expiresLabel') }}</dt><dd>{{ formatTeamDateTime(preview.expires_at) }}</dd></div>
+      <dl class="grid gap-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
+        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.invitePage.inviterLabel') }}</dt><dd class="mt-1 font-medium">{{ preview.inviter_name || '—' }}</dd></div>
+        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.invitePage.expiresLabel') }}</dt><dd class="mt-1 font-medium">{{ formatTeamDateTime(preview.expires_at) }}</dd></div>
       </dl>
       <RouterLink v-if="preview.already_member" :to="`/teams/${preview.team_id}`" class="atelier-btn atelier-btn-primary px-4 py-2">{{ t('teams.actions.openWorkspace') }}</RouterLink>
       <p v-else-if="!preview.valid">{{ t('teams.invitePage.invalidDescription') }}</p>
@@ -75,10 +75,3 @@ async function join() {
     </section>
   </div>
 </template>
-
-<style scoped>
-h2 {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-</style>

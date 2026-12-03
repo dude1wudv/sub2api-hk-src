@@ -1142,11 +1142,10 @@ export default {
       },
       copyAccounts: {
         title: '从分组复制账号',
-        tooltip: '选择一个或多个相同平台的分组，创建后会自动将这些分组的所有账号绑定到新分组（去重）。',
-        tooltipEdit: '选择一个或多个相同平台的分组，保存后当前分组的账号会被替换为这些分组的账号（去重）。',
-        selectPlaceholder: '选择分组以复制其账号...',
-        hint: '可选多个分组，账号会自动去重',
-        hintEdit: '⚠️ 注意：这会替换当前分组的所有账号绑定'
+        selectPlaceholder: '选择来源分组',
+        hint: '可选一个或多个来源分组。同一账号只复制一次。',
+        hintEdit: '选中来源分组后保存，会替换当前分组的所有账号绑定。',
+        removeSource: '移除来源分组 {name}'
       },
       modelRouting: {
         title: '模型路由配置',

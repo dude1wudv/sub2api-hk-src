@@ -52,8 +52,8 @@
     <section class="card hero">
       <div class="hero-top">
         <div>
-          <div class="eyebrow">
-            共享额度剩余 · {{ overview?.usage_date || '加载中' }}
+          <div class="hero-label">
+            共享额度剩余 <span v-if="overview">{{ overview.usage_date }}</span>
           </div>
           <div class="hero-amount">
             <span class="hero-big tabular">
@@ -82,16 +82,18 @@
       </div>
 
       <p v-if="overview?.enabled && overview.pool_exhausted" class="pool-status">
-        共享额度已用完，使用共享额度的分组将在重置后恢复。
+        共享额度已用完。使用共享额度的分组将在额度重置后恢复。
         <template v-if="ipQuotaExhausted">当前网络的日额度也已用完。</template>
-        <template v-else-if="availableGroups.some((group) => group.daily_limit_usd)">
-          仍有独立额度：
-          <template v-for="group in availableGroups" :key="group.id">
-            <a v-if="group.daily_limit_usd" :href="`#group-${group.id}`">{{ group.name }}</a>
-          </template>
-        </template>
       </p>
-      <p v-if="!loading && overview?.enabled && overview.pool_exhausted" class="panel-sub">
+      <div v-if="overview?.enabled && overview.pool_exhausted && availableIndependentGroups.length" class="pool-alternatives">
+        <span>仍有独立额度的分组</span>
+        <ul>
+          <li v-for="group in availableIndependentGroups" :key="group.id">
+            <a :href="`#group-${group.id}`">{{ group.name }}</a>
+          </li>
+        </ul>
+      </div>
+      <p v-if="!loading && overview?.enabled && overview.pool_exhausted" class="pool-fallback panel-sub">
         也可前往<a href="https://patrickapi.microedulab.com/">主站</a>注册使用。
       </p>
 
@@ -105,19 +107,18 @@
         <div class="stat-item">
           <span class="stat-label">全站实时并发</span>
           <span class="stat-value tabular">
-            {{ overview?.current_concurrency ?? 0 }} /
-            {{ (overview?.max_concurrency ?? 0) > 0 ? overview?.max_concurrency : '不限' }}
+            {{ overview ? `${overview.current_concurrency} / ${overview.max_concurrency > 0 ? overview.max_concurrency : '不限'}` : '—' }}
           </span>
         </div>
         <div class="stat-item">
           <span class="stat-label">今日全站请求</span>
           <span class="stat-value tabular">
-            {{ (overview?.request_count_today ?? 0).toLocaleString() }} 次
+            {{ overview ? `${overview.request_count_today.toLocaleString()} 次` : '—' }}
           </span>
         </div>
         <div class="stat-item">
           <span class="stat-label">额度计价</span>
-          <span class="stat-value">折前 1× 原价</span>
+          <span class="stat-value">按折前原价扣减</span>
         </div>
       </div>
     </section>
@@ -163,7 +164,7 @@
           </div>
         </div>
         <div class="kv-item">
-          <div class="kv-k">{{ account ? '账号速率上限（RPM）' : '默认每号速率上限（RPM）' }}</div>
+          <div class="kv-k">{{ account ? '账号每分钟请求上限' : '默认每号每分钟请求上限' }}</div>
           <div class="kv-v">{{ accountLimits.rpm_limit > 0 ? `${accountLimits.rpm_limit} 次/分` : '不限' }}</div>
         </div>
         <div v-if="account" class="kv-item">
@@ -176,7 +177,7 @@
     <!-- 各公益分组卡片 -->
     <div id="groups" class="section-head">
       <h2>公益通道与专属 API Key</h2>
-      <p>所有分组的用量都计入总池。共享额度用完后，独立分组仍可用到本组上限。</p>
+      <p>所有分组的用量都计入全站用量。共享额度用完时，独立分组仍可使用本组剩余额度。</p>
     </div>
 
     <div v-if="overview && overview.groups.length === 0" class="card panel">
@@ -200,9 +201,9 @@
             <span class="pill">{{ group.platform }}</span>
             <span v-if="group.responses_only" class="pill">仅 Responses</span>
             <span class="pill mode-pill" :class="{ independent: group.daily_limit_usd }">
-              {{ group.daily_limit_usd ? '独立额度' : '共享总池' }}
+              {{ group.daily_limit_usd ? '独立额度' : '共享额度' }}
             </span>
-            <span class="pill" :class="{ danger: group.exhausted, ok: canCallGroup(group) }">
+            <span class="pill" :class="{ danger: group.exhausted || ipQuotaExhausted, ok: canCallGroup(group) }">
               {{ groupStatus(group) }}
             </span>
           </div>
@@ -215,7 +216,7 @@
                 本组独立额度
               </template>
               <template v-else>
-                本组使用共享总池
+                本组使用共享额度
               </template>
             </span>
             <strong class="tabular">
@@ -247,8 +248,8 @@
               </strong>
             </span>
             <span>
-              在线并发：{{ group.current_concurrency }} /
-              {{ group.max_concurrency > 0 ? group.max_concurrency : '跟随总池' }}
+              实时并发：{{ group.current_concurrency }} /
+              {{ group.max_concurrency > 0 ? group.max_concurrency : '全站上限' }}
             </span>
           </div>
         </div>
@@ -299,37 +300,49 @@
 
         <!-- 可用模型与折前 1x 单价 -->
         <div>
-          <button type="button" class="models-toggle" @click="toggleModels(group.id)">
+          <button
+            type="button"
+            class="models-toggle"
+            :aria-expanded="!!expandedModels[group.id]"
+            @click="toggleModels(group.id)"
+          >
             {{
               expandedModels[group.id]
-                ? `收起可用模型与折前单价（${group.models.length}）`
-                : `查看可用模型与折前 1× 单价（${group.models.length} 个模型）`
+                ? group.models.length ? '收起模型与价格' : '收起模型获取方式'
+                : group.models.length ? `查看模型与价格（${group.models.length} 个）` : '查看模型获取方式'
             }}
           </button>
 
-          <div v-if="expandedModels[group.id]" class="models-table-wrap" style="margin-top: 8px">
-            <table v-if="group.models.length > 0" class="models-table">
-              <thead>
-                <tr>
-                  <th>模型</th>
-                  <th>输入 / 1M</th>
-                  <th>输出 / 1M</th>
-                  <th>缓存读 / 1M</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="m in group.models" :key="`${m.platform}:${m.name}`">
-                  <td class="mono">{{ m.name }}</td>
-                  <td class="tabular">{{ formatPricePerMillion(m.input_price_per_million, m.price_currency) }}</td>
-                  <td class="tabular">{{ formatPricePerMillion(m.output_price_per_million, m.price_currency) }}</td>
-                  <td class="tabular">{{ formatPricePerMillion(m.cache_read_per_million, m.price_currency) }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <div v-else style="padding: 10px; font-size: 12px; color: var(--text-muted)">
-              该分组当前由上游动态提供模型列表，可直接请求 /v1/models 查看。
+          <template v-if="expandedModels[group.id]">
+            <div
+              v-if="group.models.length"
+              class="models-table-wrap"
+              role="region"
+              :aria-label="`${group.name}的模型价格`"
+              tabindex="0"
+            >
+              <table class="models-table">
+                <caption>每百万 token 的折前价格</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">模型</th>
+                    <th scope="col">输入</th>
+                    <th scope="col">输出</th>
+                    <th scope="col">缓存读取</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="m in group.models" :key="`${m.platform}:${m.name}`">
+                    <td class="mono">{{ m.name }}</td>
+                    <td class="tabular">{{ formatPricePerMillion(m.input_price_per_million, m.price_currency) }}</td>
+                    <td class="tabular">{{ formatPricePerMillion(m.output_price_per_million, m.price_currency) }}</td>
+                    <td class="tabular">{{ formatPricePerMillion(m.cache_read_per_million, m.price_currency) }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-          </div>
+            <p v-else class="models-empty">用本组专属 Key 请求 <code>/v1/models</code>，查看当前可用模型。</p>
+          </template>
         </div>
       </article>
     </section>
@@ -339,35 +352,34 @@
       <div class="card panel">
         <h3>当前网络（IP）今日状态</h3>
         <p class="panel-sub">
-          当前出口：<code>{{ overview?.ip_status.masked_ip || '—' }}</code>（若处于校园网 NAT 出口，以下统计反映该出口总使用情况）
+          当前公网 IP：<code>{{ overview?.ip_status.masked_ip || '—' }}</code>。如果多人共用同一个公网 IP，下方会显示大家的总用量。
         </p>
         <div class="kv-list tabular">
           <div class="kv-item">
             <div class="kv-k">今日已用（折前）</div>
-            <div class="kv-v">{{ formatQuota(overview?.ip_status.used_today_usd) }}</div>
+            <div class="kv-v">{{ overview ? formatQuota(overview.ip_status.used_today_usd) : '—' }}</div>
           </div>
           <div class="kv-item">
             <div class="kv-k">单 IP 日限额</div>
-            <div class="kv-v">
-              {{
-                (overview?.ip_status.daily_limit_usd ?? 0) > 0
-                  ? formatQuota(overview?.ip_status.daily_limit_usd)
-                  : '不限'
-              }}
+            <div v-if="overview" class="kv-v">
+              {{ overview.ip_status.daily_limit_usd > 0 ? formatQuota(overview.ip_status.daily_limit_usd) : '不限' }}
             </div>
+            <div v-else class="kv-v">—</div>
           </div>
           <div class="kv-item">
             <div class="kv-k">单 IP 并发 / 上限</div>
-            <div class="kv-v">
-              {{ overview?.ip_status.current_concurrency ?? 0 }} /
-              {{ (overview?.ip_status.max_concurrency ?? 0) > 0 ? overview?.ip_status.max_concurrency : '不限' }}
+            <div v-if="overview" class="kv-v">
+              {{ overview.ip_status.current_concurrency }} /
+              {{ overview.ip_status.max_concurrency > 0 ? overview.ip_status.max_concurrency : '不限' }}
             </div>
+            <div v-else class="kv-v">—</div>
           </div>
           <div class="kv-item">
-            <div class="kv-k">单 IP 速率上限（RPM）</div>
-            <div class="kv-v">
-              {{ (overview?.ip_status.rpm_limit ?? 0) > 0 ? `${overview?.ip_status.rpm_limit} 次/分` : '不限' }}
+            <div class="kv-k">单 IP 每分钟请求上限</div>
+            <div v-if="overview" class="kv-v">
+              {{ overview.ip_status.rpm_limit > 0 ? `${overview.ip_status.rpm_limit} 次/分` : '不限' }}
             </div>
+            <div v-else class="kv-v">—</div>
           </div>
         </div>
       </div>
@@ -441,7 +453,7 @@
       <h2>快速接入指南</h2>
       <p>
         <template v-if="activeGroup">
-          <strong>{{ activeGroup.name }}</strong> · {{ activeGroup.daily_limit_usd ? '独立额度' : '共享总池' }}
+          <strong>{{ activeGroup.name }}</strong>（{{ activeGroup.daily_limit_usd ? '独立额度' : '共享额度' }}）
         </template>
         <template v-else-if="overview">当前没有可生成接入配置的分组。</template>
       </p>
@@ -453,7 +465,7 @@
         <a href="/docs?page=responses#responses">查看 Responses 文档</a>
       </p>
       <p v-if="!activeGuideKey" class="panel-sub">
-        示例使用占位符。领取本组专属 Key 后，可选择「填入接入指南」。
+        领取本组专属 Key 后，点击「填入接入指南」，用你的 Key 替换示例中的占位符。
       </p>
       <div class="tabs">
         <button
@@ -469,7 +481,7 @@
         </button>
       </div>
 
-      <div class="code-block">
+      <div class="code-block" role="region" aria-label="接入代码示例" tabindex="0">
         <pre><code>{{ activeSnippet }}</code></pre>
       </div>
 
@@ -669,7 +681,7 @@ const ipQuotaExhausted = computed(() => {
   return !!ip && ip.daily_limit_usd > 0 && ip.used_today_usd >= ip.daily_limit_usd
 })
 
-const availableGroups = computed(() => (overview.value?.groups ?? []).filter(canCallGroup))
+const availableIndependentGroups = computed(() => (overview.value?.groups ?? []).filter((group) => group.daily_limit_usd && canCallGroup(group)))
 const guideGroups = computed(() => (overview.value?.groups ?? []).filter((group) => group.enabled))
 const activeGroup = computed(() => guideGroups.value.find((group) => group.id === selectedGroupId.value) ?? guideGroups.value[0])
 

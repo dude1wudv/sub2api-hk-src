@@ -140,22 +140,25 @@ onMounted(() => load())
 </script>
 
 <template>
-  <section class="atelier-surface space-y-4 p-4">
+  <section class="atelier-surface min-w-0 space-y-4 p-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="font-semibold">{{ t('teams.tabs.keys') }}</h2>
-      <UiButton v-if="writable && (manager || team.allow_member_key_creation)" class="focus-visible:ring-2 focus-visible:ring-[var(--atelier-accent)] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60" @click="open()">{{ t('teams.keys.createAction') }}</UiButton>
+      <UiButton v-if="writable && (manager || team.allow_member_key_creation)" @click="open()">{{ t('teams.keys.createAction') }}</UiButton>
     </div>
     <p v-if="loading" role="status">{{ t('common.loading') }}</p>
-    <p v-if="error" role="alert" class="text-[var(--atelier-err)]">{{ error }} <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton></p>
+    <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
+      <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
+      <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton>
+    </div>
     <p v-else-if="!keys.length && !loading" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.keys.emptyTitle') }}</p>
     <ul class="divide-y divide-[var(--atelier-border)]">
       <li v-for="key in keys" :key="key.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <div class="min-w-0">
-          <p class="break-all font-medium">{{ key.name }}</p>
-          <p class="text-xs text-[var(--atelier-ink-muted)]">{{ key.group?.name || key.group_id || '—' }} / {{ key.status === 'active' ? t('teams.status.active') : t('teams.status.disabled') }}</p>
-          <p class="text-xs tabular-nums">{{ formatTeamUsd(key.quota_used) }} / {{ key.quota > 0 ? formatTeamUsd(key.quota) : t('teams.common.unlimited') }}</p>
+        <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
+          <p class="font-medium">{{ key.name }}</p>
+          <p class="text-sm text-[var(--atelier-ink-muted)]">{{ key.group?.name || key.group_id || '—' }} / {{ key.status === 'active' ? t('teams.status.active') : t('teams.status.disabled') }}</p>
+          <p class="text-sm tabular-nums">{{ formatTeamUsd(key.quota_used) }} / {{ key.quota > 0 ? formatTeamUsd(key.quota) : t('teams.common.unlimited') }}</p>
         </div>
-        <div v-if="writable && (manager || key.user_id === auth.user?.id)" class="flex flex-wrap gap-2">
+        <div v-if="writable && (manager || key.user_id === auth.user?.id)" class="ml-auto flex flex-wrap justify-end gap-2">
           <UiButton size="sm" variant="secondary" @click="open(key)">{{ t('common.edit') }}</UiButton>
           <UiButton size="sm" variant="ghost" @click="editing = key; receipt = ''; actionError = ''; dialog = 'delete'">{{ t('common.delete') }}</UiButton>
         </div>
@@ -163,25 +166,41 @@ onMounted(() => load())
     </ul>
     <Pagination v-if="total > 20" :total="total" :page="page" :page-size="20" :show-page-size-selector="false" @update:page="load" />
     <PortalDialog :open="!!dialog && !useKey && !stepUp.visible.value" :title="t(dialog === 'delete' ? 'teams.keys.deleteConfirmTitle' : receipt ? 'teams.keys.created' : editing ? 'teams.keys.editDialogTitle' : 'teams.keys.createDialogTitle')" @close="close">
-      <p v-if="actionError" role="alert" class="mb-3 text-[var(--atelier-err)]">{{ actionError }}</p>
+      <p v-if="actionError" role="alert" class="mb-3 text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ actionError }}</p>
       <div v-if="dialog === 'delete'" class="space-y-3">
         <p>{{ t('teams.keys.deleteConfirmMessage', { name: editing?.name }) }}</p>
-        <UiButton variant="danger" :loading="busy" @click="remove">{{ t('common.delete') }}</UiButton>
+        <div class="flex justify-end">
+          <UiButton variant="danger" :loading="busy" @click="remove">{{ t('common.delete') }}</UiButton>
+        </div>
       </div>
       <div v-else-if="receipt" class="space-y-3">
         <input :value="receipt" readonly class="atelier-input w-full font-mono" :aria-label="t('teams.keys.columns.key')" />
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap justify-end gap-2">
           <UiButton variant="secondary" @click="copyToClipboard(receipt)">{{ t('common.copy') }}</UiButton>
           <UiButton @click="useKey = true">{{ t('teams.keys.useAction') }}</UiButton>
         </div>
       </div>
       <form v-else-if="dialog === 'edit'" class="space-y-3" @submit.prevent="save">
-        <label class="block text-sm">{{ t('teams.keys.nameLabel') }}<input v-model="name" required maxlength="100" class="atelier-input block w-full" /></label>
-        <div><label for="team-key-group" class="text-sm">{{ t('teams.keys.groupLabel') }}</label><UiSelect id="team-key-group" :model-value="groupId" :options="groupOptions" :disabled="groupLoading" :placeholder="editing?.group?.name || t('teams.keys.groupPlaceholder')" @update:model-value="groupId = typeof $event === 'number' ? $event : null" /></div>
-        <label class="block text-sm">{{ t('teams.keys.quotaLabel') }}<input v-model.number="quota" required type="number" min="0" step="0.00000001" class="atelier-input block w-full" /></label>
-        <div v-if="editing"><label for="team-key-status" class="text-sm">{{ t('teams.keys.statusLabel') }}</label><UiSelect id="team-key-status" :model-value="status" :options="statusOptions" :placeholder="t(editing.status === 'active' ? 'teams.status.active' : 'teams.status.disabled')" @update:model-value="status = $event === 'active' ? 'active' : 'inactive'" /></div>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.keys.nameLabel') }}</span>
+          <input v-model="name" required maxlength="100" class="atelier-input block" />
+        </label>
+        <div class="min-w-0">
+          <label for="team-key-group" class="input-label">{{ t('teams.keys.groupLabel') }}</label>
+          <UiSelect id="team-key-group" :model-value="groupId" :options="groupOptions" :disabled="groupLoading" :placeholder="editing?.group?.name || t('teams.keys.groupPlaceholder')" @update:model-value="groupId = typeof $event === 'number' ? $event : null" />
+        </div>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.keys.quotaLabel') }}</span>
+          <input v-model.number="quota" required type="number" min="0" step="0.00000001" class="atelier-input block" />
+        </label>
+        <div v-if="editing" class="min-w-0">
+          <label for="team-key-status" class="input-label">{{ t('teams.keys.statusLabel') }}</label>
+          <UiSelect id="team-key-status" :model-value="status" :options="statusOptions" :placeholder="t(editing.status === 'active' ? 'teams.status.active' : 'teams.status.disabled')" @update:model-value="status = $event === 'active' ? 'active' : 'inactive'" />
+        </div>
         <TeamVerificationFields v-else v-model:password="password" v-model:totp-code="totpCode" :disabled="busy" @step-up="stepUp.prompt" />
-        <UiButton type="submit" :loading="busy" :disabled="groupLoading || groupId == null">{{ t(editing ? 'common.save' : 'teams.keys.createSubmit') }}</UiButton>
+        <div class="flex justify-end">
+          <UiButton type="submit" :loading="busy" :disabled="groupLoading || groupId == null">{{ t(editing ? 'common.save' : 'teams.keys.createSubmit') }}</UiButton>
+        </div>
       </form>
     </PortalDialog>
     <UseKeyModal :show="useKey" :api-key="receipt" :base-url="apiRoot || openAIBase" :platform="platform" @close="useKey = false" />

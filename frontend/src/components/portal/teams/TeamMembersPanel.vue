@@ -116,20 +116,23 @@ onMounted(() => load())
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="min-w-0 space-y-4">
     <p v-if="loading && !members.length" role="status">{{ t('common.loading') }}</p>
-    <p v-if="error" role="alert" class="text-[var(--atelier-err)]">{{ error }} <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton></p>
+    <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
+      <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
+      <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton>
+    </div>
     <div class="atelier-surface space-y-3 p-4">
       <h2 class="font-semibold">{{ t('teams.members.title') }}</h2>
       <p v-if="!loading && !members.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.members.empty') }}</p>
       <ul class="divide-y divide-[var(--atelier-border)]">
         <li v-for="member in members" :key="member.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-          <div class="min-w-0">
-            <p class="break-all font-medium">{{ memberName(member) }}</p>
-            <p class="text-xs text-[var(--atelier-ink-muted)]">{{ t(`teams.roles.${member.role}`) }} / {{ t(`teams.memberStatus.${member.status}`) }}</p>
-            <p v-if="member.quota_used != null" class="text-xs tabular-nums">{{ formatTeamUsd(member.quota_used) }} / {{ member.quota_limit ? formatTeamUsd(member.quota_limit) : t('teams.common.unlimited') }}</p>
+          <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
+            <p class="font-medium">{{ memberName(member) }}</p>
+            <p class="text-sm text-[var(--atelier-ink-muted)]">{{ t(`teams.roles.${member.role}`) }} / {{ t(`teams.memberStatus.${member.status}`) }}</p>
+            <p v-if="member.quota_used != null" class="text-sm tabular-nums">{{ formatTeamUsd(member.quota_used) }} / {{ member.quota_limit ? formatTeamUsd(member.quota_limit) : t('teams.common.unlimited') }}</p>
           </div>
-          <div v-if="canEdit(member)" class="flex gap-2">
+          <div v-if="canEdit(member)" class="ml-auto flex flex-wrap justify-end gap-2">
             <UiButton size="sm" variant="secondary" @click="openMember(member, 'member')">{{ t('common.edit') }}</UiButton>
             <UiButton size="sm" variant="ghost" @click="openMember(member, 'remove')">{{ t('teams.members.remove') }}</UiButton>
           </div>
@@ -144,43 +147,82 @@ onMounted(() => load())
       <p v-if="!loading && !invitations.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.invitations.empty') }}</p>
       <ul class="divide-y divide-[var(--atelier-border)]">
         <li v-for="invite in invitations" :key="invite.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-          <div class="min-w-0">
-            <p class="break-all font-medium">{{ invite.invitee_email || invite.token_prefix || t(`teams.inviteTypes.${invite.invite_type}`) }}</p>
-            <p class="text-xs text-[var(--atelier-ink-muted)]">{{ t(`teams.inviteStatus.${invite.status}`) }} / {{ invite.used_count }} / {{ invite.max_uses }} / {{ formatTeamDateTime(invite.expires_at) }}</p>
+          <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
+            <p class="font-medium">{{ invite.invitee_email || invite.token_prefix || t(`teams.inviteTypes.${invite.invite_type}`) }}</p>
+            <p class="flex flex-wrap gap-x-3 gap-y-1 text-[var(--atelier-ink-muted)]">
+              <span>{{ t(`teams.inviteStatus.${invite.status}`) }}</span>
+              <span class="tabular-nums">{{ t('teams.invitations.usageCount', { used: invite.used_count, limit: invite.max_uses }) }}</span>
+              <span>{{ t('teams.invitationsInbox.expiresAt', { time: formatTeamDateTime(invite.expires_at) }) }}</span>
+            </p>
           </div>
-          <UiButton v-if="writable && invite.status === 'pending'" size="sm" variant="secondary" @click="revoking = invite; actionError = ''; dialog = 'revoke'">{{ t('teams.invitations.revoke') }}</UiButton>
+          <UiButton v-if="writable && invite.status === 'pending'" size="sm" variant="secondary" class="ml-auto" @click="revoking = invite; actionError = ''; dialog = 'revoke'">{{ t('teams.invitations.revoke') }}</UiButton>
         </li>
       </ul>
       <Pagination v-if="total > 10" :total="total" :page="page" :page-size="10" :show-page-size-selector="false" @update:page="load" />
     </div>
     <PortalDialog :open="!!dialog" :title="dialog === 'invite' ? t(link ? 'teams.invitations.createdTitle' : 'teams.invitations.createDialogTitle') : dialog === 'revoke' ? t('teams.invitations.revokeConfirmTitle') : dialog === 'remove' ? t('teams.members.removeConfirmTitle') : t('teams.members.editDialogTitle', { name: editing ? memberName(editing) : '' })" @close="!busy && (dialog = undefined)">
-      <p v-if="actionError" role="alert" class="mb-3 text-[var(--atelier-err)]">{{ actionError }}</p>
+      <p v-if="actionError" role="alert" class="mb-3 text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ actionError }}</p>
       <form v-if="dialog === 'member' && editing" class="space-y-3" @submit.prevent="act(() => teamsAPI.updateMember(team.id, editing!.user_id, { role, status, quota_limit: quota }), 'teams.members.updateFailed')">
-        <div><label for="team-member-role" class="text-sm">{{ t('teams.members.roleLabel') }}</label><UiSelect id="team-member-role" :model-value="role" :options="roles" @update:model-value="role = $event === 'admin' ? 'admin' : 'member'" /></div>
-        <div><label for="team-member-status" class="text-sm">{{ t('teams.members.statusLabel') }}</label><UiSelect id="team-member-status" :model-value="status" :options="statuses" @update:model-value="status = $event === 'suspended' ? 'suspended' : 'active'" /></div>
-        <label class="block text-sm">{{ t('teams.members.quotaLimitLabel') }}<input v-model.number="quota" required min="0" step="0.00000001" type="number" class="atelier-input block w-full" /></label>
-        <div class="flex flex-wrap gap-2"><UiButton type="submit" :loading="busy">{{ t('common.save') }}</UiButton><UiButton variant="secondary" :disabled="busy" @click="act(() => teamsAPI.resetMemberQuota(team.id, editing!.user_id), 'teams.members.resetQuotaFailed')">{{ t('teams.members.resetQuota') }}</UiButton></div>
+        <div class="min-w-0">
+          <label for="team-member-role" class="input-label">{{ t('teams.members.roleLabel') }}</label>
+          <UiSelect id="team-member-role" :model-value="role" :options="roles" @update:model-value="role = $event === 'admin' ? 'admin' : 'member'" />
+        </div>
+        <div class="min-w-0">
+          <label for="team-member-status" class="input-label">{{ t('teams.members.statusLabel') }}</label>
+          <UiSelect id="team-member-status" :model-value="status" :options="statuses" @update:model-value="status = $event === 'suspended' ? 'suspended' : 'active'" />
+        </div>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.members.quotaLimitLabel') }}</span>
+          <input v-model.number="quota" required min="0" step="0.00000001" type="number" class="atelier-input block" />
+        </label>
+        <div class="flex flex-wrap justify-end gap-2">
+          <UiButton type="submit" :loading="busy">{{ t('common.save') }}</UiButton>
+          <UiButton variant="secondary" :disabled="busy" @click="act(() => teamsAPI.resetMemberQuota(team.id, editing!.user_id), 'teams.members.resetQuotaFailed')">{{ t('teams.members.resetQuota') }}</UiButton>
+        </div>
       </form>
       <div v-else-if="dialog === 'invite' && link" class="space-y-3">
         <p class="text-sm">{{ t('teams.invitations.createdOnceHint') }}</p>
         <input :value="link" readonly class="atelier-input w-full" :aria-label="t('teams.invitations.shareLinkLabel')" />
-        <UiButton @click="copyToClipboard(link)">{{ t('common.copy') }}</UiButton>
+        <div class="flex justify-end">
+          <UiButton @click="copyToClipboard(link)">{{ t('common.copy') }}</UiButton>
+        </div>
       </div>
       <form v-else-if="dialog === 'invite'" class="space-y-3" @submit.prevent="submitInvite">
-        <div><label for="team-invite-type" class="text-sm">{{ t('teams.invitations.typeLabel') }}</label><UiSelect id="team-invite-type" :model-value="inviteType" :options="inviteTypes" @update:model-value="inviteType = $event === 'link' ? 'link' : 'direct'" /></div>
-        <label v-if="inviteType === 'direct'" class="block text-sm">{{ t('teams.invitations.emailLabel') }}<input v-model="email" required type="email" class="atelier-input block w-full" /></label>
-        <label v-else class="block text-sm">{{ t('teams.invitations.maxUsesLabel') }}<input v-model.number="uses" required type="number" min="1" max="1000" class="atelier-input block w-full" /></label>
-        <label class="block text-sm">{{ t('teams.invitations.expiresHoursLabel') }}<input v-model.number="hours" required type="number" min="1" max="720" class="atelier-input block w-full" /></label>
-        <div><label for="team-invite-role" class="text-sm">{{ t('teams.invitations.roleLabel') }}</label><UiSelect id="team-invite-role" :model-value="role" :options="roles" @update:model-value="role = $event === 'admin' ? 'admin' : 'member'" /></div>
-        <UiButton type="submit" :loading="busy">{{ t('teams.invitations.submit') }}</UiButton>
+        <div class="min-w-0">
+          <label for="team-invite-type" class="input-label">{{ t('teams.invitations.typeLabel') }}</label>
+          <UiSelect id="team-invite-type" :model-value="inviteType" :options="inviteTypes" @update:model-value="inviteType = $event === 'link' ? 'link' : 'direct'" />
+        </div>
+        <label v-if="inviteType === 'direct'" class="block min-w-0">
+          <span class="input-label">{{ t('teams.invitations.emailLabel') }}</span>
+          <input v-model="email" required type="email" class="atelier-input block" />
+        </label>
+        <label v-else class="block min-w-0">
+          <span class="input-label">{{ t('teams.invitations.maxUsesLabel') }}</span>
+          <input v-model.number="uses" required type="number" min="1" max="1000" class="atelier-input block" />
+        </label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.invitations.expiresHoursLabel') }}</span>
+          <input v-model.number="hours" required type="number" min="1" max="720" class="atelier-input block" />
+        </label>
+        <div class="min-w-0">
+          <label for="team-invite-role" class="input-label">{{ t('teams.invitations.roleLabel') }}</label>
+          <UiSelect id="team-invite-role" :model-value="role" :options="roles" @update:model-value="role = $event === 'admin' ? 'admin' : 'member'" />
+        </div>
+        <div class="flex justify-end">
+          <UiButton type="submit" :loading="busy">{{ t('teams.invitations.submit') }}</UiButton>
+        </div>
       </form>
       <div v-else-if="dialog === 'remove' && editing" class="space-y-3">
         <p>{{ t('teams.members.removeConfirmMessage', { name: memberName(editing) }) }}</p>
-        <UiButton variant="danger" :loading="busy" @click="act(() => teamsAPI.removeMember(team.id, editing!.user_id), 'teams.members.removeFailed')">{{ t('teams.members.remove') }}</UiButton>
+        <div class="flex justify-end">
+          <UiButton variant="danger" :loading="busy" @click="act(() => teamsAPI.removeMember(team.id, editing!.user_id), 'teams.members.removeFailed')">{{ t('teams.members.remove') }}</UiButton>
+        </div>
       </div>
       <div v-else-if="dialog === 'revoke' && revoking" class="space-y-3">
         <p>{{ t('teams.invitations.revokeConfirmMessage') }}</p>
-        <UiButton variant="danger" :loading="busy" @click="act(() => teamsAPI.revokeInvitation(team.id, revoking!.id), 'teams.invitations.revokeFailed')">{{ t('teams.invitations.revoke') }}</UiButton>
+        <div class="flex justify-end">
+          <UiButton variant="danger" :loading="busy" @click="act(() => teamsAPI.revokeInvitation(team.id, revoking!.id), 'teams.invitations.revokeFailed')">{{ t('teams.invitations.revoke') }}</UiButton>
+        </div>
       </div>
     </PortalDialog>
   </section>

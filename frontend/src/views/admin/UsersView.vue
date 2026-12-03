@@ -294,15 +294,15 @@
           @update:selected-keys="handleSelectedKeysUpdate"
         >
           <template #cell-email="{ value }">
-            <div class="flex items-center gap-2">
+            <div class="flex max-w-xs min-w-0 items-start gap-2">
               <div
-                class="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30"
               >
                 <span class="text-sm font-medium text-primary-700 dark:text-primary-300">
                   {{ value.charAt(0).toUpperCase() }}
                 </span>
               </div>
-              <span class="font-medium text-gray-900 dark:text-white">{{ value }}</span>
+              <span class="min-w-0 self-center whitespace-normal font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ value }}</span>
             </div>
           </template>
 
@@ -314,10 +314,10 @@
             <div class="max-w-xs">
               <span
                 v-if="value"
-                :title="value.length > 30 ? value : undefined"
+                :title="value"
                 class="block truncate text-sm text-gray-600 dark:text-gray-400"
               >
-                {{ value.length > 30 ? value.substring(0, 25) + '...' : value }}
+                {{ value }}
               </span>
               <span v-else class="text-sm text-gray-400">-</span>
             </div>

@@ -22,13 +22,14 @@
           tabindex="0"
         >
           <table class="price-table">
+            <caption>每百万 token 的折前价格</caption>
             <thead>
               <tr>
                 <th scope="col">分组</th>
                 <th scope="col">模型</th>
-                <th scope="col">输入 / 1M</th>
-                <th scope="col">输出 / 1M</th>
-                <th scope="col">缓存读 / 1M</th>
+                <th scope="col">输入</th>
+                <th scope="col">输出</th>
+                <th scope="col">缓存读取</th>
               </tr>
             </thead>
             <tbody>
@@ -97,6 +98,12 @@ onMounted(async () => {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+}
+
+.price-table caption {
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--text-muted);
 }
 
 .price-table th,

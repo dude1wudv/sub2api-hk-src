@@ -70,10 +70,9 @@
               type="button"
               @click="showPassword = !showPassword"
               :disabled="authActionDisabled"
-              :aria-label="t('common.password')"
-              :aria-pressed="showPassword"
+              :aria-label="showPassword ? (isChinese ? '隐藏密码' : 'Hide password') : (isChinese ? '显示密码' : 'Show password')"
               aria-controls="password"
-              class="absolute inset-y-0 right-0 flex min-h-[38px] min-w-[38px] items-center justify-center text-[var(--atelier-ink-muted)] transition-colors hover:text-[var(--atelier-ink)] focus:outline-none"
+              class="absolute inset-y-0 right-0 flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-[var(--atelier-ink-muted)] transition-colors hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--atelier-focus)]"
             >
               <Icon v-if="showPassword" name="eyeOff" size="sm" />
               <Icon v-else name="eye" size="sm" />

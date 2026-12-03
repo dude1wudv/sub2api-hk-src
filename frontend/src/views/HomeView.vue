@@ -25,13 +25,13 @@
 
     <!-- Minimal Single-Row Header -->
     <header class="sticky top-0 z-40 border-b border-[var(--atelier-border)] bg-[var(--atelier-canvas)]/90 backdrop-blur-md">
-      <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-        <div class="flex items-center gap-8">
-          <router-link to="/home" class="inline-flex items-center" aria-label="Home">
-            <PatrickBrand />
+      <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
+        <div class="flex min-w-0 items-center gap-6">
+          <router-link to="/home" class="inline-flex min-w-0 items-center overflow-hidden" :aria-label="text('首页', 'Home')">
+            <PatrickBrand :compact="compactBrand" />
           </router-link>
 
-          <nav class="hidden items-center gap-6 text-sm text-[var(--atelier-ink-secondary)] md:flex" :aria-label="text('主导航', 'Main navigation')">
+          <nav class="hidden shrink-0 items-center gap-5 text-sm text-[var(--atelier-ink-secondary)] min-[961px]:flex" :aria-label="text('主导航', 'Main navigation')">
             <div class="relative">
               <button
                 type="button"
@@ -89,7 +89,7 @@
           </nav>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex shrink-0 items-center gap-2">
           <ColorModeToggle />
           <button
             type="button"
@@ -99,25 +99,18 @@
             {{ zh ? '中 / EN' : 'EN / 中' }}
           </button>
           <router-link
-            v-if="!auth.isAuthenticated"
-            to="/login"
-            class="atelier-btn atelier-btn-secondary hidden h-8 px-3 text-xs sm:inline-flex"
-          >
-            {{ text('登录', 'Sign in') }}
-          </router-link>
-          <router-link
             :to="consolePath"
             class="atelier-btn atelier-btn-primary h-8 px-3.5 text-xs"
             data-testid="home-console"
           >
-            {{ auth.isAuthenticated ? text('控制台', 'Console') : text('免费开始', 'Get started') }}
+            {{ auth.isAuthenticated ? text('控制台', 'Console') : text('登录', 'Sign in') }}
           </router-link>
           <button
             ref="menuToggle"
             type="button"
-            class="atelier-btn atelier-btn-ghost h-8 w-8 p-0 md:hidden"
+            class="atelier-btn atelier-btn-ghost h-8 w-8 p-0 min-[961px]:!hidden"
             aria-controls="home-mobile-navigation"
-            :aria-label="text('打开菜单', 'Open menu')"
+            :aria-label="menuOpen ? text('关闭菜单', 'Close menu') : text('打开菜单', 'Open menu')"
             :aria-expanded="menuOpen"
             @click="toggleMenu"
           >
@@ -131,7 +124,7 @@
         v-if="menuOpen"
         id="home-mobile-navigation"
         ref="mobileNav"
-        class="border-t border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-5 py-3 md:hidden"
+        class="border-t border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-5 py-3 min-[961px]:hidden"
         :aria-label="text('移动导航', 'Mobile navigation')"
       >
         <div class="flex flex-col gap-1">
@@ -185,7 +178,7 @@
           <!-- Floating Pure-White Interactive API Preview Card -->
           <div class="mx-auto mt-10 max-w-3xl rounded-2xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-5 text-left shadow-[var(--atelier-shadow-sm)] sm:p-6">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border-subtle)] pb-4">
-              <div class="atelier-segmented" role="tablist" :aria-label="text('选择示例模型', 'Choose sample model')">
+              <div class="atelier-segmented flex-wrap" role="tablist" :aria-label="text('选择示例模型', 'Choose sample model')">
                 <button
                   v-for="item in previewModels"
                   :key="item.id"
@@ -214,12 +207,12 @@
 
             <!-- Live Base URL Bar -->
             <div class="home-endpoint mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-canvas)] px-3.5 py-2" :data-protocol="protocol">
-              <div class="flex min-w-0 items-center gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span class="text-[11px] font-medium uppercase tracking-wider text-[var(--atelier-ink-muted)]">
                   {{ protocol === 'openai' ? 'POST /v1/chat/completions' : 'POST /v1/messages' }}
                 </span>
                 <span class="hidden text-[var(--atelier-border-strong)] sm:inline">|</span>
-                <code class="truncate font-mono text-xs text-[var(--atelier-ink)]">{{ baseURL }}</code>
+                <code class="font-mono text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]">{{ baseURL }}</code>
               </div>
               <button
                 type="button"
@@ -344,7 +337,7 @@
       <!-- Quickstart SDK Examples Section -->
       <section id="home-examples" class="border-b border-[var(--atelier-border)] bg-[var(--atelier-canvas)] py-16">
         <div class="mx-auto max-w-5xl px-5 sm:px-8">
-          <div class="grid gap-10 lg:grid-cols-12 lg:items-start">
+          <div class="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
             <div class="lg:col-span-4">
               <p class="font-mono text-xs uppercase tracking-[0.12em] text-[var(--atelier-ink-muted)]">
                 01 / QUICKSTART
@@ -536,6 +529,7 @@ const vendorStrip = [
 const menuOpen = ref(false)
 const menuToggle = ref<HTMLButtonElement>()
 const mobileNav = ref<HTMLElement>()
+const compactBrand = useMediaQuery('(max-width: 359px)')
 const wideNavigation = useMediaQuery('(min-width: 961px)')
 useScrollLock(menuOpen)
 function closeMenu() {

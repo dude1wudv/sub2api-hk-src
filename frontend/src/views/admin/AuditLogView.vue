@@ -4,10 +4,9 @@
       <!-- Filters -->
       <template #filters>
         <div class="atelier-surface p-4 sm:p-5">
-          <div class="flex flex-wrap items-end justify-between gap-4">
-            <!-- Left: filter fields -->
-            <div class="flex flex-1 flex-wrap items-end gap-3.5">
-              <div class="w-full sm:w-auto sm:min-w-[220px]">
+          <div class="space-y-4">
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] items-end gap-3">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.q') }}</label>
                 <div class="relative">
                   <Icon
@@ -25,37 +24,37 @@
                 </div>
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[190px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.actorEmail') }}</label>
                 <input v-model.trim="filters.actor_email" type="text" class="atelier-input" @keyup.enter="search" />
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[170px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.action') }}</label>
                 <input v-model.trim="filters.action" type="text" class="atelier-input" @keyup.enter="search" />
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[150px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.clientIp') }}</label>
                 <input v-model.trim="filters.client_ip" type="text" class="atelier-input font-mono" @keyup.enter="search" />
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[130px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.method') }}</label>
                 <UiSelect :model-value="filters.method" :options="methodOptions" @update:model-value="filters.method = String($event ?? ''); search()" />
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[160px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.authMethod') }}</label>
                 <UiSelect :model-value="filters.auth_method" :options="authMethodOptions" @update:model-value="filters.auth_method = String($event ?? ''); search()" />
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[130px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.audit.filters.result') }}</label>
                 <UiSelect :model-value="filters.success" :options="resultOptions" @update:model-value="filters.success = String($event ?? ''); search()" />
               </div>
 
-              <div class="w-full sm:w-auto sm:min-w-[165px]">
+              <div class="min-w-0">
                 <label class="mb-1.5 block text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.dashboard.timeRange') }}</label>
                 <UiSelect
                   :model-value="timeRange"
@@ -65,8 +64,7 @@
               </div>
             </div>
 
-            <!-- Right: actions -->
-            <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+            <div class="flex flex-wrap items-center justify-end gap-2">
               <UiButton variant="primary" :disabled="loading" @click="search">
                 {{ t('common.search') }}
               </UiButton>

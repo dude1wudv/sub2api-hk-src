@@ -91,28 +91,39 @@ onMounted(() => load())
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="min-w-0 space-y-4">
     <div v-if="!admin" class="atelier-surface flex flex-wrap items-center justify-between gap-4 p-4">
-      <dl class="flex flex-wrap gap-5 text-sm">
-        <div><dt>{{ t('teams.billing.availableBalance') }}</dt><dd class="text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
-        <div><dt>{{ t('teams.billing.frozenBalance') }}</dt><dd class="text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
+      <dl class="grid min-w-0 flex-1 basis-64 gap-x-5 gap-y-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
+        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.billing.availableBalance') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
+        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.billing.frozenBalance') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
       </dl>
-      <div v-if="team.status === 'active' && team.my_status === 'active'" class="flex flex-wrap gap-2">
+      <div v-if="team.status === 'active' && team.my_status === 'active'" class="ml-auto flex flex-wrap justify-end gap-2">
         <UiButton @click="open('deposit')">{{ t('teams.billing.depositAction') }}</UiButton>
         <UiButton v-if="team.my_role === 'owner'" variant="secondary" @click="open('withdraw')">{{ t('teams.billing.withdrawAction') }}</UiButton>
       </div>
     </div>
     <p v-if="loading" role="status">{{ t('common.loading') }}</p>
-    <p v-if="error" role="alert" class="text-[var(--atelier-err)]">{{ error }} <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton></p>
+    <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
+      <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
+      <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton>
+    </div>
     <TeamLedger v-if="!error && (!loading || ledger.length)" :items="ledger" :total="total" :page="page" @page="load" />
     <PortalDialog v-if="!admin" :open="!!action && !stepUp.visible.value" :title="t(action === 'withdraw' ? 'teams.billing.withdrawTitle' : 'teams.billing.depositTitle')" @close="!busy && close()">
       <form v-if="action" class="space-y-3" @submit.prevent="transfer">
         <p class="text-sm">{{ t(`teams.billing.${action}Description`) }}</p>
-        <label class="block text-sm">{{ t('teams.billing.amountLabel') }}<input v-model.number="amount" required type="number" min="0.00000001" max="1000000000" step="0.00000001" class="atelier-input block w-full" /></label>
-        <label class="block text-sm">{{ t('teams.billing.noteLabel') }}<input v-model="note" class="atelier-input block w-full" maxlength="500" /></label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.billing.amountLabel') }}</span>
+          <input v-model.number="amount" required type="number" min="0.00000001" max="1000000000" step="0.00000001" class="atelier-input block" />
+        </label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.billing.noteLabel') }}</span>
+          <input v-model="note" class="atelier-input block" maxlength="500" />
+        </label>
         <TeamVerificationFields v-if="action === 'withdraw'" v-model:password="password" v-model:totp-code="totpCode" :disabled="busy" @step-up="stepUp.prompt" />
-        <p v-if="actionError" role="alert" class="text-[var(--atelier-err)]">{{ actionError }}</p>
-        <UiButton type="submit" :loading="busy">{{ t(`teams.billing.${action}Submit`) }}</UiButton>
+        <p v-if="actionError" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ actionError }}</p>
+        <div class="flex justify-end">
+          <UiButton type="submit" :loading="busy">{{ t(`teams.billing.${action}Submit`) }}</UiButton>
+        </div>
       </form>
     </PortalDialog>
     <TotpStepUpDialog v-if="!admin" :controller="stepUp" />

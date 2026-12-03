@@ -67,23 +67,26 @@ watch(id, () => {
 
 <template>
   <div class="min-w-0 space-y-5 text-[var(--atelier-ink)]">
-    <PortalPageHeader :title="team?.name ?? t('teams.workspace.title')" :description="team?.description">
+    <PortalPageHeader class="flex flex-wrap items-start justify-between gap-3 [&_.portal-page-header-copy]:min-w-0 [&_.portal-page-header-copy]:flex-1 [&_.portal-page-header-copy]:basis-48 [&_.portal-page-header-copy]:[overflow-wrap:anywhere] [&_h1]:text-xl [&_h1]:font-semibold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-[var(--atelier-ink-muted)]" :title="team?.name ?? t('teams.workspace.title')" :description="team?.description">
       <RouterLink to="/teams" class="atelier-btn atelier-btn-secondary h-9 px-4 text-sm">{{ t('teams.workspace.backToList') }}</RouterLink>
     </PortalPageHeader>
     <p v-if="loading && !team" role="status">{{ t('common.loading') }}</p>
-    <p v-if="error" role="alert" class="text-sm text-[var(--atelier-err)]">{{ error }} <UiButton variant="ghost" @click="refresh">{{ t('common.tryAgain') }}</UiButton></p>
+    <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
+      <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
+      <UiButton variant="ghost" @click="refresh">{{ t('common.tryAgain') }}</UiButton>
+    </div>
     <template v-if="team">
       <p v-if="team.status === 'disabled'" role="status" class="atelier-surface px-4 py-3 text-sm">{{ t('teams.workspace.disabledNotice') }}</p>
-      <UiTabs :key="team.id" v-model="tab" :tabs="tabs" :aria-label="t('teams.workspace.tabsLabel')">
+      <UiTabs class="min-w-0 [&_.atelier-tabs-list]:flex-wrap [&_.atelier-tabs-list]:gap-x-4 [&_.atelier-tabs-list]:gap-y-0" :key="team.id" v-model="tab" :tabs="tabs" :aria-label="t('teams.workspace.tabsLabel')">
         <TabsContent value="overview" class="mt-4 space-y-4">
-          <dl class="atelier-surface grid grid-cols-2 gap-4 p-4 text-sm lg:grid-cols-4">
-            <div><dt>{{ t('teams.overview.membersLabel') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ team.member_count }} / {{ team.max_members }}</dd></div>
-            <div><dt>{{ t('teams.members.roleLabel') }}</dt><dd class="mt-1 text-lg font-semibold">{{ t(`teams.roles.${team.my_role}`) }}</dd></div>
-            <div v-if="keyCount != null"><dt>{{ t('teams.overview.keysLabel') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ keyCount }} / {{ team.max_api_keys }}</dd></div>
-            <div v-if="team.balance != null"><dt>{{ t('teams.billing.availableBalance') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
-            <div v-if="team.frozen_balance != null"><dt>{{ t('teams.billing.frozenBalance') }}</dt><dd class="tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
-            <div v-if="team.daily_usage_usd != null"><dt>{{ t('teams.fields.dailyLimitUsd') }}</dt><dd class="tabular-nums">{{ formatTeamUsd(team.daily_usage_usd) }} / {{ team.daily_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.daily_limit_usd) }}</dd></div>
-            <div v-if="team.monthly_usage_usd != null"><dt>{{ t('teams.fields.monthlyLimitUsd') }}</dt><dd class="tabular-nums">{{ formatTeamUsd(team.monthly_usage_usd) }} / {{ team.monthly_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.monthly_limit_usd) }}</dd></div>
+          <dl class="atelier-surface grid grid-cols-2 gap-4 p-4 text-sm [overflow-wrap:anywhere] md:grid-cols-3 xl:grid-cols-4">
+            <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.overview.membersLabel') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ team.member_count }} / {{ team.max_members }}</dd></div>
+            <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.members.roleLabel') }}</dt><dd class="mt-1 text-lg font-semibold">{{ t(`teams.roles.${team.my_role}`) }}</dd></div>
+            <div v-if="keyCount != null"><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.overview.keysLabel') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ keyCount }} / {{ team.max_api_keys }}</dd></div>
+            <div v-if="team.balance != null"><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.billing.availableBalance') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
+            <div v-if="team.frozen_balance != null"><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.billing.frozenBalance') }}</dt><dd class="mt-1 font-medium tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
+            <div v-if="team.daily_usage_usd != null"><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.fields.dailyLimitUsd') }}</dt><dd class="mt-1 font-medium tabular-nums">{{ formatTeamUsd(team.daily_usage_usd) }} / {{ team.daily_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.daily_limit_usd) }}</dd></div>
+            <div v-if="team.monthly_usage_usd != null"><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.fields.monthlyLimitUsd') }}</dt><dd class="mt-1 font-medium tabular-nums">{{ formatTeamUsd(team.monthly_usage_usd) }} / {{ team.monthly_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.monthly_limit_usd) }}</dd></div>
           </dl>
           <TeamUsagePanel v-if="team.status === 'active'" :team-id="team.id" overview />
         </TabsContent>

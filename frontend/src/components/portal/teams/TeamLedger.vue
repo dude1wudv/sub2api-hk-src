@@ -11,20 +11,26 @@ const columns = ['time', 'action', 'actor', 'amount', 'balanceAfter', 'note']
 </script>
 
 <template>
-  <section class="atelier-surface space-y-3 p-4">
+  <section class="atelier-surface min-w-0 space-y-3 p-4">
     <h2 class="font-semibold">{{ t('teams.billing.ledgerTitle') }}</h2>
     <p v-if="!items.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.billing.emptyLedger') }}</p>
-    <div v-else class="overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead><tr><th v-for="column in columns" :key="column" scope="col" class="whitespace-nowrap py-2 pr-4">{{ t(`teams.billing.columns.${column}`) }}</th></tr></thead>
+    <div v-else class="overflow-x-auto" tabindex="0" role="region" :aria-label="t('teams.billing.ledgerTitle')">
+      <table class="atelier-table min-w-[36rem]">
+        <thead>
+          <tr>
+            <th v-for="column in columns" :key="column" scope="col" :class="{ '!text-right': column === 'amount' || column === 'balanceAfter' }">
+              {{ t(`teams.billing.columns.${column}`) }}
+            </th>
+          </tr>
+        </thead>
         <tbody>
-          <tr v-for="entry in items" :key="entry.id" class="border-t border-[var(--atelier-border)] align-top">
-            <td class="whitespace-nowrap py-2 pr-4">{{ formatTeamDateTime(entry.created_at) }}</td>
-            <td class="py-2 pr-4">{{ t(`teams.ledgerActions.${entry.action}`) }}</td>
-            <td class="py-2 pr-4">{{ entry.actor_username || entry.actor_email || `#${entry.actor_user_id}` }}</td>
-            <td class="py-2 pr-4 tabular-nums">{{ formatTeamUsd(entry.amount, 8) }}</td>
-            <td class="py-2 pr-4 tabular-nums">{{ formatTeamUsd(entry.team_balance_after, 8) }}</td>
-            <td class="py-2">{{ entry.note || '—' }}</td>
+          <tr v-for="entry in items" :key="entry.id">
+            <td class="whitespace-nowrap">{{ formatTeamDateTime(entry.created_at) }}</td>
+            <td>{{ t(`teams.ledgerActions.${entry.action}`) }}</td>
+            <td><span class="block max-w-48 [overflow-wrap:anywhere]">{{ entry.actor_username || entry.actor_email || `#${entry.actor_user_id}` }}</span></td>
+            <td class="whitespace-nowrap text-right tabular-nums">{{ formatTeamUsd(entry.amount, 8) }}</td>
+            <td class="whitespace-nowrap text-right tabular-nums">{{ formatTeamUsd(entry.team_balance_after, 8) }}</td>
+            <td><span class="block min-w-20 max-w-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{{ entry.note || '—' }}</span></td>
           </tr>
         </tbody>
       </table>

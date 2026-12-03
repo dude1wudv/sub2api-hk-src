@@ -41,7 +41,7 @@ function handleTabChange(val: string) {
         {{ copy('兑换记录', 'Redemption history') }}
       </h1>
       <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
-        {{ copy('查看在本站完成的兑换码核销及额度调整明细。', 'Review code redemptions and allowance adjustments completed on this site.') }}
+        {{ copy('查看已使用的兑换码和账户额度调整。', 'Review redeemed codes and changes to your account allowance.') }}
       </p>
     </header>
 
@@ -56,10 +56,10 @@ function handleTabChange(val: string) {
     <aside class="atelier-surface-subtle flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
       <div class="max-w-2xl">
         <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-          {{ copy('本站兑换记录', 'Redemptions on patrickapi') }}
+          {{ copy('发卡网订单', 'Card-shop orders') }}
         </h2>
         <p class="mt-1 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
-          {{ copy('这里显示在本站完成的兑换及额度调整。发卡网的购买订单、付款和发货记录，请前往发卡网查询。', 'This page shows redemptions and allowance adjustments on patrickapi. Purchase, payment, and delivery records are available in the card shop.') }}
+          {{ copy('可在发卡网查看购买、付款和发货记录。', 'Find purchases, payments, and deliveries in the card shop.') }}
         </p>
       </div>
       <a
@@ -68,7 +68,7 @@ function handleTabChange(val: string) {
         rel="noopener noreferrer"
         class="atelier-btn atelier-btn-secondary h-9 shrink-0 px-3.5 text-xs"
       >
-        {{ copy('查询发卡网订单', 'Card-shop orders') }}
+        {{ copy('前往发卡网查询', 'Look up an order') }}
         <span aria-hidden="true">↗</span>
       </a>
     </aside>
