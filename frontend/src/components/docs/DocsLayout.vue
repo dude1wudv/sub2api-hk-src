@@ -1,10 +1,10 @@
 <!-- The documentation layout follows kiss-kedaya/sub2api 071d6e862 (LGPL-3.0). -->
 <template>
   <div class="api-docs" :class="{ 'docs-dark': dark }">
-    <a class="docs-skip" href="#docs-content">{{ label('跳到正文', 'Skip to content') }}</a>
+    <a class="docs-skip" href="#docs-content" @click="skipToContent">{{ label('跳到正文', 'Skip to content') }}</a>
     <header class="docs-header">
       <div class="docs-bar">
-        <a :href="homeHref" class="docs-brand">
+        <a :href="homeHref" class="docs-brand" @click="followSiteLink($event, homeHref)">
           <slot name="brand-mark"><img v-if="siteLogo" :src="siteLogo" alt="" width="28" height="28" /></slot>
           <strong>{{ siteName }}</strong>
         </a>
@@ -12,8 +12,8 @@
           <Icon name="search" /><span>{{ label('搜索文档…', 'Search docs…') }}</span><kbd>{{ shortcut }}</kbd>
         </button>
         <nav class="docs-header-links" :aria-label="label('站点导航', 'Site navigation')">
-          <a v-if="consoleHref" :href="consoleHref">{{ consoleLabel || label('API 控制台', 'API console') }}</a>
-          <a v-if="modelsHref" :href="modelsHref">{{ label('模型', 'Models') }}</a>
+          <a v-if="consoleHref" :href="consoleHref" @click="followSiteLink($event, consoleHref)">{{ consoleLabel || label('API 控制台', 'API console') }}</a>
+          <a v-if="modelsHref" :href="modelsHref" @click="followSiteLink($event, modelsHref)">{{ label('模型', 'Models') }}</a>
           <span aria-current="page">{{ label('文档', 'Docs') }}</span>
           <slot name="locale" />
           <button type="button" class="docs-icon-button" :aria-label="label('切换明暗主题', 'Toggle theme')" @click="emit('toggle-theme')">
@@ -59,7 +59,7 @@
           <header class="docs-article-header">
             <div class="docs-meta">
               <nav class="docs-breadcrumbs" :aria-label="label('面包屑导航', 'Breadcrumbs')">
-                <a :href="homeHref" :aria-label="label('首页', 'Home')"><Icon name="home" /></a><Icon name="chevronRight" />
+                <a :href="homeHref" :aria-label="label('首页', 'Home')" @click="followSiteLink($event, homeHref)"><Icon name="home" /></a><Icon name="chevronRight" />
                 <a :href="pageHref(categoryPage.id)" @click="follow($event, categoryPage.id)">{{ categoryLabel(page.category) }}</a>
                 <Icon name="chevronRight" /><span aria-current="page">{{ page.title }}</span>
               </nav>
@@ -121,7 +121,7 @@
               <ul v-if="section.links?.length" class="docs-related">
                 <li v-for="link in section.links" :key="link.label">
                   <a v-if="link.page" :href="pageHref(link.page, link.hash)" @click="follow($event, link.page, link.hash)">{{ link.label }} <Icon name="arrowRight" /></a>
-                  <a v-else-if="link.href" :href="link.href">{{ link.label }} <Icon name="arrowRight" /></a>
+                  <a v-else-if="link.href" :href="link.href" @click="followSiteLink($event, link.href)">{{ link.label }} <Icon name="arrowRight" /></a>
                 </li>
               </ul>
               <slot name="section-extra" :section="section" :page="page" />
@@ -184,6 +184,8 @@ const props = defineProps<{
   authenticated?: boolean
   dark: boolean
   legacySections?: Record<string, string>
+  routePath?: string
+  pushRoute?: (href: string) => void
 }>()
 
 const emit = defineEmits<{ 'toggle-theme': [] }>()
@@ -268,6 +270,8 @@ function pageHref(pageId: string, sectionId = '') {
 
 function syncLocation() {
   location.value = readLocation()
+  const category = page.value?.category
+  if (category) expanded.value.add(category)
   void syncScroll()
 }
 
@@ -286,20 +290,39 @@ async function syncScroll() {
 }
 
 function navigate(pageId: string, sectionId = '') {
-  if (location.value.page !== pageId || location.value.section !== sectionId) {
-    window.history.pushState(window.history.state, '', pageHref(pageId, sectionId))
-  }
   mobileOpen.value = false
   searchDialog.value?.close()
+  if (location.value.page !== pageId || location.value.section !== sectionId) {
+    const href = pageHref(pageId, sectionId)
+    if (props.pushRoute) {
+      props.pushRoute(href)
+      return
+    }
+    window.history.pushState(null, '', href)
+  }
   syncLocation()
-  const category = page.value?.category
-  if (category) expanded.value.add(category)
+}
+
+function isPlainClick(event: MouseEvent) {
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 }
 
 function follow(event: MouseEvent, pageId: string, sectionId?: string) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (!isPlainClick(event)) return
   event.preventDefault()
   navigate(pageId, sectionId)
+}
+
+function followSiteLink(event: MouseEvent, href: string) {
+  if (!props.pushRoute || !href.startsWith('/') || href.startsWith('//') || !isPlainClick(event)) return
+  event.preventDefault()
+  props.pushRoute(href)
+}
+
+function skipToContent(event: MouseEvent) {
+  if (!isPlainClick(event)) return
+  event.preventDefault()
+  document.getElementById('docs-content')?.focus()
 }
 
 function groupOpen(category: DocsCategory) {
@@ -321,6 +344,7 @@ function actionLabel(action: DocsQuickAction | DocsSectionAction) {
 
 function followAction(event: MouseEvent, action: DocsQuickAction | DocsSectionAction) {
   if (action.kind === 'doc' && action.page) follow(event, action.page)
+  else if (props.keyHref) followSiteLink(event, props.keyHref)
 }
 
 async function copyEndpoint(section: DocsSection) {
@@ -376,10 +400,13 @@ watch(filter, (value) => {
   expanded.value = new Set(value.trim() ? filteredGroups.value.map(group => group.category) : page.value ? [page.value.category] : [])
 })
 watch(query, () => { resultIndex.value = 0 })
+watch(() => props.routePath, syncLocation)
 
 onMounted(() => {
-  window.addEventListener('popstate', syncLocation)
-  window.addEventListener('hashchange', syncLocation)
+  if (!props.pushRoute) {
+    window.addEventListener('popstate', syncLocation)
+    window.addEventListener('hashchange', syncLocation)
+  }
   window.addEventListener('scroll', updateActiveSection, { passive: true })
   window.addEventListener('keydown', onKeydown)
   if (location.value.section) void syncScroll()

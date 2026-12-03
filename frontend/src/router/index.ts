@@ -810,7 +810,9 @@ applyHkWorkspaceRoutes(routes)
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
+    // The docs layout scrolls after rendering the requested document and section.
+    if (to.name === 'Docs' && (to.hash || from.name === 'Docs')) return false
     // Scroll to saved position when using browser back/forward
     if (savedPosition) {
       return savedPosition
