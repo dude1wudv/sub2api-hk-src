@@ -107,21 +107,41 @@ onMounted(loadMembers)
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="min-w-0 space-y-4">
     <form v-if="canEdit" class="atelier-surface space-y-4 p-4" @submit.prevent="save">
       <h2 class="font-semibold">{{ t('teams.settings.profileTitle') }}</h2>
-      <label class="block text-sm">{{ t('teams.fields.name') }}<input v-model="form.name" required maxlength="100" class="atelier-input block w-full" /></label>
-      <label class="block text-sm">{{ t('teams.fields.description') }}<textarea v-model="form.description" rows="3" class="atelier-input block w-full" /></label>
+      <label class="block min-w-0">
+        <span class="input-label">{{ t('teams.fields.name') }}</span>
+        <input v-model="form.name" required maxlength="100" class="atelier-input block" />
+      </label>
+      <label class="block min-w-0">
+        <span class="input-label">{{ t('teams.fields.description') }}</span>
+        <textarea v-model="form.description" rows="3" class="atelier-input block" />
+      </label>
       <div class="grid gap-3 sm:grid-cols-2">
-        <label class="text-sm">{{ t('teams.fields.maxMembers') }}<input v-model.number="form.max_members" type="number" required min="1" max="10000" class="atelier-input block w-full" /></label>
-        <label class="text-sm">{{ t('teams.fields.maxApiKeys') }}<input v-model.number="form.max_api_keys" type="number" required min="1" max="10000" class="atelier-input block w-full" /></label>
-        <label class="text-sm">{{ t('teams.fields.dailyLimitUsd') }}<input v-model.number="form.daily" type="number" min="0" step="0.00000001" :placeholder="t('teams.common.unlimited')" class="atelier-input block w-full" /></label>
-        <label class="text-sm">{{ t('teams.fields.monthlyLimitUsd') }}<input v-model.number="form.monthly" type="number" min="0" step="0.00000001" :placeholder="t('teams.common.unlimited')" class="atelier-input block w-full" /></label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.fields.maxMembers') }}</span>
+          <input v-model.number="form.max_members" type="number" required min="1" max="10000" class="atelier-input block" />
+        </label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.fields.maxApiKeys') }}</span>
+          <input v-model.number="form.max_api_keys" type="number" required min="1" max="10000" class="atelier-input block" />
+        </label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.fields.dailyLimitUsd') }}</span>
+          <input v-model.number="form.daily" type="number" min="0" step="0.00000001" :placeholder="t('teams.common.unlimited')" class="atelier-input block" />
+        </label>
+        <label class="block min-w-0">
+          <span class="input-label">{{ t('teams.fields.monthlyLimitUsd') }}</span>
+          <input v-model.number="form.monthly" type="number" min="0" step="0.00000001" :placeholder="t('teams.common.unlimited')" class="atelier-input block" />
+        </label>
       </div>
       <UiSwitch v-model="form.allow_member_key_creation" :label="t('teams.fields.allowMemberKeyCreation')" />
-      <p v-if="error && !action" role="alert" class="text-[var(--atelier-err)]">{{ error }}</p>
+      <p v-if="error && !action" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ error }}</p>
       <p v-if="saved" role="status">{{ t('teams.settings.saved') }}</p>
-      <UiButton type="submit" :loading="busy">{{ t('common.save') }}</UiButton>
+      <div class="flex justify-end">
+        <UiButton type="submit" :loading="busy">{{ t('common.save') }}</UiButton>
+      </div>
     </form>
     <div class="atelier-surface flex flex-wrap gap-3 p-4">
       <UiButton v-if="!isOwner" variant="danger" @click="open('leave')">{{ t('teams.settings.leaveAction') }}</UiButton>
@@ -131,14 +151,16 @@ onMounted(loadMembers)
     <PortalDialog :open="!!action && !stepUp.visible.value" :title="action ? t(`teams.settings.${action}Title`) : ''" @close="!busy && close()">
       <form v-if="action" class="space-y-3" @submit.prevent="confirm">
         <p class="text-sm">{{ t(action === 'leave' ? 'teams.settings.leaveConfirmMessage' : `teams.settings.${action}Description`) }}</p>
-        <div v-if="action === 'transfer'">
-          <label for="team-new-owner" class="text-sm">{{ t('teams.settings.targetOwnerLabel') }}</label>
+        <div v-if="action === 'transfer'" class="min-w-0">
+          <label for="team-new-owner" class="input-label">{{ t('teams.settings.targetOwnerLabel') }}</label>
           <UiSelect id="team-new-owner" :model-value="target" :options="options" @update:model-value="target = typeof $event === 'number' ? $event : null" />
-          <p v-if="menuError" role="alert" class="text-[var(--atelier-err)]">{{ menuError }}</p>
+          <p v-if="menuError" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ menuError }}</p>
         </div>
         <TeamVerificationFields v-if="action !== 'leave'" v-model:password="password" v-model:totp-code="totpCode" :disabled="busy" @step-up="stepUp.prompt" />
-        <p v-if="error" role="alert" class="text-[var(--atelier-err)]">{{ error }}</p>
-        <UiButton type="submit" :variant="action === 'transfer' ? 'primary' : 'danger'" :loading="busy" :disabled="action === 'transfer' && !target">{{ t(`teams.settings.${action}Action`) }}</UiButton>
+        <p v-if="error" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ error }}</p>
+        <div class="flex justify-end">
+          <UiButton type="submit" :variant="action === 'transfer' ? 'primary' : 'danger'" :loading="busy" :disabled="action === 'transfer' && !target">{{ t(`teams.settings.${action}Action`) }}</UiButton>
+        </div>
       </form>
     </PortalDialog>
     <TotpStepUpDialog :controller="stepUp" />

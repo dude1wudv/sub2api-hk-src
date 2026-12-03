@@ -10,15 +10,15 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <fieldset :disabled="disabled" class="space-y-3">
+  <fieldset :disabled="disabled" class="min-w-0 space-y-3">
     <legend class="mb-2 text-sm font-medium">{{ t('stepUp.title') }}</legend>
-    <label class="block text-sm">
-      {{ t('teams.security.passwordOptional') }}
-      <input v-model="password" type="password" autocomplete="current-password" class="atelier-input block w-full" />
+    <label class="block min-w-0">
+      <span class="input-label">{{ t('teams.security.passwordOptional') }}</span>
+      <input v-model="password" type="password" autocomplete="current-password" class="atelier-input block" />
     </label>
-    <label class="block text-sm">
-      {{ t('teams.security.totpOptional') }}
-      <input v-model.trim="totpCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="atelier-input block w-full" />
+    <label class="block min-w-0">
+      <span class="input-label">{{ t('teams.security.totpOptional') }}</span>
+      <input v-model.trim="totpCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="atelier-input block" />
     </label>
     <UiButton variant="secondary" size="sm" @click="$emit('stepUp')">{{ t('teams.security.verifySession') }}</UiButton>
   </fieldset>

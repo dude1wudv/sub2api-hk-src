@@ -30,7 +30,6 @@
       <section class="pp-key-entry">
       <!-- Hero -->
       <div class="pp-key-hero">
-        <p class="p-eyebrow pp-page-eyebrow">01 / USAGE INSIGHTS</p>
         <h1>
           {{ t('keyUsage.title') }}
         </h1>
@@ -52,7 +51,7 @@
               v-model="apiKey"
               :type="keyVisible ? 'text' : 'password'"
               :placeholder="t('keyUsage.placeholder')"
-              :aria-label="t('keyUsage.title')"
+              :aria-label="zh ? 'API 密钥' : 'API key'"
               class="input-ring pp-key-input w-full h-12 pl-12 pr-12 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 transition-all dark:border-dark-700 dark:bg-dark-900 dark:text-white dark:placeholder:text-dark-500"
               @keydown.enter="queryKey"
             />

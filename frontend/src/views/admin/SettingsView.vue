@@ -93,20 +93,20 @@
 
               <!-- Key Exists -->
               <div v-else class="space-y-4">
-                <div class="flex items-center justify-between">
-                  <div>
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                  <div class="min-w-0">
                     <label
                       class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
                     >
                       {{ t("admin.settings.adminApiKey.currentKey") }}
                     </label>
                     <code
-                      class="rounded bg-gray-100 px-2 py-1 font-mono text-sm text-gray-900 dark:bg-dark-700 dark:text-gray-100"
+                      class="inline-block max-w-full rounded bg-gray-100 px-2 py-1 font-mono text-sm text-gray-900 [overflow-wrap:anywhere] dark:bg-dark-700 dark:text-gray-100"
                     >
                       {{ adminApiKeyMasked }}
                     </code>
                   </div>
-                  <div class="flex gap-2">
+                  <div class="flex flex-wrap gap-2">
                     <button
                       type="button"
                       @click="regenerateAdminApiKey"

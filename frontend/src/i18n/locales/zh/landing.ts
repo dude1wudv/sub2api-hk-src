@@ -121,7 +121,7 @@ export default {
     placeholder: 'sk-ant-mirror-xxxxxxxxxxxx',
     query: '查询',
     querying: '查询中...',
-    privacyNote: '您的 Key 仅在浏览器本地处理，不会被存储',
+    privacyNote: '查询时，浏览器会将 API 密钥发送到网关。本页面不会将密钥保存在浏览器中。',
     dateRange: '统计范围:',
     dateRangeToday: '今日',
     dateRange7d: '7 天',

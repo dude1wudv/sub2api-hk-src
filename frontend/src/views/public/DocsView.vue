@@ -6,6 +6,7 @@
     :site-logo="app.siteLogo"
     :home-href="homeHref"
     :console-href="consoleHref"
+    :console-label="consoleLabel"
     :models-href="modelsHref"
     :key-href="keyHref"
     :authenticated="auth.isAuthenticated"
@@ -55,6 +56,9 @@ const consoleHref = computed(() => {
   if (!auth.isAuthenticated) return router.resolve('/login').href
   return router.resolve(auth.isAdmin ? '/admin/dashboard' : '/dashboard').href
 })
+const consoleLabel = computed(() => auth.isAuthenticated
+  ? undefined
+  : (locale.value.startsWith('zh') ? '登录' : 'Sign in'))
 const keyHref = computed(() => auth.isAuthenticated
   ? router.resolve('/keys').href
   : router.resolve({ path: '/login', query: { redirect: '/keys' } }).href)

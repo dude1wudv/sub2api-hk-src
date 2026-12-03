@@ -125,7 +125,7 @@
           @sort="handleSort"
         >
           <template #cell-name="{ value }">
-            <span class="font-medium text-gray-900 dark:text-white">{{
+            <span class="font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{
               value
             }}</span>
           </template>
@@ -431,11 +431,11 @@
       <form
         id="create-group-form"
         @submit.prevent="handleCreateGroup"
-        class="space-y-5"
-       @invalid.capture="createTabInvalid">
+        @invalid.capture="createTabInvalid"
+      >
 
-<AdminFormTabs v-model="createTab" id="create-group-form" :tabs="authStore.isSimpleMode ? createTabOptions.slice(0, 1) : createTabOptions" />
-<section v-show="createTab === 'basic'" id="create-group-form-basic-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="create-group-form-basic-tab" data-admin-tab="basic">
+<AdminFormTabs v-model="createTab" id="create-group-form" class="mb-5" :tabs="authStore.isSimpleMode ? createTabOptions.slice(0, 1) : createTabOptions" />
+<section v-show="createTab === 'basic'" id="create-group-form-basic-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="create-group-form-basic-tab" data-admin-tab="basic">
 <div>
           <GroupI18nField
             v-model="createForm.name"
@@ -471,33 +471,9 @@
           <p class="input-hint">{{ t("admin.groups.platformHint") }}</p>
         </div>
 <div v-if="!authStore.isSimpleMode && copyAccountsGroupOptions.length > 0">
-          <div class="mb-1.5 flex items-center gap-1">
-            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t("admin.groups.copyAccounts.title") }}
-            </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="ui-popover rounded-lg p-3"
-                >
-                  <p class="text-xs leading-relaxed text-gray-700 dark:text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltip") }}
-                  </p>
-                  <div
-                    class="ui-popover-arrow absolute -bottom-1.5 left-3 h-3 w-3 rotate-45"
-                  ></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <label for="create-copy-accounts" class="input-label">
+            {{ t("admin.groups.copyAccounts.title") }}
+          </label>
           <!-- 已选分组标签 -->
           <div
             v-if="createForm.copy_accounts_from_group_ids.length > 0"
@@ -506,21 +482,26 @@
             <span
               v-for="groupId in createForm.copy_accounts_from_group_ids"
               :key="groupId"
-              class="inline-flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+              class="inline-flex max-w-full items-center gap-1 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
             >
-              {{
-                copyAccountsGroupOptions.find((o) => o.value === groupId)
-                  ?.label || `#${groupId}`
-              }}
+              <span class="min-w-0 [overflow-wrap:anywhere]">
+                {{
+                  copyAccountsGroupOptions.find((o) => o.value === groupId)
+                    ?.label || `#${groupId}`
+                }}
+              </span>
               <button
                 type="button"
+                :aria-label="t('admin.groups.copyAccounts.removeSource', {
+                  name: copyAccountsGroupOptions.find((option) => option.value === groupId)?.label || `#${groupId}`,
+                })"
                 @click="
                   createForm.copy_accounts_from_group_ids =
                     createForm.copy_accounts_from_group_ids.filter(
                       (id) => id !== groupId,
                     )
                 "
-                class="ml-0.5 text-primary-500 hover:text-primary-700 dark:hover:text-primary-200"
+                class="ml-0.5 shrink-0 text-primary-500 hover:text-primary-700 dark:hover:text-primary-200"
               >
                 <Icon name="x" size="xs" />
               </button>
@@ -528,6 +509,7 @@
           </div>
           <!-- 分组选择下拉 -->
           <UiSelect
+            id="create-copy-accounts"
             :model-value="''"
             :options="copyAccountsSelectOptionsCreate"
             :placeholder="t('admin.groups.copyAccounts.selectPlaceholder')"
@@ -535,9 +517,8 @@
           />
           <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
         </div>
-</section>
+
 <template v-if="!authStore.isSimpleMode">
-        <section v-show="createTab === 'basic'" class="admin-form-panel" role="group" aria-labelledby="create-group-form-basic-tab" data-admin-tab="basic">
 <div
           v-if="createForm.subscription_type !== 'subscription'"
           data-tour="group-form-exclusive"
@@ -596,8 +577,10 @@
             </span>
           </div>
         </div>
+</template>
 </section>
-<section v-show="createTab === 'billing'" id="create-group-form-billing-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="create-group-form-billing-tab" data-admin-tab="billing">
+<template v-if="!authStore.isSimpleMode">
+<section v-show="createTab === 'billing'" id="create-group-form-billing-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="create-group-form-billing-tab" data-admin-tab="billing">
 <div>
           <label class="input-label">{{
             t("admin.groups.form.rateMultiplier")
@@ -615,7 +598,7 @@
           <label class="input-label mt-4">{{ locale?.startsWith('zh') ? '上线时间（可选）' : 'Launch time (optional)' }}<input v-model="createLaunchAt" type="datetime-local" class="input" /></label>
           <p class="input-hint">{{ locale?.startsWith('zh') ? '明确设置后，前 24 小时显示 NEW；留空不显示。' : 'NEW is shown for 24 hours after this time; leave empty to hide it.' }}</p>
         </div>
-<div class="mt-4 border-t pt-4">
+<div class="space-y-4 border-t border-gray-200 pt-4 dark:border-dark-600">
           <div>
             <label class="input-label">{{
               t("admin.groups.subscription.type")
@@ -747,7 +730,7 @@
               placeholder="1"
             />
           </div>
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label class="input-label">1K ($)</label>
               <input
@@ -789,7 +772,7 @@
             <div class="mb-1 font-medium">
               {{ t(imagePricingI18nKey(createForm.platform, "finalPricePreview")) }}
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div
                 v-for="item in createImageFinalPricePreview"
                 :key="item.label"
@@ -889,7 +872,7 @@
               placeholder="1"
             />
           </div>
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label class="input-label">480p ($/s)</label>
               <input
@@ -970,7 +953,7 @@
             <div class="mb-1 font-medium">
               {{ t(videoPricingI18nKey("finalPricePreview")) }}
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div
                 v-for="item in createVideoFinalPricePreview"
                 :key="item.label"
@@ -1108,12 +1091,12 @@
         </div>
 <div class="border-t border-gray-200 pt-4 mt-4 dark:border-dark-400">
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 basis-full sm:flex-1">
               <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.groups.modelPricing.title") }}</h4>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.groups.modelPricing.description") }}</p>
             </div>
-            <button type="button" class="btn btn-secondary shrink-0 whitespace-nowrap" @click="addGroupPricing(createForm.model_pricing)">
-              <Icon name="plus" size="sm" class="mr-1" />{{ t("admin.groups.modelPricing.add") }}
+            <button type="button" class="btn btn-secondary max-w-full text-left" @click="addGroupPricing(createForm.model_pricing)">
+              <Icon name="plus" size="sm" class="mr-1 shrink-0" />{{ t("admin.groups.modelPricing.add") }}
             </button>
           </div>
           <label class="mt-3 flex items-start gap-2">
@@ -1208,7 +1191,7 @@
           </div>
         </div>
 </section>
-<section v-show="createTab === 'routing'" id="create-group-form-routing-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="create-group-form-routing-tab" data-admin-tab="routing">
+<section v-show="createTab === 'routing'" id="create-group-form-routing-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="create-group-form-routing-tab" data-admin-tab="routing">
   <ChatModelPoliciesEditor ref="createChatPoliciesRef" v-model="createForm.chat_model_policies" />
 <ReasoningEffortPolicyFields
           v-if="supportsReasoningEffortPolicyPlatform(createForm.platform)"
@@ -1225,11 +1208,14 @@
               <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
                 {{ t("admin.groups.modelAllowlist.title") }}
               </label>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="input-hint leading-relaxed">
                 {{ t("admin.groups.modelAllowlist.hint") }}
               </p>
             </div>
-            <Toggle v-model="createModelAllowlistState.enabled" />
+            <Toggle
+              v-model="createModelAllowlistState.enabled"
+              :aria-label="t('admin.groups.modelAllowlist.title')"
+            />
           </div>
           <div
             v-if="createModelAllowlistState.enabled"
@@ -1237,7 +1223,7 @@
           >
             <div
               v-if="!createModelAllowlistLoading && createModelAllowlistState.items.length > 0"
-              class="flex items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-dark-600 dark:bg-dark-800"
+              class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-dark-600 dark:bg-dark-800"
             >
               <span class="text-gray-500 dark:text-gray-400">
                 {{
@@ -1511,7 +1497,7 @@
           </button>
         </div>
 </section>
-<section v-show="createTab === 'advanced'" id="create-group-form-advanced-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="create-group-form-advanced-tab" data-admin-tab="advanced">
+<section v-show="createTab === 'advanced'" id="create-group-form-advanced-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="create-group-form-advanced-tab" data-admin-tab="advanced">
 <div>
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
           <input
@@ -2058,7 +2044,7 @@
       </form>
 
       <template #footer>
-        <div class="flex justify-end gap-3 pt-4">
+        <div class="flex w-full flex-wrap justify-end gap-3">
           <button
             @click="createDialog?.requestClose()"
             type="button"
@@ -2110,11 +2096,11 @@
         v-if="editingGroup"
         id="edit-group-form"
         @submit.prevent="handleUpdateGroup"
-        class="space-y-5"
-       @invalid.capture="editTabInvalid">
+        @invalid.capture="editTabInvalid"
+      >
 
-<AdminFormTabs v-model="editTab" id="edit-group-form" :tabs="authStore.isSimpleMode ? editTabOptions.slice(0, 1) : editTabOptions" />
-<section v-show="editTab === 'basic'" id="edit-group-form-basic-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="edit-group-form-basic-tab" data-admin-tab="basic">
+<AdminFormTabs v-model="editTab" id="edit-group-form" class="mb-5" :tabs="authStore.isSimpleMode ? editTabOptions.slice(0, 1) : editTabOptions" />
+<section v-show="editTab === 'basic'" id="edit-group-form-basic-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="edit-group-form-basic-tab" data-admin-tab="basic">
 <div>
           <GroupI18nField
             v-model="editForm.name"
@@ -2147,37 +2133,12 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
         </div>
-</section>
+
 <template v-if="!authStore.isSimpleMode">
-        <section v-show="editTab === 'basic'" class="admin-form-panel" role="group" aria-labelledby="edit-group-form-basic-tab" data-admin-tab="basic">
 <div v-if="copyAccountsGroupOptionsForEdit.length > 0">
-          <div class="mb-1.5 flex items-center gap-1">
-            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t("admin.groups.copyAccounts.title") }}
-            </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="ui-popover rounded-lg p-3"
-                >
-                  <p class="text-xs leading-relaxed text-gray-700 dark:text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltipEdit") }}
-                  </p>
-                  <div
-                    class="ui-popover-arrow absolute -bottom-1.5 left-3 h-3 w-3 rotate-45"
-                  ></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <label for="edit-copy-accounts" class="input-label">
+            {{ t("admin.groups.copyAccounts.title") }}
+          </label>
           <!-- 已选分组标签 -->
           <div
             v-if="editForm.copy_accounts_from_group_ids.length > 0"
@@ -2186,21 +2147,26 @@
             <span
               v-for="groupId in editForm.copy_accounts_from_group_ids"
               :key="groupId"
-              class="inline-flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+              class="inline-flex max-w-full items-center gap-1 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
             >
-              {{
-                copyAccountsGroupOptionsForEdit.find((o) => o.value === groupId)
-                  ?.label || `#${groupId}`
-              }}
+              <span class="min-w-0 [overflow-wrap:anywhere]">
+                {{
+                  copyAccountsGroupOptionsForEdit.find((o) => o.value === groupId)
+                    ?.label || `#${groupId}`
+                }}
+              </span>
               <button
                 type="button"
+                :aria-label="t('admin.groups.copyAccounts.removeSource', {
+                  name: copyAccountsGroupOptionsForEdit.find((option) => option.value === groupId)?.label || `#${groupId}`,
+                })"
                 @click="
                   editForm.copy_accounts_from_group_ids =
                     editForm.copy_accounts_from_group_ids.filter(
                       (id) => id !== groupId,
                     )
                 "
-                class="ml-0.5 text-primary-500 hover:text-primary-700 dark:hover:text-primary-200"
+                class="ml-0.5 shrink-0 text-primary-500 hover:text-primary-700 dark:hover:text-primary-200"
               >
                 <Icon name="x" size="xs" />
               </button>
@@ -2208,14 +2174,22 @@
           </div>
           <!-- 分组选择下拉 -->
           <UiSelect
+            id="edit-copy-accounts"
             :model-value="''"
             :options="copyAccountsSelectOptionsEdit"
             :placeholder="t('admin.groups.copyAccounts.selectPlaceholder')"
             @update:model-value="onSelectCopyAccountGroupEdit"
           />
-          <p class="input-hint">
-            {{ t("admin.groups.copyAccounts.hintEdit") }}
-          </p>
+          <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
+          <div aria-live="polite">
+            <p
+              v-if="editForm.copy_accounts_from_group_ids.length > 0"
+              class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+            >
+              <Icon name="exclamationTriangle" size="sm" class="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{{ t("admin.groups.copyAccounts.hintEdit") }}</span>
+            </p>
+          </div>
         </div>
 <div v-if="editForm.subscription_type !== 'subscription'">
           <div class="mb-1.5 flex items-center gap-1">
@@ -2276,8 +2250,10 @@
           <label class="input-label">{{ t("admin.groups.form.status") }}</label>
           <Select v-model="editForm.status" :options="editStatusOptions" />
         </div>
+</template>
 </section>
-<section v-show="editTab === 'billing'" id="edit-group-form-billing-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="edit-group-form-billing-tab" data-admin-tab="billing">
+<template v-if="!authStore.isSimpleMode">
+<section v-show="editTab === 'billing'" id="edit-group-form-billing-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="edit-group-form-billing-tab" data-admin-tab="billing">
 <div>
           <label class="input-label">{{
             t("admin.groups.form.rateMultiplier")
@@ -2294,7 +2270,7 @@
           <label class="input-label mt-4">{{ locale?.startsWith('zh') ? '上线时间（可选）' : 'Launch time (optional)' }}<input v-model="editLaunchAt" type="datetime-local" class="input" /></label>
           <p class="input-hint">{{ locale?.startsWith('zh') ? '修改时间会重新计算 NEW；清空后隐藏。' : 'Changing the time restarts NEW; clear it to hide.' }}</p>
         </div>
-<div class="mt-4 border-t pt-4">
+<div class="space-y-4 border-t border-gray-200 pt-4 dark:border-dark-600">
           <div>
             <label class="input-label">{{
               t("admin.groups.subscription.type")
@@ -2427,7 +2403,7 @@
               placeholder="1"
             />
           </div>
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label class="input-label">1K ($)</label>
               <input
@@ -2469,7 +2445,7 @@
             <div class="mb-1 font-medium">
               {{ t(imagePricingI18nKey(editForm.platform, "finalPricePreview")) }}
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div
                 v-for="item in editImageFinalPricePreview"
                 :key="item.label"
@@ -2569,7 +2545,7 @@
               placeholder="1"
             />
           </div>
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label class="input-label">480p ($/s)</label>
               <input
@@ -2650,7 +2626,7 @@
             <div class="mb-1 font-medium">
               {{ t(videoPricingI18nKey("finalPricePreview")) }}
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div
                 v-for="item in editVideoFinalPricePreview"
                 :key="item.label"
@@ -2788,12 +2764,12 @@
         </div>
 <div class="border-t border-gray-200 pt-4 mt-4 dark:border-dark-400">
           <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 basis-full sm:flex-1">
               <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.groups.modelPricing.title") }}</h4>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.groups.modelPricing.description") }}</p>
             </div>
-            <button type="button" class="btn btn-secondary shrink-0 whitespace-nowrap" @click="addGroupPricing(editForm.model_pricing)">
-              <Icon name="plus" size="sm" class="mr-1" />{{ t("admin.groups.modelPricing.add") }}
+            <button type="button" class="btn btn-secondary max-w-full text-left" @click="addGroupPricing(editForm.model_pricing)">
+              <Icon name="plus" size="sm" class="mr-1 shrink-0" />{{ t("admin.groups.modelPricing.add") }}
             </button>
           </div>
           <label class="mt-3 flex items-start gap-2">
@@ -2888,7 +2864,7 @@
           </div>
         </div>
 </section>
-<section v-show="editTab === 'routing'" id="edit-group-form-routing-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="edit-group-form-routing-tab" data-admin-tab="routing">
+<section v-show="editTab === 'routing'" id="edit-group-form-routing-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="edit-group-form-routing-tab" data-admin-tab="routing">
   <ChatModelPoliciesEditor ref="editChatPoliciesRef" v-model="editForm.chat_model_policies" />
 <ReasoningEffortPolicyFields
           v-if="supportsReasoningEffortPolicyPlatform(editForm.platform)"
@@ -2905,11 +2881,14 @@
               <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
                 {{ t("admin.groups.modelAllowlist.title") }}
               </label>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="input-hint leading-relaxed">
                 {{ t("admin.groups.modelAllowlist.hint") }}
               </p>
             </div>
-            <Toggle v-model="editModelAllowlistState.enabled" />
+            <Toggle
+              v-model="editModelAllowlistState.enabled"
+              :aria-label="t('admin.groups.modelAllowlist.title')"
+            />
           </div>
           <div
             v-if="editModelAllowlistState.enabled"
@@ -2917,7 +2896,7 @@
           >
             <div
               v-if="!editModelAllowlistLoading && editModelAllowlistState.items.length > 0"
-              class="flex items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-dark-600 dark:bg-dark-800"
+              class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-dark-600 dark:bg-dark-800"
             >
               <span class="text-gray-500 dark:text-gray-400">
                 {{
@@ -3191,7 +3170,7 @@
           </button>
         </div>
 </section>
-<section v-show="editTab === 'advanced'" id="edit-group-form-advanced-panel" class="admin-form-panel" role="tabpanel" aria-labelledby="edit-group-form-advanced-tab" data-admin-tab="advanced">
+<section v-show="editTab === 'advanced'" id="edit-group-form-advanced-panel" class="admin-form-panel min-w-0 space-y-5" role="tabpanel" aria-labelledby="edit-group-form-advanced-tab" data-admin-tab="advanced">
 <div>
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
           <input
@@ -3745,7 +3724,7 @@
       </form>
 
       <template #footer>
-        <div class="flex justify-end gap-3 pt-4">
+        <div class="flex w-full flex-wrap justify-end gap-3">
           <button
             @click="editDialog?.requestClose()"
             type="button"
@@ -3828,13 +3807,13 @@
           <div
             v-for="group in sortableGroups"
             :key="group.id"
-            class="flex cursor-grab items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 transition-shadow hover:shadow-md active:cursor-grabbing dark:border-dark-600 dark:bg-dark-700"
+            class="flex cursor-grab items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 transition-shadow hover:shadow-md active:cursor-grabbing dark:border-dark-600 dark:bg-dark-700"
           >
             <div class="text-gray-400">
               <Icon name="menu" size="md" />
             </div>
-            <div class="flex-1">
-              <div class="font-medium text-gray-900 dark:text-white">
+            <div class="min-w-0 flex-1">
+              <div class="font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">
                 {{ group.name }}
               </div>
               <div class="text-xs text-gray-500 dark:text-gray-400">
@@ -3872,7 +3851,7 @@
       </div>
 
       <template #footer>
-        <div class="flex justify-end gap-3 pt-4">
+        <div class="flex w-full flex-wrap justify-end gap-3">
           <button
             @click="closeSortModal"
             type="button"
@@ -3924,7 +3903,7 @@
       width="wide"
       @close="closeCompositeRoutesModal"
     >
-      <div class="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+      <div class="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <section class="min-w-0">
           <div class="mb-3 flex items-center justify-between gap-3">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
@@ -4311,7 +4290,7 @@
       </div>
 
       <template #footer>
-        <div class="flex justify-end pt-4">
+        <div class="flex w-full justify-end">
           <button
             type="button"
             class="btn btn-secondary"

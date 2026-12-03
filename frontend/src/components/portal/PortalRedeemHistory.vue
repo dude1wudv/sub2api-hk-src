@@ -103,10 +103,10 @@ onBeforeUnmount(() => { request++ })
 </script>
 
 <template>
-  <section class="atelier-surface overflow-hidden" :aria-label="copy('本站兑换记录', 'Redemption history on this site')">
+  <section class="atelier-surface overflow-hidden" aria-labelledby="portal-redemption-list-title">
     <header class="flex items-center justify-between gap-4 border-b border-[var(--atelier-border)] px-5 py-4">
-      <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-        {{ compact ? copy('最近兑换', 'Recent redemptions') : copy('本站兑换记录', 'Redemption history') }}
+      <h2 id="portal-redemption-list-title" class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
+        {{ compact ? copy('最近兑换', 'Recent redemptions') : copy('已兑换与额度调整', 'Redeemed codes & adjustments') }}
       </h2>
       <RouterLink
         v-if="compact"

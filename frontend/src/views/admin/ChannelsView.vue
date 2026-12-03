@@ -62,7 +62,7 @@
           </template>
 
           <template #cell-description="{ value }">
-            <span class="text-sm text-gray-600 dark:text-gray-400">{{ value || '-' }}</span>
+            <span class="block max-w-sm whitespace-normal text-sm text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400">{{ value || '-' }}</span>
           </template>
 
           <template #cell-status="{ row }">

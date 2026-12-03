@@ -102,7 +102,7 @@
             :data-field="column.key"
             class="flex min-w-0 flex-col items-start gap-1"
           >
-            <span class="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-300">
+            <span class="max-w-full break-words text-xs font-medium text-gray-600 dark:text-dark-300">
               {{ column.label }}
             </span>
             <div class="min-w-0 w-full max-w-full [overflow-wrap:anywhere] text-left text-sm text-gray-900 dark:text-gray-100">

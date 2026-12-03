@@ -88,8 +88,7 @@
               type="button"
               :disabled="registrationActionDisabled"
               @click="showPassword = !showPassword"
-              :aria-label="t('common.password')"
-              :aria-pressed="showPassword"
+              :aria-label="showPassword ? (isChinese ? '隐藏密码' : 'Hide password') : (isChinese ? '显示密码' : 'Show password')"
               aria-controls="password"
               class="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
             >
@@ -126,8 +125,7 @@
               type="button"
               :disabled="registrationActionDisabled"
               @click="showConfirmPassword = !showConfirmPassword"
-              :aria-label="t('auth.confirmPassword')"
-              :aria-pressed="showConfirmPassword"
+              :aria-label="showConfirmPassword ? (isChinese ? '隐藏确认密码' : 'Hide password confirmation') : (isChinese ? '显示确认密码' : 'Show password confirmation')"
               aria-controls="confirmPassword"
               class="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
             >

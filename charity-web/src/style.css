@@ -63,6 +63,11 @@ pre,
   font-variant-numeric: tabular-nums;
 }
 
+:where(a, button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
 .page {
   max-width: 1120px;
   margin: 0 auto;
@@ -82,6 +87,8 @@ pre,
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .brand-mark {
@@ -244,12 +251,18 @@ pre,
   gap: 16px;
 }
 
-.eyebrow {
-  font-size: 12px;
+.hero-label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--accent-text);
+}
+
+.hero-label span {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 
 .hero-amount {
@@ -281,11 +294,23 @@ pre,
   font-size: 13px;
 }
 
-.pool-status a {
-  display: inline-block;
-  margin-inline-end: 8px;
+.pool-alternatives {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.pool-alternatives ul {
+  margin: 4px 0 0;
+  padding-inline-start: 1.3em;
+  overflow-wrap: anywhere;
+}
+
+.pool-alternatives a {
   color: var(--accent-text);
-  font-weight: 650;
+}
+
+.pool-fallback.panel-sub {
+  margin: 8px 0 0;
 }
 
 .countdown-box {
@@ -297,7 +322,7 @@ pre,
 }
 
 .countdown-label {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -348,7 +373,7 @@ pre,
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -376,11 +401,12 @@ pre,
   margin: 0;
   font-size: 13px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .groups-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 
@@ -403,6 +429,11 @@ pre,
   gap: 10px;
 }
 
+.group-header > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .group-title {
   margin: 0;
   font-size: 16px;
@@ -411,7 +442,7 @@ pre,
 
 .group-desc {
   margin: 3px 0 0;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--text-muted);
 }
 
@@ -427,21 +458,15 @@ pre,
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--surface-subtle);
   color: var(--text-muted);
-  text-transform: uppercase;
 }
 
 .pill.ok {
   background: var(--accent-soft);
   color: var(--accent-text);
-  text-transform: none;
-}
-
-.mode-pill {
-  text-transform: none;
 }
 
 .mode-pill.independent {
@@ -453,7 +478,6 @@ pre,
 .pill.danger {
   background: var(--danger-soft);
   color: var(--danger);
-  text-transform: none;
 }
 
 .quota-box {
@@ -464,6 +488,7 @@ pre,
 
 .quota-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
@@ -476,7 +501,7 @@ pre,
   justify-content: space-between;
   gap: 6px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -530,13 +555,14 @@ pre,
   border: none;
   padding: 0;
   color: var(--accent-text);
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   text-align: left;
 }
 
 .models-table-wrap {
+  margin-top: 8px;
   max-height: 240px;
   overflow: auto;
   border: 1px solid var(--border);
@@ -546,7 +572,13 @@ pre,
 .models-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
+}
+
+.models-table caption {
+  padding: 6px 8px;
+  text-align: left;
+  color: var(--text-muted);
 }
 
 .models-table th,
@@ -554,6 +586,7 @@ pre,
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
   text-align: left;
+  white-space: nowrap;
 }
 
 .models-table th {
@@ -564,9 +597,15 @@ pre,
   color: var(--text-muted);
 }
 
+.models-empty {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
 .two-col {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 16px;
   margin-top: 22px;
 }
@@ -583,8 +622,9 @@ pre,
 
 .panel-sub {
   margin: 0 0 12px;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .kv-list {
@@ -600,7 +640,7 @@ pre,
 }
 
 .kv-k {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -631,7 +671,8 @@ pre,
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--surface-subtle);
-  font-size: 12.5px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .tabs {
@@ -707,7 +748,16 @@ pre,
     font-size: 28px;
   }
   .groups-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .group-header {
+    flex-direction: column;
+  }
+  .badges {
+    justify-content: flex-start;
+  }
+  .input {
+    font-size: 16px;
   }
   .kv-list {
     grid-template-columns: 1fr;

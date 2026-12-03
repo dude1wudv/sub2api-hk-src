@@ -180,6 +180,7 @@ export default {
     },
   },
   invitations: {
+    usageCount: '已用 {used} / {limit} 次',
     title: '邀请管理',
     subtitle: '可通过邮箱定向邀请成员，或生成可分享的团队邀请链接。',
     createAction: '邀请成员',

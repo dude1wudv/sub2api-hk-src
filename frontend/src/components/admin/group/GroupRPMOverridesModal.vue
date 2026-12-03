@@ -2,14 +2,12 @@
   <BaseDialog :show="show" :title="t('admin.groups.rpmOverridesTitle')" width="wide" @close="handleClose">
     <div v-if="group" class="space-y-4">
       <!-- 分组信息 -->
-      <div class="flex flex-wrap items-center gap-3 rounded-lg bg-gray-50 px-4 py-2.5 text-sm dark:bg-dark-700">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-gray-50 px-4 py-2.5 text-sm dark:bg-dark-700">
         <span class="inline-flex items-center gap-1.5" :class="platformColorClass">
           <PlatformIcon :platform="group.platform" size="sm" />
           {{ t('admin.groups.platforms.' + group.platform, platformLabel(group.platform)) }}
         </span>
-        <span class="text-gray-400">|</span>
-        <span class="font-medium text-gray-900 dark:text-white">{{ group.name }}</span>
-        <span class="text-gray-400">|</span>
+        <span class="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ group.name }}</span>
         <span class="text-gray-600 dark:text-gray-400">
           {{ t('admin.groups.groupRpmDefault') }}: {{ group.rpm_limit || 0 }}
         </span>
@@ -20,8 +18,8 @@
         <h4 class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
           {{ t('admin.groups.addUserRpm') }}
         </h4>
-        <div class="flex items-end gap-2">
-          <div class="relative flex-1">
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="relative min-w-0 basis-full sm:flex-1">
             <input
               v-model="searchQuery"
               type="text"
@@ -39,12 +37,12 @@
                 v-for="user in searchResults"
                 :key="user.id"
                 type="button"
-                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-gray-50 dark:hover:bg-dark-600"
+                class="flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-dark-600"
                 @click="selectUser(user)"
               >
                 <span class="text-gray-400">#{{ user.id }}</span>
-                <span class="text-gray-900 dark:text-white">{{ user.username || user.email }}</span>
-                <span v-if="user.username" class="text-xs text-gray-400">{{ user.email }}</span>
+                <span class="min-w-0 text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ user.username || user.email }}</span>
+                <span v-if="user.username" class="min-w-0 text-xs text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">{{ user.email }}</span>
               </button>
             </div>
           </div>
@@ -210,9 +208,9 @@
       </div>
 
       <!-- 底部 -->
-      <div class="flex items-center gap-3 border-t border-gray-200 pt-4 dark:border-dark-600">
+      <div class="flex w-full flex-wrap items-center gap-3">
         <template v-if="isDirty">
-          <span class="text-xs text-amber-600 dark:text-amber-400">{{ t('admin.groups.unsavedChanges') }}</span>
+          <span role="status" class="text-sm text-gray-600 dark:text-gray-400">{{ t('admin.groups.unsavedChanges') }}</span>
           <button
             type="button"
             class="text-xs font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
@@ -221,7 +219,7 @@
             {{ t('admin.groups.revertChanges') }}
           </button>
         </template>
-        <div class="ml-auto flex items-center gap-3">
+        <div class="ml-auto flex flex-wrap justify-end gap-3">
           <button type="button" class="btn btn-sm px-4 py-1.5" @click="handleClose">
             {{ t('common.close') }}
           </button>

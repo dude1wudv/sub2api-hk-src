@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { TabsContent } from 'reka-ui'
 import { UiButton, UiCheckbox, UiDrawer, UiSelect, UiTabs } from '@/ui'
 import Pagination from '@/components/common/Pagination.vue'
-import PortalPageHeader from '@/components/portal/PortalPageHeader.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
 import TeamWalletPanel from '@/components/portal/teams/TeamWalletPanel.vue'
 import TeamUsagePanel from '@/components/portal/teams/TeamUsagePanel.vue'
@@ -153,35 +152,81 @@ onMounted(() => load())
 
 <template>
   <div class="min-w-0 space-y-4 text-[var(--atelier-ink)]">
-    <PortalPageHeader :title="t('admin.teams.title')" :description="t('admin.teams.description')" />
     <form class="atelier-surface flex flex-wrap items-end gap-3 p-4" @submit.prevent="search">
-      <label class="text-sm">{{ t('teams.fields.name') }}<input v-model="filters.search" :placeholder="t('admin.teams.filters.searchPlaceholder')" class="atelier-input mt-1 block" /></label>
-      <label class="text-sm">{{ t('admin.teams.filters.ownerId') }}<input v-model.number="filters.owner" type="number" min="1" class="atelier-input mt-1 block" /></label>
-      <div class="min-w-36"><label for="admin-team-status" class="text-sm">{{ t('teams.fields.status') }}</label><UiSelect id="admin-team-status" :model-value="filters.status || 'all'" :options="statuses" @update:model-value="filters.status = $event === 'active' || $event === 'disabled' ? $event : ''" /></div>
-      <UiCheckbox v-model="filters.includeDeleted" :label="t('admin.teams.filters.includeDeleted')" />
-      <UiButton type="submit" class="focus-visible:ring-2 focus-visible:ring-[var(--atelier-accent)] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60" :loading="loading">{{ t('admin.teams.detail.applyUsageFilter') }}</UiButton>
+      <label class="min-w-0 basis-full sm:flex-1 sm:basis-56">
+        <span class="input-label">{{ t('common.search') }}</span>
+        <input v-model="filters.search" :placeholder="t('admin.teams.filters.searchPlaceholder')" class="atelier-input block" />
+      </label>
+      <label class="min-w-0 flex-1 basis-32 sm:flex-none sm:basis-36">
+        <span class="input-label">{{ t('admin.teams.filters.ownerId') }}</span>
+        <input v-model.number="filters.owner" type="number" min="1" class="atelier-input block" />
+      </label>
+      <div class="min-w-0 flex-1 basis-32 sm:flex-none sm:basis-36">
+        <label for="admin-team-status" class="input-label">{{ t('teams.fields.status') }}</label>
+        <UiSelect id="admin-team-status" :model-value="filters.status || 'all'" :options="statuses" @update:model-value="filters.status = $event === 'active' || $event === 'disabled' ? $event : ''" />
+      </div>
+      <div class="flex min-w-0 flex-wrap items-center gap-3">
+        <UiCheckbox v-model="filters.includeDeleted" :label="t('admin.teams.filters.includeDeleted')" />
+        <UiButton type="submit" class="!h-[38px]" :loading="loading">{{ t('admin.teams.detail.applyUsageFilter') }}</UiButton>
+      </div>
     </form>
-    <p v-if="error" role="alert" class="text-[var(--atelier-err)]">{{ error }} <UiButton variant="ghost" @click="load(page)">{{ t('common.tryAgain') }}</UiButton></p>
-    <section class="atelier-surface p-4" :aria-busy="loading">
-      <p v-if="!rows.length" class="text-sm text-[var(--atelier-ink-muted)]" role="status">{{ t(loading ? 'common.loading' : 'admin.teams.empty.title') }}</p>
-      <div v-else class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead><tr><th v-for="column in ['team', 'owner', 'members', 'keys', 'balance', 'status', 'actions']" :key="column" scope="col" class="py-2 pr-4">{{ t(`admin.teams.columns.${column}`) }}</th></tr></thead>
-          <tbody><tr v-for="row in rows" :key="row.id" class="border-t border-[var(--atelier-border)]">
-            <td class="break-words py-2 pr-4 font-medium">{{ row.name }}</td><td class="py-2 pr-4">{{ row.owner_email || row.owner_username || `#${row.owner_user_id}` }}</td><td class="pr-4 tabular-nums">{{ row.member_count }}</td><td class="pr-4 tabular-nums">{{ row.api_key_count }}</td><td class="pr-4 tabular-nums">{{ formatTeamUsd(row.balance) }}</td><td class="pr-4">{{ t(row.deleted_at ? 'admin.teams.badges.deleted' : `admin.teams.status.${row.status}`) }}</td><td><UiButton size="sm" variant="secondary" @click="loadDetail(row)">{{ t('admin.teams.actions.detail') }}</UiButton></td>
-          </tr></tbody>
+    <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
+      <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
+      <UiButton variant="ghost" @click="load(page)">{{ t('common.tryAgain') }}</UiButton>
+    </div>
+    <section class="atelier-surface min-w-0" :aria-busy="loading">
+      <p v-if="!rows.length" class="p-4 text-sm text-[var(--atelier-ink-muted)]" role="status">
+        {{ t(loading ? 'common.loading' : 'admin.teams.empty.title') }}
+      </p>
+      <div v-else class="overflow-x-auto" tabindex="0" role="region" :aria-label="t('admin.teams.title')">
+        <table class="atelier-table min-w-[40rem]">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('admin.teams.columns.team') }}</th>
+              <th scope="col">{{ t('admin.teams.columns.owner') }}</th>
+              <th scope="col" class="!text-right">{{ t('admin.teams.columns.members') }}</th>
+              <th scope="col" class="!text-right">{{ t('admin.teams.columns.keys') }}</th>
+              <th scope="col" class="!text-right">{{ t('admin.teams.columns.balance') }}</th>
+              <th scope="col">{{ t('admin.teams.columns.status') }}</th>
+              <th scope="col" class="!text-right">{{ t('admin.teams.columns.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td><span class="block max-w-64 font-medium [overflow-wrap:anywhere]">{{ row.name }}</span></td>
+              <td><span class="block max-w-64 [overflow-wrap:anywhere]">{{ row.owner_email || row.owner_username || `#${row.owner_user_id}` }}</span></td>
+              <td class="text-right tabular-nums">{{ row.member_count }}</td>
+              <td class="text-right tabular-nums">{{ row.api_key_count }}</td>
+              <td class="whitespace-nowrap text-right tabular-nums">{{ formatTeamUsd(row.balance) }}</td>
+              <td>{{ t(row.deleted_at ? 'admin.teams.badges.deleted' : `admin.teams.status.${row.status}`) }}</td>
+              <td class="text-right">
+                <UiButton size="sm" variant="secondary" @click="loadDetail(row)">{{ t('admin.teams.actions.detail') }}</UiButton>
+              </td>
+            </tr>
+          </tbody>
         </table>
       </div>
-      <Pagination v-if="total > 20" class="mt-3" :total="total" :page="page" :page-size="20" :show-page-size-selector="false" @update:page="load" />
+      <Pagination v-if="total > 20" class="p-4" :total="total" :page="page" :page-size="20" :show-page-size-selector="false" @update:page="load" />
     </section>
 
-    <UiDrawer :open="!!selected && !action" :title="selected?.name" :subtitle="t('admin.teams.detail.title')" width="xl" @close="closeDrawer">
+    <UiDrawer :open="!!selected && !action" :title="t('admin.teams.detail.title')" width="xl" @close="closeDrawer">
+      <h3 v-if="selected" class="mb-4 text-lg font-semibold [overflow-wrap:anywhere]">{{ selected.name }}</h3>
       <p v-if="detailLoading" role="status">{{ t('common.loading') }}</p>
-      <p v-if="detailError" role="alert" class="text-[var(--atelier-err)]">{{ detailError }} <UiButton v-if="selected" variant="ghost" @click="loadDetail(selected, false)">{{ t('common.tryAgain') }}</UiButton></p>
-      <div v-if="detail && selected" class="space-y-4">
-        <dl class="grid grid-cols-2 gap-3 text-sm">
-          <div><dt>{{ t('admin.teams.detail.ownerLabel') }}</dt><dd>{{ detail.owner_email || detail.owner_username || `#${detail.team.owner_user_id}` }}</dd></div>
-          <div><dt>{{ t('admin.teams.detail.balanceLabel') }}</dt><dd>{{ formatTeamUsd(detail.team.balance) }} / {{ t('admin.teams.frozenShort', { amount: formatTeamUsd(detail.team.frozen_balance) }) }}</dd></div>
+      <div v-if="detailError" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
+        <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ detailError }}</p>
+        <UiButton v-if="selected" variant="ghost" @click="loadDetail(selected, false)">{{ t('common.tryAgain') }}</UiButton>
+      </div>
+      <div v-if="detail && selected" class="min-w-0 space-y-4">
+        <dl class="grid gap-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
+          <div>
+            <dt class="text-[var(--atelier-ink-muted)]">{{ t('admin.teams.detail.ownerLabel') }}</dt>
+            <dd class="mt-1 font-medium">{{ detail.owner_email || detail.owner_username || `#${detail.team.owner_user_id}` }}</dd>
+          </div>
+          <div>
+            <dt class="text-[var(--atelier-ink-muted)]">{{ t('admin.teams.detail.balanceLabel') }}</dt>
+            <dd class="mt-1 font-medium tabular-nums">{{ formatTeamUsd(detail.team.balance) }}</dd>
+            <dd class="text-[var(--atelier-ink-muted)] tabular-nums">{{ t('admin.teams.frozenShort', { amount: formatTeamUsd(detail.team.frozen_balance) }) }}</dd>
+          </div>
         </dl>
         <p v-if="selected.deleted_at" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('admin.teams.detail.deletedReadOnly') }}</p>
         <div v-else class="flex flex-wrap gap-2">
@@ -189,13 +234,18 @@ onMounted(() => load())
           <UiButton variant="secondary" @click="openAction('status')">{{ t(nextStatus === 'active' ? 'admin.teams.actions.enable' : 'admin.teams.actions.disable') }}</UiButton>
           <UiButton variant="danger" @click="openAction('dissolve')">{{ t('admin.teams.actions.dissolve') }}</UiButton>
         </div>
-        <UiTabs v-model="tab" :tabs="tabs" :aria-label="t('admin.teams.detail.tabsLabel')">
+        <UiTabs class="min-w-0 [&_.atelier-tabs-list]:flex-wrap [&_.atelier-tabs-list]:gap-x-4 [&_.atelier-tabs-list]:gap-y-0" v-model="tab" :tabs="tabs" :aria-label="t('admin.teams.detail.tabsLabel')">
           <TabsContent value="members" class="mt-3">
             <p v-if="!detail.members?.length" class="text-sm">{{ t('admin.teams.detail.noMembers') }}</p>
-            <ul class="divide-y divide-[var(--atelier-border)]"><li v-for="item in detail.members" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-              <div><p class="break-all font-medium">{{ item.email || item.username || `#${item.user_id}` }}</p><p>{{ t(`teams.roles.${item.role}`) }} / {{ t(`teams.memberStatus.${item.status}`) }} / {{ formatTeamUsd(item.quota_used) }}</p></div>
-              <UiButton v-if="!selected.deleted_at && item.role !== 'owner' && item.status !== 'removed'" size="sm" variant="secondary" @click="openAction('remove', item)">{{ t('teams.members.remove') }}</UiButton>
-            </li></ul>
+            <ul v-else class="divide-y divide-[var(--atelier-border)]">
+              <li v-for="item in detail.members" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
+                  <p class="font-medium">{{ item.email || item.username || `#${item.user_id}` }}</p>
+                  <p class="text-[var(--atelier-ink-muted)] tabular-nums">{{ t(`teams.roles.${item.role}`) }} / {{ t(`teams.memberStatus.${item.status}`) }} / {{ formatTeamUsd(item.quota_used) }}</p>
+                </div>
+                <UiButton v-if="!selected.deleted_at && item.role !== 'owner' && item.status !== 'removed'" size="sm" variant="secondary" class="ml-auto" @click="openAction('remove', item)">{{ t('teams.members.remove') }}</UiButton>
+              </li>
+            </ul>
           </TabsContent>
           <TabsContent value="usage" class="mt-3"><TeamUsagePanel :key="refreshKey" :team-id="selected.id" admin /></TabsContent>
           <TabsContent value="ledger" class="mt-3"><TeamWalletPanel v-if="ledgerTeam" :key="refreshKey" :team="ledgerTeam" admin /></TabsContent>
@@ -206,15 +256,26 @@ onMounted(() => load())
       <form v-if="action && selected" class="space-y-3" @submit.prevent="submit">
         <template v-if="action === 'balance'">
           <p class="text-sm">{{ t('admin.teams.balanceDialog.amountHint') }}</p>
-          <label class="block text-sm">{{ t('admin.teams.balanceDialog.amountLabel') }}<input v-model.number="amount" required type="number" step="0.00000001" min="-1000000000" max="1000000000" class="atelier-input block w-full" /></label>
-          <label class="block text-sm">{{ t('admin.teams.balanceDialog.noteLabel') }}<input v-model="note" required maxlength="500" class="atelier-input block w-full" /></label>
-          <label class="block text-sm">{{ t('admin.teams.balanceDialog.refIdLabel') }}<input v-model="refId" maxlength="128" class="atelier-input block w-full" /></label>
+          <label class="block">
+            <span class="input-label">{{ t('admin.teams.balanceDialog.amountLabel') }}</span>
+            <input v-model.number="amount" required type="number" step="0.00000001" min="-1000000000" max="1000000000" class="atelier-input block" />
+          </label>
+          <label class="block">
+            <span class="input-label">{{ t('admin.teams.balanceDialog.noteLabel') }}</span>
+            <input v-model="note" required maxlength="500" class="atelier-input block" />
+          </label>
+          <label class="block">
+            <span class="input-label">{{ t('admin.teams.balanceDialog.refIdLabel') }}</span>
+            <input v-model="refId" maxlength="128" class="atelier-input block" />
+          </label>
         </template>
         <p v-else-if="action === 'status'">{{ t(`admin.teams.statusDialog.${nextStatus === 'active' ? 'enableMessage' : 'disableMessage'}`, { name: selected.name }) }}</p>
         <p v-else-if="action === 'dissolve'">{{ t('teams.settings.dissolveDescription') }}</p>
         <p v-else-if="member">{{ t('teams.members.removeConfirmMessage', { name: member.email || member.username }) }}</p>
         <p v-if="actionError" role="alert" class="text-[var(--atelier-err)]">{{ actionError }}</p>
-        <UiButton type="submit" :loading="busy" :variant="action === 'dissolve' || action === 'remove' ? 'danger' : 'primary'">{{ action === 'balance' ? t('admin.teams.balanceDialog.submit') : actionTitle }}</UiButton>
+        <div class="flex justify-end">
+          <UiButton type="submit" :loading="busy" :variant="action === 'dissolve' || action === 'remove' ? 'danger' : 'primary'">{{ action === 'balance' ? t('admin.teams.balanceDialog.submit') : actionTitle }}</UiButton>
+        </div>
       </form>
     </PortalDialog>
     <TotpStepUpDialog :controller="stepUp" />

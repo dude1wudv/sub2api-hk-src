@@ -119,8 +119,7 @@
             <button
               type="button"
               @click="showPassword = !showPassword"
-              :aria-label="t('auth.newPassword')"
-              :aria-pressed="showPassword"
+              :aria-label="showPassword ? copy('隐藏新密码', 'Hide new password') : copy('显示新密码', 'Show new password')"
               aria-controls="password"
               class="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
             >
@@ -154,8 +153,7 @@
             <button
               type="button"
               @click="showConfirmPassword = !showConfirmPassword"
-              :aria-label="t('auth.confirmPassword')"
-              :aria-pressed="showConfirmPassword"
+              :aria-label="showConfirmPassword ? copy('隐藏确认密码', 'Hide password confirmation') : copy('显示确认密码', 'Show password confirmation')"
               aria-controls="confirmPassword"
               class="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
             >

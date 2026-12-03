@@ -4,7 +4,7 @@
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
           <!-- Left: Search + Filters -->
-          <div class="relative flex-1 sm:max-w-64">
+          <div class="relative w-full min-w-0 sm:w-64">
             <Icon
               name="search"
               size="sm"
@@ -18,14 +18,14 @@
               @input="handleSearch"
             />
           </div>
-          <div class="w-40">
+          <div class="w-full min-w-0 sm:w-40">
             <UiSelect
               :model-value="filters.type"
               :options="filterTypeOptions"
               @update:model-value="filters.type = String($event ?? ''); loadCodes()"
             />
           </div>
-          <div class="w-40">
+          <div class="w-full min-w-0 sm:w-40">
             <UiSelect
               :model-value="filters.status"
               :options="filterStatusOptions"
@@ -34,7 +34,7 @@
           </div>
 
           <!-- Right: Action buttons -->
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div class="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <UiButton
               variant="secondary"
               :disabled="loading"

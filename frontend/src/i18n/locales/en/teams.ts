@@ -180,6 +180,7 @@ export default {
     },
   },
   invitations: {
+    usageCount: 'Used {used} of {limit} times',
     title: 'Invitations',
     subtitle: 'Invite teammates directly by email or generate a shareable invite link.',
     createAction: 'Invite Member',

@@ -102,8 +102,10 @@
 /* 5. Footer Area - Flex Row with Left/Right Containers */
 .theme-tour-popover .driver-popover-footer {
   display: flex !important;
+  flex-wrap: wrap !important;
   align-items: center !important;
   justify-content: space-between !important; /* Push Left and Right apart */
+  gap: 8px 12px !important;
   padding: 16px 24px !important;
   background-color: rgb(var(--surface-2)) !important;
   border-top: 1px solid rgb(var(--surface-2)) !important;
@@ -124,8 +126,10 @@
 /* Right Container: Buttons */
 .footer-right {
   display: flex !important;
+  flex-wrap: wrap !important;
   align-items: center !important;
   gap: 8px !important;
+  margin-inline-start: auto;
 }
 
 /* Progress */
@@ -148,6 +152,16 @@
   height: 20px !important;
 }
 .dark .footer-shortcuts { border-left-color: rgb(var(--line-strong)) !important; }
+
+@media (max-width: 520px) {
+  .theme-tour-popover .footer-shortcuts {
+    display: none !important;
+  }
+
+  .theme-tour-popover .driver-popover-footer {
+    padding: 12px 16px !important;
+  }
+}
 
 .shortcut-item {
   display: flex !important;
@@ -190,18 +204,18 @@
   text-shadow: none !important;
   border-radius: 6px !important;
   cursor: pointer !important;
-  transition: all 0.2s !important;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s !important;
   border: 1px solid transparent !important;
   line-height: 1.2 !important;
   white-space: nowrap !important; /* Force no wrap */
 }
 
 .theme-tour-popover .driver-popover-next-btn {
-  background-color: rgb(var(--color-primary-500)) !important;
-  color: var(--action-contrast) !important;
+  background-color: rgb(var(--action-bg)) !important;
+  color: rgb(var(--action-text)) !important;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
 }
-.theme-tour-popover .driver-popover-next-btn:hover { background-color: rgb(var(--color-primary-600)) !important; }
+.theme-tour-popover .driver-popover-next-btn:hover { opacity: 0.9; }
 
 .theme-tour-popover .driver-popover-prev-btn {
   background-color: rgb(var(--surface)) !important;
