@@ -15,7 +15,9 @@ func (s *BalancePreauthorizationService) RecoverBalancePreauthorization(
 	if record.TeamID != nil && s != nil {
 		var err error
 		s, err = s.forTeamPreauthorization(*record.TeamID)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 	}
 	if s == nil || s.wallet == nil || s.repo == nil {
 		return balancePreauthorizationUnavailable(errors.New("balance preauthorization recovery dependency is unavailable"))

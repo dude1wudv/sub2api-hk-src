@@ -139,11 +139,15 @@ func TransferBalancePreauthorizationToUsageTask(
 }
 
 func (s *GatewayService) resolveAPIKeyRateMultiplier(ctx context.Context, key *APIKey, groupID int64, rate float64) float64 {
- if key == nil || key.TeamID != nil { return rate }
- return s.ResolveUserGroupRateMultiplier(ctx, key.UserID, groupID, rate)
+	if key == nil || key.TeamID != nil {
+		return rate
+	}
+	return s.ResolveUserGroupRateMultiplier(ctx, key.UserID, groupID, rate)
 }
 
 func (s *OpenAIGatewayService) resolveAPIKeyRateMultiplier(ctx context.Context, key *APIKey, groupID int64, rate float64) float64 {
- if key == nil || key.TeamID != nil { return rate }
- return s.ResolveUserGroupRateMultiplier(ctx, key.UserID, groupID, rate)
+	if key == nil || key.TeamID != nil {
+		return rate
+	}
+	return s.ResolveUserGroupRateMultiplier(ctx, key.UserID, groupID, rate)
 }

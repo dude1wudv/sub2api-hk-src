@@ -511,7 +511,7 @@ func (s *APIKeyService) GetTeamDayUsageSummary(ctx context.Context, teamID int64
 		return nil, fmt.Errorf("get team day usage summary: empty summary")
 	}
 	return &usagestats.APIKeyUsageSummary{
-		Date:             localDate.Format("2006-01-02"),
+		Date:            localDate.Format("2006-01-02"),
 		Requests:        summary.Requests,
 		InputTokens:     summary.InputTokens,
 		OutputTokens:    summary.OutputTokens,

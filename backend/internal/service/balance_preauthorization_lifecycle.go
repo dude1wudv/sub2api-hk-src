@@ -130,7 +130,7 @@ type PerRequestPreauthorizationEstimate struct {
 }
 
 type BalancePreauthorizationRequest struct {
-	TeamID *int64
+	TeamID                    *int64
 	RequestID                 string
 	APIKeyID                  int64
 	UserID                    int64
@@ -193,7 +193,9 @@ func (s *BalancePreauthorizationService) Preauthorize(
 	if request.TeamID != nil {
 		var err error
 		s, err = s.forTeamPreauthorization(*request.TeamID)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 	}
 	if s.costCalculator == nil || s.snapshotReader == nil || s.wallet == nil || s.watermarkWallet == nil || s.repo == nil {
 		return nil, balancePreauthorizationUnavailable(errors.New("balance preauthorization dependency is unavailable"))
@@ -212,7 +214,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 		RequestID:                requestID,
 		APIKeyID:                 request.APIKeyID,
 		UserID:                   request.UserID,
-		TeamID: request.TeamID,
+		TeamID:                   request.TeamID,
 		AuthorizationFingerprint: fingerprint,
 		HoldAmount:               holdAmount,
 	})
@@ -251,7 +253,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 
 	core := &balancePreauthorizationGuardCore{
 		service:       s,
-		teamID: cloneInt64Pointer(request.TeamID),
+		teamID:        cloneInt64Pointer(request.TeamID),
 		requestID:     requestID,
 		apiKeyID:      request.APIKeyID,
 		userID:        request.UserID,

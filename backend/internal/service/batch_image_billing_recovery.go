@@ -16,12 +16,12 @@ const (
 
 type BatchImageBillingRecoveryService struct {
 	BillingCache *BillingCacheService
-	Repo       BatchImageRepository
-	Billing    UsageBillingRepository
-	AuthCache  APIKeyAuthCacheInvalidator
-	Queue      BatchImageQueue
-	StaleAfter time.Duration
-	Limit      int
+	Repo         BatchImageRepository
+	Billing      UsageBillingRepository
+	AuthCache    APIKeyAuthCacheInvalidator
+	Queue        BatchImageQueue
+	StaleAfter   time.Duration
+	Limit        int
 }
 
 func (s *BatchImageBillingRecoveryService) ReleaseStaleUnsubmittedOnce(ctx context.Context) (int, error) {
