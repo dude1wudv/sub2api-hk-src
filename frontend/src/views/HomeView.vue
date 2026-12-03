@@ -368,7 +368,7 @@
               <div class="atelier-surface p-4 sm:p-5">
                 <PortalApiExamples
                   v-model:model="exampleModel"
-                  v-model:protocol="protocol"
+                  v-model:protocol="exampleProtocol"
                   :show-endpoint="false"
                 />
               </div>
@@ -462,6 +462,14 @@ const app = useAppStore()
 const router = useRouter()
 const { apiRoot, openAIBase } = usePatrickApiBase()
 const protocol = ref<'openai' | 'anthropic'>('openai')
+const accountExample = ref(false)
+const exampleProtocol = computed({
+  get: (): 'openai' | 'anthropic' | 'account' => accountExample.value ? 'account' : protocol.value,
+  set: (value: 'openai' | 'anthropic' | 'account') => {
+    accountExample.value = value === 'account'
+    if (value !== 'account') protocol.value = value
+  }
+})
 const exampleModel = ref('')
 const baseURL = computed(() => (protocol.value === 'openai' ? openAIBase.value : apiRoot.value))
 const { copyToClipboard } = useClipboard()

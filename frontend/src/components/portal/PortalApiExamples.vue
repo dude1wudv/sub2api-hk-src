@@ -1,6 +1,14 @@
 <template>
   <section id="portal-api-examples" class="portal-section portal-api-examples" aria-labelledby="portal-api-examples-title">
-    <div class="portal-section-heading"><h2 id="portal-api-examples-title">{{ text('调用示例', 'Request examples') }}</h2><div ref="protocolTabs" class="portal-api-protocols" role="group" :aria-label="text('API 协议', 'API protocol')"><ActiveIndicator :container="protocolTabs" :active-key="protocol" /><button type="button" data-active-indicator-item="openai" :aria-pressed="protocol === 'openai'" @click="protocol = 'openai'">OpenAI</button><button type="button" data-active-indicator-item="anthropic" :aria-pressed="protocol === 'anthropic'" @click="protocol = 'anthropic'">Anthropic</button><button type="button" data-active-indicator-item="account" :aria-pressed="protocol === 'account'" @click="protocol = 'account'">{{ text('余额查询', 'Account') }}</button></div></div>
+    <div class="portal-section-heading flex flex-wrap items-center justify-between gap-3">
+      <h2 id="portal-api-examples-title">{{ text('调用示例', 'Request examples') }}</h2>
+      <div ref="protocolTabs" class="portal-api-protocols" role="group" :aria-label="text('请求示例类型', 'Request example type')">
+        <ActiveIndicator :container="protocolTabs" :active-key="protocol" />
+        <button type="button" data-active-indicator-item="openai" :aria-pressed="protocol === 'openai'" @click="protocol = 'openai'">OpenAI</button>
+        <button type="button" data-active-indicator-item="anthropic" :aria-pressed="protocol === 'anthropic'" @click="protocol = 'anthropic'">Anthropic</button>
+        <button type="button" data-active-indicator-item="account" :aria-pressed="protocol === 'account'" @click="protocol = 'account'">{{ text('余额查询', 'Balance lookup') }}</button>
+      </div>
+    </div>
     <div v-if="showEndpoint !== false" class="portal-api-endpoint">
       <span>{{ endpointLabel }}</span><code>{{ baseURL }}</code><button type="button" class="portal-inline-button" :aria-label="text('复制接口地址', 'Copy base URL')" @click="copyToClipboard(baseURL)"><Icon name="copy" size="sm" aria-hidden="true" /></button>
     </div>
@@ -8,7 +16,7 @@
     <p class="portal-api-example-note">
       {{
         protocol === 'account'
-          ? text('使用任意有效 API Key 即可查询当前账号余额、订阅额度与今日用量（支持 ?timezone=Asia/Shanghai）。', 'Use any active API key to query balance, subscription quotas, and today usage (supports ?timezone=Area/City).')
+          ? text('用有效的 API 密钥查询余额、订阅额度和今日用量。用 timezone 参数指定时区。', 'Use an active API key to check your balance, subscription quotas, and usage today. Set the time zone with the timezone parameter.')
           : text('以下为文本消息示例。请使用所选分组支持的协议与模型；Python 和 Node.js 从 API_KEY 环境变量读取密钥。', 'Text-message examples. Use a protocol and model supported by your group. Python and Node.js read the API_KEY environment variable.')
       }}
     </p>
@@ -146,7 +154,7 @@ const code = computed(() => {
 
 <style scoped>
 .portal-api-examples { scroll-margin-top:80px; padding:22px 24px; border:1px solid rgb(var(--line)); border-radius:var(--radius-card); background:rgb(var(--surface)); box-shadow:var(--shadow-panel); }
-.portal-api-protocols { position:relative; isolation:isolate; display:flex; gap:4px; padding:3px; border:1px solid rgb(var(--line)); border-radius:10px; background:rgb(var(--surface-2)); font-size:13px; --active-indicator-fill:rgb(var(--action-bg)); --active-indicator-radius:7px; }
+.portal-api-protocols { position:relative; isolation:isolate; display:flex; flex-wrap:wrap; gap:4px; padding:3px; border:1px solid rgb(var(--line)); border-radius:10px; background:rgb(var(--surface-2)); font-size:13px; --active-indicator-fill:rgb(var(--action-bg)); --active-indicator-radius:7px; }
 .portal-api-protocols button { position:relative; z-index:1; padding:6px 14px; min-height:34px; border:0; color:rgb(var(--ink-2)); background:none; border-radius:7px; font-weight:550; cursor:pointer; }
 .portal-api-protocols button[aria-pressed='true'] { color:rgb(var(--action-text)); }
 .portal-api-endpoint { display:inline-flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:6px 0 14px; padding:7px 12px; border:1px solid rgb(var(--line)); border-radius:10px; background:rgb(var(--surface-2)); font-size:13px; }
@@ -158,8 +166,8 @@ const code = computed(() => {
 .portal-api-example-model input:focus { border-color:rgb(var(--focus-ring)); box-shadow:0 0 0 3px rgb(var(--focus-ring) / .14); outline:none; }
 .portal-api-example-note { margin:12px 0 16px; font-size:13px; line-height:1.65; color:rgb(var(--ink-3)); }
 .portal-api-code { overflow:hidden; border:1px solid rgb(var(--line)); border-radius:12px; background:rgb(var(--canvas)); }
-.portal-api-code-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 14px; border-bottom:1px solid rgb(var(--line)); background:rgb(var(--surface-2)); font-size:13px; }
-.portal-api-code-toolbar > div { display:flex; gap:6px; }
+.portal-api-code-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:8px 14px; border-bottom:1px solid rgb(var(--line)); background:rgb(var(--surface-2)); font-size:13px; }
+.portal-api-code-toolbar > div { display:flex; flex-wrap:wrap; gap:6px; }
 .portal-api-code-toolbar > div button { padding:5px 10px; border:1px solid transparent; border-radius:7px; color:rgb(var(--ink-2)); background:none; font-weight:500; cursor:pointer; }
 .portal-api-code-toolbar > div button[aria-pressed='true'] { color:rgb(var(--ink)); background:rgb(var(--surface)); border-color:rgb(var(--line)); font-weight:600; box-shadow:0 1px 2px rgb(15 23 42 / .05); }
 .portal-api-code pre { max-height:440px; overflow:auto; margin:0; padding:18px 20px; color:rgb(var(--ink)); font-family:var(--font-mono); font-size:12.5px; line-height:1.75; tab-size:2; }
