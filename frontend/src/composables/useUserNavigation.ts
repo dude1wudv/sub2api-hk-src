@@ -104,6 +104,8 @@ export function useUserNavigation() {
         group: 'primary'
       },
 
+      { path: '/teams', label: t('teams.title'), icon: 'users', group: 'primary', enabled: settings.value?.teams_enabled === true },
+
       // Domain 2: Models & Observability
       {
         path: '/model-plaza',

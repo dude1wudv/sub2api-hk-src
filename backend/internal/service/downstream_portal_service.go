@@ -304,6 +304,9 @@ func (s *DownstreamPortalService) UpdateDownstreamConfig(ctx context.Context, us
 		if current.UserID != userID {
 			return ErrInsufficientPerms
 		}
+		if current.TeamID != nil {
+			return ErrTeamDownstreamNotSupported
+		}
 		key = current
 		return s.applyDownstreamConfig(txCtx, key, req, passwordHash)
 	})

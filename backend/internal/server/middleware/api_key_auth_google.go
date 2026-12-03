@@ -140,6 +140,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			return
 		}
 
+		if !authorizeTeamKey(c, apiKeyService, apiKey, cfg, false, true) {
+			return
+		}
 		// 简易模式：跳过余额和订阅检查
 		admissionCleanup := InstallAPIKeyAdmissionOwner(c, apiKeyService, apiKeyString, ip.GetSecurityClientIP(c, cfg.TrustForwardedIPForAPIKeyACL()), apiKey, true)
 		defer admissionCleanup()
@@ -147,7 +150,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 		if charityAborted {
 			return
 		}
-		if cfg.RunMode == config.RunModeSimple || (charityRes != nil && charityRes.IsCharity) {
+		if apiKey.TeamID == nil && (cfg.RunMode == config.RunModeSimple || (charityRes != nil && charityRes.IsCharity)) {
 			if charityRes != nil && charityRes.Release != nil {
 				defer charityRes.Release()
 			}
@@ -217,7 +220,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			}
 
 			c.Set(string(ContextKeySubscription), subscription)
-		} else {
+		} else if apiKey.TeamID == nil {
 			if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
 				if len(notifiers) > 0 && notifiers[0] != nil {
 					notifiers[0].NotifyInsufficientBalance(apiKey.User)

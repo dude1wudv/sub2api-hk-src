@@ -9,7 +9,10 @@ import audit from './audit'
 import promptAudit from './promptAudit'
 import plugins from './plugins'
 
+import teams from './teams'
+
 export default {
+  ...teams,
   ...groupCacheTest,
   ...overview,
   ...channels,

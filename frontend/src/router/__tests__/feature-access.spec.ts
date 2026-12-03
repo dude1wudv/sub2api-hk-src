@@ -26,6 +26,7 @@ const appStore = vi.hoisted(() => ({
     payment_enabled?: boolean
     risk_control_enabled?: boolean
     subscription_enabled?: boolean
+    teams_enabled?: boolean
     custom_menu_items?: []
   },
   fetchPublicSettings: vi.fn(),
@@ -138,6 +139,39 @@ describe('feature route guard', () => {
     await navigation
     expect(next).toHaveBeenCalledOnce()
     expect(next).toHaveBeenCalledWith()
+  })
+
+  it.each(['/teams', '/teams/17'])('gates %s on an explicit Teams opt-in', async (path) => {
+    appStore.fetchPublicSettings.mockResolvedValue(null)
+    const { navigation, next } = runGuard({ requiresTeams: true }, path)
+    await navigation
+    expect(appStore.fetchPublicSettings).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('preserves the login return path for a protected Teams page', async () => {
+    authStore.isAuthenticated = false
+    const { navigation, next } = runGuard({ requiresTeams: true }, '/teams/17')
+    await navigation
+    expect(appStore.fetchPublicSettings).not.toHaveBeenCalled()
+    expect(next).toHaveBeenCalledWith({ path: '/login', query: { redirect: '/teams/17' } })
+  })
+
+  it.each([[true, undefined], [false, '/home']] as const)(
+    'checks anonymous invitation access with Teams enabled=%s', async (enabled, redirect) => {
+      authStore.isAuthenticated = false
+      appStore.cachedPublicSettings = { teams_enabled: enabled }
+      const { navigation, next } = runGuard({ requiresAuth: false, requiresTeams: true }, '/teams/invite/token')
+      await navigation
+      expect(next.mock.calls).toEqual([redirect ? [redirect] : []])
+    },
+  )
+
+  it('keeps Teams administration behind the administrator role', async () => {
+    appStore.cachedPublicSettings = { teams_enabled: true }
+    const { navigation, next } = runGuard({ requiresAdmin: true, requiresTeams: true }, '/admin/teams')
+    await navigation
+    expect(next).toHaveBeenCalledWith('/dashboard')
   })
 
   it.each([

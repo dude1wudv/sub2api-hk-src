@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { nextTick, reactive, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { PublicSettings, User } from '@/types'
@@ -78,7 +79,7 @@ async function mountShell() {
   })
   await router.push('/keys')
   await router.isReady()
-  const wrapper = mount(UserShell, { attachTo: document.body, global: { plugins: [router] }, slots: { default: '<div>Workspace page</div>' } })
+  const wrapper = mount(UserShell, { attachTo: document.body, global: { plugins: [createPinia(), router] }, slots: { default: '<div>Workspace page</div>' } })
   wrappers.push(wrapper)
   await flushPromises()
   return { wrapper, router }

@@ -150,6 +150,7 @@ func registerRoutes(
 	// 注册各模块路由
 	routes.RegisterAuthRoutes(v1, h, jwtAuth, auditLog, redisClient, settingService, panelRateLimiter)
 	routes.RegisterUserRoutes(v1, h, jwtAuth, auditLog, settingService, panelRateLimiter)
+	routes.RegisterTeamRoutes(v1, h, jwtAuth, optionalJWTAuth, auditLog, settingService, panelRateLimiter)
 	var downstreamAuth middleware2.DownstreamPortalAuthMiddleware
 	if h != nil && h.Downstream != nil && h.Downstream.PortalService() != nil {
 		downstreamAuth = middleware2.NewDownstreamPortalAuthMiddleware(h.Downstream.PortalService())

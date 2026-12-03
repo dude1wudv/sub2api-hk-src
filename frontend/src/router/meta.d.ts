@@ -64,6 +64,7 @@ declare module 'vue-router' {
      * @default false
      */
     requiresSubscription?: boolean
+    requiresTeams?: boolean
 
     /**
      * i18n key for the page title

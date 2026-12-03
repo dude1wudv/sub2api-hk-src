@@ -172,6 +172,7 @@ type SystemSettings struct {
 	CyberSessionBlockEnabled     bool
 	CyberPolicyUserAllowlist     string
 	CyberSessionBlockTTLSeconds  int
+	TeamsEnabled                 bool
 	AffiliateEnabled             bool
 	AffiliateRebateRate          float64
 	AffiliateRebateFreezeHours   int
@@ -421,6 +422,7 @@ type PublicSettings struct {
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
 	// Affiliate (邀请返利) feature toggle
+	TeamsEnabled     bool
 	AffiliateEnabled bool `json:"affiliate_enabled"`
 
 	// 风控中心功能开关

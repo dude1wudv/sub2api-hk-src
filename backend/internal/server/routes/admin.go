@@ -133,6 +133,9 @@ func RegisterAdminRoutes(
 		// 公益池管理（free.xjtu.shop）
 		registerAdminCharityRoutes(admin, h)
 	}
+	if h.Admin.Team != nil {
+		registerAdminTeamRoutes(admin, h)
+	}
 }
 
 func registerAdminCharityRoutes(admin *gin.RouterGroup, h *handler.Handlers) {

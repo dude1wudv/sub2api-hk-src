@@ -108,6 +108,12 @@
           >
             <Icon :name="item.icon" size="sm" class="shrink-0" aria-hidden="true" />
             <span v-if="!sidebarCollapsed" class="user-nav-label truncate">{{ item.label }}</span>
+            <span
+              v-if="item.path === '/teams' && teamsStore.pendingInvitesCount"
+              class="ml-auto shrink-0 rounded-full bg-[var(--atelier-err-bg)] px-1.5 text-xs tabular-nums text-[var(--atelier-err)]"
+              :aria-label="t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount)"
+              :title="t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount)"
+            >{{ sidebarCollapsed ? '•' : teamsStore.pendingInvitesCount }}</span>
           </RouterLink>
         </div>
 
@@ -462,6 +468,7 @@ import WorkspaceCommandPalette from '@/components/common/WorkspaceCommandPalette
 import MotionPreferenceToggle from '@/components/common/MotionPreferenceToggle.vue'
 import LiveActivityStrip from '@/components/portal/LiveActivityStrip.vue'
 import { keysAPI } from '@/api/keys'
+import { useTeamsStore } from '@/stores/teams'
 import type { ApiKey } from '@/types'
 import { useClipboard } from '@/composables/useClipboard'
 import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
@@ -486,6 +493,11 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const teamsStore = useTeamsStore()
+watch([() => authStore.user?.id, () => appStore.cachedPublicSettings?.teams_enabled === true], ([userId, enabled], previous) => {
+  if (!userId || !enabled || (previous[0] && userId !== previous[0])) teamsStore.clear()
+  if (userId && enabled) void teamsStore.fetchMyInvitations().catch(() => { /* The Teams page exposes invitation-loading errors. */ })
+}, { immediate: true })
 const onboardingStore = useOnboardingStore()
 const { items: navigationItems, primaryItems, secondarySections, refreshBatchImageAccess } = useUserNavigation()
 const navigationRef = ref<HTMLElement | null>(null)

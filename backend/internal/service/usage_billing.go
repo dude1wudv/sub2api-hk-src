@@ -34,6 +34,7 @@ type UsageBillingCommand struct {
 	RequestPayloadHash string
 
 	UserID              int64
+	TeamID              *int64 `json:"team_id,omitempty"`
 	AccountID           int64
 	SubscriptionID      *int64
 	AccountType         string
@@ -48,6 +49,9 @@ type UsageBillingCommand struct {
 	ImageCount          int
 	MediaType           string
 
+	TeamUsageBucketDate  string  `json:"team_usage_bucket_date,omitempty"`
+	TeamUsageTotalCost   float64 `json:"team_usage_total_cost,omitempty"`
+	TeamUsageActualCost  float64 `json:"team_usage_actual_cost,omitempty"`
 	BalanceCost          float64
 	BalancePreauthorized bool
 	SubscriptionCost     float64
@@ -164,6 +168,9 @@ func buildUsageBillingFingerprint(c *UsageBillingCommand) string {
 	if c.CharityAccountID != 0 {
 		raw += fmt.Sprintf("|charity-account:%d", c.CharityAccountID)
 	}
+	if c.TeamID != nil {
+		raw += fmt.Sprintf("|team:%d", *c.TeamID)
+	}
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }
@@ -195,6 +202,9 @@ type AccountQuotaState struct {
 }
 
 type UsageBillingApplyResult struct {
+	TeamBudgetExhausted        bool
+	TeamMemberQuotaExhausted   bool
+	TeamUsageDailyRecorded     bool
 	Applied                    bool
 	BalanceFinalizationPending bool
 	BalanceSettlementDeferred  bool
@@ -208,6 +218,7 @@ type BalancePreauthorizationCommand struct {
 	RequestID                string
 	APIKeyID                 int64
 	UserID                   int64
+	TeamID                   *int64
 	AuthorizationFingerprint string
 	HoldAmount               float64
 	ExpiresAt                time.Time
@@ -217,6 +228,7 @@ type BalancePreauthorizationRecord struct {
 	RequestID                string
 	APIKeyID                 int64
 	UserID                   int64
+	TeamID                   *int64
 	RequestFingerprint       string
 	AuthorizationFingerprint string
 	HoldAmount               float64
@@ -228,15 +240,17 @@ type BalancePreauthorizationRecord struct {
 
 // BatchImageBalanceHoldCommand describes an idempotent balance hold operation.
 type BatchImageBalanceHoldCommand struct {
-	RequestID          string
-	APIKeyID           int64
-	RequestFingerprint string
-	RequestPayloadHash string
-	UserID             int64
-	BatchID            string
-	HoldAmount         float64
-	ActualAmount       float64
-	PreauthRequestID   string
+	RequestID              string
+	APIKeyID               int64
+	RequestFingerprint     string
+	RequestPayloadHash     string
+	ReservationPayloadHash string
+	UserID                 int64
+	TeamID                 *int64
+	BatchID                string
+	HoldAmount             float64
+	ActualAmount           float64
+	PreauthRequestID       string
 }
 
 func (c *BatchImageBalanceHoldCommand) Normalize() {
@@ -248,6 +262,14 @@ func (c *BatchImageBalanceHoldCommand) Normalize() {
 	if strings.TrimSpace(c.RequestFingerprint) == "" {
 		c.RequestFingerprint = buildBatchImageBalanceHoldFingerprint(c)
 	}
+}
+
+// ReservedHoldFingerprint identifies the original reserve command for this job.
+func (c *BatchImageBalanceHoldCommand) ReservedHoldFingerprint() string {
+	hold := *c
+	hold.ActualAmount = 0
+	hold.RequestPayloadHash = c.ReservationPayloadHash
+	return buildBatchImageBalanceHoldFingerprint(&hold)
 }
 
 func buildBatchImageBalanceHoldFingerprint(c *BatchImageBalanceHoldCommand) string {
@@ -264,6 +286,9 @@ func buildBatchImageBalanceHoldFingerprint(c *BatchImageBalanceHoldCommand) stri
 	)
 	if payloadHash := strings.TrimSpace(c.RequestPayloadHash); payloadHash != "" {
 		raw += "|" + payloadHash
+	}
+	if c.TeamID != nil && *c.TeamID > 0 {
+		raw += fmt.Sprintf("|team:%d", *c.TeamID)
 	}
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
@@ -285,6 +310,7 @@ type UsageBillingRepository interface {
 // UsageBalanceSettlementResult describes one user-level database update after
 // multiple immutable request charges have been coalesced.
 type UsageBalanceSettlementResult struct {
+	TeamID              *int64
 	UserID              int64
 	EventCount          int
 	Amount              float64

@@ -11,6 +11,7 @@ import (
 
 // ProvideAdminHandlers creates the AdminHandlers struct
 func ProvideAdminHandlers(
+	teamHandler *admin.TeamHandler,
 	dashboardHandler *admin.DashboardHandler,
 	userHandler *admin.UserHandler,
 	groupHandler *admin.GroupHandler,
@@ -57,6 +58,7 @@ func ProvideAdminHandlers(
 	accountHandler.SetOpenCodeGoUsageService(opencodeGoUsage)
 	accountHandler.SetClaudeResetCreditService(claudeResetCredits)
 	return &AdminHandlers{
+		Team:                   teamHandler,
 		Dashboard:              dashboardHandler,
 		User:                   userHandler,
 		Group:                  groupHandler,
@@ -214,6 +216,8 @@ func ProvideUsageHandler(
 
 // ProvideHandlers creates the Handlers struct
 func ProvideHandlers(
+	teamHandler *TeamHandler,
+	teamAPIKeyHandler *TeamAPIKeyHandler,
 	authHandler *AuthHandler,
 	userHandler *UserHandler,
 	barkHandler *UserBarkHandler,
@@ -252,6 +256,8 @@ func ProvideHandlers(
 		authHandler.charityOAuth = charityHandler
 	}
 	return &Handlers{
+		Team:             teamHandler,
+		TeamAPIKey:       teamAPIKeyHandler,
 		Auth:             authHandler,
 		User:             userHandler,
 		Bark:             barkHandler,
@@ -285,6 +291,9 @@ func ProvideHandlers(
 
 // ProviderSet is the Wire provider set for all handlers
 var ProviderSet = wire.NewSet(
+	NewTeamHandler,
+	NewTeamAPIKeyHandler,
+	admin.NewTeamHandler,
 	// Top-level handlers
 	NewAuthHandler,
 	NewUserHandler,

@@ -38,11 +38,11 @@ func TestHKMigrationHistoryRemainsImmutable(t *testing.T) {
 	}
 }
 
-func TestMigrationCatalogPreservesBoth251FilesAndAppendsGPT62(t *testing.T) {
+func TestMigrationCatalogPreservesHKHistoryAndAppendsTeams(t *testing.T) {
 	names, err := fs.Glob(FS, "*.sql")
 	require.NoError(t, err)
 	sort.Strings(names)
-	require.Len(t, names, 369)
+	require.Len(t, names, 379)
 	require.Contains(t, names, "252_channel_pricing_ultrafast_multiplier.sql")
 	require.Equal(t, []string{
 		"355_api_key_downstream_portal.sql",
@@ -55,7 +55,17 @@ func TestMigrationCatalogPreservesBoth251FilesAndAppendsGPT62(t *testing.T) {
 		"362_billing_balance_settlements.sql",
 		"363_billing_settlements_user_unsettled_index_notx.sql",
 		"364_live_balance_adjustment_outbox.sql",
-	}, names[len(names)-10:])
+		"365_teams_core_tables.sql",
+		"366_api_keys_team_id.sql",
+		"367_api_keys_team_id_index_notx.sql",
+		"368_usage_logs_team_id.sql",
+		"369_usage_logs_team_created_index_notx.sql",
+		"370_billing_settlements_team_id.sql",
+		"371_billing_settlements_team_unsettled_index_notx.sql",
+		"372_batch_image_jobs_team_id.sql",
+		"373_batch_image_jobs_team_id_index_notx.sql",
+		"374_team_live_balance_outbox.sql",
+	}, names[len(names)-20:])
 	require.Contains(t, names, "251_group_force_openai_ultrafast.sql")
 	require.Contains(t, names, "251_group_usage_rollup_nonblocking_build.sql")
 }

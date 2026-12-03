@@ -45,13 +45,15 @@ func buildBatchImageHoldCommand(job *BatchImageJob, requestID string, actualAmou
 		actualAmount = 0
 	}
 	return &BatchImageBalanceHoldCommand{
-		RequestID:          requestID,
-		APIKeyID:           *job.APIKeyID,
-		UserID:             job.UserID,
-		BatchID:            job.BatchID,
-		HoldAmount:         holdAmount,
-		ActualAmount:       actualAmount,
-		RequestPayloadHash: strings.TrimSpace(payloadHash),
+		RequestID:              requestID,
+		APIKeyID:               *job.APIKeyID,
+		UserID:                 job.UserID,
+		TeamID:                 cloneInt64Pointer(job.TeamID),
+		BatchID:                job.BatchID,
+		HoldAmount:             holdAmount,
+		ActualAmount:           actualAmount,
+		RequestPayloadHash:     strings.TrimSpace(payloadHash),
+		ReservationPayloadHash: batchImageDerefString(job.RequestHash),
 	}, nil
 }
 
@@ -113,4 +115,21 @@ func releaseBatchImageBalanceHold(ctx context.Context, repo UsageBillingReposito
 		return ErrBatchImageBillingHoldFailed.WithCause(err)
 	}
 	return nil
+}
+
+func invalidateBatchImageBalanceAndAuthCache(ctx context.Context, cache *BillingCacheService, auth APIKeyAuthCacheInvalidator, userID int64, teamID *int64) {
+	if teamID == nil {
+		if auth != nil && userID > 0 {
+			auth.InvalidateAuthCacheByUserID(ctx, userID)
+		}
+		return
+	}
+	if cache != nil {
+		if err := cache.InvalidateTeamBalance(ctx, *teamID); err != nil {
+			cache.scheduleTeamBalanceReconcileInvalidation(*teamID)
+		}
+	}
+	if invalidator, ok := auth.(interface{ InvalidateAuthCacheByTeamID(context.Context, int64) }); ok {
+		invalidator.InvalidateAuthCacheByTeamID(ctx, *teamID)
+	}
 }

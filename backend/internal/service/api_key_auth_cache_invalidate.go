@@ -46,3 +46,25 @@ func (s *APIKeyService) deleteAuthCacheByKeys(ctx context.Context, keys []string
 		s.deleteAuthCache(ctx, s.authCacheKey(key))
 	}
 }
+
+func (s *APIKeyService) InvalidateAuthCacheByTeamID(ctx context.Context, teamID int64) {
+	if repo, ok := s.apiKeyRepo.(TeamAPIKeyRepository); ok {
+		hashes, err := repo.ListKeyHashesByTeamID(ctx, teamID)
+		if err == nil {
+			for _, hash := range hashes {
+				s.deleteAuthCache(ctx, hash)
+			}
+		}
+	}
+}
+
+func (s *APIKeyService) InvalidateAuthCacheByTeamAndUserID(ctx context.Context, teamID, userID int64) {
+	if repo, ok := s.apiKeyRepo.(TeamAPIKeyRepository); ok {
+		hashes, err := repo.ListKeyHashesByTeamAndUserID(ctx, teamID, userID)
+		if err == nil {
+			for _, hash := range hashes {
+				s.deleteAuthCache(ctx, hash)
+			}
+		}
+	}
+}

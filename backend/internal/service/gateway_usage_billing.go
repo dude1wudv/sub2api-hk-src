@@ -228,7 +228,7 @@ func postUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *bill
 	//   - flusher_enabled=false（降级）:保留原有同步直写 DB
 	//   - flusher_enabled=true:跳过直写 DB，由 flusher 异步批量刷（markDirty 在 IncrementUserPlatformQuotaUsage 内部完成）
 	//   - 失败仅记 ALERT log + counter，不阻断主扣费流程
-	if !p.IsSubscriptionBill && p.Platform != "" && cost.ActualCost > 0 && p.User != nil && deps.userPlatformQuotaRepo != nil {
+	if !p.IsSubscriptionBill && (p.APIKey == nil || p.APIKey.TeamID == nil) && p.Platform != "" && cost.ActualCost > 0 && p.User != nil && deps.userPlatformQuotaRepo != nil {
 		if deps.billingCacheService.HasUserPlatformQuotaLimit(billingCtx, p.User.ID, p.Platform) {
 			deps.billingCacheService.IncrementUserPlatformQuotaUsage(p.User.ID, p.Platform, cost.ActualCost)
 			if deps.cfg == nil || !deps.cfg.Database.UserPlatformQuotaFlusherEnabled {
@@ -348,6 +348,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		RequestID:          requestID,
 		APIKeyID:           p.APIKey.ID,
 		UserID:             p.User.ID,
+		TeamID:             cloneInt64Pointer(p.APIKey.TeamID),
 		AccountID:          p.Account.ID,
 		AccountType:        p.Account.Type,
 		RequestPayloadHash: strings.TrimSpace(p.RequestPayloadHash),
@@ -371,7 +372,13 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		}
 	}
 
-	if p.Charity == nil && p.SimpleModeKeyRateLimitOnly {
+	if cmd.TeamID != nil && usageLog != nil {
+		cmd.TeamUsageBucketDate = teamUsageBucketDate(usageLog.CreatedAt)
+		cmd.TeamUsageTotalCost = usageLog.TotalCost
+		cmd.TeamUsageActualCost = p.Cost.ActualCost
+	}
+
+	if cmd.TeamID == nil && p.Charity == nil && p.SimpleModeKeyRateLimitOnly {
 		if keyCost := apiKeyBillingCost(p.APIKey, p.Cost); keyCost > 0 && p.APIKey.HasRateLimits() {
 			cmd.APIKeyRateLimitCost = keyCost
 		}
@@ -401,7 +408,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 	// user-specific) rate multiplier consumes subscription quota at the expected
 	// speed. TotalCost remains the raw (pre-multiplier) value; downstream guards
 	// on "> 0" still correctly skip free subscriptions (RateMultiplier == 0).
-	if p.IsSubscriptionBill && p.Subscription != nil && p.Cost.TotalCost > 0 {
+	if cmd.TeamID == nil && p.IsSubscriptionBill && p.Subscription != nil && p.Cost.TotalCost > 0 {
 		cmd.SubscriptionID = &p.Subscription.ID
 		cmd.SubscriptionCost = p.Cost.ActualCost
 	} else if p.Cost.ActualCost > 0 {
@@ -432,6 +439,9 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 
 	cmd := buildUsageBillingCommand(requestID, usageLog, p)
 	if cmd == nil || cmd.RequestID == "" || repo == nil {
+		if p.APIKey != nil && p.APIKey.TeamID != nil {
+			return false, ErrBillingServiceUnavailable
+		}
 		if p.Charity != nil {
 			return false, ErrBillingServiceUnavailable
 		}
@@ -450,8 +460,12 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 // The same normalized command is used for first apply and durable receipt replay.
 func applyPreparedUsageBilling(ctx context.Context, cmd *UsageBillingCommand, p *postUsageBillingParams, deps *billingDeps, repo UsageBillingRepository) (*UsageBillingApplyResult, error) {
 	guard, hasGuard := BalancePreauthorizationGuardFromContext(ctx)
-	balancePreauthorized := hasGuard && guard != nil && p != nil && !p.IsSubscriptionBill && p.Charity == nil && !p.SimpleModeKeyRateLimitOnly
+	teamBilling := cmd != nil && cmd.TeamID != nil
+	balancePreauthorized := hasGuard && guard != nil && p != nil && p.Charity == nil && (teamBilling || (!p.IsSubscriptionBill && !p.SimpleModeKeyRateLimitOnly))
 	if balancePreauthorized {
+		if cmd == nil || guard.core == nil || !samePreauthorizationTeam(guard.core.teamID, cmd.TeamID) {
+			return nil, ErrUsageBillingRequestConflict
+		}
 		if !guard.IsCurrentOwner() {
 			return nil, ErrBalancePreauthorizationOwnershipTransferred
 		}
@@ -465,6 +479,10 @@ func applyPreparedUsageBilling(ctx context.Context, cmd *UsageBillingCommand, p 
 	result, applyErr := repo.Apply(applyCtx, cmd)
 	cancelApply()
 
+	// The team wallet must wait for the transaction that claims the charge and updates team usage.
+	if applyErr != nil && teamBilling {
+		return nil, applyErr
+	}
 	if balancePreauthorized {
 		finalizeCtx, finalizeCancel := detachedBillingContext(ctx)
 		finalizeAmount := 0.0
@@ -508,7 +526,8 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 		return
 	}
 
-	if p.Charity == nil && p.SimpleModeKeyRateLimitOnly {
+	teamBilling := p.APIKey != nil && p.APIKey.TeamID != nil
+	if !teamBilling && p.Charity == nil && p.SimpleModeKeyRateLimitOnly {
 		// Simple-mode key windows are DB-authoritative during preflight. Clear
 		// any Redis snapshot after the committed increment as a best-effort aid
 		// when switching back to standard mode. Enforcement here never relies on
@@ -533,7 +552,7 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 		return
 	}
 
-	if p.IsSubscriptionBill {
+	if p.IsSubscriptionBill && !teamBilling {
 		if p.Cost.ActualCost > 0 && p.User != nil && p.APIKey != nil && p.APIKey.GroupID != nil {
 			deps.billingCacheService.QueueUpdateSubscriptionUsage(p.User.ID, *p.APIKey.GroupID, p.Cost.ActualCost)
 		}
@@ -551,7 +570,7 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 	// charge. Without the batch flusher, persist inline with the usage task (in a
 	// worker or its synchronous overflow caller), without spawning detached work.
 	// Synchronous overflow remains backpressure, not a global DB concurrency cap.
-	if !p.IsSubscriptionBill && p.Platform != "" && p.Cost.ActualCost > 0 && p.User != nil && deps.userPlatformQuotaRepo != nil && deps.billingCacheService != nil {
+	if !teamBilling && !p.IsSubscriptionBill && p.Platform != "" && p.Cost.ActualCost > 0 && p.User != nil && deps.userPlatformQuotaRepo != nil && deps.billingCacheService != nil {
 		if deps.billingCacheService.HasUserPlatformQuotaLimit(ctx, p.User.ID, p.Platform) {
 			deps.billingCacheService.IncrementUserPlatformQuotaUsage(p.User.ID, p.Platform, p.Cost.ActualCost)
 			if deps.cfg == nil || !deps.cfg.Database.UserPlatformQuotaFlusherEnabled {
@@ -588,7 +607,16 @@ func persistPostUsagePlatformQuota(ctx context.Context, repo UserPlatformQuotaRe
 }
 
 func syncBalanceCacheAfterDeduction(ctx context.Context, p *postUsageBillingParams, deps *billingDeps, result *UsageBillingApplyResult) {
-	if p == nil || p.Cost == nil || p.User == nil || deps == nil || deps.billingCacheService == nil {
+	if p == nil || deps == nil || deps.billingCacheService == nil {
+		return
+	}
+	if p.APIKey != nil && p.APIKey.TeamID != nil {
+		if result != nil && result.NewBalance != nil {
+			deps.billingCacheService.setTeamBalanceCacheAtMost(ctx, *p.APIKey.TeamID, *result.NewBalance)
+		}
+		return
+	}
+	if p.Cost == nil || p.User == nil {
 		return
 	}
 	if result != nil && result.NewBalance != nil && deps.billingCacheService.balanceBelowEligibilityThreshold(*result.NewBalance) {
@@ -622,6 +650,9 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 			slog.Error("panic in notifyBalanceLow", "recover", r)
 		}
 	}()
+	if p != nil && p.APIKey != nil && p.APIKey.TeamID != nil && *p.APIKey.TeamID > 0 {
+		return
+	}
 	if p.IsSubscriptionBill || p.Cost.ActualCost <= 0 || p.User == nil || deps.balanceNotifyService == nil {
 		slog.Debug("notifyBalanceLow: skipped",
 			"is_subscription", p.IsSubscriptionBill,
@@ -1095,7 +1126,9 @@ func (s *GatewayService) recordUsageMultipliers(ctx context.Context, apiKey *API
 	if apiKey.GroupID != nil && apiKey.Group != nil {
 		multiplier = apiKey.Group.RateMultiplier
 		if user != nil {
-			multiplier = s.ResolveUserGroupRateMultiplier(ctx, user.ID, *apiKey.GroupID, multiplier)
+			if apiKey.TeamID == nil {
+				multiplier = s.ResolveUserGroupRateMultiplier(ctx, user.ID, *apiKey.GroupID, multiplier)
+			}
 		}
 	}
 	// 高峰因子按请求时刻现算，不并入 getUserGroupRateMultiplier，以免污染 user:group 倍率缓存。
@@ -1544,6 +1577,7 @@ func (s *GatewayService) buildRecordUsageLog(
 	}
 	usageLog := &UsageLog{
 		UserID:                   user.ID,
+		TeamID:                   cloneInt64Pointer(apiKey.TeamID),
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,
 		RequestID:                requestID,

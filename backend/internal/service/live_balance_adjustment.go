@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
 
 var (
@@ -13,6 +16,23 @@ var (
 	errLiveBalanceWatermarkConflict    = errors.New("live balance outbox watermark conflict")
 	errLiveBalanceAdjustmentUserGone   = errors.New("live balance outbox user is gone")
 )
+
+func syncCommittedLiveBalanceAdjustment(cache *BillingCacheService, userID int64, eventID string, delta float64) {
+	if cache == nil || userID <= 0 || delta == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var err error
+	if cache.mergeSettlementEnabled() && delta < 0 {
+		err = cache.DeductBalanceCache(ctx, userID, -delta)
+	} else {
+		err = cache.InvalidateUserBalance(ctx, userID)
+	}
+	if err != nil {
+		logger.LegacyPrintf("service.billing_cache", "User balance cache refresh failed for user %d, event %s: %v", userID, eventID, err)
+	}
+}
 
 // LiveBalanceCache defines the persistent Redis live wallet operations implemented
 // by the Redis billing cache without forcing existing test stubs to implement them.

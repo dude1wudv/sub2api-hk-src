@@ -883,9 +883,11 @@ func ProvideBillingCacheService(
 	cfg *config.Config,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 	settingService *SettingService,
+	teamRepo TeamRepository,
 ) *BillingCacheService {
 	svc := NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
 	svc.SetSettingServiceForBilling(settingService)
+	svc.SetTeamRepository(teamRepo)
 	return svc
 }
 
@@ -900,10 +902,20 @@ func ProvideAPIKeyService(
 	cfg *config.Config,
 	billingCacheService *BillingCacheService,
 	concurrencyService *ConcurrencyService,
+	settingService *SettingService,
+	teams TeamRepository,
 ) *APIKeyService {
 	svc := NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg)
 	svc.SetRateLimitCacheInvalidator(billingCacheService)
 	svc.SetConcurrencyService(concurrencyService)
+	svc.SetTeamSettings(settingService)
+	svc.teamRepo = teams
+	return svc
+}
+
+func ProvideTeamService(repo TeamRepository, billing *BillingCacheService, auth APIKeyAuthCacheInvalidator, settings *SettingService, hooks TeamPlatformHooks) *TeamService {
+	svc := NewTeamService(repo, billing, auth, settings)
+	svc.SetPlatformHooks(hooks)
 	return svc
 }
 
@@ -923,6 +935,9 @@ var ProviderSet = wire.NewSet(
 	NewUserService,
 	NewMCPOAuthService,
 	ProvideAPIKeyService,
+	ProvideTeamService,
+	NewTeamPlatformHooks,
+	NewTeamAPIKeyService,
 	NewUserPersonalAPIKeyService,
 	NewDownstreamPortalService,
 	NewWorkbenchIntegrationService,
@@ -948,7 +963,7 @@ var ProviderSet = wire.NewSet(
 	ProvideImageStorageSettingService,
 	ProvideImageTaskService,
 	ProvideBatchImageModelPricingResolver,
-	NewBatchImagePublicService,
+	ProvideBatchImagePublicService,
 	NewBatchImageDownloadService,
 	ProvideBatchImageCleanupService,
 	ProvideBatchImageWorkerRuntime,

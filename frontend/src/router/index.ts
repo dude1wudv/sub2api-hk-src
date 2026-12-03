@@ -884,6 +884,14 @@ router.beforeEach(async (to, from, next) => {
   const requiresAuth = to.meta.requiresAuth !== false // Default to true
   const requiresAdmin = to.meta.requiresAdmin === true
 
+  if (to.meta.requiresTeams && (!requiresAuth || (authStore.isAuthenticated && (!requiresAdmin || authStore.isAdmin)))) {
+    const settings = appStore.cachedPublicSettings ?? await appStore.fetchPublicSettings()
+    if (settings?.teams_enabled !== true) {
+      next(!authStore.isAuthenticated ? '/home' : requiresAdmin ? '/admin/settings' : '/dashboard')
+      return
+    }
+  }
+
   if (to.path === '/setup') {
     try {
       const status = await getSetupStatus()

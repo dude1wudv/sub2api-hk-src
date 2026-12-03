@@ -270,6 +270,74 @@ func newInflightSvc(t *testing.T, cache BillingCache, ttlSeconds int) *BillingCa
 	return svc
 }
 
+type teamInflightTestCache struct {
+	*memInflightCache
+	team *memInflightCache
+}
+
+func (m *teamInflightTestCache) GetTeamBalance(ctx context.Context, id int64) (float64, error) {
+	return m.team.GetUserBalance(ctx, id)
+}
+
+func (m *teamInflightTestCache) SetTeamBalance(context.Context, int64, float64) error { return nil }
+
+func (m *teamInflightTestCache) SetTeamBalanceIfAbsent(context.Context, int64, float64) error {
+	return nil
+}
+
+func (m *teamInflightTestCache) SetTeamBalanceAtMost(context.Context, int64, float64) error {
+	return nil
+}
+
+func (m *teamInflightTestCache) DeductTeamBalance(ctx context.Context, id int64, amount float64) error {
+	return m.team.DeductUserBalance(ctx, id, amount)
+}
+
+func (m *teamInflightTestCache) InvalidateTeamBalance(context.Context, int64) error { return nil }
+
+func (m *teamInflightTestCache) ReserveTeamInflightBalance(ctx context.Context, id int64, requestID string, amount, balance float64, ttl time.Duration) (bool, float64, error) {
+	return m.team.ReserveInflightBalance(ctx, id, requestID, amount, balance, ttl)
+}
+
+func (m *teamInflightTestCache) ReleaseTeamInflightBalance(ctx context.Context, id int64, requestID string) error {
+	return m.team.ReleaseInflightBalance(ctx, id, requestID)
+}
+
+func (m *teamInflightTestCache) RenewTeamInflightBalance(ctx context.Context, id int64, requestID string, ttl time.Duration) (bool, error) {
+	return m.team.RenewInflightBalance(ctx, id, requestID, ttl)
+}
+
+func TestInflightReservation_TeamStreamKeepsPersonalWalletSeparate(t *testing.T) {
+	cache := &teamInflightTestCache{memInflightCache: newMemInflightCache(1), team: newMemInflightCache(1)}
+	svc := newInflightSvc(t, cache, 1)
+	ctx := context.Background()
+	user := &User{ID: 42}
+	teamID := user.ID
+	key := &APIKey{User: user, TeamID: &teamID}
+	reservation, err := svc.ReserveAPIKeyInflight(ctx, key, nil, 0.9)
+	require.NoError(t, err)
+	require.NotNil(t, reservation)
+	t.Cleanup(reservation.HandlerDone)
+	require.Eventually(t, func() bool { return cache.team.renews.Load() > 0 }, 2*time.Second, 10*time.Millisecond)
+	require.Zero(t, cache.count())
+	_, err = svc.ReserveAPIKeyInflight(ctx, key, nil, 0.9)
+	require.ErrorIs(t, err, ErrInsufficientTeamBalance)
+
+	finishBilling := reservation.Acquire()
+	reservation.HandlerDone()
+	require.Equal(t, 1, cache.team.count())
+	finishBilling()
+	finishBilling()
+	require.Equal(t, int32(1), cache.team.releaseCt.Load())
+	require.Zero(t, cache.releaseCt.Load())
+
+	personal, err := svc.ReserveAPIKeyInflight(ctx, &APIKey{User: user}, nil, 0.9)
+	require.NoError(t, err)
+	require.NotNil(t, personal)
+	personal.HandlerDone()
+	require.Equal(t, int32(1), cache.releaseCt.Load())
+}
+
 func TestInflightReservation_HeldUntilBillingTaskDone(t *testing.T) {
 	cache := newMemInflightCache(1)
 	svc := newInflightSvc(t, cache, 60)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeamWorkspaceLink from '@/components/portal/teams/TeamWorkspaceLink.vue'
 import { timezoneLabel } from '@/utils/timezoneLabel'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
@@ -462,6 +463,7 @@ watch(() => route.query.tab, (tab) => {
 
 <template>
   <div class="mx-auto max-w-[1440px] space-y-6 pb-10">
+    <TeamWorkspaceLink />
     <!-- Editorial Page Header -->
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>

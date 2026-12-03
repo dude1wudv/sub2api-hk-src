@@ -37,6 +37,11 @@ var (
 	ErrUserPlatformDailyQuotaExhausted   = infraerrors.TooManyRequests("USER_PLATFORM_DAILY_QUOTA_EXHAUSTED", "Daily usage quota exhausted for this platform.")
 	ErrUserPlatformWeeklyQuotaExhausted  = infraerrors.TooManyRequests("USER_PLATFORM_WEEKLY_QUOTA_EXHAUSTED", "Weekly usage quota exhausted for this platform.")
 	ErrUserPlatformMonthlyQuotaExhausted = infraerrors.TooManyRequests("USER_PLATFORM_MONTHLY_QUOTA_EXHAUSTED", "Monthly usage quota exhausted for this platform.")
+
+	ErrInsufficientTeamBalance  = infraerrors.TooManyRequests("INSUFFICIENT_TEAM_BALANCE", "Insufficient team balance")
+	ErrTeamMemberQuotaExhausted = infraerrors.TooManyRequests("TEAM_MEMBER_QUOTA_EXHAUSTED", "Team member quota exhausted")
+	ErrTeamBudgetExhausted      = infraerrors.TooManyRequests("TEAM_BUDGET_EXHAUSTED", "Team budget limit exceeded")
+	ErrTeamSubscriptionDenied   = infraerrors.Forbidden("TEAM_SUBSCRIPTION_NOT_SUPPORTED", "Subscription groups are not supported for team API keys")
 )
 
 // subscriptionCacheData 订阅缓存数据结构（内部使用）
@@ -58,6 +63,9 @@ const (
 	cacheWriteUpdateSubscriptionUsage
 	cacheWriteDeductBalance
 	cacheWriteUpdateRateLimitUsage
+	cacheWriteSetTeamBalance
+	cacheWriteDeductTeamBalance
+	cacheWriteInvalidateTeamBalance
 )
 
 // 异步缓存写入工作池配置
@@ -83,6 +91,11 @@ const (
 
 // cacheWriteTask 缓存写入任务
 type cacheWriteTask struct {
+	authoritative    bool
+	teamID           int64
+	localTeamBalGen  int64
+	redisTeamBalGen  int64
+	hasRedisTeamGen  bool
 	kind             cacheWriteKind
 	userID           int64
 	groupID          int64
@@ -105,8 +118,16 @@ type subscriptionCacheInvalidationPubSub interface {
 // BillingCacheService 计费缓存服务
 // 负责余额和订阅数据的缓存管理，提供高性能的计费资格检查
 type BillingCacheService struct {
+	teamRetryStopCh       chan struct{}
+	teamRetryWakeCh       chan struct{}
+	teamRetryMu           sync.Mutex
+	teamRetryNextRev      uint64
+	teamRetryPending      map[int64]teamBalanceInvalidationRetry
+	teamBalanceLoadSF     singleflight.Group
+	teamBalanceGen        sync.Map
 	cache                 BillingCache
 	userRepo              UserRepository
+	teamRepo              TeamRepository
 	subRepo               UserSubscriptionRepository
 	apiKeyRateLimitLoader apiKeyRateLimitLoader
 	userRPMCache          UserRPMCache
@@ -166,9 +187,14 @@ func (s *BillingCacheService) Stop() {
 		if ch != nil {
 			close(ch)
 		}
+		stopCh := s.teamRetryStopCh
+		if stopCh != nil {
+			close(stopCh)
+			s.teamRetryStopCh = nil
+		}
 		s.cacheWriteMu.Unlock()
 
-		if ch == nil {
+		if ch == nil && stopCh == nil {
 			return
 		}
 		s.cacheWriteWg.Wait()
@@ -184,10 +210,15 @@ func (s *BillingCacheService) Stop() {
 func (s *BillingCacheService) startCacheWriteWorkers() {
 	ch := make(chan cacheWriteTask, cacheWriteBufferSize)
 	s.cacheWriteChan = ch
+	s.teamRetryStopCh = make(chan struct{})
+	s.teamRetryWakeCh = make(chan struct{}, 1)
+	s.teamRetryPending = make(map[int64]teamBalanceInvalidationRetry)
 	for i := 0; i < cacheWriteWorkerCount; i++ {
 		s.cacheWriteWg.Add(1)
 		go s.cacheWriteWorker(ch)
 	}
+	s.cacheWriteWg.Add(1)
+	go s.teamBalanceInvalidationReconciler(s.teamRetryStopCh, s.teamRetryWakeCh)
 }
 
 // enqueueCacheWrite 尝试将任务入队，队列满时返回 false（并记录告警）。
@@ -200,7 +231,7 @@ func (s *BillingCacheService) enqueueCacheWrite(task cacheWriteTask) (enqueued b
 	s.cacheWriteMu.RLock()
 	defer s.cacheWriteMu.RUnlock()
 
-	if s.cacheWriteChan == nil {
+	if s.stopped.Load() || s.cacheWriteChan == nil {
 		s.logCacheWriteDrop(task, "closed")
 		return false
 	}
@@ -242,6 +273,24 @@ func (s *BillingCacheService) cacheWriteWorker(ch <-chan cacheWriteTask) {
 					logger.LegacyPrintf("service.billing_cache", "Warning: update rate limit usage cache failed for api key %d: %v", task.apiKeyID, err)
 				}
 			}
+		case cacheWriteSetTeamBalance:
+			if task.authoritative {
+				s.setTeamBalanceCacheAtMostFenced(ctx, task.teamID, task.balance, task.localTeamBalGen, task.redisTeamBalGen, task.hasRedisTeamGen)
+			} else {
+				s.setTeamBalanceCacheIfAbsentAtGeneration(ctx, task.teamID, task.balance, task.localTeamBalGen, task.redisTeamBalGen, task.hasRedisTeamGen)
+			}
+		case cacheWriteDeductTeamBalance:
+			if err := s.DeductTeamBalanceCache(ctx, task.teamID, task.amount); err != nil {
+				// DeductTeamBalanceCache is relative: Redis may have applied it before
+				// returning an error, so never retry the relative deduction. Schedule
+				// reconciliation invalidation from effective DB balance instead.
+				logger.LegacyPrintf("service.billing_cache", "Warning: async deduct team balance cache failed for team %d, scheduling reconciliation invalidation: %v", task.teamID, err)
+				s.scheduleTeamBalanceReconcileInvalidation(task.teamID)
+			}
+		case cacheWriteInvalidateTeamBalance:
+			if err := s.InvalidateTeamBalance(ctx, task.teamID); err != nil {
+				s.markTeamBalanceInvalidationRetry(task.teamID)
+			}
 		}
 		cancel()
 	}
@@ -260,6 +309,12 @@ func cacheWriteKindName(kind cacheWriteKind) string {
 		return "deduct_balance"
 	case cacheWriteUpdateRateLimitUsage:
 		return "update_rate_limit_usage"
+	case cacheWriteSetTeamBalance:
+		return "set_team_balance"
+	case cacheWriteDeductTeamBalance:
+		return "deduct_team_balance"
+	case cacheWriteInvalidateTeamBalance:
+		return "invalidate_team_balance"
 	default:
 		return "unknown"
 	}
@@ -760,9 +815,14 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 	}
 
 	// 判断计费模式
-	isSubscriptionMode := group != nil && group.IsSubscriptionType() && subscription != nil
+	isTeamKey := apiKey != nil && apiKey.TeamID != nil && *apiKey.TeamID > 0
+	isSubscriptionMode := !isTeamKey && group != nil && group.IsSubscriptionType() && subscription != nil
 
-	if isSubscriptionMode {
+	if isTeamKey {
+		if err := s.checkTeamBillingEligibility(ctx, apiKey, group); err != nil {
+			return err
+		}
+	} else if isSubscriptionMode {
 		if err := s.checkSubscriptionEligibility(ctx, user.ID, group, subscription); err != nil {
 			return err
 		}
@@ -772,8 +832,8 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 		}
 	}
 
-	// user × platform quota 仅在 standard（余额）模式生效；订阅模式豁免
-	if !isSubscriptionMode {
+	// user × platform quota 仅在个人 standard（余额）模式生效；团队 Key 与订阅模式豁免
+	if !isSubscriptionMode && !isTeamKey {
 		if err := s.checkUserPlatformQuotaEligibility(ctx, user.ID, platform); err != nil {
 			return err
 		}

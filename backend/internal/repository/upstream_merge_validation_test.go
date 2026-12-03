@@ -23,11 +23,24 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 369
+	candidateMigrationCount         = 379
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
+
+var phaseTwoMigrations = []string{
+	"374_team_live_balance_outbox.sql",
+	"373_batch_image_jobs_team_id_index_notx.sql",
+	"372_batch_image_jobs_team_id.sql",
+	"371_billing_settlements_team_unsettled_index_notx.sql",
+	"370_billing_settlements_team_id.sql",
+	"369_usage_logs_team_created_index_notx.sql",
+	"368_usage_logs_team_id.sql",
+	"367_api_keys_team_id_index_notx.sql",
+	"366_api_keys_team_id.sql",
+	"365_teams_core_tables.sql",
+}
 
 var phaseOneMigrations = []string{
 	"364_live_balance_adjustment_outbox.sql",
@@ -38,7 +51,7 @@ var phaseOneMigrations = []string{
 	"359_user_bark_notify.sql",
 }
 
-var currentOnlineFollowupMigrations = slices.Concat(phaseOneMigrations, []string{
+var currentOnlineFollowupMigrations = slices.Concat(phaseTwoMigrations, phaseOneMigrations, []string{
 	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -67,7 +80,7 @@ var currentOnlineFollowupMigrations = slices.Concat(phaseOneMigrations, []string
 	"338_gemini_cached_content_charge_intent.sql",
 })
 
-var postHKBaselineMigrations = slices.Concat(phaseOneMigrations, []string{
+var postHKBaselineMigrations = slices.Concat(phaseTwoMigrations, phaseOneMigrations, []string{
 	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -113,7 +126,7 @@ var currentReleaseMigrations = []string{
 	"250_enable_gemini_image_generation_groups.sql",
 }
 
-var candidateOnlyMigrations = slices.Concat(phaseOneMigrations, []string{
+var candidateOnlyMigrations = slices.Concat(phaseTwoMigrations, phaseOneMigrations, []string{
 	charityAccountsMigration,
 	charityResponsesOnlyMigration,
 	"356_add_ops_error_logs_api_key_time_index_notx.sql",
@@ -343,7 +356,7 @@ func TestUpstreamMergeValidation_CurrentOnlineHistoryAndFreshSchemaConverge(t *t
 func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t *testing.T) {
 	ctx := context.Background()
 	history := fstest.MapFS{}
-	followups := slices.Concat(phaseOneMigrations, []string{
+	followups := slices.Concat(phaseTwoMigrations, phaseOneMigrations, []string{
 		charityAccountsMigration,
 		charityResponsesOnlyMigration,
 		"356_add_ops_error_logs_api_key_time_index_notx.sql",

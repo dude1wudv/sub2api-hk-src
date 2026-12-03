@@ -81,6 +81,15 @@ func (s *SettingService) GetCustomMenuItemsRaw(ctx context.Context) string {
 	return value
 }
 
+// IsTeamsEnabled reports whether team endpoints and team-key authentication are enabled.
+func (s *SettingService) IsTeamsEnabled(ctx context.Context) bool {
+	if s == nil {
+		return false
+	}
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyTeamsEnabled)
+	return err == nil && value == "true"
+}
+
 // IsAffiliateEnabled 检查是否启用邀请返利功能（总开关）
 func (s *SettingService) IsAffiliateEnabled(ctx context.Context) bool {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeyAffiliateEnabled)

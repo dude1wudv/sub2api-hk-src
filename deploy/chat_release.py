@@ -33,6 +33,7 @@ CHECKS = ('stream_saved', 'second_browser_cloud_history', 'edit_regenerate_branc
 DOWNSTREAM_PORTAL_MIGRATION = '355_api_key_downstream_portal.sql'
 DOWNSTREAM_ERROR_INDEX_MIGRATION = '356_add_ops_error_logs_api_key_time_index_notx.sql'
 BILLING_USER_UNSETTLED_INDEX_MIGRATION = '363_billing_settlements_user_unsettled_index_notx.sql'
+TEAMS_KEY_MIGRATION = '366_api_keys_team_id.sql'
 APPROVED_AUXILIARY_MIGRATIONS = {
     '344_chat_auxiliary.sql': '9c05163ca0ff988bf29c021773f29e1215e778bb544785988597aa47c2113ffd',
     '350_external_quality_gpt62_models.sql': '8db623f7bff869489817faa77be39790ba7aa4a2f8071519ba2588e2b1eb0003',
@@ -50,6 +51,16 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '362_billing_balance_settlements.sql': '823eca88c0e87c7e2490df79304915de12b382b99c8ab3930b815c8d187328d4',
     BILLING_USER_UNSETTLED_INDEX_MIGRATION: '5843965a54ad0aebfe448f1b1451c6a6a40e82698c1892518c05e54a2aa66d0b',
     '364_live_balance_adjustment_outbox.sql': 'fc15fe07569a2addcd7ee9966e64ef1c7157e8e882e11ee6a040b3c00db81c08',
+    '365_teams_core_tables.sql': 'e3f53e2be825953f4a4a29247ddd0346e5833726c36ba136c032cb5088f8fe74',
+    TEAMS_KEY_MIGRATION: '7521e14cbd4a785251f9d2814378ab386febc4fa8298133898fe0dfa0ba54621',
+    '367_api_keys_team_id_index_notx.sql': '922e008cd89b0de671820cc0882bb4b1f8979c2a15139c727b8bd8a64e7464c6',
+    '368_usage_logs_team_id.sql': 'ac61164a56bf038e446ea000fdcb52bffc95fc8f9bd8a5b3fe7f448a685487b5',
+    '369_usage_logs_team_created_index_notx.sql': '0d493b5374fe6c80a7d1a27ce0080e11c8dc8f6faaeeb06cbd2c2a9e2ad8632b',
+    '370_billing_settlements_team_id.sql': '275d42cb08d2b1d7309358f069a6d578df771b51d7d777425f82204d79e246b3',
+    '371_billing_settlements_team_unsettled_index_notx.sql': 'fc91cc6c235305e7566ddffb4bfd32fc91dc56b13e5e30e869d09546716b3229',
+    '372_batch_image_jobs_team_id.sql': '93363d972176ff937d60605aa6fabac0ab46da9639660489f53e0fa03897f830',
+    '373_batch_image_jobs_team_id_index_notx.sql': '6b69dbc7f446846cbe51af0d4d71b9617d0764d94130137b83cc2ae575f0fc2d',
+    '374_team_live_balance_outbox.sql': '7cf175c7e4a70f0fb482a61b7979df89ad5773f7385249a4912a07cca91267e1',
 }
 
 
@@ -260,6 +271,14 @@ class Release:
             (DOWNSTREAM_ERROR_INDEX_MIGRATION, 'idx_ops_error_logs_api_key_time', 'ops_error_logs'),
             (BILLING_USER_UNSETTLED_INDEX_MIGRATION,
              'idx_billing_balance_settlements_user_unsettled', 'billing_balance_settlements'),
+            ('373_batch_image_jobs_team_id_index_notx.sql',
+             'idx_batch_image_jobs_team_id', 'batch_image_jobs'),
+            ('371_billing_settlements_team_unsettled_index_notx.sql',
+             'idx_billing_balance_settlements_team_unsettled', 'billing_balance_settlements'),
+            ('369_usage_logs_team_created_index_notx.sql',
+             'idx_usage_logs_team_created', 'usage_logs'),
+            ('367_api_keys_team_id_index_notx.sql',
+             'idx_api_keys_team_id_created_at', 'api_keys'),
         )
         for migration, index, table in indexes:
             if migration in migrations:
@@ -275,6 +294,13 @@ class Release:
                 'SELECT EXISTS (SELECT 1 FROM api_keys WHERE deleted_at IS NULL '
                 'AND (downstream_enabled OR downstream_slug IS NOT NULL))'
             ) == 'f', 'Enabled or previously shared downstream API keys require an image that protects direct usage lookup')
+
+    def guard_teams_rollback(self):
+        if TEAMS_KEY_MIGRATION in self.migrations():
+            require(self.sql(
+                "SELECT EXISTS (SELECT 1 FROM api_keys WHERE team_id IS NOT NULL "
+                "AND deleted_at IS NULL AND status IN ('active', 'expired', 'quota_exhausted'))"
+            ) == 'f', 'Issued team API keys require an image that enforces team wallet isolation')
 
     def retention(self, app):
         runtime = dict(item.split('=', 1) for item in app['Config']['Env'] if '=' in item)
@@ -294,9 +320,9 @@ class Release:
             proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=error)
             for line in proc.stdout:
                 row = json.loads(line, parse_float=Decimal)
-                # Migrations 344 and 355 add nullable snapshots. An absent
+                # Forward migrations add nullable snapshots. An absent
                 # column and its new NULL value have the same historical meaning.
-                for column in ('chat_auxiliary_usage', 'downstream_rate_multiplier', 'downstream_cost'):
+                for column in ('chat_auxiliary_usage', 'downstream_rate_multiplier', 'downstream_cost', 'team_id'):
                     if row.get(column) is None:
                         row.pop(column, None)
                 # PostgreSQL JSONB emits deterministic key order. Decimal repr
@@ -760,17 +786,24 @@ class Release:
         text = replace_application_image(saved.read_text(), self.manifest['old_image_id'])
         self.manifest['rollback_compose_sha256'] = digest(text.encode())
         self.persist()
-        if DOWNSTREAM_PORTAL_MIGRATION in self.manifest.get('migration_allowlist', {}):
-            self.guard_downstream_rollback()
-            if current['Image'] == self.manifest['image_id']:
-                # Drain configuration writes before checking again and starting the old image.
-                self.run(['docker', 'stop', current['Id']])
-                try:
-                    self.guard_downstream_rollback()
-                except Exception:
-                    if current['State'].get('Running') or current['State'].get('Restarting'):
-                        self.run(['docker', 'start', current['Id']])
-                    raise
+        allowed = self.manifest.get('migration_allowlist', {})
+        guards = []
+        if DOWNSTREAM_PORTAL_MIGRATION in allowed:
+            guards.append(self.guard_downstream_rollback)
+        if TEAMS_KEY_MIGRATION in allowed:
+            guards.append(self.guard_teams_rollback)
+        for guard in guards:
+            guard()
+        if guards and current['Image'] == self.manifest['image_id']:
+            # Drain configuration writes before checking again and starting the old image.
+            self.run(['docker', 'stop', current['Id']])
+            try:
+                for guard in guards:
+                    guard()
+            except Exception:
+                if current['State'].get('Running') or current['State'].get('Restarting'):
+                    self.run(['docker', 'start', current['Id']])
+                raise
         atomic_write(COMPOSE, text)
         self.compose('config', '--quiet')
         self.compose('up', '-d', '--no-deps', 'sub2api')
