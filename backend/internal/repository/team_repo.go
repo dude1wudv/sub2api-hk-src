@@ -42,16 +42,6 @@ func normalizeTeamPagination(params pagination.PaginationParams) (int, int) {
 	return page, params.Limit()
 }
 
-func int64PtrEqual(a, b *int64) bool {
-	if a == nil && b == nil {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
-}
-
 func (r *teamRepository) GetUserByID(ctx context.Context, userID int64) (*service.TeamUserRecord, error) {
 	if r == nil || r.db == nil || userID <= 0 {
 		return nil, service.ErrUserNotFound

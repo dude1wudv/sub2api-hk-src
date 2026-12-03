@@ -52,7 +52,7 @@ func (r *usageBillingRepository) PrepareBalancePreauthorization(
 		if err != nil {
 			return nil, err
 		}
-		defer tx.Rollback()
+		defer func() { _ = tx.Rollback() }()
 		executor = tx
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock_shared($1::bigint)`, teamBalanceWithdrawLockKey(*cmd.TeamID)); err != nil {
 			return nil, err

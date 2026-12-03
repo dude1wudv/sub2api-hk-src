@@ -26,7 +26,7 @@ const (
 
 type balancePreauthorizationGuardCore struct {
 	teamID *int64
-	mu sync.Mutex
+	mu     sync.Mutex
 
 	service           *BalancePreauthorizationService
 	requestID         string

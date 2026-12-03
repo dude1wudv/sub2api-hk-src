@@ -285,12 +285,6 @@ func (s *BatchImageSettlementService) recordUsageLog(ctx context.Context, job *B
 	writeUsageLogBestEffort(ctx, s.UsageLogRepo, usageLog, "service.batch_image_settlement")
 }
 
-func (s *BatchImageSettlementService) invalidateAuthCache(ctx context.Context, userID int64) {
-	if s != nil && s.AuthCache != nil && userID > 0 {
-		s.AuthCache.InvalidateAuthCacheByUserID(ctx, userID)
-	}
-}
-
 func (s *BatchImageSettlementService) settlementUnitPrice(ctx context.Context, job *BatchImageJob) (float64, error) {
 	if job != nil && job.PricingSnapshotVersion >= 1 {
 		if job.BillableUnitPrice < 0 {

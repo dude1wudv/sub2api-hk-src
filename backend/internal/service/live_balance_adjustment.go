@@ -17,20 +17,6 @@ var (
 	errLiveBalanceAdjustmentUserGone   = errors.New("live balance outbox user is gone")
 )
 
-// Refresh the admission cache after a committed adjustment. The durable outbox
-// owns the Redis live-wallet delta and can replay it by event ID.
-func syncCommittedTeamLiveBalanceAdjustment(cache *BillingCacheService, teamID int64, eventID string, delta float64) {
-	if cache == nil || teamID <= 0 || delta == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), cacheWriteTimeout)
-	defer cancel()
-	if err := cache.InvalidateTeamBalance(ctx, teamID); err != nil {
-		cache.scheduleTeamBalanceReconcileInvalidation(teamID)
-		logger.LegacyPrintf("service.billing_cache", "Team balance cache refresh failed for team %d, event %s: %v", teamID, eventID, err)
-	}
-}
-
 func syncCommittedLiveBalanceAdjustment(cache *BillingCacheService, userID int64, eventID string, delta float64) {
 	if cache == nil || userID <= 0 || delta == 0 {
 		return

@@ -13,36 +13,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func (r *teamRepository) UpsertTeamUsageDaily(ctx context.Context, delta service.TeamUsageDailyDelta) error {
-	if r == nil || r.db == nil || delta.TeamID <= 0 || delta.UserID <= 0 || strings.TrimSpace(delta.BucketDate) == "" {
-		return nil
-	}
-	totalCost := decimal.NewFromFloat(delta.TotalCost).Truncate(8).StringFixed(8)
-	actualCost := decimal.NewFromFloat(delta.ActualCost).Truncate(8).StringFixed(8)
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO team_usage_daily (
-			team_id, user_id, bucket_date,
-			requests, input_tokens, output_tokens, cache_tokens,
-			total_cost, actual_cost, updated_at
-		) VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, NOW())
-		ON CONFLICT (team_id, user_id, bucket_date) DO UPDATE
-		SET requests = team_usage_daily.requests + EXCLUDED.requests,
-		    input_tokens = team_usage_daily.input_tokens + EXCLUDED.input_tokens,
-		    output_tokens = team_usage_daily.output_tokens + EXCLUDED.output_tokens,
-		    cache_tokens = team_usage_daily.cache_tokens + EXCLUDED.cache_tokens,
-		    total_cost = team_usage_daily.total_cost + EXCLUDED.total_cost,
-		    actual_cost = team_usage_daily.actual_cost + EXCLUDED.actual_cost,
-		    updated_at = NOW()`,
-		delta.TeamID, delta.UserID, strings.TrimSpace(delta.BucketDate),
-		delta.Requests, delta.InputTokens, delta.OutputTokens, delta.CacheTokens,
-		totalCost, actualCost,
-	)
-	if err != nil {
-		return fmt.Errorf("upsert team_usage_daily: %w", err)
-	}
-	return nil
-}
-
 func (r *teamRepository) AdminListTeams(ctx context.Context, filters service.TeamAdminListFilters) ([]service.TeamAdminListItem, *pagination.PaginationResult, error) {
 	if r == nil || r.db == nil {
 		return []service.TeamAdminListItem{}, &pagination.PaginationResult{}, nil
