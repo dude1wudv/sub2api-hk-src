@@ -215,7 +215,6 @@ export default {
     paymentPlans: 'Plans',
     channelManagement: 'Channels',
     channelPricing: 'Channel Pricing',
-    modelComparison: 'Model Comparison',
     traffic: 'Traffic',
     groupCacheTests: 'Group cache tests',
     charityPool: 'Charity Pool',

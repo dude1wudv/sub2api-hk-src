@@ -163,30 +163,6 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	})
 }
 
-// AdminGet 返回全部活跃分组与模型的实收定价，不做用户可见性裁剪，供管理端模型比价页使用。
-func (h *ModelPlazaHandler) AdminGet(c *gin.Context) {
-	if h.plazaService == nil {
-		response.NotFound(c, "Model plaza is not enabled")
-		return
-	}
-	groups, err := h.plazaService.ListGroups(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	var description string
-	if h.settingService != nil {
-		rt := h.settingService.GetModelPlazaRuntime(c.Request.Context())
-		description = rt.Description
-	}
-	c.Writer.Header().Add("Vary", "Accept-Language")
-	out := toLocalizedModelPlazaGroups(groups, nil, c.GetHeader("Accept-Language"))
-	response.Success(c, modelPlazaResponse{
-		Description: description,
-		Groups:      out,
-	})
-}
-
 // filterPlazaVisibleGroups 按登录态裁剪分组可见性。
 // allowedGroups == nil 表示匿名（仅非专属）；非 nil 包含普通授权及有效订阅分组。
 // restrictPublicGroups 为 true 时，公开分组也必须落在 allowedGroups 内，否则用户会

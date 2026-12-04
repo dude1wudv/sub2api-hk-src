@@ -27,7 +27,6 @@ export const adminNavigation: AdminNavGroup[] = [
     { path: '/admin/groups', key: 'nav.groups', icon: 'grid' },
     { path: '/admin/charity', key: 'nav.charityPool', icon: 'gift' },
     { path: '/admin/channels/pricing', key: 'nav.channelPricing', icon: 'dollar', standardOnly: true },
-    { path: '/admin/model-comparison', key: 'nav.modelComparison', icon: 'chartBar', standardOnly: true },
     { path: '/admin/channels/monitor', key: 'nav.channelMonitor', icon: 'bolt', standardOnly: true, flag: 'channelMonitor' },
     { path: '/admin/group-cache-tests', key: 'nav.groupCacheTests', icon: 'bolt' },
     { path: '/admin/proxies', key: 'nav.proxies', icon: 'globe' }

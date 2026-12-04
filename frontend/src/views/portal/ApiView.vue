@@ -4,7 +4,7 @@
     <!-- Minimal Page Header -->
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2.5">
-        <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
+        <h1 class="atelier-serif text-2xl font-semibold text-[var(--atelier-ink)]">
           {{ text('API 密钥', 'API keys') }}
         </h1>
         <span class="portal-api-count inline-flex h-6 min-w-[26px] items-center justify-center rounded-full border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-2 font-mono text-xs font-medium tabular-nums text-[var(--atelier-ink-secondary)]">

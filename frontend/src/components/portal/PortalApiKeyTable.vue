@@ -22,7 +22,7 @@
             @change="emit('select', apiKey.id, ($event.target as HTMLInputElement).checked)"
           />
         </label>
-        <strong class="portal-api-card-name min-w-0 flex-1 truncate text-sm font-semibold text-[var(--atelier-ink)]" :title="apiKey.name">
+        <strong class="portal-api-card-name atelier-serif min-w-0 flex-1 [overflow-wrap:anywhere] text-base font-semibold text-[var(--atelier-ink)]">
           {{ apiKey.name }}
         </strong>
         <span
@@ -152,13 +152,12 @@
     </article>
   </div>
 
-  <!-- Desktop Full-Width Borderless Editorial Table -->
-  <div v-else class="overflow-x-auto border-y border-[var(--atelier-border)] bg-[var(--atelier-surface)]">
-    <table class="atelier-table">
+  <div v-else class="min-w-0 overflow-x-auto overscroll-x-contain rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)]">
+    <table class="atelier-table portal-api-table">
       <caption class="sr-only">{{ text('API 密钥', 'API keys') }}</caption>
       <thead>
         <tr>
-          <th v-if="selectable" class="w-10">
+          <th v-if="selectable" scope="col" class="w-10">
             <input
               type="checkbox"
               class="h-4 w-4 accent-[var(--atelier-ink)]"
@@ -170,13 +169,13 @@
               @change="emit('select-all', ($event.target as HTMLInputElement).checked)"
             />
           </th>
-          <th>{{ text('密钥名称', 'Key') }}</th>
-          <th>{{ text('分组与路由', 'Group') }}</th>
-          <th>{{ text('用量与配额', 'Usage & quota') }}</th>
-          <th>{{ text('并发', 'Concurrency') }}</th>
-          <th>{{ text('状态', 'Status') }}</th>
-          <th>{{ text('最近使用 / 过期', 'Last used / Expiry') }}</th>
-          <th class="text-right">{{ text('操作', 'Actions') }}</th>
+          <th scope="col">{{ text('密钥名称', 'Key') }}</th>
+          <th scope="col">{{ text('分组与路由', 'Group') }}</th>
+          <th scope="col">{{ text('用量与配额', 'Usage & quota') }}</th>
+          <th scope="col">{{ text('并发', 'Concurrency') }}</th>
+          <th scope="col">{{ text('状态', 'Status') }}</th>
+          <th scope="col">{{ text('最近使用 / 过期', 'Last used / Expiry') }}</th>
+          <th scope="col" class="portal-api-actions-heading">{{ text('操作', 'Actions') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -201,7 +200,7 @@
           <!-- Name + Masked Secret Quick-Copy -->
           <td class="min-w-[200px]">
             <div class="flex flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
-              <span>{{ apiKey.name }}</span>
+              <span class="atelier-serif max-w-[14rem] break-words text-base font-semibold">{{ apiKey.name }}</span>
               <span
                 v-if="apiKey.downstream_enabled"
                 class="inline-flex items-center rounded-md border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--atelier-ink-secondary)]"
@@ -237,7 +236,7 @@
             >
               <template v-if="groupFor(apiKey)">
                 <BrandPlatformIcon :platform="groupFor(apiKey)?.platform" size="sm" />
-                <span class="truncate text-sm font-medium text-[var(--atelier-ink)]">
+                <span class="max-w-[14rem] break-words text-sm font-medium text-[var(--atelier-ink)]">
                   {{ groupFor(apiKey)?.name }}
                 </span>
                 <span class="rounded bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--atelier-ink-secondary)]">
@@ -257,16 +256,12 @@
 
           <!-- Usage & 4px Quota Progress -->
           <td class="min-w-[180px]">
-            <div v-if="usageFor(apiKey.id)" class="flex items-baseline gap-3 font-mono text-xs tabular-nums">
-              <span>
-                <span class="text-[var(--atelier-ink-muted)]">{{ text('今', '1d') }}</span>
-                <strong class="ml-1 font-medium text-[var(--atelier-ink)]">{{ money(usageFor(apiKey.id)?.today_actual_cost ?? 0) }}</strong>
-              </span>
-              <span>
-                <span class="text-[var(--atelier-ink-muted)]">{{ text('累', 'All') }}</span>
-                <strong class="ml-1 font-medium text-[var(--atelier-ink-secondary)]">{{ money(usageFor(apiKey.id)?.total_actual_cost ?? 0) }}</strong>
-              </span>
-            </div>
+            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_max-content] gap-x-3 gap-y-1 text-[13px] tabular-nums">
+              <dt class="text-[var(--atelier-ink-secondary)]">{{ text('今日', 'Today') }}</dt>
+              <dd class="text-right font-semibold text-[var(--atelier-ink)]">{{ money(usageFor(apiKey.id)?.today_actual_cost ?? 0) }}</dd>
+              <dt class="text-[var(--atelier-ink-secondary)]">{{ text('累计', 'Total') }}</dt>
+              <dd class="text-right text-[var(--atelier-ink-secondary)]">{{ money(usageFor(apiKey.id)?.total_actual_cost ?? 0) }}</dd>
+            </dl>
             <span v-else class="font-mono text-xs text-[var(--atelier-ink-muted)]">—</span>
             <PortalKeyUsageLimits :api-key="apiKey" />
           </td>
@@ -298,7 +293,7 @@
           </td>
 
           <!-- Last Used & Expiry -->
-          <td class="whitespace-nowrap font-mono text-xs tabular-nums">
+          <td class="whitespace-nowrap text-[13px] tabular-nums">
             <div class="text-[var(--atelier-ink-secondary)]">
               {{ apiKey.last_used_at ? date(apiKey.last_used_at) : text('尚未使用', 'Never used') }}
             </div>
@@ -546,3 +541,29 @@ function money(value: number) {
   return formatUsageMoney(value, 4)
 }
 </script>
+
+<style scoped>
+.portal-api-table th {
+  background: var(--atelier-subtle);
+  border-bottom-color: var(--atelier-border-strong);
+  color: var(--atelier-ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.portal-api-table td {
+  border-bottom-color: var(--atelier-border);
+}
+
+.portal-api-table .portal-api-actions-heading {
+  text-align: right;
+}
+
+.portal-api-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.portal-api-table tr:not([data-selected='true']):focus-within {
+  background: var(--atelier-hover);
+}
+</style>
