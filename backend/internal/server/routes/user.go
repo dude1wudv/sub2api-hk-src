@@ -48,6 +48,16 @@ func RegisterUserRoutes(
 			user.GET("/api-keys/:id/usage/daily", panelRateLimiter.Heavy(), h.Usage.GetMyAPIKeyDailyUsage)
 			user.GET("/platform-quotas", h.User.GetMyPlatformQuotas)
 
+			// API Key 三选一身份校验（密码 / TOTP / Passkey）与浏览器端封存密文
+			user.GET("/security/verification-factors", h.APIKey.GetVerificationFactors)
+			user.PUT("/security/api-key-create-verification", panelRateLimiter.KeyVerification(), h.APIKey.SetAPIKeyCreateVerification)
+			user.POST("/security/passkey/verify/begin", panelRateLimiter.KeyVerification(), h.APIKey.BeginKeyPasskeyVerification)
+			user.POST("/security/passkey/verify/finish", panelRateLimiter.KeyVerification(), h.APIKey.FinishKeyPasskeyVerification)
+			user.POST("/api-keys/:id/reveal-authorize", panelRateLimiter.KeyVerification(), h.APIKey.AuthorizeReveal)
+			user.PUT("/api-keys/:id/secret-seal", panelRateLimiter.SecretSealWrite(), middleware.RequestBodyLimit(service.APIKeySecretMaxBodyBytes), h.APIKey.PutSecretSeal)
+			user.GET("/api-keys/:id/secret-seal", panelRateLimiter.SecretSealRead(), h.APIKey.GetSecretSeal)
+			user.DELETE("/api-keys/:id/secret-seal", h.APIKey.DeleteSecretSeal)
+
 			// 个人管理 API Key（uak_，默认只读）
 			user.GET("/personal-api-key", h.APIKey.GetPersonalAPIKey)
 			user.POST("/personal-api-key", panelRateLimiter.Heavy(), h.APIKey.CreateOrRegeneratePersonalAPIKey)

@@ -69,6 +69,8 @@ var ProviderSet = wire.NewSet(
 	NewUserRepository,
 	NewMCPOAuthRepository,
 	NewAPIKeyRepository,
+	NewAPIKeySecretRepository,
+	NewUserSecurityPreferenceRepository,
 	NewDownstreamPortalRepository,
 	NewWorkbenchIntegrationRepository,
 	NewChatRepository,

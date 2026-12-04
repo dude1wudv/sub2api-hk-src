@@ -33,15 +33,20 @@ type APIKey struct {
 	TeamID          *int64
 	Team            *APIKeyTeamContext
 	TeamMember      *APIKeyTeamMemberContext
-	ID              int64
-	UserID          int64
-	Key             string
-	Name            string
-	RoutingGroupIDs []int64
-	GroupID         *int64
-	Status          string
-	IPWhitelist     []string
-	IPBlacklist     []string
+	ID                    int64
+	UserID                int64
+	Key                   string
+	KeyHash               string `json:"-"`
+	KeyPrefix             string
+	KeyCipher             string `json:"-"`
+	PreserveManagedSecret bool   `json:"-"`
+	HasSealedSecret       bool
+	Name                  string
+	RoutingGroupIDs       []int64
+	GroupID               *int64
+	Status                string
+	IPWhitelist           []string
+	IPBlacklist           []string
 	// 预编译的 IP 规则，用于认证热路径避免重复 ParseIP/ParseCIDR。
 	CompiledIPWhitelist         *ip.CompiledIPRules `json:"-"`
 	CompiledIPBlacklist         *ip.CompiledIPRules `json:"-"`
@@ -83,6 +88,49 @@ type APIKey struct {
 	DownstreamCredentialVersion int
 	DownstreamRateMultiplier    float64
 	DownstreamSince             *time.Time
+}
+
+// EnsureKeyHash derives KeyHash and KeyPrefix from plaintext Key when missing.
+func (k *APIKey) EnsureKeyHash() {
+	if k == nil || k.Key == "" {
+		return
+	}
+	if k.KeyHash == "" {
+		k.KeyHash = HashAPIKey(k.Key)
+	}
+	if k.KeyPrefix == "" {
+		k.KeyPrefix = APIKeyPrefixFromPlaintext(k.Key)
+	}
+}
+
+// DisplayPrefix returns the persisted prefix or derives it from plaintext Key.
+func (k *APIKey) DisplayPrefix() string {
+	if k == nil {
+		return ""
+	}
+	if k.KeyPrefix != "" {
+		return k.KeyPrefix
+	}
+	return APIKeyPrefixFromPlaintext(k.Key)
+}
+
+// MaskedKey returns a non-secret masked key label for list/detail display.
+func (k *APIKey) MaskedKey() string {
+	if k == nil {
+		return ""
+	}
+	return MaskAPIKeyPrefix(k.DisplayPrefix())
+}
+
+// AuthCacheIdentifier returns KeyHash when available, falling back to plaintext Key for legacy rows.
+func (k *APIKey) AuthCacheIdentifier() string {
+	if k == nil {
+		return ""
+	}
+	if k.KeyHash != "" {
+		return k.KeyHash
+	}
+	return k.Key
 }
 
 func (k *APIKey) IsActive() bool {
@@ -187,21 +235,6 @@ func (k *APIKey) CanAccessDownstreamPortal() bool {
 		return false
 	}
 	return true
-}
-
-// DisplayPrefix returns a non-sensitive masked display prefix for key self-service responses.
-func (k *APIKey) DisplayPrefix() string {
-	if k == nil {
-		return ""
-	}
-	raw := strings.TrimSpace(k.Key)
-	if raw == "" {
-		return ""
-	}
-	if len(raw) <= 12 {
-		return raw
-	}
-	return raw[:10] + "..." + raw[len(raw)-4:]
 }
 
 // CandidateGroupIDs returns the ordered bound group IDs for this key (smart routing list or single group).

@@ -46,6 +46,9 @@ const (
 	AuditActionUserPersonalAPIKeyUpdate     = "user.personal_api_key.update"
 	AuditActionUserPersonalAPIKeyDelete     = "user.personal_api_key.delete"
 	AuditActionUserPersonalAPIKeyForbidden  = "user.personal_api_key.forbidden"
+	AuditActionAPIKeyPasskeyVerify          = "api_key.verify.passkey"
+	AuditActionAPIKeyRevealAuthorize        = "api_key.reveal.authorize"
+	AuditActionAPIKeyCreateVerificationSet  = "api_key.create_verification.set"
 )
 
 // AuditLog 一条管理面操作审计记录。

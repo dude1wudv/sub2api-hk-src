@@ -81,12 +81,16 @@ func (r *apiKeyRepository) CreateTeamAPIKeyAtomic(ctx context.Context, key *serv
 }
 
 func (r *apiKeyRepository) UpdateTeamAPIKeyAtomic(ctx context.Context, actorID int64, key *service.APIKey, fields service.APIKeyUpdateFields, oldKey, oldStatus string) error {
-	rotate := key.Key != oldKey
+	oldCred := oldKey
+	if oldCred == "" && key != nil {
+		oldCred = key.AuthCacheIdentifier()
+	}
+	rotate := key.Key != "" && key.Key != oldKey
 	statusChanged := fields.Status && key.Status != oldStatus
 	restoringDisabledKey := oldStatus == service.StatusAPIKeyDisabled && (rotate || statusChanged)
 	return r.withTeamKeyWrite(ctx, *key.TeamID, actorID, key.UserID, rotate || (statusChanged && key.Status == service.StatusActive), restoringDisabledKey, func(ctx context.Context, client *dbent.Client, maxKeys int) error {
 		var id int64
-		err := scanSingleRow(ctx, client, `SELECT id FROM api_keys WHERE id=$1 AND team_id=$2 AND user_id=$3 AND deleted_at IS NULL AND key=$4 AND status=$5 AND updated_at=$6 FOR UPDATE`, []any{key.ID, *key.TeamID, key.UserID, oldKey, oldStatus, key.UpdatedAt}, &id)
+		err := scanSingleRow(ctx, client, `SELECT id FROM api_keys WHERE id=$1 AND team_id=$2 AND user_id=$3 AND deleted_at IS NULL AND COALESCE(NULLIF(key_hash, ''), COALESCE(key, ''))=$4 AND status=$5 AND updated_at=$6 FOR UPDATE`, []any{key.ID, *key.TeamID, key.UserID, oldCred, oldStatus, key.UpdatedAt}, &id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return service.ErrTeamAPIKeyChanged
 		}
@@ -99,8 +103,14 @@ func (r *apiKeyRepository) UpdateTeamAPIKeyAtomic(ctx context.Context, actorID i
 			}
 		}
 		if rotate {
-			if err := client.APIKey.UpdateOneID(id).SetKey(key.Key).Exec(ctx); err != nil {
+			key.KeyHash = ""
+			key.KeyPrefix = ""
+			key.EnsureKeyHash()
+			if err := client.APIKey.UpdateOneID(id).ClearKey().ClearKeyCipher().SetKeyHash(key.KeyHash).SetKeyPrefix(key.KeyPrefix).Exec(ctx); err != nil {
 				return translatePersistenceError(err, service.ErrAPIKeyNotFound, service.ErrAPIKeyExists)
+			}
+			if err := r.upsertAPIKeyHash(ctx, client, id, key.KeyHash, key.KeyPrefix); err != nil {
+				return err
 			}
 		}
 		return r.Update(ctx, key, fields)
@@ -110,7 +120,7 @@ func (r *apiKeyRepository) UpdateTeamAPIKeyAtomic(ctx context.Context, actorID i
 func (r *apiKeyRepository) DeleteTeamAPIKeyAtomic(ctx context.Context, actorID int64, key *service.APIKey) error {
 	return r.withTeamKeyWrite(ctx, *key.TeamID, actorID, key.UserID, false, false, func(ctx context.Context, client *dbent.Client, _ int) error {
 		var id int64
-		err := scanSingleRow(ctx, client, `SELECT id FROM api_keys WHERE id=$1 AND team_id=$2 AND user_id=$3 AND deleted_at IS NULL AND key=$4 FOR UPDATE`, []any{key.ID, *key.TeamID, key.UserID, key.Key}, &id)
+		err := scanSingleRow(ctx, client, `SELECT id FROM api_keys WHERE id=$1 AND team_id=$2 AND user_id=$3 AND deleted_at IS NULL AND COALESCE(NULLIF(key_hash, ''), COALESCE(key, ''))=$4 FOR UPDATE`, []any{key.ID, *key.TeamID, key.UserID, key.AuthCacheIdentifier()}, &id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return service.ErrTeamAPIKeyChanged
 		}

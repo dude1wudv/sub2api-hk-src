@@ -65,12 +65,6 @@ func parseTeamPathID(c *gin.Context, param string) (int64, bool) {
 	return id, true
 }
 
-type apiKeyVerificationRequest struct {
-	Method   string `json:"method"`
-	Password string `json:"password"`
-	TotpCode string `json:"totp_code"`
-}
-
 func (h *TeamHandler) requireSensitiveVerification(c *gin.Context, userID int64, verification *apiKeyVerificationRequest, password string) bool {
 	if h.totpService == nil || h.userService == nil {
 		response.ErrorFrom(c, service.ErrServiceUnavailable)
@@ -79,7 +73,7 @@ func (h *TeamHandler) requireSensitiveVerification(c *gin.Context, userID int64,
 	input := personalAPIKeyVerificationRequest{Password: password}
 	if verification != nil {
 		input.Password = verification.Password
-		input.TotpCode = verification.TotpCode
+		input.TotpCode = verification.TOTPCode
 	}
 	verifier := APIKeyHandler{totpService: h.totpService, userService: h.userService}
 	factor, err := verifier.verifyStrictPersonalKeyIdentity(c, userID, &input)

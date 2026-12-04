@@ -919,6 +919,20 @@ func ProvideTeamService(repo TeamRepository, billing *BillingCacheService, auth 
 	return svc
 }
 
+func ProvideAPIKeyVerificationService(
+	userRepo UserRepository,
+	apiKeyRepo APIKeyRepository,
+	secretRepo APIKeySecretRepository,
+	totp *TotpService,
+	passkeys *PasskeyService,
+	cache TotpCache,
+	createPrefs UserSecurityPreferenceRepository,
+) *APIKeyVerificationService {
+	svc := NewAPIKeyVerificationService(userRepo, apiKeyRepo, secretRepo, totp, passkeys, cache)
+	svc.SetCreateVerificationPreferences(createPrefs)
+	return svc
+}
+
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
 	ProvideUsageBillingRepository,
@@ -935,6 +949,8 @@ var ProviderSet = wire.NewSet(
 	NewUserService,
 	NewMCPOAuthService,
 	ProvideAPIKeyService,
+	NewAPIKeySecretService,
+	ProvideAPIKeyVerificationService,
 	ProvideTeamService,
 	NewTeamPlatformHooks,
 	NewTeamAPIKeyService,

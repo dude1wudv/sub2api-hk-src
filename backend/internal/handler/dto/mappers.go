@@ -81,13 +81,16 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 	if k == nil {
 		return nil
 	}
+	displayKey := k.MaskedKey()
 	out := &APIKey{
 		RoutingGroupIDs:             append([]int64{}, k.RoutingGroupIDs...),
 		AnthropicCacheTTLMode:       service.NormalizeAnthropicCacheTTLMode(k.AnthropicCacheTTLMode),
 		ConcurrencyLimit:            k.ConcurrencyLimit,
 		ID:                          k.ID,
 		UserID:                      k.UserID,
-		Key:                         k.Key,
+		Key:                         displayKey,
+		KeyPrefix:                   k.DisplayPrefix(),
+		HasSealedSecret:             k.HasSealedSecret,
 		Name:                        k.Name,
 		GroupID:                     k.GroupID,
 		Status:                      k.Status,
@@ -133,6 +136,18 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 	if k.Window7dStart != nil && !service.IsWindowExpired(k.Window7dStart, service.RateLimitWindow7d) {
 		t := k.Window7dStart.Add(service.RateLimitWindow7d)
 		out.Reset7dAt = &t
+	}
+	return out
+}
+
+// APIKeyFromServiceCreated returns the once-only plaintext key DTO on creation or key rotation.
+func APIKeyFromServiceCreated(k *service.APIKey) *APIKey {
+	out := APIKeyFromService(k)
+	if out == nil || k == nil {
+		return out
+	}
+	if k.Key != "" {
+		out.Key = k.Key
 	}
 	return out
 }

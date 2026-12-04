@@ -52,6 +52,12 @@ func teamAPIKeyDTO(key *service.APIKey, includeSecret bool, acceptLanguage strin
 	out.User = nil
 	if len(key.Key) >= 16 {
 		out.KeyPrefix = key.Key[:6] + "..."
+	} else if prefix := key.DisplayPrefix(); prefix != "" {
+		if len(prefix) > 6 {
+			out.KeyPrefix = prefix[:6] + "..."
+		} else {
+			out.KeyPrefix = prefix + "..."
+		}
 	}
 	if includeSecret {
 		out.Secret = key.Key

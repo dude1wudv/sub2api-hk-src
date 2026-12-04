@@ -260,6 +260,7 @@
         @select="selectKey"
         @select-all="selectPageKeys"
         @copy="copyKey"
+        @reveal="openReveal"
         @use="openUseKey"
         @usage="usageKey = $event"
         @downstream="openDownstream"
@@ -407,7 +408,78 @@
       :base-url="apiRoot || apiBaseUrl"
       @close="closeKeyForm"
       @saved="onKeySaved"
+      @sealed="loadKeys"
     />
+
+    <!-- Reveal Browser-Sealed API Key Dialog -->
+    <PortalDialog
+      :open="!!revealTarget"
+      :title="text('查看已封存的 API Key', 'Reveal sealed API key')"
+      @close="closeReveal"
+    >
+      <div v-if="revealPlaintext" class="space-y-3" data-test="reveal-key-plaintext">
+        <p class="text-xs text-[var(--atelier-ink-secondary)]">
+          {{ text('已在本地浏览器解密完成，关闭对话框后将从内存清除。', 'Decrypted locally in your browser; cleared from memory when closed.') }}
+        </p>
+        <div class="flex items-center gap-2 rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] p-2.5">
+          <code class="min-w-0 flex-1 break-all font-mono text-xs text-[var(--atelier-ink)]">{{ revealPlaintext }}</code>
+          <UiButton variant="primary" size="sm" @click="copyRevealedKey">
+            <Icon name="copy" size="xs" aria-hidden="true" />
+            {{ text('复制', 'Copy') }}
+          </UiButton>
+        </div>
+      </div>
+
+      <div v-else class="space-y-3">
+        <p class="text-xs leading-relaxed text-[var(--atelier-ink-secondary)]">
+          {{ text('完成身份验证后获取加密密文，并在本地浏览器使用登录密码解密。', 'Verify your identity to fetch the ciphertext, then decrypt it locally with your login password.') }}
+        </p>
+        <KeyFactorVerification
+          ref="revealVerifyRef"
+          :factors="revealFactors"
+          :locked-method="revealTarget?.seal_auth_factor || ''"
+          :disabled="revealing"
+          @change="revealVerifyPayload = $event"
+          @submit="submitReveal"
+        />
+        <label
+          v-if="revealVerifyPayload?.method !== 'password'"
+          class="block space-y-1 text-xs font-medium text-[var(--atelier-ink-secondary)]"
+        >
+          <span>{{ text('登录密码（用于本地解密）', 'Login password (for local decryption)') }}</span>
+          <input
+            v-model="revealDecryptPassword"
+            type="password"
+            autocomplete="current-password"
+            class="atelier-input text-xs"
+            :placeholder="text('输入封存时使用的登录密码', 'Enter the login password used to seal this key')"
+            :disabled="revealing"
+            data-test="reveal-decrypt-password"
+            @keyup.enter="submitReveal"
+          />
+        </label>
+        <p v-if="revealError" role="alert" class="text-xs text-[var(--atelier-err)]">{{ revealError }}</p>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UiButton variant="secondary" size="sm" :disabled="revealing" @click="closeReveal">
+            {{ revealPlaintext ? text('关闭', 'Close') : text('取消', 'Cancel') }}
+          </UiButton>
+          <UiButton
+            v-if="!revealPlaintext"
+            variant="primary"
+            size="sm"
+            :loading="revealing"
+            :disabled="revealing || !canSubmitReveal"
+            data-test="reveal-submit-btn"
+            @click="submitReveal"
+          >
+            {{ revealing ? text('解密中…', 'Decrypting…') : text('验证并解密', 'Verify & reveal') }}
+          </UiButton>
+        </div>
+      </template>
+    </PortalDialog>
 
     <PortalKeyUsageDialog :api-key="usageKey" @close="usageKey = null" />
     <PortalDownstreamDrawer
@@ -528,11 +600,13 @@ import PortalApiBulkForm from '@/components/portal/PortalApiBulkForm.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
 import PortalKeyForm from '@/components/portal/PortalKeyForm.vue'
 import PortalQuickstartDrawer from '@/components/portal/PortalQuickstartDrawer.vue'
+import KeyFactorVerification from '@/components/keys/KeyFactorVerification.vue'
 import { keysAPI } from '@/api/keys'
 import { useApiKeyQueue } from '@/composables/useApiKeyQueue'
 import { usageAPI, type BatchApiKeyUsageStats } from '@/api/usage'
 import { userGroupsAPI } from '@/api/groups'
 import { CC_SWITCH_USAGE_SCRIPT, buildCcSwitchImportDeeplink, type CcSwitchClientType } from '@/utils/ccswitchImport'
+import { openApiKeySeal } from '@/utils/apikeySeal'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
@@ -544,7 +618,7 @@ import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useRetryCooldown } from '@/composables/useRetryCooldown'
 import { userFacingError } from '@/utils/userFacingError'
 import { sanitizeUrl } from '@/utils/url'
-import type { ApiKey, Group } from '@/types'
+import type { ApiKey, ApiKeyVerificationFactors, ApiKeyVerificationPayload, Group } from '@/types'
 
 const { locale, t } = useI18n()
 const text = (zh: string, en: string) => (locale.value.startsWith('zh') ? zh : en)
@@ -872,6 +946,77 @@ async function onKeySaved(key: ApiKey) {
   await loadKeys()
 }
 async function copyKey(key: ApiKey) { await copyToClipboard(key.key) }
+
+const revealTarget = ref<ApiKey | null>(null)
+const revealFactors = ref<ApiKeyVerificationFactors | null>(null)
+const revealVerifyPayload = ref<ApiKeyVerificationPayload | null>(null)
+const revealVerifyRef = ref<InstanceType<typeof KeyFactorVerification> | null>(null)
+const revealDecryptPassword = ref('')
+const revealPlaintext = ref('')
+const revealError = ref('')
+const revealing = ref(false)
+const canSubmitReveal = computed(() => {
+  if (!revealVerifyPayload.value) return false
+  if (revealVerifyPayload.value.method === 'password') return Boolean(revealVerifyPayload.value.password)
+  return Boolean(revealDecryptPassword.value)
+})
+
+async function openReveal(key: ApiKey) {
+  revealTarget.value = key
+  revealPlaintext.value = ''
+  revealError.value = ''
+  revealDecryptPassword.value = ''
+  revealVerifyPayload.value = null
+  revealVerifyRef.value?.reset()
+  try {
+    revealFactors.value = await keysAPI.getVerificationFactors()
+  } catch (err) {
+    revealFactors.value = null
+    revealError.value = errorMessage(err, text('无法读取验证方式，请重试。', 'Could not load verification methods.'))
+  }
+}
+
+function closeReveal() {
+  if (revealing.value) return
+  revealTarget.value = null
+  revealPlaintext.value = ''
+  revealDecryptPassword.value = ''
+  revealVerifyPayload.value = null
+  revealError.value = ''
+}
+
+async function submitReveal() {
+  if (!revealTarget.value || !revealVerifyPayload.value || revealing.value) return
+  const decryptPassword =
+    revealVerifyPayload.value.method === 'password'
+      ? revealVerifyPayload.value.password || ''
+      : revealDecryptPassword.value
+  if (!decryptPassword) {
+    revealError.value = text('请输入登录密码以在本地解密密文。', 'Enter your login password to decrypt locally.')
+    return
+  }
+  revealing.value = true
+  revealError.value = ''
+  try {
+    const grant = await keysAPI.authorizeReveal(revealTarget.value.id, revealVerifyPayload.value)
+    const seal = await keysAPI.getSecretSeal(revealTarget.value.id, grant.grant)
+    revealPlaintext.value = await openApiKeySeal(seal, decryptPassword)
+    revealDecryptPassword.value = ''
+  } catch (err) {
+    revealError.value = errorMessage(
+      err,
+      text('解密失败：请检查身份验证信息或登录密码是否正确。', 'Failed to reveal key. Check your verification details and login password.')
+    )
+  } finally {
+    revealing.value = false
+  }
+}
+
+async function copyRevealedKey() {
+  if (revealPlaintext.value) {
+    await copyToClipboard(revealPlaintext.value, text('已复制密钥明文', 'API key copied'))
+  }
+}
 function openDownstream(key: ApiKey) {
   downstreamTarget.value = key
 }

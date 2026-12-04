@@ -57,7 +57,7 @@ function creationOptionsFromJSON(
   return options as unknown as PublicKeyCredentialCreationOptions
 }
 
-function requestOptionsFromJSON(
+export function requestOptionsFromJSON(
   value: Record<string, unknown>
 ): PublicKeyCredentialRequestOptions {
   const options = { ...value } as Record<string, unknown>
@@ -87,7 +87,7 @@ function serializeRegistrationCredential(credential: PublicKeyCredential): Recor
   }
 }
 
-function serializeAssertionCredential(credential: PublicKeyCredential): Record<string, unknown> {
+export function serializeAssertionCredential(credential: PublicKeyCredential): Record<string, unknown> {
   const response = credential.response as AuthenticatorAssertionResponse
   return {
     id: credential.id,

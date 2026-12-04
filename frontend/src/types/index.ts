@@ -815,6 +815,61 @@ export interface ApiKey {
   downstream_has_password?: boolean
   downstream_rate_multiplier?: number
   downstream_since?: string | null
+  key_prefix?: string
+  has_sealed_secret?: boolean
+  seal_auth_factor?: ApiKeyVerificationMethod | ''
+}
+
+export type ApiKeyVerificationMethod = 'password' | 'totp' | 'passkey'
+export type ApiKeyCreateVerificationMode = 'auto' | 'on' | 'off'
+
+export interface ApiKeyVerificationFactors {
+  password_available: boolean
+  totp_enabled: boolean
+  passkey_count: number
+  preferred: ApiKeyVerificationMethod | ''
+  available_methods: ApiKeyVerificationMethod[]
+  seal_available: boolean
+  create_verification_required?: boolean
+  create_verification_mode?: ApiKeyCreateVerificationMode
+  create_verification_configurable?: boolean
+  create_verification_default_required?: boolean
+}
+
+export interface ApiKeyVerificationPayload {
+  method: ApiKeyVerificationMethod
+  password?: string
+  totp_code?: string
+  passkey_session_token?: string
+}
+
+export interface ApiKeyPasskeyVerificationBegin {
+  session_token: string
+  options: { publicKey: Record<string, unknown> }
+}
+
+export interface ApiKeyPasskeyVerificationTicket {
+  passkey_session_token: string
+  factor: ApiKeyVerificationMethod
+  expires_in: number
+}
+
+export interface ApiKeyRevealGrant {
+  grant: string
+  factor: ApiKeyVerificationMethod
+  expires_in: number
+}
+
+export interface ApiKeySecretSealKdf {
+  algo: 'PBKDF2-SHA256'
+  iterations: number
+  salt: string
+}
+
+export interface ApiKeySecretSeal {
+  version: 1
+  kdf: ApiKeySecretSealKdf
+  sealed: string
 }
 
 export interface CreateApiKeyRequest {
@@ -831,6 +886,7 @@ export interface CreateApiKeyRequest {
   rate_limit_5h?: number
   rate_limit_1d?: number
   rate_limit_7d?: number
+  verification?: ApiKeyVerificationPayload
 }
 
 export interface UpdateApiKeyRequest {
@@ -849,6 +905,7 @@ export interface UpdateApiKeyRequest {
   rate_limit_1d?: number
   rate_limit_7d?: number
   reset_rate_limit_usage?: boolean
+  verification?: ApiKeyVerificationPayload
 }
 
 export interface CreateGroupRequest {

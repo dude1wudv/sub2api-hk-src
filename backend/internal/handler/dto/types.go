@@ -61,6 +61,8 @@ type APIKey struct {
 	ID                    int64      `json:"id"`
 	UserID                int64      `json:"user_id"`
 	Key                   string     `json:"key"`
+	KeyPrefix             string     `json:"key_prefix,omitempty"`
+	HasSealedSecret       bool       `json:"has_sealed_secret"`
 	Name                  string     `json:"name"`
 	GroupID               *int64     `json:"group_id"`
 	Status                string     `json:"status"`
@@ -100,6 +102,7 @@ type APIKey struct {
 	DownstreamHasPassword    bool       `json:"downstream_has_password"`
 	DownstreamRateMultiplier float64    `json:"downstream_rate_multiplier"`
 	DownstreamSince          *time.Time `json:"downstream_since,omitempty"`
+	SealAuthFactor           string     `json:"seal_auth_factor,omitempty"`
 
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
