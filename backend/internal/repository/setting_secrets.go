@@ -1,11 +1,8 @@
 package repository
 
 import (
-	"context"
 	"fmt"
 
-	dbent "github.com/Wei-Shaw/sub2api/ent"
-	"github.com/Wei-Shaw/sub2api/ent/setting"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/atrest"
 )
 
@@ -73,26 +70,4 @@ func decodeSettingValue(key, value string) (string, error) {
 		return "", fmt.Errorf("setting %s cannot be decrypted: %w", key, err)
 	}
 	return plaintext, nil
-}
-
-// settingValueEncryptedAtRest 报告该键在库内是否「可能是密文」，用于
-// CompareAndSwapValue 决定是否要读原始行再解密比较。
-// 判据是「加载到了可用密钥」而不是 sealing 开关：总开关关闭后，历史行仍可能
-// 是 enc:v2: 密文，CAS 必须按密文/明文两种形态都能比较。
-func settingValueEncryptedAtRest(key string) bool {
-	return IsSensitiveSettingKey(key) && atrest.KeyConfigured()
-}
-
-// settingRawValue 读取 settings 表的原始值（不解密、不过缓存）。
-// 用于 CompareAndSwapValue：调用方的 expected 是明文，而库内可能是密文，
-// 需要拿原始行做条件写，才能保持 CAS 语义。
-func (r *settingRepository) settingRawValue(ctx context.Context, key string) (string, bool, error) {
-	m, err := r.client.Setting.Query().Where(setting.KeyEQ(key)).Only(ctx)
-	if err != nil {
-		if dbent.IsNotFound(err) {
-			return "", false, nil
-		}
-		return "", false, err
-	}
-	return m.Value, true, nil
 }

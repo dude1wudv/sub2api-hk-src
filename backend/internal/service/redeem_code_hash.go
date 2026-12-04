@@ -98,6 +98,3 @@ func RedeemCodeLogRef(code string) string {
 	}
 	return MaskRedeemCodePrefix(RedeemCodePrefixFromPlaintext(code)) + ":" + short
 }
-
-// redeemCodeLogRef 是 RedeemCodeLogRef 的包内别名，保持日志调用点简短。
-func redeemCodeLogRef(code string) string { return RedeemCodeLogRef(code) }
