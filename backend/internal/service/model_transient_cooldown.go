@@ -160,11 +160,6 @@ func (c *ModelTransientCooldown) CooldownUntil(accountID int64, model string) ti
 	return time.Time{}
 }
 
-// isCooling reads the pause without refreshing lastSeen or resetting its streak.
-func (c *ModelTransientCooldown) isCooling(accountID int64, model string) bool {
-	return c != nil && c.now().Before(c.CooldownUntil(accountID, model))
-}
-
 func (c *ModelTransientCooldown) evictLocked(now time.Time) {
 	defer func() { c.entryCount.Store(int64(len(c.entries))) }()
 	for key, entry := range c.entries {

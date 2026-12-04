@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"math/rand/v2"
 	"sync/atomic"
 	"time"
 
@@ -186,14 +185,6 @@ func (b *failoverBudget) ensureInitialized() {
 	if b.settings.maxAttempts <= 0 {
 		b.settings = currentRetryGuard()
 	}
-}
-
-// jitterDelayUp 只向上抖动 [d, 1.2d]：用于上游/协议明确要求的最小重试间隔，不能比它更早重试。
-func jitterDelayUp(d time.Duration) time.Duration {
-	if d <= 0 {
-		return 0
-	}
-	return time.Duration(float64(d) * (1 + 0.2*rand.Float64())) //nolint:gosec // G404: 退避抖动不需要密码学随机
 }
 
 // logFailoverBudgetExhausted 记录一次「重试预算用尽」：请求不再发起新的上游尝试，把最后一次上游错误返回给客户端。

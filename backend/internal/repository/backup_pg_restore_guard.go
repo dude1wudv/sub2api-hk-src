@@ -1157,9 +1157,6 @@ func isPGDollarTagCont(b byte) bool {
 	return isPGIdentStart(b) || (b >= '0' && b <= '9')
 }
 
-// pgDumpStderrTailBytes bounds how much of pg_dump's stderr is kept.
-const pgDumpStderrTailBytes = 4096
-
 // tailBuffer is an io.Writer that keeps only the last max bytes written to it. It
 // is written by the goroutine that os/exec runs for the process and read after
 // cmd.Wait has returned, which is when that goroutine is done.

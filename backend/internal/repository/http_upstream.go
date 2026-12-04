@@ -624,11 +624,6 @@ func isSupportedGrokCLIVersion(version string) bool {
 		semver.Compare(canonical, minimum) >= 0
 }
 
-// acquireClientWithTLS 获取或创建带 TLS 指纹的客户端
-func (s *httpUpstreamService) acquireClientWithTLS(proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile, upstreamProfile service.HTTPUpstreamProfile) (*upstreamClientEntry, error) {
-	return s.acquireClientWithTLSPolicy(proxyURL, accountID, accountConcurrency, profile, upstreamProfile, false)
-}
-
 func (s *httpUpstreamService) acquireClientWithTLSPolicy(proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile, upstreamProfile service.HTTPUpstreamProfile, publicHostsOnly bool) (*upstreamClientEntry, error) {
 	return s.getClientEntryWithTLSPolicy(proxyURL, accountID, accountConcurrency, profile, upstreamProfile, true, true, publicHostsOnly)
 }

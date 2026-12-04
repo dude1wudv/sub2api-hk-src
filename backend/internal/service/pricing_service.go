@@ -274,15 +274,15 @@ type tokenPriceOverrides struct {
 // LiteLLMModelPricing LiteLLM价格数据结构
 // 只保留我们需要的字段，使用指针来处理可能缺失的值
 type LiteLLMModelPricing struct {
-	priceOverrides                          tokenPriceOverrides
-	CacheStorageCostPerTokenPerHour         float64 `json:"cache_storage_cost_per_token_per_hour"`
-	InputCostPerToken                       float64 `json:"input_cost_per_token"`
-	InputCostPerTokenExplicit               bool    `json:"-"`
-	InputCostPerTokenPriority               float64 `json:"input_cost_per_token_priority"`
-	OutputCostPerToken                      float64 `json:"output_cost_per_token"`
-	OutputCostPerTokenExplicit              bool    `json:"-"`
-	OutputCostPerTokenPriority              float64 `json:"output_cost_per_token_priority"`
-	CacheCreationInputTokenCost             float64 `json:"cache_creation_input_token_cost"`
+	priceOverrides                  tokenPriceOverrides
+	CacheStorageCostPerTokenPerHour float64 `json:"cache_storage_cost_per_token_per_hour"`
+	InputCostPerToken               float64 `json:"input_cost_per_token"`
+	InputCostPerTokenExplicit       bool    `json:"-"`
+	InputCostPerTokenPriority       float64 `json:"input_cost_per_token_priority"`
+	OutputCostPerToken              float64 `json:"output_cost_per_token"`
+	OutputCostPerTokenExplicit      bool    `json:"-"`
+	OutputCostPerTokenPriority      float64 `json:"output_cost_per_token_priority"`
+	CacheCreationInputTokenCost     float64 `json:"cache_creation_input_token_cost"`
 	// CacheCreationInputTokenCostExplicit 为真表示价格表显式给出了缓存写入价。
 	// GPT-6 Sol/Luna/6.1 的官方写入价低于输入价的 1.25 倍，必须靠它阻止按 1.25 倍回填。
 	CacheCreationInputTokenCostExplicit     bool    `json:"-"`
@@ -292,9 +292,9 @@ type LiteLLMModelPricing struct {
 	CacheReadInputTokenCostExplicit         bool    `json:"-"`
 	CacheReadInputTokenCostPriority         float64 `json:"cache_read_input_token_cost_priority"`
 	CacheReadInputTokenCostPriorityExplicit bool    `json:"-"`
-	LongContextInputTokenThreshold      int     `json:"long_context_input_token_threshold,omitempty"`
-	LongContextInputCostMultiplier      float64 `json:"long_context_input_cost_multiplier,omitempty"`
-	LongContextOutputCostMultiplier     float64 `json:"long_context_output_cost_multiplier,omitempty"`
+	LongContextInputTokenThreshold          int     `json:"long_context_input_token_threshold,omitempty"`
+	LongContextInputCostMultiplier          float64 `json:"long_context_input_cost_multiplier,omitempty"`
+	LongContextOutputCostMultiplier         float64 `json:"long_context_output_cost_multiplier,omitempty"`
 	// LongContextExplicit 为真表示价格表或 override 显式给出了 long_context_* 字段
 	// （含显式 0 禁用阶梯），阻止回退层在字段级合并时重新注入阶梯。
 	LongContextExplicit          bool    `json:"-"`
@@ -2024,12 +2024,6 @@ func normalizeAntigravityClaudeTierAlias(model string) string {
 		}
 	}
 	return model
-}
-
-// isAntigravityThinkingTierAlias reports whether model is an Antigravity
-// Gemini or Claude thinking-tier alias of a priced base model.
-func isAntigravityThinkingTierAlias(model string) bool {
-	return normalizeGeminiThinkingTierAlias(model) != model || normalizeAntigravityClaudeTierAlias(model) != model
 }
 
 // normalizeGeminiThinkingTierAlias only strips known levels from the same

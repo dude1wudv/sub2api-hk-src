@@ -189,10 +189,10 @@ type BackupService struct {
 	db         *sql.DB
 	instanceID string
 
-	wg            sync.WaitGroup     // 追踪活跃的备份/恢复 goroutine
-	shuttingDown  atomic.Bool        // 阻止新备份启动
-	bgCtx         context.Context    // 所有后台操作的 parent context
-	bgCancel      context.CancelFunc // 取消所有活跃后台操作
+	wg              sync.WaitGroup     // 追踪活跃的备份/恢复 goroutine
+	shuttingDown    atomic.Bool        // 阻止新备份启动
+	bgCtx           context.Context    // 所有后台操作的 parent context
+	bgCancel        context.CancelFunc // 取消所有活跃后台操作
 	partSizeBytes   int64              // 分卷阈值；生产使用 4 GiB，测试可注入更小值
 	maxRestoreBytes int64              // 解压大小上限（默认 64 GiB），防御 gzip 炸弹
 }
