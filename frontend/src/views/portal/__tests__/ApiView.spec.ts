@@ -28,7 +28,10 @@ vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isSimpleMode: false }) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn() }) }))
 vi.mock('vue-router', async () => ({ ...await vi.importActual('vue-router'), useRoute: () => navigation.route, useRouter: () => ({ replace: navigation.replace }) }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key }) }))
+vi.mock('vue-i18n', async importOriginal => ({
+  ...await importOriginal<typeof import('vue-i18n')>(),
+  useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key })
+}))
 
 function render() {
   return mount(ApiView, { global: { stubs: {

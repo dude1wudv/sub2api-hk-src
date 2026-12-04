@@ -1743,15 +1743,6 @@ func lazyResetSubscriptionUsageAt(group *service.Group, sub *service.UserSubscri
 	return copySub
 }
 
-// calculateSubscriptionRemaining 计算订阅剩余可用额度
-// 逻辑：
-// 1. 先在内存副本上对已滚过日（含 calendar 与 anchored_24h）/周/月周期的计数器做懒归零（不写库）
-// 2. 如果日/周/月任一限额达到100%，返回0
-// 3. 否则返回所有已配置周期中剩余额度的最小值
-func (h *GatewayHandler) calculateSubscriptionRemaining(group *service.Group, sub *service.UserSubscription) float64 {
-	return h.calculateSubscriptionRemainingAt(group, sub, timezone.Now())
-}
-
 func (h *GatewayHandler) calculateSubscriptionRemainingAt(group *service.Group, sub *service.UserSubscription, now time.Time) float64 {
 	if group == nil || sub == nil {
 		return -1
@@ -1868,9 +1859,10 @@ func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *se
 		safeMsg := service.ClientUpstreamErrorMessage(upstreamMsg)
 		if safeMsg != "" {
 			errType := "upstream_error"
-			if statusCode == http.StatusTooManyRequests {
+			switch statusCode {
+			case http.StatusTooManyRequests:
 				errType = "rate_limit_error"
-			} else if statusCode == 529 {
+			case 529:
 				errType = "overloaded_error"
 			}
 			h.handleStreamingAwareError(c, statusCode, errType, safeMsg, streamStarted)

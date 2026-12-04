@@ -1940,22 +1940,10 @@ func normalizeCodexAutomationBootstrap(body []byte) ([]byte, bool) {
 // members, and without duplicates the scan reads the same values as the
 // decoder.
 func mayContainCodexCallOutputCandidate(body []byte, toolNames ...string) bool {
-	if !service.JSONMayEscapePlainASCII(body) && !containsCodexCallOutputLiterals(body, toolNames) {
+	if !service.JSONMayEscapePlainASCII(body) && !bytes.Contains(body, []byte("function_call_output")) {
 		return false
 	}
 	return service.ResponsesInputHasFunctionCallOutputNamed(body, toolNames...)
-}
-
-func containsCodexCallOutputLiterals(body []byte, toolNames []string) bool {
-	if !bytes.Contains(body, []byte("function_call_output")) {
-		return false
-	}
-	for _, name := range toolNames {
-		if bytes.Contains(body, []byte(name)) {
-			return true
-		}
-	}
-	return false
 }
 
 func normalizeCodexCallOutputBootstrap(body []byte, isCandidate func(map[string]any) bool, allowHistoricalContext bool) ([]byte, bool) {
@@ -2525,6 +2513,10 @@ func refreshOpenAIWSTurnBillingAPIKeyStrict(ctx context.Context, lookup openAIWS
 	if lookup == nil || conn == nil || conn.Key == "" {
 		return conn, nil
 	}
+	isTeamKey := conn.TeamID != nil && *conn.TeamID > 0
+	if !isTeamKey && (conn.GroupID == nil || conn.Group == nil) {
+		return conn, nil
+	}
 	latest, err := lookup.GetByKey(ctx, conn.Key)
 	if err != nil {
 		if errors.Is(err, service.ErrAPIKeyNotFound) {
@@ -2535,12 +2527,22 @@ func refreshOpenAIWSTurnBillingAPIKeyStrict(ctx context.Context, lookup openAIWS
 	if latest == nil || latest.ID != conn.ID || !openAIWSInt64PtrEqual(conn.TeamID, latest.TeamID) {
 		return nil, errOpenAIWSKeyInactive
 	}
-	if conn.TeamID != nil && *conn.TeamID > 0 {
+	if isTeamKey {
 		if err := validateOpenAIWSTurnTeamKey(latest); err != nil {
 			return nil, err
 		}
 	} else if !latest.IsActive() || latest.IsExpired() || latest.IsQuotaExhausted() {
 		return nil, errOpenAIWSKeyInactive
+	}
+	var group *service.Group
+	if conn.GroupID != nil && conn.Group != nil && latest.GroupID != nil && *latest.GroupID == *conn.GroupID {
+		if g := latest.Group; g != nil && g.ID == conn.Group.ID &&
+			g.Platform == conn.Group.Platform && g.SubscriptionType == conn.Group.SubscriptionType {
+			group = g
+		}
+	}
+	if !isTeamKey && group == nil {
+		return conn, nil
 	}
 	turnKey := *conn
 	if latest.Team != nil {
@@ -2571,13 +2573,8 @@ func refreshOpenAIWSTurnBillingAPIKeyStrict(ctx context.Context, lookup openAIWS
 	} else {
 		turnKey.TeamMember = nil
 	}
-	if conn.GroupID != nil && conn.Group != nil && latest.GroupID != nil && *latest.GroupID == *conn.GroupID {
-		group := latest.Group
-		if group != nil && group.ID == conn.Group.ID &&
-			group.Platform == conn.Group.Platform &&
-			group.SubscriptionType == conn.Group.SubscriptionType {
-			turnKey.Group = group
-		}
+	if group != nil {
+		turnKey.Group = group
 	}
 	return &turnKey, nil
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -18,9 +20,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// pngBytes is a minimal payload whose signature makes http.DetectContentType
-// report image/png.
-var pngBytes = []byte("\x89PNG\r\n\x1a\nfake-png-payload")
+var pngBytes = func() []byte {
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		panic(err)
+	}
+	return data.Bytes()
+}()
 
 type savedImage struct {
 	key         string
@@ -336,7 +342,7 @@ func TestImageDownloadTransportRejectsNonPublicHosts(t *testing.T) {
 		"http://192.168.1.1/a.png",
 		"http://100.64.0.1/a.png",
 		"http://169.254.169.254/latest/meta-data/",
-		"http://metadata.google.internal/computeMetadata/v1/",
+		"http://203.0.113.10/a.png",
 		"http://0.0.0.0/a.png",
 		"http://[::1]/a.png",
 		"http://[::ffff:127.0.0.1]/a.png",
@@ -364,7 +370,7 @@ func TestImageDownloadTransportRejectsNonPublicHosts(t *testing.T) {
 
 func TestImageDownloadTransportRoutesPublicHosts(t *testing.T) {
 	transport, directCalls, proxiedCalls := newCountingImageDownloadTransport(nil)
-	req, err := http.NewRequest(http.MethodGet, "https://203.0.113.10/a.png", nil)
+	req, err := http.NewRequest(http.MethodGet, "https://8.8.8.8/a.png", nil)
 	require.NoError(t, err)
 	resp, err := transport.RoundTrip(req)
 	require.NoError(t, err)
@@ -373,7 +379,7 @@ func TestImageDownloadTransportRoutesPublicHosts(t *testing.T) {
 	require.Zero(t, proxiedCalls.Load())
 
 	transport, directCalls, proxiedCalls = newCountingImageDownloadTransport(&url.URL{Scheme: "http", Host: "127.0.0.1:7890"})
-	req, err = http.NewRequest(http.MethodGet, "https://203.0.113.10/a.png", nil)
+	req, err = http.NewRequest(http.MethodGet, "https://8.8.8.8/a.png", nil)
 	require.NoError(t, err)
 	resp, err = transport.RoundTrip(req)
 	require.NoError(t, err)
@@ -453,10 +459,10 @@ func TestImageResultUploaderDownloadContentTypes(t *testing.T) {
 		{name: "declared png", contentType: "image/png", body: pngBytes, wantType: "image/png"},
 		{name: "octet-stream sniffed png", contentType: "application/octet-stream", body: pngBytes, wantType: "image/png"},
 		{name: "missing header sniffed png", body: pngBytes, wantType: "image/png"},
-		{name: "declared avif not sniffable", contentType: "Image/AVIF; charset=binary", body: avif, wantType: "image/avif"},
-		{name: "json body", contentType: "application/json", body: []byte(`{"ok":true}`), wantErr: "content is not an image"},
-		{name: "html body", contentType: "text/html", body: []byte("<html>admin</html>"), wantErr: "content is not an image"},
-		{name: "empty body", body: nil, wantErr: "content is not an image"},
+		{name: "declared avif not supported", contentType: "Image/AVIF; charset=binary", body: avif, wantErr: "unsupported or non-image content"},
+		{name: "json declared as png", contentType: "image/png", body: []byte(`{"ok":true}`), wantErr: "unsupported or non-image content"},
+		{name: "html body", contentType: "text/html", body: []byte("<html>admin</html>"), wantErr: "unsupported or non-image content"},
+		{name: "empty body", body: nil, wantErr: "image payload is empty"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -476,10 +482,10 @@ func TestImageResultUploaderDownloadContentTypes(t *testing.T) {
 }
 
 func TestImageDownloadDialControl(t *testing.T) {
-	for _, address := range []string{"127.0.0.1:443", "10.1.2.3:80", "100.100.100.200:80", "169.254.169.254:80", "[::1]:443", "[fe80::1%eth0]:443", "[::ffff:192.168.0.1]:443", "bad"} {
+	for _, address := range []string{"127.0.0.1:443", "10.1.2.3:80", "100.100.100.200:80", "169.254.169.254:80", "203.0.113.10:443", "[2001:db8::1]:443", "[::1]:443", "[fe80::1%eth0]:443", "[::ffff:192.168.0.1]:443", "bad"} {
 		require.Error(t, imageDownloadDialControl("tcp", address, nil), address)
 	}
-	for _, address := range []string{"203.0.113.10:443", "[2001:db8::1]:443"} {
+	for _, address := range []string{"8.8.8.8:443", "[2606:4700:4700::1111]:443"} {
 		require.NoError(t, imageDownloadDialControl("tcp", address, nil), address)
 	}
 }

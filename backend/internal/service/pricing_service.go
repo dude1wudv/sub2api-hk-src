@@ -1409,6 +1409,13 @@ func mergePricingOverrideEntry(base, patch json.RawMessage) (json.RawMessage, bo
 			delete(merged, k)
 			continue
 		}
+		switch k {
+		case "input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost":
+			rate, ok := v.(float64)
+			if !ok || !isValidPricingFloatPtr(&rate) {
+				continue
+			}
+		}
 		merged[k] = v
 	}
 	out, err := json.Marshal(merged)

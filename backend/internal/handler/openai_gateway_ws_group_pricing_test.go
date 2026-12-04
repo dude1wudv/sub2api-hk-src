@@ -198,6 +198,7 @@ func TestRefreshOpenAIWSTurnBillingAPIKey(t *testing.T) {
 	conn := &service.APIKey{
 		ID:      5,
 		Key:     "sk-conn",
+		Status:  service.StatusAPIKeyActive,
 		GroupID: &groupID,
 		User:    &service.User{ID: 9},
 		Group:   &service.Group{ID: groupID, Platform: service.PlatformOpenAI, SubscriptionType: service.SubscriptionTypeStandard, RateMultiplier: 3},
@@ -207,6 +208,7 @@ func TestRefreshOpenAIWSTurnBillingAPIKey(t *testing.T) {
 		k := &service.APIKey{
 			ID:      5,
 			Key:     "sk-conn",
+			Status:  service.StatusAPIKeyActive,
 			GroupID: &gid,
 			User:    &service.User{ID: 9, Balance: 123},
 			Group:   &service.Group{ID: groupID, Platform: service.PlatformOpenAI, SubscriptionType: service.SubscriptionTypeStandard, RateMultiplier: 0.3},

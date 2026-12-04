@@ -476,7 +476,7 @@
                 </span>
                 <textarea v-model="form.allow" rows="2" class="atelier-input font-mono text-xs" />
               </label>
-              <IpWhitelistAssist v-model="form.allow" />
+              <IpWhitelistAssist v-if="ipRulesEnabled || form.allow || form.block" v-model="form.allow" />
               <label class="block space-y-1">
                 <span class="text-xs font-medium text-[var(--atelier-ink-secondary)]">
                   {{ text('IP 黑名单（每行一个 IP 或 CIDR）', 'IP blocklist (one IP/CIDR per line)') }}

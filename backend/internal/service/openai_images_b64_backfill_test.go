@@ -16,8 +16,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// 8 字节 PNG 魔数足以让字节嗅探判定为 image/png。
-var b64BackfillPNGBytes = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
+var b64BackfillPNGBytes = pngBytes
 
 func b64BackfillImageResponse(status int, contentType string, payload []byte) *http.Response {
 	header := http.Header{}
@@ -260,9 +259,10 @@ func TestIsBackfillImageContent(t *testing.T) {
 		want bool
 	}{
 		{name: "png", data: b64BackfillPNGBytes, want: true},
-		{name: "jpeg", data: []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, want: true},
-		{name: "webp", data: webp, want: true},
-		{name: "gif", data: []byte("GIF89a\x01\x00\x01\x00"), want: true},
+		{name: "truncated png", data: b64BackfillPNGBytes[:12], want: false},
+		{name: "truncated jpeg", data: []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, want: false},
+		{name: "truncated webp", data: webp, want: false},
+		{name: "truncated gif", data: []byte("GIF89a\x01\x00\x01\x00"), want: false},
 		{name: "bmp 不在允许列表", data: []byte("BM\x00\x00\x00\x00\x00\x00\x00\x00"), want: false},
 		{name: "ico 不在允许列表", data: []byte{0x00, 0x00, 0x01, 0x00, 0x01, 0x00}, want: false},
 		{name: "svg 文本", data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), want: false},

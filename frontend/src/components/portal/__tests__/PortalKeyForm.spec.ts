@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import PortalKeyForm from '../PortalKeyForm.vue'
-import { UiSelect } from '@/ui'
+import { UiSelect, UiSwitch } from '@/ui'
 
-const { update, create } = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn() }))
+const { update, create, getIpWhitelistAssist } = vi.hoisted(() => ({
+  update: vi.fn(),
+  create: vi.fn(),
+  getIpWhitelistAssist: vi.fn().mockResolvedValue({ current_ip: '192.0.2.1', recent_ips: [] }),
+}))
 vi.mock('@/api/keys', () => ({ keysAPI: { update, create } }))
+vi.mock('@/api/user', () => ({ getIpWhitelistAssist }))
 vi.mock('@/api/channelMonitorV2', () => ({ getMatrix: vi.fn().mockResolvedValue({ items: [], coverage: { data_through: '', bucket_seconds: 60 } }) }))
 vi.mock('@/stores/onboarding', () => ({
   useOnboardingStore: () => ({ isCurrentStep: () => false, nextStep: vi.fn() }),
@@ -49,6 +54,22 @@ describe('PortalKeyForm', () => {
     wrapper.unmount()
   })
   beforeEach(() => { vi.clearAllMocks(); create.mockResolvedValue({ id: 43 }); update.mockResolvedValue({ id: 42 }) })
+  it('loads the IP assistant when IP restrictions are enabled and fills the allowlist', async () => {
+    const wrapper = render()
+    await flushPromises()
+    expect(getIpWhitelistAssist).not.toHaveBeenCalled()
+
+    const ipSwitch = wrapper.findAllComponents(UiSwitch)
+      .find(control => control.props('label') === 'Configure IP allowlist / blocklist')!
+    ipSwitch.vm.$emit('update:modelValue', true)
+    await flushPromises()
+    expect(getIpWhitelistAssist).toHaveBeenCalledTimes(1)
+
+    const addIp = wrapper.findAll('button').find(button => button.text() === '+ Add current IP')!
+    await addIp.trigger('click')
+    expect(wrapper.get('textarea').element.value).toBe('192.0.2.1')
+    wrapper.unmount()
+  })
   it.each([null, editing])('shows multiline group notes in cards and the selected summary when editing=%s', async (key) => {
     const description = 'Supports long context\nUse the compatible endpoint'
     const wrapper = render({ groups: [{ ...groups[0], description }, groups[1]], editing: key })

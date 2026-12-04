@@ -147,20 +147,6 @@ func newFailoverBudgetForBodySize(bodyLen int) failoverBudget {
 	return failoverBudget{settings: s}
 }
 
-// updateForBodySize recomputes the size-dependent attempt ceiling when the
-// active replay payload changes (for example, a later WebSocket turn), while
-// preserving consumed attempts and elapsed time.
-func (b *failoverBudget) updateForBodySize(bodyLen int) {
-	b.ensureInitialized()
-	base := currentRetryGuard()
-	limit := base.maxAttempts
-	if bodyLen >= retryGuardLargeBodyThresholdBytes && base.largeBodyMaxAttempts > 0 && base.largeBodyMaxAttempts < limit {
-		limit = base.largeBodyMaxAttempts
-	}
-	b.settings.maxAttempts = limit
-	b.settings.largeBodyMaxAttempts = base.largeBodyMaxAttempts
-}
-
 func (b *failoverBudget) now() time.Time {
 	if b.clock != nil {
 		return b.clock()
@@ -186,18 +172,6 @@ func (b *failoverBudget) spend(now time.Time) string {
 	return ""
 }
 
-// exhaustedReason 不消耗尝试，只检查预算（选号失败后的退避循环用）。还没有失败过时耗时为 0。
-func (b *failoverBudget) exhaustedReason(now time.Time) string {
-	b.ensureInitialized()
-	if b.attempts >= b.settings.maxAttempts {
-		return failoverBudgetReasonAttempts
-	}
-	if !b.started.IsZero() && now.Sub(b.started) >= b.settings.maxElapsed {
-		return failoverBudgetReasonElapsed
-	}
-	return ""
-}
-
 // elapsed 是第一次失败以来的耗时（还没有失败过时为 0）。
 func (b *failoverBudget) elapsed(now time.Time) time.Duration {
 	if b.started.IsZero() {
@@ -212,35 +186,6 @@ func (b *failoverBudget) ensureInitialized() {
 	if b.settings.maxAttempts <= 0 {
 		b.settings = currentRetryGuard()
 	}
-}
-
-// poolRetryBackoff 是同账号重试（池模式等）的默认退避：base、2*base、4*base…，上限 backoffMax。
-func poolRetryBackoff(retryCount int) time.Duration {
-	s := currentRetryGuard()
-	delay := s.backoffBase
-	for i := 1; i < retryCount; i++ {
-		if delay >= s.backoffMax/2 {
-			return s.backoffMax
-		}
-		delay *= 2
-	}
-	if delay > s.backoffMax {
-		return s.backoffMax
-	}
-	return delay
-}
-
-// jitterDelay 在 [0.8d, 1.2d] 内取随机值并以 limit 封顶（limit<=0 不封顶）。
-// 抖动让同一时刻失败的一批请求不会在同一毫秒一起重试。
-func jitterDelay(d, limit time.Duration) time.Duration {
-	if d <= 0 {
-		return 0
-	}
-	out := time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) //nolint:gosec // G404: 退避抖动不需要密码学随机
-	if limit > 0 && out > limit {
-		return limit
-	}
-	return out
 }
 
 // jitterDelayUp 只向上抖动 [d, 1.2d]：用于上游/协议明确要求的最小重试间隔，不能比它更早重试。
