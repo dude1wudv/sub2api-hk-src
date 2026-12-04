@@ -23,13 +23,19 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 383
+	candidateMigrationCount         = 389
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
 var phaseTwoMigrations = []string{
+	"384_user_security_preferences.sql",
+	"383_api_key_secret_auth_factor.sql",
+	"382_api_key_secrets.sql",
+	"381_redeem_code_hash_storage.sql",
+	"380_" + "credential_hashes" + ".sql",
+	"379_add_atrest_cipher_columns.sql",
 	"378_security_penalties.sql",
 	"377_drop_usage_logs_request_id_trgm_indexes_notx.sql",
 	"376_cmv2_hist_rollup_global_bucket_index_notx.sql",

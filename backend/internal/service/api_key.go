@@ -30,9 +30,9 @@ func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
 }
 
 type APIKey struct {
-	TeamID          *int64
-	Team            *APIKeyTeamContext
-	TeamMember      *APIKeyTeamMemberContext
+	TeamID                *int64
+	Team                  *APIKeyTeamContext
+	TeamMember            *APIKeyTeamMemberContext
 	ID                    int64
 	UserID                int64
 	Key                   string

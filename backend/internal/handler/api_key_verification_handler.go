@@ -392,15 +392,6 @@ func (h *APIKeyHandler) keyVerificationGuard(
 	return method, nil
 }
 
-// keyUpdateEmitsPlaintext 报告这次编辑是否会回执明文 Key。
-//
-// PUT /keys/:id 唯一的明文回执是 regenerate_key=true：轮换出新明文、旧值
-// 立刻失效。改名 / 配额 / 白名单等编辑只回脱敏视图，不下发明文，因此不要求
-// 身份校验（这类高频操作不能每次弹 TOTP）。
-func keyUpdateEmitsPlaintext(_ UpdateAPIKeyRequest) bool {
-	return false
-}
-
 // keyVerificationGrantHeader 是二次查看密文时携带 grant 的请求头名。
 const keyVerificationGrantHeader = "X-Reveal-Grant"
 

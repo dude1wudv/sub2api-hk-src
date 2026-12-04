@@ -35,8 +35,6 @@ SELECT version, kdf, sealed, COALESCE(auth_factor, ''), created_at, updated_at
 FROM api_key_secrets
 WHERE api_key_id = $1 AND user_id = $2`
 
-	deleteAPIKeySecretSQL = `DELETE FROM api_key_secrets WHERE api_key_id = $1`
-
 	deleteAPIKeySecretForUserSQL = `DELETE FROM api_key_secrets WHERE api_key_id = $1 AND user_id = $2`
 )
 
@@ -148,20 +146,4 @@ func (r *apiKeySecretRepository) ListPresenceByAPIKeyIDs(ctx context.Context, us
 		return nil, fmt.Errorf("iterate api key secret presence: %w", err)
 	}
 	return out, nil
-}
-
-// deleteAPIKeySecretRow 删除一把 Key 的密文，供 api_key_repo.go 在
-// 「轮换 / 软删除」的同一事务里调用。exec 可以是 dbent.Client 或 *sql.DB
-// （两者都实现了 ExecContext），由调用方决定事务边界。
-//
-// 级联语义：密文只在「当前这版明文可解」时有意义；一旦轮换（旧 key 失效、
-// 新 key 由前端重新封装）或删除，旧密文必须立刻消失，不能留在库里等着被拖。
-func deleteAPIKeySecretRow(ctx context.Context, exec sqlExecutor, apiKeyID int64) error {
-	if exec == nil || apiKeyID <= 0 {
-		return nil
-	}
-	if _, err := exec.ExecContext(ctx, deleteAPIKeySecretSQL, apiKeyID); err != nil {
-		return fmt.Errorf("delete api key secret: %w", err)
-	}
-	return nil
 }

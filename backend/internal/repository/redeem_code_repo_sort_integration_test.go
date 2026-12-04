@@ -21,8 +21,8 @@ func (s *RedeemCodeRepoSuite) TestListWithFilters_SortByValueAsc() {
 	}, "", "", "")
 	s.Require().NoError(err)
 	s.Require().Len(codes, 2)
-	s.Require().Equal("VALUE-10", codes[0].Code)
-	s.Require().Equal("VALUE-20", codes[1].Code)
+	s.Require().Equal(service.HashRedeemCode("VALUE-10"), codes[0].CodeHash)
+	s.Require().Equal(service.HashRedeemCode("VALUE-20"), codes[1].CodeHash)
 }
 
 func (s *RedeemCodeRepoSuite) TestHistoryPaginationIsolationAndOrdering() {

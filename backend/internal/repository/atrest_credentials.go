@@ -220,16 +220,6 @@ func credentialsCASParam(credentials map[string]any) (string, error) {
 	return string(wrapped), nil
 }
 
-// credentialsCASParamFromSnapshotJSON 同 credentialsCASParam，输入为 service 层
-// Grok 凭据快照的 CredentialsJSON（明文 JSON）。
-func credentialsCASParamFromSnapshotJSON(snapshotJSON string) (string, error) {
-	var credentials map[string]any
-	if err := json.Unmarshal([]byte(snapshotJSON), &credentials); err != nil {
-		return "", fmt.Errorf("decode credentials snapshot: %w", err)
-	}
-	return credentialsCASParam(credentials)
-}
-
 // credentialsCASMatchSQL 生成「库内 credentials 与 CAS 参数相等」的 SQL 谓词。
 // column 为列表达式（如 "a.credentials"），placeholder 为 $N。
 func credentialsCASMatchSQL(column, placeholder string) string {
@@ -237,19 +227,6 @@ func credentialsCASMatchSQL(column, placeholder string) string {
 			THEN (` + placeholder + `::jsonb -> 'sealed')
 			ELSE (` + placeholder + `::jsonb -> 'plain')
 		END)`
-}
-
-// credentialsCASWriteSQL 生成写路径的 SET 表达式：按行现有状态保持封存与否，
-// 并把密文列刷新为同一次快照（placeholder 为空时保留原密文）。
-func credentialsCASWriteSQL(column, placeholder, cipherPlaceholder string) string {
-	expr := `credentials = (CASE WHEN ` + column + ` ? '` + sealedCredentialsMarker + `'
-			THEN (` + placeholder + `::jsonb -> 'sealed')
-			ELSE (` + placeholder + `::jsonb -> 'plain')
-		END)`
-	if cipherPlaceholder != "" {
-		expr += `, credentials_cipher = COALESCE(` + cipherPlaceholder + `, credentials_cipher)`
-	}
-	return expr
 }
 
 // decryptCredentialsCipher 解密 credentials_cipher；空值返回 nil。
@@ -306,21 +283,6 @@ func decodeCredentialsStored(plainJSON []byte, ciphertext string) (map[string]an
 	return plain, nil
 }
 
-// credentialsJSONEqual 近似 jsonb 等值：Go map 序列化键有序，用于替代
-// 原先 SQL 里的 `credentials IS DISTINCT FROM $1::jsonb` 判定。
-func credentialsJSONEqual(left, right map[string]any) bool {
-	leftJSON, leftErr := json.Marshal(normalizeJSONMap(left))
-	rightJSON, rightErr := json.Marshal(normalizeJSONMap(right))
-	return leftErr == nil && rightErr == nil && string(leftJSON) == string(rightJSON)
-}
-
-// jsonSubvalueEqual 比较两个 JSON 子值是否等价（替代 jsonb 子键等值比较）。
-func jsonSubvalueEqual(left, right any) bool {
-	leftJSON, leftErr := json.Marshal(left)
-	rightJSON, rightErr := json.Marshal(right)
-	return leftErr == nil && rightErr == nil && string(leftJSON) == string(rightJSON)
-}
-
 // accountCredentialsFromEntity 返回账号的权威凭据：明文优先，封存行才用密文。
 //
 // 2026-11-22 事故的直接原因就是读取「密文优先」：密文列存在但环境密钥被删除后
@@ -357,51 +319,4 @@ func accountCredentialsWriteState(ctx context.Context, client *dbent.Client, id 
 		return false, err
 	}
 	return IsSealedCredentials(sealed.Credentials), nil
-}
-
-// refreshAccountCredentialsCipher 在「只改了 credentials 明文列」的写路径之后，
-// 同事务刷新 credentials_cipher。封存行读取时密文优先：不刷新会让这次结构键
-// 修改在下一次读取时被旧密文覆盖（模型白名单自动同步、jsonb_set 类更新）。
-// 总开关关闭时本函数不会被调用（写路径只写明文）。
-func refreshAccountCredentialsCipher(ctx context.Context, exec sqlExecutor, id int64, mutate func(map[string]any)) error {
-	rows, err := exec.QueryContext(ctx, `
-		SELECT credentials, COALESCE(credentials_cipher, '')
-		FROM accounts
-		WHERE id = $1 AND deleted_at IS NULL
-		FOR UPDATE
-	`, id)
-	if err != nil {
-		return err
-	}
-	if !rows.Next() {
-		rowsErr := rows.Err()
-		_ = rows.Close()
-		if rowsErr != nil {
-			return rowsErr
-		}
-		return nil
-	}
-	var (
-		plainJSON []byte
-		cipher    string
-	)
-	scanErr := rows.Scan(&plainJSON, &cipher)
-	_ = rows.Close()
-	if scanErr != nil {
-		return scanErr
-	}
-	credentials, err := decodeCredentialsStored(plainJSON, cipher)
-	if err != nil {
-		return err
-	}
-	mutate(credentials)
-	ciphertext, err := credentialsCipherForStorage(credentials)
-	if err != nil {
-		return err
-	}
-	if ciphertext == "" {
-		return nil
-	}
-	_, err = exec.ExecContext(ctx, `UPDATE accounts SET credentials_cipher = $1 WHERE id = $2`, ciphertext, id)
-	return err
 }

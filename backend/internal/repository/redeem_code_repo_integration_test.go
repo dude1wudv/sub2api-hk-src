@@ -71,7 +71,8 @@ func (s *RedeemCodeRepoSuite) TestCreate() {
 
 	got, err := s.repo.GetByID(s.ctx, code.ID)
 	s.Require().NoError(err, "GetByID")
-	s.Require().Equal("TEST-CREATE", got.Code)
+	s.Require().Empty(got.Code)
+	s.Require().Equal(service.HashRedeemCode("TEST-CREATE"), got.CodeHash)
 	s.Require().NotNil(got.ExpiresAt)
 	s.Require().WithinDuration(expiresAt, *got.ExpiresAt, time.Second)
 }
@@ -184,22 +185,23 @@ func (s *RedeemCodeRepoSuite) TestListWithFilters_StatusExpiredByExpiresAt() {
 	expired, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", service.StatusExpired, "")
 	s.Require().NoError(err)
 	s.Require().Len(expired, 1)
-	s.Require().Equal("STAT-EXPIRED-BY-TIME", expired[0].Code)
+	s.Require().Equal(service.HashRedeemCode("STAT-EXPIRED-BY-TIME"), expired[0].CodeHash)
 
 	unused, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", service.StatusUnused, "")
 	s.Require().NoError(err)
 	s.Require().Len(unused, 1)
-	s.Require().Equal("STAT-UNUSED-FUTURE", unused[0].Code)
+	s.Require().Equal(service.HashRedeemCode("STAT-UNUSED-FUTURE"), unused[0].CodeHash)
 }
 
 func (s *RedeemCodeRepoSuite) TestListWithFilters_Search() {
 	s.Require().NoError(s.repo.Create(s.ctx, &service.RedeemCode{Code: "ALPHA-CODE", Type: service.RedeemTypeBalance, Value: 0, Status: service.StatusUnused}))
 	s.Require().NoError(s.repo.Create(s.ctx, &service.RedeemCode{Code: "BETA-CODE", Type: service.RedeemTypeBalance, Value: 0, Status: service.StatusUnused}))
 
-	codes, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", "", "alpha")
+	codes, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", "", "ALPHA-CODE")
 	s.Require().NoError(err)
 	s.Require().Len(codes, 1)
-	s.Require().Contains(codes[0].Code, "ALPHA")
+	s.Require().Empty(codes[0].Code)
+	s.Require().Equal(service.HashRedeemCode("ALPHA-CODE"), codes[0].CodeHash)
 }
 
 func (s *RedeemCodeRepoSuite) TestListWithFilters_GroupPreload() {
@@ -285,7 +287,8 @@ func (s *RedeemCodeRepoSuite) TestBatchUpdate_PartialFieldsAndClear() {
 
 	gotA, err := s.repo.GetByID(s.ctx, codeA.ID)
 	s.Require().NoError(err)
-	s.Require().Equal("BATCH-UP-A", gotA.Code)
+	s.Require().Empty(gotA.Code)
+	s.Require().Equal(service.HashRedeemCode("BATCH-UP-A"), gotA.CodeHash)
 	s.Require().Equal(service.RedeemTypeBalance, gotA.Type)
 	s.Require().Equal(float64(10), gotA.Value)
 	s.Require().Equal(service.StatusDisabled, gotA.Status)
@@ -498,7 +501,7 @@ func (s *RedeemCodeRepoSuite) TestCreateBatch_Filters_Use_Idempotency_ListByUser
 	}
 	s.Require().NoError(s.repo.CreateBatch(s.ctx, codes), "CreateBatch")
 
-	list, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.RedeemTypeSubscription, service.StatusUnused, "code")
+	list, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.RedeemTypeSubscription, service.StatusUnused, "CODEB")
 	s.Require().NoError(err, "ListWithFilters")
 	s.Require().Equal(int64(1), page.Total)
 	s.Require().Len(list, 1)
@@ -529,5 +532,5 @@ func (s *RedeemCodeRepoSuite) TestCreateBatch_Filters_Use_Idempotency_ListByUser
 	used, err := s.repo.ListByUser(s.ctx, user.ID, 10)
 	s.Require().NoError(err, "ListByUser")
 	s.Require().Len(used, 2, "expected 2 used codes")
-	s.Require().Equal("CODEA", used[0].Code, "expected newest used code first")
+	s.Require().Equal(codeA.ID, used[0].ID, "expected newest used code first")
 }

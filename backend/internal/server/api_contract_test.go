@@ -228,6 +228,8 @@ func TestAPIContracts(t *testing.T) {
 					"id": 100,
 					"user_id": 1,
 					"key": "sk_custom_1234567890",
+					"key_prefix": "sk_custo",
+					"has_sealed_secret": false,
 					"name": "Key One",
 					"group_id": null,
 					"routing_group_ids": [],
@@ -288,7 +290,9 @@ func TestAPIContracts(t *testing.T) {
 						{
 							"id": 100,
 							"user_id": 1,
-							"key": "sk_custom_1234567890",
+							"key": "sk_custo...****",
+							"key_prefix": "sk_custo",
+							"has_sealed_secret": false,
 							"name": "Key One",
 							"group_id": null,
 							"routing_group_ids": [],
@@ -506,7 +510,8 @@ func TestAPIContracts(t *testing.T) {
 				"data": [
 					{
 						"id": 900,
-						"code": "CODE-123",
+						"code": "CODE****",
+						"code_prefix": "CODE-123",
 						"type": "balance",
 						"value": 1.25,
 						"status": "used",

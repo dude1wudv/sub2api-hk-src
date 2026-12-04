@@ -102,7 +102,7 @@ func (s *RedeemCacheSuite) TestAcquireAndReleaseRedeemLock() {
 }
 
 func (s *RedeemCacheSuite) TestAcquireRedeemLock_TTL() {
-	lockKey := redeemLockKeyPrefix + "CODE2"
+	lockKey := redeemLockKey("CODE2")
 	lockTTL := 15 * time.Second
 
 	ok, err := s.cache.AcquireRedeemLock(s.ctx, "CODE2", lockTTL)
