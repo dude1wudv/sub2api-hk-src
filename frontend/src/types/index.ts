@@ -2046,6 +2046,7 @@ export interface UsageCleanupTask {
 export interface RedeemCode {
   id: number
   code: string
+  code_prefix?: string
   type: RedeemCodeType
   value: number
   status: 'active' | 'used' | 'expired' | 'unused' | 'disabled'

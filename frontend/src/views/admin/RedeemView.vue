@@ -95,29 +95,7 @@
           </template>
 
           <template #cell-code="{ value }">
-            <div class="flex items-center space-x-2">
-              <code class="font-mono text-sm text-gray-900 dark:text-gray-100">{{ value }}</code>
-              <button
-                @click="copyToClipboard(value)"
-                :class="[
-                  'flex items-center transition-colors',
-                  copiedCode === value
-                    ? 'text-green-500'
-                    : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-                ]"
-                :title="copiedCode === value ? t('admin.redeem.copied') : t('keys.copyToClipboard')"
-              >
-                <Icon v-if="copiedCode !== value" name="copy" size="sm" :stroke-width="2" />
-                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </button>
-            </div>
+            <code class="font-mono text-sm text-gray-600 dark:text-gray-300">{{ value }}</code>
           </template>
 
           <template #cell-type="{ value }">
@@ -505,9 +483,19 @@
     </BaseDialog>
 
     <!-- Generated Codes Result Dialog -->
-    <BaseDialog :show="showResultDialog" :title="t('admin.redeem.generatedSuccessfully')" width="wide" @close="closeResultDialog">
+    <BaseDialog
+      :show="showResultDialog"
+      :title="t('admin.redeem.generatedSuccessfully')"
+      width="wide"
+      :close-on-click-outside="canCloseResult"
+      :close-on-escape="canCloseResult"
+      @close="closeResultDialog"
+    >
           <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">
             {{ t('admin.redeem.codesCreated', { count: generatedCodes.length }) }}
+          </p>
+          <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+            {{ t('admin.redeem.plaintextOnceOnly') }}
           </p>
           <!-- Content -->
           <div>
@@ -524,6 +512,7 @@
           <div class="flex flex-wrap justify-end gap-2">
             <button
               @click="copyGeneratedCodes"
+              :disabled="copiedAll || !canCloseResult"
               :class="[
                 'btn flex items-center gap-2 transition-all',
                 copiedAll ? 'btn-success' : 'btn-secondary'
@@ -540,9 +529,13 @@
               </svg>
               {{ copiedAll ? t('admin.redeem.copied') : t('admin.redeem.copyAll') }}
             </button>
-            <button @click="downloadGeneratedCodes" class="btn btn-primary flex items-center gap-2">
-              <Icon name="download" size="sm" :stroke-width="2" />
-              {{ t('admin.redeem.download') }}
+            <button
+              type="button"
+              :disabled="!canCloseResult"
+              @click="closeResultDialog"
+              class="btn btn-secondary"
+            >
+              {{ t('common.close') }}
             </button>
           </div>
           </template>
@@ -641,33 +634,40 @@ const textareaHeight = computed(() => {
 })
 
 const copiedAll = ref(false)
+const RESULT_DIALOG_MIN_VISIBLE_MS = 1000
+const canCloseResult = ref(false)
+let resultUnlockTimer: ReturnType<typeof setTimeout> | null = null
+
+const openResultDialog = (result: RedeemCode[]) => {
+  generatedCodes.value = result
+  copiedAll.value = false
+  canCloseResult.value = false
+  showResultDialog.value = true
+  if (resultUnlockTimer) clearTimeout(resultUnlockTimer)
+  resultUnlockTimer = setTimeout(() => {
+    canCloseResult.value = true
+    resultUnlockTimer = null
+  }, RESULT_DIALOG_MIN_VISIBLE_MS)
+}
 
 const closeResultDialog = () => {
+  if (!canCloseResult.value) return
   showResultDialog.value = false
   generatedCodes.value = []
   copiedAll.value = false
-}
-
-const copyGeneratedCodes = async () => {
-  const success = await clipboardCopy(generatedCodesText.value, t('admin.redeem.copied'))
-  if (success) {
-    copiedAll.value = true
-    setTimeout(() => {
-      copiedAll.value = false
-    }, 2000)
+  canCloseResult.value = false
+  if (resultUnlockTimer) {
+    clearTimeout(resultUnlockTimer)
+    resultUnlockTimer = null
   }
 }
 
-const downloadGeneratedCodes = () => {
-  const blob = new Blob([generatedCodesText.value], { type: 'text/plain' })
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `redeem-codes-${new Date().toISOString().split('T')[0]}.txt`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  window.URL.revokeObjectURL(url)
+const copyGeneratedCodes = async () => {
+  if (copiedAll.value || !canCloseResult.value) return
+  const success = await clipboardCopy(generatedCodesText.value, t('admin.redeem.copied'))
+  if (success) {
+    copiedAll.value = true
+  }
 }
 
 const columns = computed<Column[]>(() => [
@@ -741,7 +741,6 @@ const showDeleteDialog = ref(false)
 const showDeleteUnusedDialog = ref(false)
 const showBatchUpdateDialog = ref(false)
 const deletingCode = ref<RedeemCode | null>(null)
-const copiedCode = ref<string | null>(null)
 
 const {
   selectedSet: selectedCodeIds,
@@ -992,8 +991,7 @@ const handleGenerateCodes = async () => {
       expiresInDays
     )
     showGenerateDialog.value = false
-    generatedCodes.value = result
-    showResultDialog.value = true
+    openResultDialog(result)
     // 重置表单
     generateForm.group_id = null
     generateForm.validity_days = 30
@@ -1005,16 +1003,6 @@ const handleGenerateCodes = async () => {
     console.error('Error generating codes:', error)
   } finally {
     generating.value = false
-  }
-}
-
-const copyToClipboard = async (text: string) => {
-  const success = await clipboardCopy(text, t('admin.redeem.copied'))
-  if (success) {
-    copiedCode.value = text
-    setTimeout(() => {
-      copiedCode.value = null
-    }, 2000)
   }
 }
 
@@ -1135,6 +1123,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearTimeout(searchTimeout)
+  if (resultUnlockTimer) clearTimeout(resultUnlockTimer)
   abortController?.abort()
 })
 </script>

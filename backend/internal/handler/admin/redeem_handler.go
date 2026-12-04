@@ -142,6 +142,7 @@ func (h *RedeemHandler) Generate(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "no-store")
 	executeAdminIdempotentJSON(c, "admin.redeem_codes.generate", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		codes, execErr := h.adminService.GenerateRedeemCodes(ctx, &service.GenerateRedeemCodesInput{
 			Count:        req.Count,
@@ -155,9 +156,9 @@ func (h *RedeemHandler) Generate(c *gin.Context) {
 			return nil, execErr
 		}
 
-		out := make([]dto.AdminRedeemCode, 0, len(codes))
+		out := make([]dto.GeneratedRedeemCode, 0, len(codes))
 		for i := range codes {
-			out = append(out, *dto.RedeemCodeFromServiceAdmin(&codes[i]))
+			out = append(out, *dto.GeneratedRedeemCodeFromService(&codes[i]))
 		}
 		return out, nil
 	})
@@ -203,7 +204,7 @@ func (h *RedeemHandler) CreateAndRedeem(c *gin.Context) {
 	executeAdminIdempotentJSON(c, "admin.redeem_codes.create_and_redeem", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		existing, err := h.redeemService.GetByCode(ctx, req.Code)
 		if err == nil {
-			return h.resolveCreateAndRedeemExisting(ctx, existing, req.UserID)
+			return h.resolveCreateAndRedeemExisting(ctx, existing, req.Code, req.UserID)
 		}
 		if !errors.Is(err, service.ErrRedeemCodeNotFound) {
 			return nil, err
@@ -223,7 +224,7 @@ func (h *RedeemHandler) CreateAndRedeem(c *gin.Context) {
 			// Unique code race: if code now exists, use idempotent semantics by used_by.
 			existingAfterCreateErr, getErr := h.redeemService.GetByCode(ctx, req.Code)
 			if getErr == nil {
-				return h.resolveCreateAndRedeemExisting(ctx, existingAfterCreateErr, req.UserID)
+				return h.resolveCreateAndRedeemExisting(ctx, existingAfterCreateErr, req.Code, req.UserID)
 			}
 			return nil, createErr
 		}
@@ -236,7 +237,7 @@ func (h *RedeemHandler) CreateAndRedeem(c *gin.Context) {
 	})
 }
 
-func (h *RedeemHandler) resolveCreateAndRedeemExisting(ctx context.Context, existing *service.RedeemCode, userID int64) (any, error) {
+func (h *RedeemHandler) resolveCreateAndRedeemExisting(ctx context.Context, existing *service.RedeemCode, plainCode string, userID int64) (any, error) {
 	if existing == nil {
 		return nil, infraerrors.Conflict("REDEEM_CODE_CONFLICT", "redeem code conflict")
 	}
@@ -246,14 +247,14 @@ func (h *RedeemHandler) resolveCreateAndRedeemExisting(ctx context.Context, exis
 		return nil, service.ErrRedeemCodeExpired
 	}
 	if existing.CanUse() {
-		redeemed, err := h.redeemService.RedeemForAdminFulfillment(ctx, userID, existing.Code)
+		redeemed, err := h.redeemService.RedeemForAdminFulfillment(ctx, userID, plainCode)
 		if err == nil {
 			return gin.H{"redeem_code": dto.RedeemCodeFromServiceAdmin(redeemed)}, nil
 		}
 		if !errors.Is(err, service.ErrRedeemCodeUsed) {
 			return nil, err
 		}
-		latest, getErr := h.redeemService.GetByCode(ctx, existing.Code)
+		latest, getErr := h.redeemService.GetByCode(ctx, plainCode)
 		if getErr == nil {
 			existing = latest
 		}
@@ -411,8 +412,10 @@ func (h *RedeemHandler) Export(c *gin.Context) {
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)
 
-	// Write header
-	if err := writer.Write([]string{"id", "code", "type", "value", "status", "used_by", "used_by_email", "used_at", "expires_at", "created_at"}); err != nil {
+	c.Header("Cache-Control", "no-store")
+
+	// Write header (code_mask + code_prefix only; never export plaintext credentials)
+	if err := writer.Write([]string{"id", "code_mask", "code_prefix", "type", "value", "status", "used_by", "used_by_email", "used_at", "expires_at", "created_at"}); err != nil {
 		response.InternalError(c, "Failed to export redeem codes: "+err.Error())
 		return
 	}
@@ -435,9 +438,14 @@ func (h *RedeemHandler) Export(c *gin.Context) {
 		if code.ExpiresAt != nil {
 			expiresAt = code.ExpiresAt.Format("2006-01-02 15:04:05")
 		}
+		codePrefix := ""
+		if !code.SyntheticCode {
+			codePrefix = code.DisplayPrefix()
+		}
 		if err := writer.Write([]string{
 			fmt.Sprintf("%d", code.ID),
-			code.Code,
+			code.DisplayCode(),
+			codePrefix,
 			code.Type,
 			fmt.Sprintf("%.2f", code.Value),
 			code.Status,
