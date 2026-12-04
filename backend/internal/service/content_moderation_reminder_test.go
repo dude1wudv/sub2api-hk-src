@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -194,7 +193,13 @@ func TestContentModerationCheck_ReminderPolicyPreserved(t *testing.T) {
 			}
 			switch name {
 			case "observe":
-				require.Eventually(t, func() bool { return calls.Load() == 1 }, time.Second, time.Millisecond*10)
+				require.True(t, decision.Flagged)
+				require.False(t, decision.Blocked)
+				require.Equal(t, ContentModerationActionAllow, decision.Action)
+				require.Zero(t, calls.Load())
+				logs := requireContentModerationLogCount(t, repo, 1)
+				require.Equal(t, "今晚打老虎", logs[0].MatchedKeyword)
+				require.Equal(t, ContentModerationModeObserve, logs[0].Mode)
 			case "combined_miss":
 				require.Equal(t, int32(1), calls.Load())
 			default:

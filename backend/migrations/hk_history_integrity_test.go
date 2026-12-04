@@ -42,7 +42,7 @@ func TestMigrationCatalogPreservesHKHistoryAndAppendsTeams(t *testing.T) {
 	names, err := fs.Glob(FS, "*.sql")
 	require.NoError(t, err)
 	sort.Strings(names)
-	require.Len(t, names, 379)
+	require.Len(t, names, 380)
 	require.Contains(t, names, "252_channel_pricing_ultrafast_multiplier.sql")
 	require.Equal(t, []string{
 		"355_api_key_downstream_portal.sql",
@@ -65,7 +65,8 @@ func TestMigrationCatalogPreservesHKHistoryAndAppendsTeams(t *testing.T) {
 		"372_batch_image_jobs_team_id.sql",
 		"373_batch_image_jobs_team_id_index_notx.sql",
 		"374_team_live_balance_outbox.sql",
-	}, names[len(names)-20:])
+		"375_security_penalties.sql",
+	}, names[len(names)-21:])
 	require.Contains(t, names, "251_group_force_openai_ultrafast.sql")
 	require.Contains(t, names, "251_group_usage_rollup_nonblocking_build.sql")
 }

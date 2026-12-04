@@ -4,13 +4,14 @@ import { adminNavigation, visibleAdminNavigation } from '../adminNavigation'
 describe('admin navigation preservation', () => {
   it('preserves built-in routes and adds cache tests, traffic, and charity pool without duplicates', () => {
     const paths = adminNavigation.flatMap(group => group.items.map(item => item.path))
-    expect(paths).toHaveLength(27)
+    expect(paths).toHaveLength(28)
     expect(paths).toContain('/admin/charity')
     expect(paths).toContain('/admin/group-cache-tests')
     expect(paths).toContain('/admin/traffic')
     expect(new Set(paths).size).toBe(paths.length)
     expect(paths).toContain('/admin/orders')
     expect(paths).toContain('/admin/prompt-audit')
+    expect(paths).toContain('/admin/security-penalties')
   })
   it('retains the existing simple-mode exclusions', () => {
     const paths = visibleAdminNavigation(true, () => true).flatMap(group => group.items.map(item => item.path))
@@ -25,6 +26,7 @@ describe('admin navigation preservation', () => {
     const paths = visibleAdminNavigation(false, flag => !['riskControl', 'adminPayment', 'ops'].includes(flag)).flatMap(g => g.items.map(i => i.path))
     expect(paths.some(path => path.startsWith('/admin/orders'))).toBe(false)
     expect(paths).not.toContain('/admin/prompt-audit')
+    expect(paths).not.toContain('/admin/security-penalties')
     expect(paths).not.toContain('/admin/risk-control')
     expect(paths).not.toContain('/admin/ops')
     expect(paths).toContain('/admin/usage')

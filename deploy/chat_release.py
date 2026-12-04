@@ -61,6 +61,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '372_batch_image_jobs_team_id.sql': '93363d972176ff937d60605aa6fabac0ab46da9639660489f53e0fa03897f830',
     '373_batch_image_jobs_team_id_index_notx.sql': '6b69dbc7f446846cbe51af0d4d71b9617d0764d94130137b83cc2ae575f0fc2d',
     '374_team_live_balance_outbox.sql': '7cf175c7e4a70f0fb482a61b7979df89ad5773f7385249a4912a07cca91267e1',
+    '375_security_penalties.sql': 'c4ea41cdd348ae6ee27266632038548708d0626c0e2e3faabbeff9069688daa1',
 }
 
 

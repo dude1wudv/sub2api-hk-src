@@ -42,6 +42,8 @@ const workspacePaths = new Set([
   '/admin/settings',
   '/admin/risk-control',
   '/admin/prompt-audit',
+  '/admin/security-penalties',
+  '/security-records',
   '/admin/usage',
   '/admin/affiliates/invites',
   '/admin/affiliates/rebates',
