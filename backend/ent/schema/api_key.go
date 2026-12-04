@@ -37,8 +37,23 @@ func (APIKey) Fields() []ent.Field {
 		field.Int64("team_id").Optional().Nillable(),
 		field.String("key").
 			MaxLen(128).
-			NotEmpty().
-			Unique(),
+			Optional().
+			Unique().
+			Comment("Legacy plaintext credential; NULL for hash-only rows"),
+		field.String("key_hash").
+			MaxLen(64).
+			Optional().
+			Unique().
+			Comment("Lowercase hex SHA-256 of the API key; the only stored credential for regular user keys"),
+		field.String("key_prefix").
+			MaxLen(16).
+			Optional().
+			Comment("Display prefix (first 8 characters) of the API key"),
+		field.String("key_cipher").
+			Optional().
+			Nillable().
+			SchemaType(map[string]string{dialect.Postgres: "text"}).
+			Comment("HK dual-track compatibility: enc:v2: ciphertext for internally managed keys (chat/charity) only"),
 		field.String("name").
 			MaxLen(100).
 			NotEmpty(),

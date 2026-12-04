@@ -3,12 +3,14 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/atrest"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -45,8 +47,15 @@ func (r *proxyRepository) Create(ctx context.Context, proxyIn *service.Proxy) er
 	if proxyIn.Username != "" {
 		builder.SetUsername(proxyIn.Username)
 	}
-	if proxyIn.Password != "" {
-		builder.SetPassword(proxyIn.Password)
+	passwordPlain, passwordCipher, err := proxyPasswordForStorage(proxyIn.Password, true)
+	if err != nil {
+		return err
+	}
+	if passwordPlain != "" {
+		builder.SetPassword(passwordPlain)
+	}
+	if passwordCipher != "" {
+		builder.SetPasswordCipher(passwordCipher)
 	}
 	if proxyIn.ExpiresAt != nil {
 		builder.SetExpiresAt(*proxyIn.ExpiresAt)
@@ -70,7 +79,7 @@ func (r *proxyRepository) GetByID(ctx context.Context, id int64) (*service.Proxy
 		}
 		return nil, err
 	}
-	return proxyEntityToService(m), nil
+	return proxyEntityToService(m)
 }
 
 func (r *proxyRepository) ListByIDs(ctx context.Context, ids []int64) ([]service.Proxy, error) {
@@ -87,7 +96,11 @@ func (r *proxyRepository) ListByIDs(ctx context.Context, ids []int64) ([]service
 
 	out := make([]service.Proxy, 0, len(proxies))
 	for i := range proxies {
-		out = append(out, *proxyEntityToService(proxies[i]))
+		converted, convErr := proxyEntityToService(proxies[i])
+		if convErr != nil {
+			return nil, convErr
+		}
+		out = append(out, *converted)
 	}
 	return out, nil
 }
@@ -143,8 +156,28 @@ func proxyProbeIdentityFromService(proxyIn *service.Proxy) proxyProbeIdentity {
 	}
 }
 
+func proxyPasswordForStorage(password string, sealNew bool) (plain, cipher string, err error) {
+	if password == "" {
+		return "", "", nil
+	}
+	if strings.HasPrefix(password, "enc:") {
+		return password, "", nil
+	}
+	if !atrest.Enabled() {
+		return password, "", nil
+	}
+	ciphertext, err := atrest.EncryptString(password)
+	if err != nil {
+		return "", "", fmt.Errorf("encrypt proxy password: %w", err)
+	}
+	if sealNew {
+		return "", ciphertext, nil
+	}
+	return password, ciphertext, nil
+}
+
 func updateProxyAndInvalidateProbeSnapshots(ctx context.Context, client *dbent.Client, proxyIn *service.Proxy) (*dbent.Proxy, error) {
-	currentIdentity, err := lockProxyProbeIdentity(ctx, client, proxyIn.ID)
+	currentIdentity, sealedPassword, err := lockProxyProbeIdentity(ctx, client, proxyIn.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -162,9 +195,24 @@ func updateProxyAndInvalidateProbeSnapshots(ctx context.Context, client *dbent.C
 		builder.ClearUsername()
 	}
 	if proxyIn.Password != "" {
-		builder.SetPassword(proxyIn.Password)
+		if strings.HasPrefix(proxyIn.Password, "enc:") {
+			builder.SetPassword(proxyIn.Password).ClearPasswordCipher()
+		} else if atrest.Enabled() {
+			ciphertext, encErr := atrest.EncryptString(proxyIn.Password)
+			if encErr != nil {
+				return nil, fmt.Errorf("encrypt proxy password: %w", encErr)
+			}
+			builder.SetPasswordCipher(ciphertext)
+			if sealedPassword {
+				builder.ClearPassword()
+			} else {
+				builder.SetPassword(proxyIn.Password)
+			}
+		} else {
+			builder.SetPassword(proxyIn.Password).ClearPasswordCipher()
+		}
 	} else {
-		builder.ClearPassword()
+		builder.ClearPassword().ClearPasswordCipher()
 	}
 	if proxyIn.ExpiresAt != nil {
 		builder.SetExpiresAt(*proxyIn.ExpiresAt)
@@ -197,28 +245,39 @@ func updateProxyAndInvalidateProbeSnapshots(ctx context.Context, client *dbent.C
 	return updated, nil
 }
 
-func lockProxyProbeIdentity(ctx context.Context, client *dbent.Client, proxyID int64) (proxyProbeIdentity, error) {
+func lockProxyProbeIdentity(ctx context.Context, client *dbent.Client, proxyID int64) (proxyProbeIdentity, bool, error) {
 	rows, err := client.QueryContext(ctx, `
-		SELECT protocol, host, port, COALESCE(username, ''), COALESCE(password, ''), status
+		SELECT protocol, host, port, COALESCE(username, ''), COALESCE(password, ''), COALESCE(password_cipher, ''), status
 		FROM proxies
 		WHERE id = $1 AND deleted_at IS NULL
 		FOR NO KEY UPDATE
 	`, proxyID)
 	if err != nil {
-		return proxyProbeIdentity{}, err
+		return proxyProbeIdentity{}, false, err
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return proxyProbeIdentity{}, err
+			return proxyProbeIdentity{}, false, err
 		}
-		return proxyProbeIdentity{}, service.ErrProxyNotFound
+		return proxyProbeIdentity{}, false, service.ErrProxyNotFound
 	}
-	var identity proxyProbeIdentity
-	if err := rows.Scan(&identity.protocol, &identity.host, &identity.port, &identity.username, &identity.password, &identity.status); err != nil {
-		return proxyProbeIdentity{}, err
+	var (
+		identity   proxyProbeIdentity
+		ciphertext string
+	)
+	if err := rows.Scan(&identity.protocol, &identity.host, &identity.port, &identity.username, &identity.password, &ciphertext, &identity.status); err != nil {
+		return proxyProbeIdentity{}, false, err
 	}
-	return identity, rows.Err()
+	sealed := strings.TrimSpace(identity.password) == "" && strings.TrimSpace(ciphertext) != ""
+	if sealed {
+		plain, decErr := atrest.DecryptString(ciphertext)
+		if decErr != nil {
+			return proxyProbeIdentity{}, true, fmt.Errorf("proxy %d password cannot be decrypted: %w", proxyID, decErr)
+		}
+		identity.password = plain
+	}
+	return identity, sealed, rows.Err()
 }
 
 func invalidateProxyProbeSnapshots(ctx context.Context, exec sqlExecutor, proxyID int64) ([]int64, error) {
@@ -319,7 +378,13 @@ func (r *proxyRepository) ListWithFilters(ctx context.Context, params pagination
 
 	outProxies := make([]service.Proxy, 0, len(proxies))
 	for i := range proxies {
-		outProxies = append(outProxies, *proxyEntityToService(proxies[i]))
+		converted, convErr := proxyEntityToService(proxies[i])
+		if convErr != nil {
+			return nil, nil, convErr
+		}
+		if converted != nil {
+			outProxies = append(outProxies, *converted)
+		}
 	}
 
 	return outProxies, paginationResultFromTotal(int64(total), params), nil
@@ -397,7 +462,10 @@ func (r *proxyRepository) buildProxyWithAccountCountResult(ctx context.Context, 
 
 	result := make([]service.ProxyWithAccountCount, 0, len(proxies))
 	for i := range proxies {
-		proxyOut := proxyEntityToService(proxies[i])
+		proxyOut, convErr := proxyEntityToService(proxies[i])
+		if convErr != nil {
+			return nil, nil, convErr
+		}
 		if proxyOut == nil {
 			continue
 		}
@@ -449,13 +517,38 @@ func (r *proxyRepository) ListActive(ctx context.Context) ([]service.Proxy, erro
 	}
 	outProxies := make([]service.Proxy, 0, len(proxies))
 	for i := range proxies {
-		outProxies = append(outProxies, *proxyEntityToService(proxies[i]))
+		converted, convErr := proxyEntityToService(proxies[i])
+		if convErr != nil {
+			return nil, convErr
+		}
+		if converted != nil {
+			outProxies = append(outProxies, *converted)
+		}
 	}
 	return outProxies, nil
 }
 
 // ExistsByHostPortAuth checks if a proxy with the same host, port, username, and password exists
 func (r *proxyRepository) ExistsByHostPortAuth(ctx context.Context, host string, port int, username, password string) (bool, error) {
+	if atrest.KeyConfigured() {
+		candidates, err := r.client.Proxy.Query().
+			Where(proxy.HostEQ(host), proxy.PortEQ(port)).
+			All(ctx)
+		if err != nil {
+			return false, err
+		}
+		for _, candidate := range candidates {
+			item, convErr := proxyEntityToService(candidate)
+			if convErr != nil {
+				return false, convErr
+			}
+			if item != nil && item.Username == username && item.Password == password {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+
 	q := r.client.Proxy.Query().
 		Where(proxy.HostEQ(host), proxy.PortEQ(port))
 
@@ -571,7 +664,10 @@ func (r *proxyRepository) ListActiveWithAccountCount(ctx context.Context) ([]ser
 	// Build result with account counts
 	result := make([]service.ProxyWithAccountCount, 0, len(proxies))
 	for i := range proxies {
-		proxyOut := proxyEntityToService(proxies[i])
+		proxyOut, convErr := proxyEntityToService(proxies[i])
+		if convErr != nil {
+			return nil, convErr
+		}
 		if proxyOut == nil {
 			continue
 		}
@@ -584,9 +680,13 @@ func (r *proxyRepository) ListActiveWithAccountCount(ctx context.Context) ([]ser
 	return result, nil
 }
 
-func proxyEntityToService(m *dbent.Proxy) *service.Proxy {
+func proxyEntityToService(m *dbent.Proxy) (*service.Proxy, error) {
 	if m == nil {
-		return nil
+		return nil, nil
+	}
+	password, err := proxyPasswordFromEntity(m)
+	if err != nil {
+		return nil, err
 	}
 	out := &service.Proxy{
 		ID:             m.ID,
@@ -594,6 +694,7 @@ func proxyEntityToService(m *dbent.Proxy) *service.Proxy {
 		Protocol:       m.Protocol,
 		Host:           m.Host,
 		Port:           m.Port,
+		Password:       password,
 		Status:         m.Status,
 		CreatedAt:      m.CreatedAt,
 		UpdatedAt:      m.UpdatedAt,
@@ -605,10 +706,24 @@ func proxyEntityToService(m *dbent.Proxy) *service.Proxy {
 	if m.Username != nil {
 		out.Username = *m.Username
 	}
-	if m.Password != nil {
-		out.Password = *m.Password
+	return out, nil
+}
+
+func proxyPasswordFromEntity(m *dbent.Proxy) (string, error) {
+	if m == nil {
+		return "", nil
 	}
-	return out
+	if m.Password != nil && strings.TrimSpace(*m.Password) != "" {
+		return *m.Password, nil
+	}
+	if m.PasswordCipher != nil && strings.TrimSpace(*m.PasswordCipher) != "" {
+		plain, err := atrest.DecryptString(*m.PasswordCipher)
+		if err != nil {
+			return "", fmt.Errorf("proxy %d password cannot be decrypted: %w", m.ID, err)
+		}
+		return plain, nil
+	}
+	return "", nil
 }
 
 func applyProxyEntityToService(dst *service.Proxy, src *dbent.Proxy) {
@@ -628,7 +743,13 @@ func (r *proxyRepository) ListAllForFallback(ctx context.Context) ([]service.Pro
 	}
 	out := make([]service.Proxy, 0, len(proxies))
 	for i := range proxies {
-		out = append(out, *proxyEntityToService(proxies[i]))
+		converted, convErr := proxyEntityToService(proxies[i])
+		if convErr != nil {
+			return nil, convErr
+		}
+		if converted != nil {
+			out = append(out, *converted)
+		}
 	}
 	return out, nil
 }

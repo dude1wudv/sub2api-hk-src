@@ -30,8 +30,14 @@ type APIKey struct {
 	UserID int64 `json:"user_id,omitempty"`
 	// TeamID holds the value of the "team_id" field.
 	TeamID *int64 `json:"team_id,omitempty"`
-	// Key holds the value of the "key" field.
+	// Legacy plaintext credential; NULL for hash-only rows
 	Key string `json:"key,omitempty"`
+	// Lowercase hex SHA-256 of the API key; the only stored credential for regular user keys
+	KeyHash string `json:"key_hash,omitempty"`
+	// Display prefix (first 8 characters) of the API key
+	KeyPrefix string `json:"key_prefix,omitempty"`
+	// HK dual-track compatibility: enc:v2: ciphertext for internally managed keys (chat/charity) only
+	KeyCipher *string `json:"key_cipher,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
 	// GroupID holds the value of the "group_id" field.
@@ -186,7 +192,7 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case apikey.FieldID, apikey.FieldUserID, apikey.FieldTeamID, apikey.FieldGroupID, apikey.FieldConcurrencyLimit, apikey.FieldDownstreamCredentialVersion:
 			values[i] = new(sql.NullInt64)
-		case apikey.FieldKey, apikey.FieldName, apikey.FieldAnthropicCacheTTLMode, apikey.FieldStatus, apikey.FieldDownstreamSlug, apikey.FieldDownstreamTitle, apikey.FieldDownstreamUsername, apikey.FieldDownstreamPasswordHash:
+		case apikey.FieldKey, apikey.FieldKeyHash, apikey.FieldKeyPrefix, apikey.FieldKeyCipher, apikey.FieldName, apikey.FieldAnthropicCacheTTLMode, apikey.FieldStatus, apikey.FieldDownstreamSlug, apikey.FieldDownstreamTitle, apikey.FieldDownstreamUsername, apikey.FieldDownstreamPasswordHash:
 			values[i] = new(sql.NullString)
 		case apikey.FieldCreatedAt, apikey.FieldUpdatedAt, apikey.FieldDeletedAt, apikey.FieldLastUsedAt, apikey.FieldExpiresAt, apikey.FieldWindow5hStart, apikey.FieldWindow1dStart, apikey.FieldWindow7dStart, apikey.FieldDownstreamSince:
 			values[i] = new(sql.NullTime)
@@ -248,6 +254,25 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field key", values[i])
 			} else if value.Valid {
 				_m.Key = value.String
+			}
+		case apikey.FieldKeyHash:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field key_hash", values[i])
+			} else if value.Valid {
+				_m.KeyHash = value.String
+			}
+		case apikey.FieldKeyPrefix:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field key_prefix", values[i])
+			} else if value.Valid {
+				_m.KeyPrefix = value.String
+			}
+		case apikey.FieldKeyCipher:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field key_cipher", values[i])
+			} else if value.Valid {
+				_m.KeyCipher = new(string)
+				*_m.KeyCipher = value.String
 			}
 		case apikey.FieldName:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -524,6 +549,17 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("key=")
 	builder.WriteString(_m.Key)
+	builder.WriteString(", ")
+	builder.WriteString("key_hash=")
+	builder.WriteString(_m.KeyHash)
+	builder.WriteString(", ")
+	builder.WriteString("key_prefix=")
+	builder.WriteString(_m.KeyPrefix)
+	builder.WriteString(", ")
+	if v := _m.KeyCipher; v != nil {
+		builder.WriteString("key_cipher=")
+		builder.WriteString(*v)
+	}
 	builder.WriteString(", ")
 	builder.WriteString("name=")
 	builder.WriteString(_m.Name)
