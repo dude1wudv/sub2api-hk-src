@@ -2,17 +2,9 @@ package service
 
 import "context"
 
-// InvalidateAuthCacheByKey 清除指定 API Key 的认证缓存（按明文计算哈希；若入参本身已是 64 位 hex 哈希则直接失效）
+// InvalidateAuthCacheByKey accepts legacy plaintext and stored hashes.
 func (s *APIKeyService) InvalidateAuthCacheByKey(ctx context.Context, key string) {
-	if key == "" {
-		return
-	}
-	if IsAPIKeyHash(key) {
-		s.deleteAuthCache(ctx, key)
-		return
-	}
-	cacheKey := s.authCacheKey(key)
-	s.deleteAuthCache(ctx, cacheKey)
+	s.InvalidateAuthCacheByCredential(ctx, key)
 }
 
 // InvalidateAuthCacheByHash 按落库的 key_hash（sha256 hex）直接清除认证缓存。
@@ -30,8 +22,8 @@ func (s *APIKeyService) InvalidateAuthCacheByCredential(ctx context.Context, cre
 	}
 	if IsAPIKeyHash(credential) {
 		s.deleteAuthCache(ctx, credential)
-		return
 	}
+	// A custom plaintext key can also be a 64-character hex string.
 	s.deleteAuthCache(ctx, s.authCacheKey(credential))
 }
 

@@ -144,7 +144,7 @@
           <Icon name="copy" size="xs" aria-hidden="true" />
           <span>{{ text('复制链接', 'Portal URL') }}</span>
         </button>
-        <button v-if="!hideCcs" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
+        <button v-if="!hideCcs && hasPlaintextKey(apiKey)" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
           <Icon name="upload" size="xs" aria-hidden="true" />
           <span>{{ text('导入到 CCS', 'Import to CCS') }}</span>
         </button>
@@ -371,7 +371,7 @@
                 <Icon name="externalLink" size="xs" aria-hidden="true" />
               </button>
               <button
-                v-if="!hideCcs"
+                v-if="!hideCcs && hasPlaintextKey(apiKey)"
                 type="button"
                 data-test="import-ccs"
                 class="atelier-btn atelier-btn-ghost h-7 px-2 text-xs"
@@ -430,7 +430,7 @@ import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupChangeIndicator from '@/components/common/GroupChangeIndicator.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatUsageMoney } from '@/utils/portalUsage'
-import { maskApiKey } from '@/utils/maskApiKey'
+import { hasPlaintextApiKey, maskApiKey } from '@/utils/maskApiKey'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import type { APIKeyQueueItem } from '@/api/keys'
 import PortalKeyUsageLimits from './PortalKeyUsageLimits.vue'
@@ -524,8 +524,7 @@ function groupLabel(apiKey: ApiKey) {
 }
 
 function hasPlaintextKey(apiKey: ApiKey): boolean {
-  const raw = apiKey.key?.trim() || ''
-  return raw.length > 12 && !raw.includes('...') && !raw.includes('****')
+  return hasPlaintextApiKey(apiKey.key)
 }
 
 function displayKey(apiKey: ApiKey): string {

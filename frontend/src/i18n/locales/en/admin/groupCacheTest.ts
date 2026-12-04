@@ -79,6 +79,7 @@ export default {
   "storageError": "The browser could not save history. Export the current results.",
   "loadError": "Could not load groups. Please refresh.",
   "keyChanged": "The key is inactive, out of quota, or bound to another group. Refresh and select again.",
+  "keyMasked": "This page only received the masked key. The test needs the full key.",
   "startError": "Could not start or finish the test. Check the key and network.",
   "runConfig": "Prefix {blocks} blocks · Output limit {output} · Interval {interval} ms · Tier {tier} · Reasoning {reasoning}",
   "status": {

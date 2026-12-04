@@ -125,6 +125,9 @@
             <Icon name="copy" size="xs" aria-hidden="true" />
             {{ text('复制密钥', 'Copy key') }}
           </UiButton>
+          <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" @click="importToCcs(lastCreated)">
+            {{ t('keys.importToCcSwitch') }}
+          </UiButton>
           <button
             type="button"
             class="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
@@ -428,6 +431,9 @@
             {{ text('复制', 'Copy') }}
           </UiButton>
         </div>
+        <UiButton v-if="!hideCcsImport && revealTarget" variant="secondary" size="sm" @click="importToCcs({ ...revealTarget, key: revealPlaintext })">
+          {{ t('keys.importToCcSwitch') }}
+        </UiButton>
       </div>
 
       <div v-else class="space-y-3">
@@ -607,6 +613,7 @@ import { usageAPI, type BatchApiKeyUsageStats } from '@/api/usage'
 import { userGroupsAPI } from '@/api/groups'
 import { CC_SWITCH_USAGE_SCRIPT, buildCcSwitchImportDeeplink, type CcSwitchClientType } from '@/utils/ccswitchImport'
 import { openApiKeySeal } from '@/utils/apikeySeal'
+import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
@@ -823,9 +830,11 @@ async function copyEndpoint() {
   if (apiBaseUrl.value) await copyToClipboard(apiBaseUrl.value)
 }
 function openUseKey(key: ApiKey) {
-  useKeyTarget.value = key
+  const plaintext = hasPlaintextApiKey(key.key) ? key.key : lastCreated.value?.id === key.id ? lastCreated.value.key : ''
+  useKeyTarget.value = { ...key, key: plaintext }
 }
 function importToCcs(key: ApiKey) {
+  if (!hasPlaintextApiKey(key.key)) return
   const platform = key.group?.platform || 'anthropic'
   if (platform === 'antigravity') {
     pendingCcsKey.value = key
@@ -945,7 +954,9 @@ async function onKeySaved(key: ApiKey) {
   appStore.showSuccess(created ? text('API Key 已创建', 'API key created') : text('API Key 已保存', 'API key saved'))
   await loadKeys()
 }
-async function copyKey(key: ApiKey) { await copyToClipboard(key.key) }
+async function copyKey(key: ApiKey) {
+  if (hasPlaintextApiKey(key.key)) await copyToClipboard(key.key)
+}
 
 const revealTarget = ref<ApiKey | null>(null)
 const revealFactors = ref<ApiKeyVerificationFactors | null>(null)

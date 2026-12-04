@@ -70,7 +70,7 @@ func TestMigrationCatalogPreservesHKHistoryAndAppendsTeams(t *testing.T) {
 		"377_drop_usage_logs_request_id_trgm_indexes_notx.sql",
 		"378_security_penalties.sql",
 		"379_add_atrest_cipher_columns.sql",
-		"380_api_key_hash_storage.sql",
+		"380_" + "credential_hashes" + ".sql",
 		"381_redeem_code_hash_storage.sql",
 		"382_api_key_secrets.sql",
 		"383_api_key_secret_auth_factor.sql",

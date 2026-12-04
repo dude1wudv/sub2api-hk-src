@@ -4,3 +4,8 @@ export function maskApiKey(key: string): string {
   if (key.length <= 12) return `${key.slice(0, 4)}***`
   return `${key.slice(0, 6)}...${key.slice(-4)}`
 }
+
+export function hasPlaintextApiKey(key: string | undefined): key is string {
+  const value = key?.trim()
+  return Boolean(value && value !== '****' && !value.endsWith('...****'))
+}

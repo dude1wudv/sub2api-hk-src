@@ -79,6 +79,7 @@ export default {
   "storageError": "浏览器无法保存历史，请导出当前结果。",
   "loadError": "分组加载失败，请刷新重试。",
   "keyChanged": "Key 已失效、额度不足或所属分组已变更，请刷新后重新选择。",
+  "keyMasked": "此页面只能取得掩码，无法用这条密钥发起测试。",
   "startError": "无法开始或完成测试，请检查 Key 与网络状态。",
   "runConfig": "前缀 {blocks} 段 · 输出上限 {output} · 间隔 {interval} ms · 档位 {tier} · 推理 {reasoning}",
   "status": {

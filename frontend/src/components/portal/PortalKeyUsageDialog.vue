@@ -56,6 +56,7 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
+import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -82,7 +83,7 @@ function setPeriod(days: number) { period.value = days; void load() }
 async function loadBilling(secret: string | undefined) {
   billingController?.abort()
   billingInfo.value = null
-  if (!secret) return
+  if (!hasPlaintextApiKey(secret)) return
   billingController = new AbortController()
   const res = await getKeyBillingInfo(secret, billingController.signal)
   if (res.data) billingInfo.value = res.data

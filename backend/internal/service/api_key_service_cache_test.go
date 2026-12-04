@@ -548,7 +548,11 @@ func TestAPIKeyService_InvalidateAuthCacheByKey(t *testing.T) {
 	svc := NewAPIKeyService(repo, nil, nil, nil, nil, cache, cfg)
 
 	svc.InvalidateAuthCacheByKey(context.Background(), "k1")
-	require.Len(t, cache.deleteAuthKeys, 1)
+	require.Equal(t, []string{HashAPIKey("k1")}, cache.deleteAuthKeys)
+
+	hexKey := HashAPIKey("custom plaintext key")
+	svc.InvalidateAuthCacheByKey(context.Background(), hexKey)
+	require.Equal(t, []string{HashAPIKey("k1"), hexKey, HashAPIKey(hexKey)}, cache.deleteAuthKeys)
 }
 
 func TestAPIKeyService_GetByKey_CachesNegativeOnRepoMiss(t *testing.T) {
