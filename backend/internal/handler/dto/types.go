@@ -61,6 +61,8 @@ type APIKey struct {
 	ID                    int64      `json:"id"`
 	UserID                int64      `json:"user_id"`
 	Key                   string     `json:"key"`
+	KeyPrefix             string     `json:"key_prefix,omitempty"`
+	HasSealedSecret       bool       `json:"has_sealed_secret"`
 	Name                  string     `json:"name"`
 	GroupID               *int64     `json:"group_id"`
 	Status                string     `json:"status"`
@@ -100,6 +102,7 @@ type APIKey struct {
 	DownstreamHasPassword    bool       `json:"downstream_has_password"`
 	DownstreamRateMultiplier float64    `json:"downstream_rate_multiplier"`
 	DownstreamSince          *time.Time `json:"downstream_since,omitempty"`
+	SealAuthFactor           string     `json:"seal_auth_factor,omitempty"`
 
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
@@ -543,15 +546,16 @@ type ProxyAccountSummary struct {
 }
 
 type RedeemCode struct {
-	ID        int64      `json:"id"`
-	Code      string     `json:"code"`
-	Type      string     `json:"type"`
-	Value     float64    `json:"value"`
-	Status    string     `json:"status"`
-	UsedBy    *int64     `json:"used_by"`
-	UsedAt    *time.Time `json:"used_at"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	ID         int64      `json:"id"`
+	Code       string     `json:"code"`
+	CodePrefix string     `json:"code_prefix,omitempty"`
+	Type       string     `json:"type"`
+	Value      float64    `json:"value"`
+	Status     string     `json:"status"`
+	UsedBy     *int64     `json:"used_by"`
+	UsedAt     *time.Time `json:"used_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 
 	GroupID      *int64 `json:"group_id"`
 	ValidityDays int    `json:"validity_days"`
@@ -562,6 +566,20 @@ type RedeemCode struct {
 
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
+}
+
+// GeneratedRedeemCode 是「生成卡密」接口的一次性响应元素，仅首次生成时携带明文。
+type GeneratedRedeemCode struct {
+	ID           int64      `json:"id"`
+	Code         string     `json:"code"`
+	CodePrefix   string     `json:"code_prefix,omitempty"`
+	Type         string     `json:"type"`
+	Value        float64    `json:"value"`
+	Status       string     `json:"status"`
+	CreatedAt    time.Time  `json:"created_at"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	GroupID      *int64     `json:"group_id,omitempty"`
+	ValidityDays int        `json:"validity_days"`
 }
 
 // AdminRedeemCode 是管理员接口使用的 redeem code DTO（包含 notes 等字段）。

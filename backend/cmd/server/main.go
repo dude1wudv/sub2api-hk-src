@@ -16,8 +16,10 @@ import (
 	"time"
 
 	_ "github.com/Wei-Shaw/sub2api/ent/runtime"
+	"github.com/Wei-Shaw/sub2api/internal/atrestmigrate"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/atrest"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/setup"
@@ -56,13 +58,32 @@ func main() {
 	logger.InitBootstrap()
 	defer logger.Sync()
 
+	// Initialize at-rest encryption key if SUB2API_ATREST_KEY is configured.
+	if _, err := atrest.ConfigureFromEnv(); err != nil {
+		log.Fatalf("At-rest encryption initialization failed: %v", err)
+	}
+
 	// Parse command line flags
 	setupMode := flag.Bool("setup", false, "Run setup wizard in CLI mode")
 	showVersion := flag.Bool("version", false, "Show version information")
+	atRestMigrate := flag.Bool("atrest-migrate", false, "Encrypt plaintext credentials/proxy passwords/settings at rest in batches and exit")
+	atRestVerify := flag.Bool("atrest-verify", false, "Read-only report of remaining plaintext at-rest rows and exit")
+	atRestTables := flag.String("atrest-tables", atrestmigrate.DefaultTables, "Comma-separated tables for -atrest-migrate/-atrest-verify (accounts,proxies,settings)")
+	atRestBatch := flag.Int("atrest-batch", atrestmigrate.DefaultBatchSize, "Rows per batch for -atrest-migrate")
+	atRestDryRun := flag.Bool("atrest-dry-run", true, "Only count rows for -atrest-migrate; set =false to write (dry-run by default)")
+	atRestForceLegacyPrefix := flag.Bool("atrest-force-legacy-prefix", false, "Allow sealing plaintext rows starting with enc:v2: when migrating")
 	clearAdminPasskeys := flag.Bool("clear-admin-passkeys", false, "Break-glass recovery: remove all Passkeys for an admin user (requires -user-id and -confirm)")
 	targetUserID := flag.Int64("user-id", 0, "Target user ID for break-glass admin CLI commands")
 	confirmFlag := flag.Bool("confirm", false, "Confirm execution of destructive break-glass CLI commands")
 	flag.Parse()
+
+	if *atRestMigrate || *atRestVerify {
+		if *atRestMigrate && *atRestVerify {
+			log.Fatal("-atrest-migrate and -atrest-verify are mutually exclusive")
+		}
+		runAtRestCommand(*atRestMigrate, *atRestVerify, *atRestTables, *atRestBatch, *atRestDryRun, *atRestForceLegacyPrefix)
+		return
+	}
 
 	if *showVersion {
 		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)

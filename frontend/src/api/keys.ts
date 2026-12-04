@@ -4,7 +4,19 @@
  */
 
 import { apiClient } from './client'
-import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, PaginatedResponse } from '@/types'
+import type {
+  ApiKey,
+  ApiKeyCreateVerificationMode,
+  ApiKeyPasskeyVerificationBegin,
+  ApiKeyPasskeyVerificationTicket,
+  ApiKeyRevealGrant,
+  ApiKeySecretSeal,
+  ApiKeyVerificationFactors,
+  ApiKeyVerificationPayload,
+  CreateApiKeyRequest,
+  UpdateApiKeyRequest,
+  PaginatedResponse
+} from '@/types'
 
 /**
  * List all API keys for current user
@@ -56,6 +68,10 @@ export async function getById(id: number): Promise<ApiKey> {
  * @param quota - Optional quota limit in USD (0 = unlimited)
  * @param expiresInDays - Optional days until expiry (undefined = never expires)
  * @param rateLimitData - Optional rate limit fields
+ * @param routingGroupIds - Optional smart routing group IDs
+ * @param concurrencyLimit - Optional concurrency limit
+ * @param anthropicCacheTtlMode - Optional Anthropic cache TTL override
+ * @param verification - Optional 3-factor verification payload
  * @returns Created API key
  */
 export async function create(
@@ -69,7 +85,8 @@ export async function create(
   rateLimitData?: { rate_limit_5h?: number; rate_limit_1d?: number; rate_limit_7d?: number },
   routingGroupIds?: number[],
   concurrencyLimit?: number,
-  anthropicCacheTtlMode?: CreateApiKeyRequest['anthropic_cache_ttl_mode']
+  anthropicCacheTtlMode?: CreateApiKeyRequest['anthropic_cache_ttl_mode'],
+  verification?: ApiKeyVerificationPayload
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (anthropicCacheTtlMode && anthropicCacheTtlMode !== 'inherit') payload.anthropic_cache_ttl_mode = anthropicCacheTtlMode
@@ -101,6 +118,9 @@ export async function create(
   }
   if (rateLimitData?.rate_limit_7d && rateLimitData.rate_limit_7d > 0) {
     payload.rate_limit_7d = rateLimitData.rate_limit_7d
+  }
+  if (verification) {
+    payload.verification = verification
   }
 
   const { data } = await apiClient.post<ApiKey>('/keys', payload)
@@ -191,6 +211,75 @@ export async function getConcurrencyQueue(ids: number[], signal?: AbortSignal): 
   return data
 }
 
+export interface PutSecretSealOptions {
+  password?: string
+  authFactor?: string
+}
+
+export async function putSecretSeal(
+  id: number,
+  seal: ApiKeySecretSeal,
+  options?: PutSecretSealOptions
+): Promise<void> {
+  const body: Record<string, unknown> = { ...seal }
+  if (options?.password) body.password = options.password
+  if (options?.authFactor) body.auth_factor = options.authFactor
+  await apiClient.put(`/user/api-keys/${id}/secret-seal`, body)
+}
+
+export async function getSecretSeal(id: number, grant: string): Promise<ApiKeySecretSeal> {
+  const { data } = await apiClient.get<ApiKeySecretSeal>(`/user/api-keys/${id}/secret-seal`, {
+    headers: { 'X-Reveal-Grant': grant }
+  })
+  return data
+}
+
+export async function deleteSecretSeal(id: number): Promise<void> {
+  await apiClient.delete(`/user/api-keys/${id}/secret-seal`)
+}
+
+export async function getVerificationFactors(): Promise<ApiKeyVerificationFactors> {
+  const { data } = await apiClient.get<ApiKeyVerificationFactors>('/user/security/verification-factors')
+  return data
+}
+
+export async function setCreateVerificationMode(
+  mode: ApiKeyCreateVerificationMode,
+  verification?: ApiKeyVerificationPayload
+): Promise<ApiKeyVerificationFactors> {
+  const body: { mode: ApiKeyCreateVerificationMode; verification?: ApiKeyVerificationPayload } = { mode }
+  if (verification) body.verification = verification
+  const { data } = await apiClient.put<ApiKeyVerificationFactors>('/user/security/api-key-create-verification', body)
+  return data
+}
+
+export async function beginKeyPasskeyVerification(): Promise<ApiKeyPasskeyVerificationBegin> {
+  const { data } = await apiClient.post<ApiKeyPasskeyVerificationBegin>('/user/security/passkey/verify/begin')
+  return data
+}
+
+export async function finishKeyPasskeyVerification(
+  sessionToken: string,
+  credential: Record<string, unknown>
+): Promise<ApiKeyPasskeyVerificationTicket> {
+  const { data } = await apiClient.post<ApiKeyPasskeyVerificationTicket>(
+    '/user/security/passkey/verify/finish',
+    { session_token: sessionToken, credential }
+  )
+  return data
+}
+
+export async function authorizeReveal(
+  id: number,
+  verification: ApiKeyVerificationPayload
+): Promise<ApiKeyRevealGrant> {
+  const { data } = await apiClient.post<ApiKeyRevealGrant>(
+    `/user/api-keys/${id}/reveal-authorize`,
+    verification
+  )
+  return data
+}
+
 export const keysAPI = {
   list,
   getById,
@@ -200,7 +289,15 @@ export const keysAPI = {
   bulkUpdate,
   delete: deleteKey,
   toggleStatus,
-  getConcurrencyQueue
+  getConcurrencyQueue,
+  getVerificationFactors,
+  setCreateVerificationMode,
+  beginKeyPasskeyVerification,
+  finishKeyPasskeyVerification,
+  authorizeReveal,
+  putSecretSeal,
+  getSecretSeal,
+  deleteSecretSeal
 }
 
 export default keysAPI

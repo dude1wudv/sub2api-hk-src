@@ -144,6 +144,9 @@ type APIKeyMutation struct {
 	team_id                          *int64
 	addteam_id                       *int64
 	key                              *string
+	key_hash                         *string
+	key_prefix                       *string
+	key_cipher                       *string
 	name                             *string
 	routing_group_ids                *[]int64
 	appendrouting_group_ids          []int64
@@ -564,9 +567,169 @@ func (m *APIKeyMutation) OldKey(ctx context.Context) (v string, err error) {
 	return oldValue.Key, nil
 }
 
+// ClearKey clears the value of the "key" field.
+func (m *APIKeyMutation) ClearKey() {
+	m.key = nil
+	m.clearedFields[apikey.FieldKey] = struct{}{}
+}
+
+// KeyCleared returns if the "key" field was cleared in this mutation.
+func (m *APIKeyMutation) KeyCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldKey]
+	return ok
+}
+
 // ResetKey resets all changes to the "key" field.
 func (m *APIKeyMutation) ResetKey() {
 	m.key = nil
+	delete(m.clearedFields, apikey.FieldKey)
+}
+
+// SetKeyHash sets the "key_hash" field.
+func (m *APIKeyMutation) SetKeyHash(s string) {
+	m.key_hash = &s
+}
+
+// KeyHash returns the value of the "key_hash" field in the mutation.
+func (m *APIKeyMutation) KeyHash() (r string, exists bool) {
+	v := m.key_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKeyHash returns the old "key_hash" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldKeyHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKeyHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKeyHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKeyHash: %w", err)
+	}
+	return oldValue.KeyHash, nil
+}
+
+// ClearKeyHash clears the value of the "key_hash" field.
+func (m *APIKeyMutation) ClearKeyHash() {
+	m.key_hash = nil
+	m.clearedFields[apikey.FieldKeyHash] = struct{}{}
+}
+
+// KeyHashCleared returns if the "key_hash" field was cleared in this mutation.
+func (m *APIKeyMutation) KeyHashCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldKeyHash]
+	return ok
+}
+
+// ResetKeyHash resets all changes to the "key_hash" field.
+func (m *APIKeyMutation) ResetKeyHash() {
+	m.key_hash = nil
+	delete(m.clearedFields, apikey.FieldKeyHash)
+}
+
+// SetKeyPrefix sets the "key_prefix" field.
+func (m *APIKeyMutation) SetKeyPrefix(s string) {
+	m.key_prefix = &s
+}
+
+// KeyPrefix returns the value of the "key_prefix" field in the mutation.
+func (m *APIKeyMutation) KeyPrefix() (r string, exists bool) {
+	v := m.key_prefix
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKeyPrefix returns the old "key_prefix" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldKeyPrefix(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKeyPrefix is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKeyPrefix requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKeyPrefix: %w", err)
+	}
+	return oldValue.KeyPrefix, nil
+}
+
+// ClearKeyPrefix clears the value of the "key_prefix" field.
+func (m *APIKeyMutation) ClearKeyPrefix() {
+	m.key_prefix = nil
+	m.clearedFields[apikey.FieldKeyPrefix] = struct{}{}
+}
+
+// KeyPrefixCleared returns if the "key_prefix" field was cleared in this mutation.
+func (m *APIKeyMutation) KeyPrefixCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldKeyPrefix]
+	return ok
+}
+
+// ResetKeyPrefix resets all changes to the "key_prefix" field.
+func (m *APIKeyMutation) ResetKeyPrefix() {
+	m.key_prefix = nil
+	delete(m.clearedFields, apikey.FieldKeyPrefix)
+}
+
+// SetKeyCipher sets the "key_cipher" field.
+func (m *APIKeyMutation) SetKeyCipher(s string) {
+	m.key_cipher = &s
+}
+
+// KeyCipher returns the value of the "key_cipher" field in the mutation.
+func (m *APIKeyMutation) KeyCipher() (r string, exists bool) {
+	v := m.key_cipher
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKeyCipher returns the old "key_cipher" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldKeyCipher(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKeyCipher is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKeyCipher requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKeyCipher: %w", err)
+	}
+	return oldValue.KeyCipher, nil
+}
+
+// ClearKeyCipher clears the value of the "key_cipher" field.
+func (m *APIKeyMutation) ClearKeyCipher() {
+	m.key_cipher = nil
+	m.clearedFields[apikey.FieldKeyCipher] = struct{}{}
+}
+
+// KeyCipherCleared returns if the "key_cipher" field was cleared in this mutation.
+func (m *APIKeyMutation) KeyCipherCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldKeyCipher]
+	return ok
+}
+
+// ResetKeyCipher resets all changes to the "key_cipher" field.
+func (m *APIKeyMutation) ResetKeyCipher() {
+	m.key_cipher = nil
+	delete(m.clearedFields, apikey.FieldKeyCipher)
 }
 
 // SetName sets the "name" field.
@@ -2328,7 +2491,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 35)
+	fields := make([]string, 0, 38)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -2346,6 +2509,15 @@ func (m *APIKeyMutation) Fields() []string {
 	}
 	if m.key != nil {
 		fields = append(fields, apikey.FieldKey)
+	}
+	if m.key_hash != nil {
+		fields = append(fields, apikey.FieldKeyHash)
+	}
+	if m.key_prefix != nil {
+		fields = append(fields, apikey.FieldKeyPrefix)
+	}
+	if m.key_cipher != nil {
+		fields = append(fields, apikey.FieldKeyCipher)
 	}
 	if m.name != nil {
 		fields = append(fields, apikey.FieldName)
@@ -2454,6 +2626,12 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.TeamID()
 	case apikey.FieldKey:
 		return m.Key()
+	case apikey.FieldKeyHash:
+		return m.KeyHash()
+	case apikey.FieldKeyPrefix:
+		return m.KeyPrefix()
+	case apikey.FieldKeyCipher:
+		return m.KeyCipher()
 	case apikey.FieldName:
 		return m.Name()
 	case apikey.FieldGroupID:
@@ -2533,6 +2711,12 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldTeamID(ctx)
 	case apikey.FieldKey:
 		return m.OldKey(ctx)
+	case apikey.FieldKeyHash:
+		return m.OldKeyHash(ctx)
+	case apikey.FieldKeyPrefix:
+		return m.OldKeyPrefix(ctx)
+	case apikey.FieldKeyCipher:
+		return m.OldKeyCipher(ctx)
 	case apikey.FieldName:
 		return m.OldName(ctx)
 	case apikey.FieldGroupID:
@@ -2641,6 +2825,27 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetKey(v)
+		return nil
+	case apikey.FieldKeyHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKeyHash(v)
+		return nil
+	case apikey.FieldKeyPrefix:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKeyPrefix(v)
+		return nil
+	case apikey.FieldKeyCipher:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKeyCipher(v)
 		return nil
 	case apikey.FieldName:
 		v, ok := value.(string)
@@ -3028,6 +3233,18 @@ func (m *APIKeyMutation) ClearedFields() []string {
 	if m.FieldCleared(apikey.FieldTeamID) {
 		fields = append(fields, apikey.FieldTeamID)
 	}
+	if m.FieldCleared(apikey.FieldKey) {
+		fields = append(fields, apikey.FieldKey)
+	}
+	if m.FieldCleared(apikey.FieldKeyHash) {
+		fields = append(fields, apikey.FieldKeyHash)
+	}
+	if m.FieldCleared(apikey.FieldKeyPrefix) {
+		fields = append(fields, apikey.FieldKeyPrefix)
+	}
+	if m.FieldCleared(apikey.FieldKeyCipher) {
+		fields = append(fields, apikey.FieldKeyCipher)
+	}
 	if m.FieldCleared(apikey.FieldGroupID) {
 		fields = append(fields, apikey.FieldGroupID)
 	}
@@ -3080,6 +3297,18 @@ func (m *APIKeyMutation) ClearField(name string) error {
 		return nil
 	case apikey.FieldTeamID:
 		m.ClearTeamID()
+		return nil
+	case apikey.FieldKey:
+		m.ClearKey()
+		return nil
+	case apikey.FieldKeyHash:
+		m.ClearKeyHash()
+		return nil
+	case apikey.FieldKeyPrefix:
+		m.ClearKeyPrefix()
+		return nil
+	case apikey.FieldKeyCipher:
+		m.ClearKeyCipher()
 		return nil
 	case apikey.FieldGroupID:
 		m.ClearGroupID()
@@ -3139,6 +3368,15 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldKey:
 		m.ResetKey()
+		return nil
+	case apikey.FieldKeyHash:
+		m.ResetKeyHash()
+		return nil
+	case apikey.FieldKeyPrefix:
+		m.ResetKeyPrefix()
+		return nil
+	case apikey.FieldKeyCipher:
+		m.ResetKeyCipher()
 		return nil
 	case apikey.FieldName:
 		m.ResetName()
@@ -3443,6 +3681,7 @@ type AccountMutation struct {
 	platform                    *string
 	_type                       *string
 	credentials                 *map[string]interface{}
+	credentials_cipher          *string
 	extra                       *map[string]interface{}
 	proxy_fallback_origin_id    *int64
 	addproxy_fallback_origin_id *int64
@@ -3900,6 +4139,55 @@ func (m *AccountMutation) OldCredentials(ctx context.Context) (v map[string]inte
 // ResetCredentials resets all changes to the "credentials" field.
 func (m *AccountMutation) ResetCredentials() {
 	m.credentials = nil
+}
+
+// SetCredentialsCipher sets the "credentials_cipher" field.
+func (m *AccountMutation) SetCredentialsCipher(s string) {
+	m.credentials_cipher = &s
+}
+
+// CredentialsCipher returns the value of the "credentials_cipher" field in the mutation.
+func (m *AccountMutation) CredentialsCipher() (r string, exists bool) {
+	v := m.credentials_cipher
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialsCipher returns the old "credentials_cipher" field's value of the Account entity.
+// If the Account object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AccountMutation) OldCredentialsCipher(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialsCipher is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialsCipher requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialsCipher: %w", err)
+	}
+	return oldValue.CredentialsCipher, nil
+}
+
+// ClearCredentialsCipher clears the value of the "credentials_cipher" field.
+func (m *AccountMutation) ClearCredentialsCipher() {
+	m.credentials_cipher = nil
+	m.clearedFields[account.FieldCredentialsCipher] = struct{}{}
+}
+
+// CredentialsCipherCleared returns if the "credentials_cipher" field was cleared in this mutation.
+func (m *AccountMutation) CredentialsCipherCleared() bool {
+	_, ok := m.clearedFields[account.FieldCredentialsCipher]
+	return ok
+}
+
+// ResetCredentialsCipher resets all changes to the "credentials_cipher" field.
+func (m *AccountMutation) ResetCredentialsCipher() {
+	m.credentials_cipher = nil
+	delete(m.clearedFields, account.FieldCredentialsCipher)
 }
 
 // SetExtra sets the "extra" field.
@@ -5375,7 +5663,7 @@ func (m *AccountMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AccountMutation) Fields() []string {
-	fields := make([]string, 0, 33)
+	fields := make([]string, 0, 34)
 	if m.created_at != nil {
 		fields = append(fields, account.FieldCreatedAt)
 	}
@@ -5399,6 +5687,9 @@ func (m *AccountMutation) Fields() []string {
 	}
 	if m.credentials != nil {
 		fields = append(fields, account.FieldCredentials)
+	}
+	if m.credentials_cipher != nil {
+		fields = append(fields, account.FieldCredentialsCipher)
 	}
 	if m.extra != nil {
 		fields = append(fields, account.FieldExtra)
@@ -5499,6 +5790,8 @@ func (m *AccountMutation) Field(name string) (ent.Value, bool) {
 		return m.GetType()
 	case account.FieldCredentials:
 		return m.Credentials()
+	case account.FieldCredentialsCipher:
+		return m.CredentialsCipher()
 	case account.FieldExtra:
 		return m.Extra()
 	case account.FieldProxyID:
@@ -5574,6 +5867,8 @@ func (m *AccountMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldType(ctx)
 	case account.FieldCredentials:
 		return m.OldCredentials(ctx)
+	case account.FieldCredentialsCipher:
+		return m.OldCredentialsCipher(ctx)
 	case account.FieldExtra:
 		return m.OldExtra(ctx)
 	case account.FieldProxyID:
@@ -5688,6 +5983,13 @@ func (m *AccountMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCredentials(v)
+		return nil
+	case account.FieldCredentialsCipher:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialsCipher(v)
 		return nil
 	case account.FieldExtra:
 		v, ok := value.(map[string]interface{})
@@ -5963,6 +6265,9 @@ func (m *AccountMutation) ClearedFields() []string {
 	if m.FieldCleared(account.FieldNotes) {
 		fields = append(fields, account.FieldNotes)
 	}
+	if m.FieldCleared(account.FieldCredentialsCipher) {
+		fields = append(fields, account.FieldCredentialsCipher)
+	}
 	if m.FieldCleared(account.FieldProxyID) {
 		fields = append(fields, account.FieldProxyID)
 	}
@@ -6030,6 +6335,9 @@ func (m *AccountMutation) ClearField(name string) error {
 		return nil
 	case account.FieldNotes:
 		m.ClearNotes()
+		return nil
+	case account.FieldCredentialsCipher:
+		m.ClearCredentialsCipher()
 		return nil
 	case account.FieldProxyID:
 		m.ClearProxyID()
@@ -6110,6 +6418,9 @@ func (m *AccountMutation) ResetField(name string) error {
 		return nil
 	case account.FieldCredentials:
 		m.ResetCredentials()
+		return nil
+	case account.FieldCredentialsCipher:
+		m.ResetCredentialsCipher()
 		return nil
 	case account.FieldExtra:
 		m.ResetExtra()
@@ -49691,6 +50002,7 @@ type ProxyMutation struct {
 	addport                *int
 	username               *string
 	password               *string
+	password_cipher        *string
 	status                 *string
 	expires_at             *time.Time
 	fallback_mode          *string
@@ -50191,6 +50503,55 @@ func (m *ProxyMutation) ResetPassword() {
 	delete(m.clearedFields, proxy.FieldPassword)
 }
 
+// SetPasswordCipher sets the "password_cipher" field.
+func (m *ProxyMutation) SetPasswordCipher(s string) {
+	m.password_cipher = &s
+}
+
+// PasswordCipher returns the value of the "password_cipher" field in the mutation.
+func (m *ProxyMutation) PasswordCipher() (r string, exists bool) {
+	v := m.password_cipher
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPasswordCipher returns the old "password_cipher" field's value of the Proxy entity.
+// If the Proxy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProxyMutation) OldPasswordCipher(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPasswordCipher is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPasswordCipher requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPasswordCipher: %w", err)
+	}
+	return oldValue.PasswordCipher, nil
+}
+
+// ClearPasswordCipher clears the value of the "password_cipher" field.
+func (m *ProxyMutation) ClearPasswordCipher() {
+	m.password_cipher = nil
+	m.clearedFields[proxy.FieldPasswordCipher] = struct{}{}
+}
+
+// PasswordCipherCleared returns if the "password_cipher" field was cleared in this mutation.
+func (m *ProxyMutation) PasswordCipherCleared() bool {
+	_, ok := m.clearedFields[proxy.FieldPasswordCipher]
+	return ok
+}
+
+// ResetPasswordCipher resets all changes to the "password_cipher" field.
+func (m *ProxyMutation) ResetPasswordCipher() {
+	m.password_cipher = nil
+	delete(m.clearedFields, proxy.FieldPasswordCipher)
+}
+
 // SetStatus sets the "status" field.
 func (m *ProxyMutation) SetStatus(s string) {
 	m.status = &s
@@ -50586,7 +50947,7 @@ func (m *ProxyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProxyMutation) Fields() []string {
-	fields := make([]string, 0, 14)
+	fields := make([]string, 0, 15)
 	if m.created_at != nil {
 		fields = append(fields, proxy.FieldCreatedAt)
 	}
@@ -50613,6 +50974,9 @@ func (m *ProxyMutation) Fields() []string {
 	}
 	if m.password != nil {
 		fields = append(fields, proxy.FieldPassword)
+	}
+	if m.password_cipher != nil {
+		fields = append(fields, proxy.FieldPasswordCipher)
 	}
 	if m.status != nil {
 		fields = append(fields, proxy.FieldStatus)
@@ -50655,6 +51019,8 @@ func (m *ProxyMutation) Field(name string) (ent.Value, bool) {
 		return m.Username()
 	case proxy.FieldPassword:
 		return m.Password()
+	case proxy.FieldPasswordCipher:
+		return m.PasswordCipher()
 	case proxy.FieldStatus:
 		return m.Status()
 	case proxy.FieldExpiresAt:
@@ -50692,6 +51058,8 @@ func (m *ProxyMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldUsername(ctx)
 	case proxy.FieldPassword:
 		return m.OldPassword(ctx)
+	case proxy.FieldPasswordCipher:
+		return m.OldPasswordCipher(ctx)
 	case proxy.FieldStatus:
 		return m.OldStatus(ctx)
 	case proxy.FieldExpiresAt:
@@ -50773,6 +51141,13 @@ func (m *ProxyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPassword(v)
+		return nil
+	case proxy.FieldPasswordCipher:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPasswordCipher(v)
 		return nil
 	case proxy.FieldStatus:
 		v, ok := value.(string)
@@ -50875,6 +51250,9 @@ func (m *ProxyMutation) ClearedFields() []string {
 	if m.FieldCleared(proxy.FieldPassword) {
 		fields = append(fields, proxy.FieldPassword)
 	}
+	if m.FieldCleared(proxy.FieldPasswordCipher) {
+		fields = append(fields, proxy.FieldPasswordCipher)
+	}
 	if m.FieldCleared(proxy.FieldExpiresAt) {
 		fields = append(fields, proxy.FieldExpiresAt)
 	}
@@ -50903,6 +51281,9 @@ func (m *ProxyMutation) ClearField(name string) error {
 		return nil
 	case proxy.FieldPassword:
 		m.ClearPassword()
+		return nil
+	case proxy.FieldPasswordCipher:
+		m.ClearPasswordCipher()
 		return nil
 	case proxy.FieldExpiresAt:
 		m.ClearExpiresAt()
@@ -50944,6 +51325,9 @@ func (m *ProxyMutation) ResetField(name string) error {
 		return nil
 	case proxy.FieldPassword:
 		m.ResetPassword()
+		return nil
+	case proxy.FieldPasswordCipher:
+		m.ResetPasswordCipher()
 		return nil
 	case proxy.FieldStatus:
 		m.ResetStatus()
@@ -51099,6 +51483,8 @@ type RedeemCodeMutation struct {
 	typ              string
 	id               *int64
 	code             *string
+	code_hash        *string
+	code_prefix      *string
 	_type            *string
 	value            *float64
 	addvalue         *float64
@@ -51248,9 +51634,120 @@ func (m *RedeemCodeMutation) OldCode(ctx context.Context) (v string, err error) 
 	return oldValue.Code, nil
 }
 
+// ClearCode clears the value of the "code" field.
+func (m *RedeemCodeMutation) ClearCode() {
+	m.code = nil
+	m.clearedFields[redeemcode.FieldCode] = struct{}{}
+}
+
+// CodeCleared returns if the "code" field was cleared in this mutation.
+func (m *RedeemCodeMutation) CodeCleared() bool {
+	_, ok := m.clearedFields[redeemcode.FieldCode]
+	return ok
+}
+
 // ResetCode resets all changes to the "code" field.
 func (m *RedeemCodeMutation) ResetCode() {
 	m.code = nil
+	delete(m.clearedFields, redeemcode.FieldCode)
+}
+
+// SetCodeHash sets the "code_hash" field.
+func (m *RedeemCodeMutation) SetCodeHash(s string) {
+	m.code_hash = &s
+}
+
+// CodeHash returns the value of the "code_hash" field in the mutation.
+func (m *RedeemCodeMutation) CodeHash() (r string, exists bool) {
+	v := m.code_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCodeHash returns the old "code_hash" field's value of the RedeemCode entity.
+// If the RedeemCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RedeemCodeMutation) OldCodeHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCodeHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCodeHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCodeHash: %w", err)
+	}
+	return oldValue.CodeHash, nil
+}
+
+// ClearCodeHash clears the value of the "code_hash" field.
+func (m *RedeemCodeMutation) ClearCodeHash() {
+	m.code_hash = nil
+	m.clearedFields[redeemcode.FieldCodeHash] = struct{}{}
+}
+
+// CodeHashCleared returns if the "code_hash" field was cleared in this mutation.
+func (m *RedeemCodeMutation) CodeHashCleared() bool {
+	_, ok := m.clearedFields[redeemcode.FieldCodeHash]
+	return ok
+}
+
+// ResetCodeHash resets all changes to the "code_hash" field.
+func (m *RedeemCodeMutation) ResetCodeHash() {
+	m.code_hash = nil
+	delete(m.clearedFields, redeemcode.FieldCodeHash)
+}
+
+// SetCodePrefix sets the "code_prefix" field.
+func (m *RedeemCodeMutation) SetCodePrefix(s string) {
+	m.code_prefix = &s
+}
+
+// CodePrefix returns the value of the "code_prefix" field in the mutation.
+func (m *RedeemCodeMutation) CodePrefix() (r string, exists bool) {
+	v := m.code_prefix
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCodePrefix returns the old "code_prefix" field's value of the RedeemCode entity.
+// If the RedeemCode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RedeemCodeMutation) OldCodePrefix(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCodePrefix is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCodePrefix requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCodePrefix: %w", err)
+	}
+	return oldValue.CodePrefix, nil
+}
+
+// ClearCodePrefix clears the value of the "code_prefix" field.
+func (m *RedeemCodeMutation) ClearCodePrefix() {
+	m.code_prefix = nil
+	m.clearedFields[redeemcode.FieldCodePrefix] = struct{}{}
+}
+
+// CodePrefixCleared returns if the "code_prefix" field was cleared in this mutation.
+func (m *RedeemCodeMutation) CodePrefixCleared() bool {
+	_, ok := m.clearedFields[redeemcode.FieldCodePrefix]
+	return ok
+}
+
+// ResetCodePrefix resets all changes to the "code_prefix" field.
+func (m *RedeemCodeMutation) ResetCodePrefix() {
+	m.code_prefix = nil
+	delete(m.clearedFields, redeemcode.FieldCodePrefix)
 }
 
 // SetType sets the "type" field.
@@ -51819,9 +52316,15 @@ func (m *RedeemCodeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RedeemCodeMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 13)
 	if m.code != nil {
 		fields = append(fields, redeemcode.FieldCode)
+	}
+	if m.code_hash != nil {
+		fields = append(fields, redeemcode.FieldCodeHash)
+	}
+	if m.code_prefix != nil {
+		fields = append(fields, redeemcode.FieldCodePrefix)
 	}
 	if m._type != nil {
 		fields = append(fields, redeemcode.FieldType)
@@ -51863,6 +52366,10 @@ func (m *RedeemCodeMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case redeemcode.FieldCode:
 		return m.Code()
+	case redeemcode.FieldCodeHash:
+		return m.CodeHash()
+	case redeemcode.FieldCodePrefix:
+		return m.CodePrefix()
 	case redeemcode.FieldType:
 		return m.GetType()
 	case redeemcode.FieldValue:
@@ -51894,6 +52401,10 @@ func (m *RedeemCodeMutation) OldField(ctx context.Context, name string) (ent.Val
 	switch name {
 	case redeemcode.FieldCode:
 		return m.OldCode(ctx)
+	case redeemcode.FieldCodeHash:
+		return m.OldCodeHash(ctx)
+	case redeemcode.FieldCodePrefix:
+		return m.OldCodePrefix(ctx)
 	case redeemcode.FieldType:
 		return m.OldType(ctx)
 	case redeemcode.FieldValue:
@@ -51929,6 +52440,20 @@ func (m *RedeemCodeMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCode(v)
+		return nil
+	case redeemcode.FieldCodeHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCodeHash(v)
+		return nil
+	case redeemcode.FieldCodePrefix:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCodePrefix(v)
 		return nil
 	case redeemcode.FieldType:
 		v, ok := value.(string)
@@ -52057,6 +52582,15 @@ func (m *RedeemCodeMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *RedeemCodeMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(redeemcode.FieldCode) {
+		fields = append(fields, redeemcode.FieldCode)
+	}
+	if m.FieldCleared(redeemcode.FieldCodeHash) {
+		fields = append(fields, redeemcode.FieldCodeHash)
+	}
+	if m.FieldCleared(redeemcode.FieldCodePrefix) {
+		fields = append(fields, redeemcode.FieldCodePrefix)
+	}
 	if m.FieldCleared(redeemcode.FieldUsedBy) {
 		fields = append(fields, redeemcode.FieldUsedBy)
 	}
@@ -52086,6 +52620,15 @@ func (m *RedeemCodeMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *RedeemCodeMutation) ClearField(name string) error {
 	switch name {
+	case redeemcode.FieldCode:
+		m.ClearCode()
+		return nil
+	case redeemcode.FieldCodeHash:
+		m.ClearCodeHash()
+		return nil
+	case redeemcode.FieldCodePrefix:
+		m.ClearCodePrefix()
+		return nil
 	case redeemcode.FieldUsedBy:
 		m.ClearUsedBy()
 		return nil
@@ -52111,6 +52654,12 @@ func (m *RedeemCodeMutation) ResetField(name string) error {
 	switch name {
 	case redeemcode.FieldCode:
 		m.ResetCode()
+		return nil
+	case redeemcode.FieldCodeHash:
+		m.ResetCodeHash()
+		return nil
+	case redeemcode.FieldCodePrefix:
+		m.ResetCodePrefix()
 		return nil
 	case redeemcode.FieldType:
 		m.ResetType()

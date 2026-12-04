@@ -67,7 +67,8 @@ func TestScopedAdminUsageListDoesNotGrantNestedResourceRead(t *testing.T) {
 					require.NotContains(t, item, field)
 				}
 			} else {
-				require.Contains(t, w.Body.String(), "private-api-key-secret")
+				require.Contains(t, w.Body.String(), "private-...****")
+				require.NotContains(t, w.Body.String(), "private-api-key-secret")
 				require.Contains(t, w.Body.String(), "private-email@example.invalid")
 				require.Contains(t, item, "user")
 				require.Contains(t, item, "api_key")

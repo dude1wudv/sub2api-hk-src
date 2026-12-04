@@ -37,8 +37,18 @@ func (RedeemCode) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("code").
 			MaxLen(32).
-			NotEmpty().
-			Unique(),
+			Optional().
+			Unique().
+			Comment("Legacy plaintext redeem code; NULL for hash-only rows"),
+		field.String("code_hash").
+			MaxLen(64).
+			Optional().
+			Unique().
+			Comment("Lowercase hex SHA-256 of the redeem code; the only stored credential"),
+		field.String("code_prefix").
+			MaxLen(16).
+			Optional().
+			Comment("Display prefix (first 8 characters) of the redeem code"),
 		field.String("type").
 			MaxLen(20).
 			Default(domain.RedeemTypeBalance),
@@ -95,5 +105,6 @@ func (RedeemCode) Indexes() []ent.Index {
 		index.Fields("used_by"),
 		index.Fields("group_id"),
 		index.Fields("expires_at"),
+		index.Fields("code_prefix"),
 	}
 }

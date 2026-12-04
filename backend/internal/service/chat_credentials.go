@@ -68,7 +68,11 @@ func (s *ChatCredentialService) ensure(ctx context.Context, userID, groupID int6
 				return nil, ErrChatCredentialUnavailable
 			}
 		}
-		return s.keys.Create(tx, userID, CreateAPIKeyRequest{Name: fmt.Sprintf("Web Chat · %d", groupID), GroupID: &groupID})
+		return s.keys.Create(tx, userID, CreateAPIKeyRequest{
+			Name:                  fmt.Sprintf("Web Chat · %d", groupID),
+			GroupID:               &groupID,
+			PreserveManagedSecret: true,
+		})
 	})
 }
 

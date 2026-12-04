@@ -76,7 +76,8 @@ func TestRedeemReductionPreservesRenewal(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, renewed.AddDate(0, 0, -1).Equal(got.ExpiresAt))
 	require.Contains(t, got.Notes, "renewal")
-	require.Contains(t, got.Notes, codes[0])
+	require.Contains(t, got.Notes, service.MaskRedeemCodePrefix(service.RedeemCodePrefixFromPlaintext(codes[0])))
+	require.NotContains(t, got.Notes, codes[0])
 	require.EqualValues(t, 1, repo.lockReads.Load())
 }
 func TestRedeemConcurrentReductionsBothApply(t *testing.T) {
@@ -116,7 +117,7 @@ func TestRedeemConcurrentReductionsBothApply(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, sub.ExpiresAt.AddDate(0, 0, -2).Equal(got.ExpiresAt))
 	for _, code := range codes {
-		require.Contains(t, got.Notes, code)
+		require.NotContains(t, got.Notes, code)
 	}
 	require.EqualValues(t, 2, repo.lockReads.Load())
 }

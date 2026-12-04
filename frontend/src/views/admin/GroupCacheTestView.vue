@@ -395,6 +395,7 @@ import { saveAs } from 'file-saver'
 import { useAuthStore } from '@/stores/auth'
 import * as groupsAPI from '@/api/admin/groups'
 import * as keysAPI from '@/api/keys'
+import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 import { executeCacheRun, reconcileCacheBills } from '@/api/groupCacheTest'
 import { CACHE_ENDPOINTS, DEFAULT_CACHE_SETTINGS, aggregateCacheTokens, buildCachePrefix, cacheHitRate, createCacheTestId, exportCacheRun, loadCacheHistory, saveCacheHistory, validCacheSettings, type CacheTestRun } from '@/utils/groupCacheTest'
 import type { AdminGroup, ApiKey } from '@/types'
@@ -556,8 +557,11 @@ async function start() {
   try {
     const key = await keysAPI.getById(targetKey)
     if (controller.signal.aborted || !alive || userId !== auth.user?.id) return
-    if (key.user_id !== userId || !isSingleGroupKey(key, targetGroup.id) || key.status !== 'active' || !key.key || (key.expires_at && Date.parse(key.expires_at) <= Date.now()) || (key.quota > 0 && key.quota_used >= key.quota)) {
+    if (key.user_id !== userId || !isSingleGroupKey(key, targetGroup.id) || key.status !== 'active' || (key.expires_at && Date.parse(key.expires_at) <= Date.now()) || (key.quota > 0 && key.quota_used >= key.quota)) {
       error.value = t('admin.groupCacheTest.keyChanged'); return
+    }
+    if (!hasPlaintextApiKey(key.key)) {
+      error.value = t('admin.groupCacheTest.keyMasked'); return
     }
     selected.value = { version: 1, id: createCacheTestId(), startedAt: new Date().toISOString(), finishedAt: null, groupId: targetGroup.id, groupName: targetGroup.name, keyId: key.id, keyName: key.name, settings: snapshot, status: 'running', rounds: [] }
     const run = selected.value

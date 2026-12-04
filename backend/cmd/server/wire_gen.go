@@ -208,7 +208,17 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	downstreamPortalService := service.NewDownstreamPortalService(apiKeyRepository, apiKeyService, downstreamPortalRepository, usageLogRepository, opsService, concurrencyService, configConfig)
 	userPersonalAPIKeyRepository := repository.NewUserPersonalAPIKeyRepository(db)
 	userPersonalAPIKeyService := service.NewUserPersonalAPIKeyService(userPersonalAPIKeyRepository, settingService)
-	apiKeyHandler := handler.ProvideAPIKeyHandler(apiKeyService, downstreamPortalService, userPersonalAPIKeyService, totpService, userService)
+	apiKeySecretRepository := repository.NewAPIKeySecretRepository(db)
+	apiKeySecretService := service.NewAPIKeySecretService(apiKeyRepository, apiKeySecretRepository)
+	passkeyRepository := repository.NewPasskeyRepository(db)
+	passkeySessionStore := repository.NewPasskeySessionStore(redisClient)
+	passkeyService, err := service.NewPasskeyService(configConfig, passkeyRepository, passkeySessionStore, userRepository)
+	if err != nil {
+		return nil, err
+	}
+	userSecurityPreferenceRepository := repository.NewUserSecurityPreferenceRepository(db)
+	apiKeyVerificationService := service.ProvideAPIKeyVerificationService(userRepository, apiKeyRepository, apiKeySecretRepository, totpService, passkeyService, totpCache, userSecurityPreferenceRepository)
+	apiKeyHandler := handler.ProvideAPIKeyHandler(apiKeyService, downstreamPortalService, userPersonalAPIKeyService, totpService, userService, apiKeySecretService, apiKeyVerificationService)
 	usageHandler := handler.ProvideUsageHandler(usageService, apiKeyService, opsService, settingService, channelService, downstreamPortalRepository)
 	redeemHandler := handler.NewRedeemHandler(redeemService)
 	subscriptionHandler := handler.NewSubscriptionHandler(subscriptionService)
@@ -344,12 +354,6 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	openAIGatewayHandler := handler.ProvideOpenAIGatewayHandler(openAIGatewayService, pluginManager, concurrencyService, billingCacheService, apiKeyService, usageRecordWorkerPool, errorPassthroughService, contentModerationService, opsService, grokQuotaService, configConfig, coordinator, compositeRouteResolver, balancePreauthorizationService)
 	handlerSettingHandler := handler.ProvideSettingHandler(settingService, buildInfo, notificationEmailService)
 	totpHandler := handler.NewTotpHandler(totpService)
-	passkeyRepository := repository.NewPasskeyRepository(db)
-	passkeySessionStore := repository.NewPasskeySessionStore(redisClient)
-	passkeyService, err := service.NewPasskeyService(configConfig, passkeyRepository, passkeySessionStore, userRepository)
-	if err != nil {
-		return nil, err
-	}
 	passkeyHandler := handler.ProvidePasskeyHandler(passkeyService, authService, settingService, totpService, userService)
 	handlerPaymentHandler := handler.NewPaymentHandler(paymentService, paymentConfigService)
 	paymentWebhookHandler := handler.NewPaymentWebhookHandler(paymentService, registry)

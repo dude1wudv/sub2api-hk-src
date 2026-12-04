@@ -459,6 +459,7 @@ import { useI18n } from 'vue-i18n'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { keysAPI } from '@/api/keys'
+import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 import { getModelPlaza } from '@/api/modelPlaza'
 import { formatMultiplier, getKeyBillingInfo, isPeakRateActive, type KeyBillingInfo } from '@/api/keyBilling'
 import { useAppStore } from '@/stores/app'
@@ -533,7 +534,7 @@ const snippetOptions = [
 
 const keyOptions = computed<SelectOption[]>(() => {
   const list: SelectOption[] = apiKeys.value
-    .filter((k) => k.status === 'active' && Boolean(k.key))
+    .filter((k) => k.status === 'active' && hasPlaintextApiKey(k.key))
     .map((k) => ({
       value: String(k.id),
       label: `${k.name} · ${k.group?.name || 'Default'}`
@@ -550,7 +551,7 @@ const activeApiKey = computed(() => {
     return customKey.value.trim()
   }
   const found = apiKeys.value.find((k) => String(k.id) === selectedKeyId.value)
-  return found?.key?.trim() || ''
+  return hasPlaintextApiKey(found?.key) ? found.key.trim() : ''
 })
 
 const peakActive = computed(() => isPeakRateActive(billingInfo.value))
@@ -766,8 +767,8 @@ onMounted(async () => {
     const res = await keysAPI.list(1, 50)
     apiKeys.value = res.items || []
     const requestedKeyId = typeof route.query.keyId === 'string' ? route.query.keyId : ''
-    const matched = apiKeys.value.find((k) => String(k.id) === requestedKeyId && k.status === 'active')
-    const firstActive = matched || apiKeys.value.find((k) => k.status === 'active' && Boolean(k.key))
+    const available = apiKeys.value.filter((k) => k.status === 'active' && hasPlaintextApiKey(k.key))
+    const firstActive = requestedKeyId ? available.find((k) => String(k.id) === requestedKeyId) : available[0]
     selectedKeyId.value = firstActive ? String(firstActive.id) : '__custom__'
   } catch {
     selectedKeyId.value = '__custom__'

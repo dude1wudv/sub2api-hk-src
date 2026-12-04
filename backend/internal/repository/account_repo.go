@@ -26,6 +26,7 @@ import (
 	dbpredicate "github.com/Wei-Shaw/sub2api/ent/predicate"
 	dbproxy "github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/atrest"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -144,12 +145,25 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 		return service.ErrAccountNilInput
 	}
 
+	storedCredentials := normalizeJSONMap(account.Credentials)
+	var credentialsCipher string
+	if atrest.Enabled() {
+		_, _, cipherValue, err := credentialsStorageParams(account.Credentials)
+		if err != nil {
+			return err
+		}
+		if cipher, ok := cipherValue.(string); ok && cipher != "" {
+			credentialsCipher = cipher
+			storedCredentials = SealCredentials(account.Credentials)
+		}
+	}
+
 	builder := client.Account.Create().
 		SetName(account.Name).
 		SetNillableNotes(account.Notes).
 		SetPlatform(account.Platform).
 		SetType(account.Type).
-		SetCredentials(normalizeJSONMap(account.Credentials)).
+		SetCredentials(storedCredentials).
 		SetExtra(normalizeJSONMap(account.Extra)).
 		SetConcurrency(account.Concurrency).
 		SetPriority(account.Priority).
@@ -157,6 +171,9 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 		SetErrorMessage(account.ErrorMessage).
 		SetSchedulable(account.Schedulable).
 		SetAutoPauseOnExpired(account.AutoPauseOnExpired)
+	if credentialsCipher != "" {
+		builder.SetCredentialsCipher(credentialsCipher)
+	}
 
 	if account.RateMultiplier != nil {
 		builder.SetRateMultiplier(*account.RateMultiplier)
@@ -334,14 +351,21 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*servi
 
 	outByID := make(map[int64]*service.Account, len(entAccounts))
 	for _, entAcc := range entAccounts {
-		out := accountEntityToService(entAcc)
+		out, convErr := accountEntityToService(entAcc)
+		if convErr != nil {
+			return nil, convErr
+		}
 		if out == nil {
 			continue
 		}
 
 		// Prefer the preloaded proxy edge when available.
 		if entAcc.Edges.Proxy != nil {
-			out.Proxy = proxyEntityToService(entAcc.Edges.Proxy)
+			proxyModel, convErr := proxyEntityToService(entAcc.Edges.Proxy)
+			if convErr != nil {
+				return nil, convErr
+			}
+			out.Proxy = proxyModel
 		}
 
 		if groups, ok := groupsByAccount[entAcc.ID]; ok {
@@ -536,10 +560,31 @@ func (r *accountRepository) updateLockedAccount(
 		schedulable = false
 	}
 
+	sealedCredentials := false
+	credentialsCipher := ""
+	if atrest.Enabled() {
+		var sealedErr error
+		sealedCredentials, sealedErr = accountCredentialsWriteState(ctx, client, account.ID)
+		if sealedErr != nil {
+			return nil, sealedErr
+		}
+		_, _, cipherValue, cipherErr := credentialsStorageParams(account.Credentials)
+		if cipherErr != nil {
+			return nil, cipherErr
+		}
+		if cipher, ok := cipherValue.(string); ok && cipher != "" {
+			credentialsCipher = cipher
+		}
+	}
+	storedCredentials := normalizeJSONMap(account.Credentials)
+	if sealedCredentials {
+		storedCredentials = SealCredentials(account.Credentials)
+	}
+
 	builder := client.Account.UpdateOneID(account.ID).
 		SetPlatform(account.Platform).
 		SetType(account.Type).
-		SetCredentials(normalizeJSONMap(account.Credentials)).
+		SetCredentials(storedCredentials).
 		SetExtra(extra).
 		SetConcurrency(account.Concurrency).
 		SetPriority(account.Priority).
@@ -547,6 +592,11 @@ func (r *accountRepository) updateLockedAccount(
 		SetErrorMessage(account.ErrorMessage).
 		SetSchedulable(schedulable).
 		SetAutoPauseOnExpired(account.AutoPauseOnExpired)
+	if credentialsCipher != "" {
+		builder.SetCredentialsCipher(credentialsCipher)
+	} else if !atrest.Enabled() {
+		builder.ClearCredentialsCipher()
+	}
 
 	if settings.SetName {
 		builder.SetName(account.Name)
@@ -624,7 +674,7 @@ func lockAndMergeAccountProbeExtra(
 	account *service.Account,
 	settings service.AccountBillingSettingsUpdate,
 ) (map[string]any, error) {
-	credentials, err := json.Marshal(normalizeJSONMap(account.Credentials))
+	credentials, err := credentialsCASParam(account.Credentials)
 	if err != nil {
 		return nil, err
 	}
@@ -632,20 +682,26 @@ func lockAndMergeAccountProbeExtra(
 	if account.ProxyID != nil {
 		proxyID = *account.ProxyID
 	}
+	paramPlain := "($4::jsonb -> 'plain')"
+	paramSealed := "($4::jsonb -> 'sealed')"
+	storedAPIKey := "(CASE WHEN credentials ? '_sealed' THEN credentials -> '_id_api_key' ELSE credentials -> 'api_key' END)"
+	paramAPIKey := "(CASE WHEN credentials ? '_sealed' THEN " + paramSealed + " -> '_id_api_key' ELSE " + paramPlain + " -> 'api_key' END)"
+	paramBaseURL := "(CASE WHEN credentials ? '_sealed' THEN " + paramSealed + " ->> 'base_url' ELSE " + paramPlain + " ->> 'base_url' END)"
+	paramAccountMode := "(CASE WHEN credentials ? '_sealed' THEN " + paramSealed + " ->> 'account_mode' ELSE " + paramPlain + " ->> 'account_mode' END)"
 	rows, err := client.QueryContext(ctx, `
 		SELECT
 			platform = $2
 			AND type = $3
-			AND credentials = $4::jsonb
+			AND credentials = `+credentialsCASMatchSQL("credentials", "$4")+`
 			AND proxy_id IS NOT DISTINCT FROM $5,
 			COALESCE(
 				platform IN (`+ollamaCloudUsagePlatformsSQL+`)
 				AND $2 IN (`+ollamaCloudUsagePlatformsSQL+`)
 				AND type = 'apikey'
 				AND $3 = 'apikey'
-				AND credentials -> 'api_key' IS NOT DISTINCT FROM $4::jsonb -> 'api_key'
+				AND `+storedAPIKey+` IS NOT DISTINCT FROM `+paramAPIKey+`
 				AND `+ollamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+`
-				AND `+ollamaCloudBaseURLMatchesSQL("$4::jsonb ->> 'base_url'")+`,
+				AND `+ollamaCloudBaseURLMatchesSQL(paramBaseURL)+`,
 				false
 			),
 			proxy_id IS NOT DISTINCT FROM $5,
@@ -662,17 +718,17 @@ func lockAndMergeAccountProbeExtra(
 					-- 不校验 base_url。
 					(platform = 'opencode_go' AND $2 = 'opencode_go'
 						AND COALESCE(btrim(credentials ->> 'account_mode') <> 'zen', true)
-						AND COALESCE(btrim($4::jsonb ->> 'account_mode') <> 'zen', true))
+						AND COALESCE(btrim(`+paramAccountMode+`) <> 'zen', true))
 					-- 挂载白名单分支：新旧平台都在白名单内且 base_url 均为官方
 					-- OpenCode Go 基址（与 Ollama 同范式，允许白名单内跨平台）。
 					OR (platform IN (`+opencodeGoUsageMountPlatformsSQL+`)
 						AND $2 IN (`+opencodeGoUsageMountPlatformsSQL+`)
 						AND `+opencodeGoBaseURLMatchSQLPrefix+`credentials ->> 'base_url'`+opencodeGoBaseURLMatchSQLSuffix+`
-						AND `+opencodeGoBaseURLMatchSQLPrefix+`$4::jsonb ->> 'base_url'`+opencodeGoBaseURLMatchSQLSuffix+`)
+						AND `+opencodeGoBaseURLMatchSQLPrefix+paramBaseURL+opencodeGoBaseURLMatchSQLSuffix+`)
 				)
 				AND type = 'apikey'
 				AND $3 = 'apikey'
-				AND credentials -> 'api_key' IS NOT DISTINCT FROM $4::jsonb -> 'api_key',
+				AND `+storedAPIKey+` IS NOT DISTINCT FROM `+paramAPIKey+`,
 				false
 			),
 			extra -> 'opencode_go_usage_auto_refresh',
@@ -683,7 +739,7 @@ func lockAndMergeAccountProbeExtra(
 		FROM accounts
 		WHERE id = $1 AND deleted_at IS NULL
 		FOR NO KEY UPDATE
-	`, account.ID, account.Platform, account.Type, string(credentials), proxyID)
+	`, account.ID, account.Platform, account.Type, credentials, proxyID)
 	if err != nil {
 		return nil, err
 	}
@@ -864,9 +920,17 @@ func decodeAccountExtraJSON(raw []byte) (any, bool, error) {
 }
 
 func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, credentials map[string]any) error {
-	payload, err := json.Marshal(normalizeJSONMap(credentials))
+	casParam, err := credentialsCASParam(credentials)
 	if err != nil {
 		return err
+	}
+	var cipherParam any
+	if atrest.Enabled() {
+		_, _, cipherValue, cipherErr := credentialsStorageParams(credentials)
+		if cipherErr != nil {
+			return cipherErr
+		}
+		cipherParam = cipherValue
 	}
 	baseCtx := ctx
 	contextTx := dbent.TxFromContext(ctx)
@@ -886,10 +950,25 @@ func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, cre
 			client = tx.Client()
 		}
 	}
+	paramPlain := "($1::jsonb -> 'plain')"
+	paramSealed := "($1::jsonb -> 'sealed')"
+	targetCredentials := credentialsCASMatchSQL("credentials", "$1")
+	storedAPIKey := "(CASE WHEN credentials ? '_sealed' THEN credentials -> '_id_api_key' ELSE credentials -> 'api_key' END)"
+	paramAPIKey := "(CASE WHEN credentials ? '_sealed' THEN " + paramSealed + " -> '_id_api_key' ELSE " + paramPlain + " -> 'api_key' END)"
+	paramBaseURL := "(CASE WHEN credentials ? '_sealed' THEN " + paramSealed + " ->> 'base_url' ELSE " + paramPlain + " ->> 'base_url' END)"
+	paramAccountMode := "(CASE WHEN credentials ? '_sealed' THEN " + paramSealed + " ->> 'account_mode' ELSE " + paramPlain + " ->> 'account_mode' END)"
+	credentialsSetExpr := "credentials = " + paramPlain + ", credentials_cipher = NULL"
+	if atrest.Enabled() {
+		credentialsSetExpr = "credentials = " + targetCredentials + ", credentials_cipher = $3"
+	}
+	args := []any{casParam, id}
+	if atrest.Enabled() {
+		args = append(args, cipherParam)
+	}
 	result, err := client.ExecContext(ctx, `
 		UPDATE accounts
 		SET
-			credentials = $1::jsonb,
+			`+credentialsSetExpr+`,
 			extra = CASE
 				-- 正确性依赖（非防御）：OpenCode 分支必须先于 Ollama 分支求值。两分支
 				-- 的 WHEN 并不互斥：Ollama 分支的守卫是宽谓词——NOT(ollamaMatch(old)
@@ -902,7 +981,7 @@ func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, cre
 				-- ollama.com 基址正则）：Ollama 行不会被 OpenCode 分支遮蔽；
 				-- opencode_go 平台行不在 Ollama 白名单内，与 Ollama 分支真互斥。
 				WHEN type = 'apikey'
-					AND credentials IS DISTINCT FROM $1::jsonb
+					AND credentials IS DISTINCT FROM `+targetCredentials+`
 					AND (
 						-- 旧行按新谓词属于 OpenCode 用量身份
 						(platform = 'opencode_go'
@@ -911,16 +990,16 @@ func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, cre
 							AND `+opencodeGoBaseURLMatchSQLPrefix+`credentials ->> 'base_url'`+opencodeGoBaseURLMatchSQLSuffix+`)
 					)
 					AND (
-						credentials -> 'api_key' IS DISTINCT FROM $1::jsonb -> 'api_key'
+						`+storedAPIKey+` IS DISTINCT FROM `+paramAPIKey+`
 						-- 或组身份不再成立：opencode_go 转 Zen（COALESCE 恒非 NULL，
 						-- IS NOT TRUE 等价于判定为假；平台条件必须在 IS NOT TRUE 作用
 						-- 域之外，否则挂载行的 FALSE IS NOT TRUE 会误判为已变化）；
 						-- 挂载行 base_url 不再指向官方 Go 基址。NULL-safe：
 						-- regex(NULL) 为 NULL 时 IS NOT TRUE 把 NULL 视为不匹配。
 						OR (platform = 'opencode_go'
-							AND COALESCE(btrim($1::jsonb ->> 'account_mode') <> 'zen', true) IS NOT TRUE)
+							AND COALESCE(btrim(`+paramAccountMode+`) <> 'zen', true) IS NOT TRUE)
 						OR (platform IN (`+opencodeGoUsageMountPlatformsSQL+`)
-							AND (`+opencodeGoBaseURLMatchSQLPrefix+`$1::jsonb ->> 'base_url'`+opencodeGoBaseURLMatchSQLSuffix+`) IS NOT TRUE)
+							AND (`+opencodeGoBaseURLMatchSQLPrefix+paramBaseURL+opencodeGoBaseURLMatchSQLSuffix+`) IS NOT TRUE)
 					)
 				THEN COALESCE(extra, '{}'::jsonb)
 					- 'upstream_billing_probe'
@@ -933,12 +1012,12 @@ func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, cre
 				-- 非 Ollama 账号的无变化持久化误清探测快照或重写 NULL extra。
 				WHEN platform IN (`+ollamaCloudUsagePlatformsSQL+`)
 					AND type = 'apikey'
-					AND credentials IS DISTINCT FROM $1::jsonb
+					AND credentials IS DISTINCT FROM `+targetCredentials+`
 					AND (
-						credentials -> 'api_key' IS DISTINCT FROM $1::jsonb -> 'api_key'
+						`+storedAPIKey+` IS DISTINCT FROM `+paramAPIKey+`
 						OR NOT (
 							`+ollamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+`
-							AND `+ollamaCloudBaseURLMatchesSQL("$1::jsonb ->> 'base_url'")+`
+							AND `+ollamaCloudBaseURLMatchesSQL(paramBaseURL)+`
 						)
 					)
 				THEN COALESCE(extra, '{}'::jsonb)
@@ -949,13 +1028,13 @@ func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, cre
 				-- 上游倍率探测已放宽到全部 API-key 平台：凭证变化即视为探测
 				-- 身份变化，丢弃 stale 快照。
 				WHEN type = 'apikey'
-					AND credentials IS DISTINCT FROM $1::jsonb
+					AND credentials IS DISTINCT FROM `+targetCredentials+`
 				THEN COALESCE(extra, '{}'::jsonb) - 'upstream_billing_probe'
 				ELSE extra
 			END,
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL
-	`, string(payload), id)
+	`, args...)
 	if err != nil {
 		return err
 	}
@@ -1200,7 +1279,10 @@ func (r *accountRepository) ListForSummaryWithFilters(ctx context.Context, platf
 	}
 	out := make([]service.Account, 0, len(accounts))
 	for _, account := range accounts {
-		converted := accountEntityToService(account)
+		converted, convErr := accountEntityToService(account)
+		if convErr != nil {
+			return nil, convErr
+		}
 		if converted == nil {
 			continue
 		}
@@ -3293,6 +3375,9 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		}
 		credentialPlaceholder = "$" + itoa(idx)
 		setClauses = append(setClauses, "credentials = COALESCE(credentials, '{}'::jsonb) || "+credentialPlaceholder+"::jsonb")
+		if !atrest.Enabled() {
+			setClauses = append(setClauses, "credentials_cipher = NULL")
+		}
 		args = append(args, payload)
 		idx++
 	}
@@ -3606,7 +3691,10 @@ func (r *accountRepository) accountsToService(ctx context.Context, accounts []*d
 
 	outAccounts := make([]service.Account, 0, len(accounts))
 	for _, acc := range accounts {
-		out := accountEntityToService(acc)
+		out, convErr := accountEntityToService(acc)
+		if convErr != nil {
+			return nil, convErr
+		}
 		if out == nil {
 			continue
 		}
@@ -3672,7 +3760,11 @@ func (r *accountRepository) loadProxies(ctx context.Context, proxyIDs []int64) (
 			return nil, err
 		}
 		for _, p := range proxies {
-			proxyMap[p.ID] = proxyEntityToService(p)
+			converted, convErr := proxyEntityToService(p)
+			if convErr != nil {
+				return nil, convErr
+			}
+			proxyMap[p.ID] = converted
 		}
 	}
 	return proxyMap, nil
@@ -3823,9 +3915,14 @@ func buildSchedulerGroupPayload(groupIDs []int64) any {
 	return map[string]any{"group_ids": groupIDs}
 }
 
-func accountEntityToService(m *dbent.Account) *service.Account {
+func accountEntityToService(m *dbent.Account) (*service.Account, error) {
 	if m == nil {
-		return nil
+		return nil, nil
+	}
+
+	credentials, err := accountCredentialsFromEntity(m)
+	if err != nil {
+		return nil, err
 	}
 
 	rateMultiplier := m.RateMultiplier
@@ -3836,7 +3933,7 @@ func accountEntityToService(m *dbent.Account) *service.Account {
 		Notes:                   m.Notes,
 		Platform:                m.Platform,
 		Type:                    m.Type,
-		Credentials:             copyJSONMap(m.Credentials),
+		Credentials:             credentials,
 		Extra:                   copyJSONMap(m.Extra),
 		ProxyID:                 m.ProxyID,
 		ProxyFallbackOriginID:   m.ProxyFallbackOriginID,
@@ -3864,7 +3961,7 @@ func accountEntityToService(m *dbent.Account) *service.Account {
 		SessionWindowStatus:     derefString(m.SessionWindowStatus),
 		ParentAccountID:         m.ParentAccountID,
 		QuotaDimension:          string(m.QuotaDimension),
-	}
+	}, nil
 }
 
 func normalizeJSONMap(in map[string]any) map[string]any {
@@ -4296,7 +4393,11 @@ func (r *accountRepository) ListShadowsByParent(ctx context.Context, parentID in
 	}
 	out := make([]*service.Account, 0, len(rows))
 	for _, m := range rows {
-		out = append(out, accountEntityToService(m))
+		converted, convErr := accountEntityToService(m)
+		if convErr != nil {
+			return nil, convErr
+		}
+		out = append(out, converted)
 	}
 	return out, nil
 }

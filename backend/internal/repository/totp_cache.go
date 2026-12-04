@@ -12,11 +12,12 @@ import (
 )
 
 const (
-	totpSetupKeyPrefix    = "totp:setup:"
-	totpLoginKeyPrefix    = "totp:login:"
-	totpAttemptsKeyPrefix = "totp:attempts:"
-	totpStepUpKeyPrefix   = "totp:stepup:"
-	totpAttemptsTTL       = 15 * time.Minute
+	totpSetupKeyPrefix     = "totp:setup:"
+	totpLoginKeyPrefix     = "totp:login:"
+	totpLoginUsedKeyPrefix = "totp:login_used:"
+	totpAttemptsKeyPrefix  = "totp:attempts:"
+	totpStepUpKeyPrefix    = "totp:stepup:"
+	totpAttemptsTTL        = 15 * time.Minute
 )
 
 // TotpCache implements service.TotpCache using Redis
@@ -168,4 +169,18 @@ func (c *TotpCache) HasStepUpGrant(ctx context.Context, userID int64, sessionKey
 		return false, fmt.Errorf("get step-up grant: %w", err)
 	}
 	return true, nil
+}
+
+// MarkLoginCodeUsed records a used TOTP code digest atomically via SET NX.
+// Returns false if the code digest was already consumed within ttl.
+func (c *TotpCache) MarkLoginCodeUsed(ctx context.Context, userID int64, codeDigest string, ttl time.Duration) (bool, error) {
+	if c == nil || c.rdb == nil || userID <= 0 || codeDigest == "" {
+		return false, fmt.Errorf("invalid totp replay mark parameters")
+	}
+	key := fmt.Sprintf("%s%d:%s", totpLoginUsedKeyPrefix, userID, codeDigest)
+	ok, err := c.rdb.SetNX(ctx, key, "1", ttl).Result()
+	if err != nil {
+		return false, fmt.Errorf("mark totp code used: %w", err)
+	}
+	return ok, nil
 }

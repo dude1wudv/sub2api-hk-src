@@ -66,6 +66,53 @@ func (p *PanelRateLimiter) Heavy() gin.HandlerFunc {
 	return p.userScoped("heavy", func(s service.PanelRateLimitSettings) int { return s.HeavyRPM })
 }
 
+const (
+	apiKeyVerificationRPM = 10
+	apiKeySecretReadRPM   = 20
+	apiKeySecretWriteRPM  = 60
+)
+
+func (p *PanelRateLimiter) fixedUserTier(scope string, rpm int) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if p == nil || p.limiter == nil {
+			c.Next()
+			return
+		}
+		subject, ok := GetAuthSubjectFromContext(c)
+		if !ok || subject.UserID <= 0 {
+			c.Next()
+			return
+		}
+		key := "panel:" + scope + ":user:" + strconv.FormatInt(subject.UserID, 10)
+		result, err := p.limiter.Allow(c.Request.Context(), key, rpm, panelRateLimitWindow)
+		if err != nil {
+			slog.Warn("panel fixed rate limit check failed, allowing request", "scope", scope, "error", err)
+			c.Next()
+			return
+		}
+		if !result.Allowed {
+			abortPanelRateLimited(c, result.RetryAfter)
+			return
+		}
+		c.Next()
+	}
+}
+
+// KeyVerification enforces a fixed 10 req/min per-user limit on API key identity verification endpoints.
+func (p *PanelRateLimiter) KeyVerification() gin.HandlerFunc {
+	return p.fixedUserTier("api_key_verify", apiKeyVerificationRPM)
+}
+
+// SecretSealRead enforces a fixed 20 req/min per-user limit on sealed secret reads.
+func (p *PanelRateLimiter) SecretSealRead() gin.HandlerFunc {
+	return p.fixedUserTier("api_key_secret", apiKeySecretReadRPM)
+}
+
+// SecretSealWrite enforces a fixed 60 req/min per-user limit on sealed secret writes.
+func (p *PanelRateLimiter) SecretSealWrite() gin.HandlerFunc {
+	return p.fixedUserTier("api_key_secret_write", apiKeySecretWriteRPM)
+}
+
 func (p *PanelRateLimiter) userScoped(scope string, limitOf func(service.PanelRateLimitSettings) int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if p == nil || p.limiter == nil || p.settingService == nil {

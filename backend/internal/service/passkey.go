@@ -417,6 +417,97 @@ func (s *PasskeyService) FinishStepUp(
 	return s.repo.UpdateCredential(ctx, userID, credential, time.Now().UTC())
 }
 
+// PasskeySessionKindKeyVerify identifies WebAuthn assertions used for API key identity verification.
+const PasskeySessionKindKeyVerify = "key_verify"
+
+// BeginLoginForUser starts a user-scoped WebAuthn assertion for the specified ceremony kind.
+func (s *PasskeyService) BeginLoginForUser(
+	ctx context.Context,
+	userID int64,
+	kind string,
+) (assertion *protocol.CredentialAssertion, sessionToken string, err error) {
+	if err = s.requireEnabled(); err != nil {
+		return nil, "", err
+	}
+	if kind != passkeySessionStepUp && kind != PasskeySessionKindKeyVerify {
+		return nil, "", ErrPasskeySession
+	}
+	account, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil || account == nil || !account.IsActive() {
+		return nil, "", ErrPasskeyVerify
+	}
+	userHandle, err := s.repo.GetUserHandle(ctx, userID)
+	if err != nil || len(userHandle) == 0 {
+		return nil, "", ErrPasskeyNotFound
+	}
+	waUser, err := s.loadWebAuthnUser(ctx, account, userHandle)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(waUser.credentials) == 0 {
+		return nil, "", ErrPasskeyNotFound
+	}
+	assertion, session, err := s.webAuthn.BeginLogin(
+		waUser,
+		webauthn.WithUserVerification(protocol.VerificationRequired),
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("begin passkey %s: %w", kind, err)
+	}
+	sessionToken, err = s.sessions.Store(ctx, &PasskeySession{
+		Kind:     kind,
+		UserID:   userID,
+		WebAuthn: *session,
+	}, passkeySessionTTL)
+	if err != nil {
+		return nil, "", err
+	}
+	return assertion, sessionToken, nil
+}
+
+// FinishLoginForUser validates a user-scoped Passkey assertion for the specified ceremony kind.
+func (s *PasskeyService) FinishLoginForUser(
+	ctx context.Context,
+	userID int64,
+	kind string,
+	sessionToken string,
+	request *http.Request,
+) (*User, error) {
+	if err := s.requireEnabled(); err != nil {
+		return nil, err
+	}
+	if kind != passkeySessionStepUp && kind != PasskeySessionKindKeyVerify {
+		return nil, ErrPasskeySession
+	}
+	session, err := s.sessions.Consume(ctx, sessionToken)
+	if err != nil {
+		return nil, err
+	}
+	if session == nil || session.Kind != kind || session.UserID != userID {
+		return nil, ErrPasskeySession
+	}
+	account, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil || account == nil || !account.IsActive() {
+		return nil, ErrPasskeyVerify
+	}
+	userHandle, err := s.repo.GetUserHandle(ctx, userID)
+	if err != nil || len(userHandle) == 0 {
+		return nil, ErrPasskeyVerify
+	}
+	waUser, err := s.loadWebAuthnUser(ctx, account, userHandle)
+	if err != nil || len(waUser.credentials) == 0 {
+		return nil, ErrPasskeyVerify
+	}
+	credential, err := s.webAuthn.FinishLogin(waUser, session.WebAuthn, request)
+	if err != nil {
+		return nil, ErrPasskeyVerify
+	}
+	if err := s.repo.UpdateCredential(ctx, userID, credential, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	return account, nil
+}
+
 func (s *PasskeyService) List(ctx context.Context, userID int64) ([]PasskeyCredentialSummary, error) {
 	if err := s.requireEnabled(); err != nil {
 		return nil, err

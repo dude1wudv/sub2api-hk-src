@@ -54,7 +54,7 @@ func TestAPIKeyRepositorySmartRoutingPersistenceAndGroupIndex(t *testing.T) {
 	require.Equal(t, int64(1), count)
 	groupKeys, err := repo.ListKeysByGroupID(ctx, second.ID)
 	require.NoError(t, err)
-	require.Equal(t, []string{key.Key}, groupKeys)
+	require.Equal(t, []string{service.HashAPIKey(key.Key)}, groupKeys)
 
 	key.RoutingGroupIDs = []int64{first.ID}
 	require.NoError(t, repo.Update(ctx, key, service.APIKeyUpdateFields{RoutingGroupIDs: true}))

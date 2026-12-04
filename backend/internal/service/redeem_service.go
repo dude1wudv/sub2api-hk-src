@@ -230,12 +230,14 @@ func (s *RedeemService) GenerateCodes(ctx context.Context, req GenerateCodesRequ
 			return nil, fmt.Errorf("generate code: %w", err)
 		}
 
-		codes = append(codes, RedeemCode{
+		item := RedeemCode{
 			Code:   code,
 			Type:   codeType,
 			Value:  value,
 			Status: StatusUnused,
-		})
+		}
+		item.EnsureCodeHash()
+		codes = append(codes, item)
 	}
 
 	// 批量插入
@@ -269,6 +271,7 @@ func (s *RedeemService) CreateCode(ctx context.Context, code *RedeemCode) error 
 	if code.IsExpired() {
 		return ErrRedeemCodeExpired
 	}
+	code.EnsureCodeHash()
 
 	if err := s.redeemRepo.Create(ctx, code); err != nil {
 		return fmt.Errorf("create redeem code: %w", err)
@@ -518,7 +521,7 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 		validityDays := redeemCode.ValidityDays
 		if validityDays < 0 {
 			// 负数天数：缩短订阅，减到 0 则取消订阅
-			if err := s.reduceOrCancelSubscription(txCtx, userID, *redeemCode.GroupID, -validityDays, redeemCode.Code); err != nil {
+			if err := s.reduceOrCancelSubscription(txCtx, userID, *redeemCode.GroupID, -validityDays, redeemCode.MaskedCode()); err != nil {
 				return nil, fmt.Errorf("reduce or cancel subscription: %w", err)
 			}
 		} else {
@@ -530,7 +533,7 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 				GroupID:      *redeemCode.GroupID,
 				ValidityDays: validityDays,
 				AssignedBy:   0, // 系统分配
-				Notes:        fmt.Sprintf("通过兑换码 %s 兑换", redeemCode.Code),
+				Notes:        fmt.Sprintf("通过兑换码 %s 兑换", redeemCode.MaskedCode()),
 			})
 			if err != nil {
 				return nil, fmt.Errorf("assign or extend subscription: %w", err)

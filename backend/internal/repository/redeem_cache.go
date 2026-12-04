@@ -31,9 +31,9 @@ func redeemRateLimitKey(userID int64) string {
 	return fmt.Sprintf("%s%d", redeemRateLimitKeyPrefix, userID)
 }
 
-// redeemLockKey generates the Redis key for redeem code locking.
+// redeemLockKey generates the Redis key for redeem code locking using SHA-256 hash.
 func redeemLockKey(code string) string {
-	return redeemLockKeyPrefix + code
+	return redeemLockKeyPrefix + service.HashRedeemCode(code)
 }
 
 type redeemCache struct {

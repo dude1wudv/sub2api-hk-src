@@ -6,6 +6,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,17 +55,17 @@ func TestRedeemLockKey(t *testing.T) {
 		{
 			name:     "normal_code",
 			code:     "ABC123",
-			expected: "redeem:lock:ABC123",
+			expected: "redeem:lock:" + service.HashRedeemCode("ABC123"),
 		},
 		{
 			name:     "empty_code",
 			code:     "",
-			expected: "redeem:lock:",
+			expected: "redeem:lock:" + service.HashRedeemCode(""),
 		},
 		{
 			name:     "code_with_special_chars",
 			code:     "CODE-2024:test",
-			expected: "redeem:lock:CODE-2024:test",
+			expected: "redeem:lock:" + service.HashRedeemCode("CODE-2024:test"),
 		},
 	}
 
@@ -72,6 +73,9 @@ func TestRedeemLockKey(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := redeemLockKey(tc.code)
 			require.Equal(t, tc.expected, got)
+			if tc.code != "" {
+				require.NotContains(t, got, tc.code)
+			}
 		})
 	}
 }

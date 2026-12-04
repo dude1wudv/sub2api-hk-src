@@ -27,6 +27,12 @@ const (
 	FieldTeamID = "team_id"
 	// FieldKey holds the string denoting the key field in the database.
 	FieldKey = "key"
+	// FieldKeyHash holds the string denoting the key_hash field in the database.
+	FieldKeyHash = "key_hash"
+	// FieldKeyPrefix holds the string denoting the key_prefix field in the database.
+	FieldKeyPrefix = "key_prefix"
+	// FieldKeyCipher holds the string denoting the key_cipher field in the database.
+	FieldKeyCipher = "key_cipher"
 	// FieldName holds the string denoting the name field in the database.
 	FieldName = "name"
 	// FieldGroupID holds the string denoting the group_id field in the database.
@@ -152,6 +158,9 @@ var Columns = []string{
 	FieldUserID,
 	FieldTeamID,
 	FieldKey,
+	FieldKeyHash,
+	FieldKeyPrefix,
+	FieldKeyCipher,
 	FieldName,
 	FieldGroupID,
 	FieldRoutingGroupIds,
@@ -209,6 +218,10 @@ var (
 	UpdateDefaultUpdatedAt func() time.Time
 	// KeyValidator is a validator for the "key" field. It is called by the builders before save.
 	KeyValidator func(string) error
+	// KeyHashValidator is a validator for the "key_hash" field. It is called by the builders before save.
+	KeyHashValidator func(string) error
+	// KeyPrefixValidator is a validator for the "key_prefix" field. It is called by the builders before save.
+	KeyPrefixValidator func(string) error
 	// NameValidator is a validator for the "name" field. It is called by the builders before save.
 	NameValidator func(string) error
 	// DefaultAnthropicCacheTTLMode holds the default value on creation for the "anthropic_cache_ttl_mode" field.
@@ -297,6 +310,21 @@ func ByTeamID(opts ...sql.OrderTermOption) OrderOption {
 // ByKey orders the results by the key field.
 func ByKey(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldKey, opts...).ToFunc()
+}
+
+// ByKeyHash orders the results by the key_hash field.
+func ByKeyHash(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldKeyHash, opts...).ToFunc()
+}
+
+// ByKeyPrefix orders the results by the key_prefix field.
+func ByKeyPrefix(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldKeyPrefix, opts...).ToFunc()
+}
+
+// ByKeyCipher orders the results by the key_cipher field.
+func ByKeyCipher(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldKeyCipher, opts...).ToFunc()
 }
 
 // ByName orders the results by the name field.

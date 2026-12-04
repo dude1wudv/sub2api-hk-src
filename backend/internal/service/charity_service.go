@@ -179,6 +179,13 @@ func (snap *charitySnapshot) ownsAPIKey(apiKey *APIKey) bool {
 	return snap.settings.SystemUserID != nil && *snap.settings.SystemUserID > 0 && apiKey.UserID == *snap.settings.SystemUserID
 }
 
+func hasCharityKeyPrefix(apiKey *APIKey) bool {
+	if apiKey == nil {
+		return false
+	}
+	return strings.HasPrefix(apiKey.KeyPrefix, CharityKeyPrefix) || strings.HasPrefix(apiKey.Key, CharityKeyPrefix)
+}
+
 // IsCharityAPIKey includes historical public keys held by the system user.
 func (s *CharityService) IsCharityAPIKey(ctx context.Context, apiKey *APIKey) bool {
 	if s == nil || apiKey == nil {
@@ -186,7 +193,7 @@ func (s *CharityService) IsCharityAPIKey(ctx context.Context, apiKey *APIKey) bo
 	}
 	snap, err := s.getSnapshot(ctx)
 	if err != nil || snap == nil || snap.settings == nil {
-		return strings.HasPrefix(apiKey.Key, CharityKeyPrefix)
+		return hasCharityKeyPrefix(apiKey)
 	}
 	return snap.ownsAPIKey(apiKey)
 }
@@ -199,7 +206,7 @@ func (s *CharityService) AdmitRequest(ctx context.Context, apiKey *APIKey, clien
 	}
 	snap, err := s.getSnapshot(ctx)
 	if err != nil {
-		if strings.HasPrefix(apiKey.Key, CharityKeyPrefix) {
+		if hasCharityKeyPrefix(apiKey) {
 			return &CharityAdmissionResult{IsCharity: true}, infraerrors.ServiceUnavailable("CHARITY_UNAVAILABLE", "公益池服务暂不可用")
 		}
 		return &CharityAdmissionResult{IsCharity: false}, nil

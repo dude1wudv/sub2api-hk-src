@@ -2,13 +2,45 @@ package service
 
 import "context"
 
-// InvalidateAuthCacheByKey 清除指定 API Key 的认证缓存
+// InvalidateAuthCacheByKey accepts legacy plaintext and stored hashes.
 func (s *APIKeyService) InvalidateAuthCacheByKey(ctx context.Context, key string) {
-	if key == "" {
+	s.InvalidateAuthCacheByCredential(ctx, key)
+}
+
+// InvalidateAuthCacheByHash 按落库的 key_hash（sha256 hex）直接清除认证缓存。
+func (s *APIKeyService) InvalidateAuthCacheByHash(ctx context.Context, keyHash string) {
+	if keyHash == "" {
 		return
 	}
-	cacheKey := s.authCacheKey(key)
-	s.deleteAuthCache(ctx, cacheKey)
+	s.deleteAuthCache(ctx, keyHash)
+}
+
+// InvalidateAuthCacheByCredential 兼容过渡期：同时接受 key_hash（64 位 hex）与历史明文 key。
+func (s *APIKeyService) InvalidateAuthCacheByCredential(ctx context.Context, credential string) {
+	if credential == "" {
+		return
+	}
+	if IsAPIKeyHash(credential) {
+		s.deleteAuthCache(ctx, credential)
+	}
+	// A custom plaintext key can also be a 64-character hex string.
+	s.deleteAuthCache(ctx, s.authCacheKey(credential))
+}
+
+// InvalidateAuthCacheForAPIKey 根据内存 APIKey 对象失效认证缓存（优先 KeyHash，其次 Key 明文）。
+func (s *APIKeyService) InvalidateAuthCacheForAPIKey(ctx context.Context, apiKey *APIKey) {
+	if apiKey == nil {
+		return
+	}
+	if apiKey.KeyHash != "" {
+		s.deleteAuthCache(ctx, apiKey.KeyHash)
+	}
+	if apiKey.Key != "" {
+		derived := s.authCacheKey(apiKey.Key)
+		if derived != apiKey.KeyHash {
+			s.deleteAuthCache(ctx, derived)
+		}
+	}
 }
 
 // InvalidateAuthCacheByUserID 清除用户相关的 API Key 认证缓存
@@ -43,7 +75,7 @@ func (s *APIKeyService) deleteAuthCacheByKeys(ctx context.Context, keys []string
 		if key == "" {
 			continue
 		}
-		s.deleteAuthCache(ctx, s.authCacheKey(key))
+		s.InvalidateAuthCacheByCredential(ctx, key)
 	}
 }
 

@@ -211,6 +211,8 @@
               <PortalAccountSecurity :passkey-enabled="settings?.passkey_enabled === true" />
             </div>
 
+            <ProfileKeyVerificationCard />
+
             <div class="flex flex-wrap items-center justify-between gap-4 py-4">
               <div class="max-w-lg">
                 <strong class="block text-sm font-medium text-[var(--atelier-ink)]">{{ copy('登录设备与会话', 'Active device sessions') }}</strong>
@@ -378,6 +380,7 @@ import PortalAccountSecurity from '@/components/portal/PortalAccountSecurity.vue
 import PortalAccountNotifications from '@/components/portal/PortalAccountNotifications.vue'
 import PortalBarkCard from '@/components/portal/PortalBarkCard.vue'
 import PortalPersonalApiKeyCard from '@/components/portal/PortalPersonalApiKeyCard.vue'
+import ProfileKeyVerificationCard from '@/components/portal/ProfileKeyVerificationCard.vue'
 import '@/styles/PortalAccount.css'
 import { UiButton, UiStatusDot } from '@/ui'
 

@@ -14,6 +14,25 @@ spec.loader.exec_module(release)
 
 
 class ChatReleaseTests(unittest.TestCase):
+    def test_credential_migration_allowlist_matches_sql_sources(self):
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations'
+        candidate = {path.name: release.migration_checksum(path.read_bytes())
+                     for path in source.glob('*.sql') if path.name[:3].isdigit() and 379 <= int(path.name[:3]) <= 384}
+        self.assertEqual(len(candidate), 6)
+        self.assertEqual(release.migration_allowlist({'378_previous.sql': 'old'},
+                                                    {'378_previous.sql': 'old', **candidate}), candidate)
+        self.assertIn(release.API_KEY_HASH_MIGRATION, candidate)
+
+    def test_credential_rollback_checks_applied_migrations_only(self):
+        worker = release.Release.__new__(release.Release)
+        worker.migrations = lambda: {release.API_KEY_HASH_MIGRATION: 'applied'}
+        with patch.object(worker, 'sql', return_value='t') as sql:
+            worker.guard_credential_rollback({release.ATREST_MIGRATION})
+            sql.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'Hash-only API keys'):
+                worker.guard_credential_rollback(release.CREDENTIAL_MIGRATIONS)
+            self.assertIn('key_hash IS NOT NULL', sql.call_args.args[0])
+
     def test_chat_migrations_are_append_only_and_exact(self):
         old = {'001_initial.sql': 'a', '002_previous.sql': 'b'}
         candidate = {**old, '003_user_chat.sql': 'c'}

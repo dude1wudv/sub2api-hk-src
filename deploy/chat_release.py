@@ -34,6 +34,11 @@ DOWNSTREAM_PORTAL_MIGRATION = '355_api_key_downstream_portal.sql'
 DOWNSTREAM_ERROR_INDEX_MIGRATION = '356_add_ops_error_logs_api_key_time_index_notx.sql'
 BILLING_USER_UNSETTLED_INDEX_MIGRATION = '363_billing_settlements_user_unsettled_index_notx.sql'
 TEAMS_KEY_MIGRATION = '366_api_keys_team_id.sql'
+ATREST_MIGRATION = '379_add_atrest_cipher_columns.sql'
+API_KEY_HASH_MIGRATION = '380_' 'credential_hashes' '.sql'
+REDEEM_HASH_MIGRATION = '381_redeem_code_hash_storage.sql'
+SEALED_KEY_MIGRATION = '382_api_key_secrets.sql'
+CREDENTIAL_MIGRATIONS = {ATREST_MIGRATION, API_KEY_HASH_MIGRATION, REDEEM_HASH_MIGRATION, SEALED_KEY_MIGRATION}
 APPROVED_AUXILIARY_MIGRATIONS = {
     '344_chat_auxiliary.sql': '9c05163ca0ff988bf29c021773f29e1215e778bb544785988597aa47c2113ffd',
     '350_external_quality_gpt62_models.sql': '8db623f7bff869489817faa77be39790ba7aa4a2f8071519ba2588e2b1eb0003',
@@ -65,6 +70,12 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '376_cmv2_hist_rollup_global_bucket_index_notx.sql': '31e896330bef532656a08aed8647e45ad34c309486cc1c64df08cdaca713a9ad',
     '377_drop_usage_logs_request_id_trgm_indexes_notx.sql': '49d8ebe4aece332db33bc908bfda2c5d15957dae584a3d64b3f3c8fa5c515285',
     '378_security_penalties.sql': 'c4ea41cdd348ae6ee27266632038548708d0626c0e2e3faabbeff9069688daa1',
+    ATREST_MIGRATION: 'bac5d99a3b2be502e4f5b1db96affe116873ef7c0432dbe210c03fa9ff2117a5',
+    API_KEY_HASH_MIGRATION: '0a8cbb6ed6ce35a9954cdb7ba98bca702a7c0985274f968253a1d221c4f42859',
+    '381_redeem_code_hash_storage.sql': '35e644a71d8cdb5e656a65248418d354504d28d0078a8c4dc7e04ca78ad304c2',
+    '382_api_key_secrets.sql': 'ec1c8bd00ea3cf3f5b1a2b4edd27bd98bb9531cf2902bba2d5e2655925d532a6',
+    '383_api_key_secret_auth_factor.sql': 'c064ff25b3804dcced9939b4a002bedf1deacfc463f2d021df987028060bfb19',
+    '384_user_security_preferences.sql': 'e664b31ea4215e36e98fc12348abbf9437fbb8816d3deeec51b7d3540c400f4f',
 }
 
 
@@ -305,6 +316,34 @@ class Release:
                 "SELECT EXISTS (SELECT 1 FROM api_keys WHERE team_id IS NOT NULL "
                 "AND deleted_at IS NULL AND status IN ('active', 'expired', 'quota_exhausted'))"
             ) == 'f', 'Issued team API keys require an image that enforces team wallet isolation')
+
+    def guard_credential_rollback(self, candidate_migrations):
+        applied = self.migrations().keys() & candidate_migrations
+        checks = {
+            ATREST_MIGRATION: (
+                "EXISTS (SELECT 1 FROM accounts WHERE credentials_cipher <> '') OR "
+                "EXISTS (SELECT 1 FROM proxies WHERE password_cipher <> '') OR "
+                "EXISTS (SELECT 1 FROM api_keys WHERE key_cipher <> '') OR "
+                "EXISTS (SELECT 1 FROM settings WHERE value LIKE 'enc:v2:%')",
+                'Encrypted credentials require an image with at-rest support',
+            ),
+            API_KEY_HASH_MIGRATION: (
+                "EXISTS (SELECT 1 FROM api_keys WHERE deleted_at IS NULL "
+                "AND key_hash IS NOT NULL AND COALESCE(key, '') = '')",
+                'Hash-only API keys require an image with hash authentication',
+            ),
+            REDEEM_HASH_MIGRATION: (
+                "EXISTS (SELECT 1 FROM redeem_codes WHERE code_hash IS NOT NULL AND COALESCE(code, '') = '')",
+                'Hash-only redeem codes require an image with hash lookup',
+            ),
+            SEALED_KEY_MIGRATION: (
+                'EXISTS (SELECT 1 FROM api_key_secrets)',
+                'Sealed API keys require an image that maintains sealed key records',
+            ),
+        }
+        for migration, (predicate, reason) in checks.items():
+            if migration in applied:
+                require(self.sql(f'SELECT {predicate}') == 'f', reason)
 
     def retention(self, app):
         runtime = dict(item.split('=', 1) for item in app['Config']['Env'] if '=' in item)
@@ -796,6 +835,9 @@ class Release:
             guards.append(self.guard_downstream_rollback)
         if TEAMS_KEY_MIGRATION in allowed:
             guards.append(self.guard_teams_rollback)
+        credential_migrations = CREDENTIAL_MIGRATIONS & allowed.keys()
+        if credential_migrations:
+            guards.append(lambda: self.guard_credential_rollback(credential_migrations))
         for guard in guards:
             guard()
         if guards and current['Image'] == self.manifest['image_id']:

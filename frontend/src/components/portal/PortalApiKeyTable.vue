@@ -36,15 +36,27 @@
       </header>
 
       <div class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-1.5">
-        <code class="min-w-0 flex-1 truncate font-mono text-xs text-[var(--atelier-ink)]">{{ masked(apiKey.key) }}</code>
-        <button
-          type="button"
-          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-surface)] hover:text-[var(--atelier-ink)]"
-          :aria-label="text('复制密钥：', 'Copy key: ') + apiKey.name"
-          @click="emit('copy', apiKey)"
-        >
-          <Icon name="copy" size="xs" aria-hidden="true" />
-        </button>
+        <code class="min-w-0 flex-1 truncate font-mono text-xs text-[var(--atelier-ink)]">{{ displayKey(apiKey) }}</code>
+        <div class="flex shrink-0 items-center gap-1">
+          <button
+            v-if="apiKey.has_sealed_secret"
+            type="button"
+            class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-surface)] hover:text-[var(--atelier-ink)]"
+            data-test="reveal-key"
+            @click="emit('reveal', apiKey)"
+          >
+            {{ text('查看', 'Reveal') }}
+          </button>
+          <button
+            v-if="hasPlaintextKey(apiKey)"
+            type="button"
+            class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-surface)] hover:text-[var(--atelier-ink)]"
+            :aria-label="text('复制密钥：', 'Copy key: ') + apiKey.name"
+            @click="emit('copy', apiKey)"
+          >
+            <Icon name="copy" size="xs" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <button
@@ -132,7 +144,7 @@
           <Icon name="copy" size="xs" aria-hidden="true" />
           <span>{{ text('复制链接', 'Portal URL') }}</span>
         </button>
-        <button v-if="!hideCcs" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
+        <button v-if="!hideCcs && hasPlaintextKey(apiKey)" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
           <Icon name="upload" size="xs" aria-hidden="true" />
           <span>{{ text('导入到 CCS', 'Import to CCS') }}</span>
         </button>
@@ -208,11 +220,21 @@
                 {{ text('下游', 'Downstream') }} · {{ apiKey.downstream_rate_multiplier || 1 }}x
               </span>
             </div>
-            <div class="mt-1 inline-flex max-w-[210px] items-center gap-1 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5">
+            <div class="mt-1 inline-flex max-w-[240px] items-center gap-1 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5">
               <code class="truncate font-mono text-[11.5px] text-[var(--atelier-ink-secondary)]">
-                {{ masked(apiKey.key) }}
+                {{ displayKey(apiKey) }}
               </code>
               <button
+                v-if="apiKey.has_sealed_secret"
+                type="button"
+                class="inline-flex h-5 shrink-0 items-center rounded px-1.5 text-[11px] font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-surface)] hover:text-[var(--atelier-ink)]"
+                data-test="reveal-key"
+                @click="emit('reveal', apiKey)"
+              >
+                {{ text('查看', 'Reveal') }}
+              </button>
+              <button
+                v-if="hasPlaintextKey(apiKey)"
                 type="button"
                 class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--atelier-ink-muted)] transition-colors hover:bg-[var(--atelier-surface)] hover:text-[var(--atelier-ink)]"
                 :aria-label="text('复制密钥：', 'Copy key: ') + apiKey.name"
@@ -349,7 +371,7 @@
                 <Icon name="externalLink" size="xs" aria-hidden="true" />
               </button>
               <button
-                v-if="!hideCcs"
+                v-if="!hideCcs && hasPlaintextKey(apiKey)"
                 type="button"
                 data-test="import-ccs"
                 class="atelier-btn atelier-btn-ghost h-7 px-2 text-xs"
@@ -408,7 +430,7 @@ import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupChangeIndicator from '@/components/common/GroupChangeIndicator.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatUsageMoney } from '@/utils/portalUsage'
-import { maskApiKey } from '@/utils/maskApiKey'
+import { hasPlaintextApiKey, maskApiKey } from '@/utils/maskApiKey'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import type { APIKeyQueueItem } from '@/api/keys'
 import PortalKeyUsageLimits from './PortalKeyUsageLimits.vue'
@@ -439,6 +461,7 @@ const emit = defineEmits<{
   select: [id: number, checked: boolean]
   'select-all': [checked: boolean]
   copy: [key: ApiKey]
+  reveal: [key: ApiKey]
   use: [key: ApiKey]
   usage: [key: ApiKey]
   downstream: [key: ApiKey]
@@ -500,8 +523,17 @@ function groupLabel(apiKey: ApiKey) {
   return text('修改分组：', 'Change group: ') + apiKey.name + ' · ' + groupName
 }
 
-function masked(value: string) {
-  return maskApiKey(value)
+function hasPlaintextKey(apiKey: ApiKey): boolean {
+  return hasPlaintextApiKey(apiKey.key)
+}
+
+function displayKey(apiKey: ApiKey): string {
+  if (apiKey.key) {
+    if (!hasPlaintextKey(apiKey)) return apiKey.key
+    return maskApiKey(apiKey.key)
+  }
+  if (apiKey.key_prefix) return `${apiKey.key_prefix}...`
+  return 'sk-...'
 }
 
 function statusName(status: ApiKey['status']) {

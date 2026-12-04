@@ -194,10 +194,14 @@ func ProvideAPIKeyHandler(
 	personalKeyService *service.UserPersonalAPIKeyService,
 	totpService *service.TotpService,
 	userService *service.UserService,
+	secretService *service.APIKeySecretService,
+	verificationService *service.APIKeyVerificationService,
 ) *APIKeyHandler {
 	h := NewAPIKeyHandler(apiKeyService)
 	h.SetDownstreamPortalService(downstreamService)
 	h.SetPersonalAPIKeyDeps(personalKeyService, totpService, userService)
+	h.SetSecretService(secretService)
+	h.SetVerificationService(verificationService)
 	return h
 }
 

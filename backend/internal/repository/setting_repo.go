@@ -54,10 +54,14 @@ func (r *settingRepository) Get(ctx context.Context, key string) (*service.Setti
 		}
 		return nil, err
 	}
+	value, err := decodeSettingValue(m.Key, m.Value)
+	if err != nil {
+		return nil, err
+	}
 	return &service.Setting{
 		ID:        m.ID,
 		Key:       m.Key,
-		Value:     m.Value,
+		Value:     value,
 		UpdatedAt: m.UpdatedAt,
 	}, nil
 }
@@ -71,11 +75,15 @@ func (r *settingRepository) GetValue(ctx context.Context, key string) (string, e
 }
 
 func (r *settingRepository) Set(ctx context.Context, key, value string) error {
+	encoded, err := encodeSettingValue(key, value)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	return r.client.Setting.
 		Create().
 		SetKey(key).
-		SetValue(value).
+		SetValue(encoded).
 		SetUpdatedAt(now).
 		OnConflictColumns(setting.FieldKey).
 		UpdateNewValues().
@@ -85,9 +93,13 @@ func (r *settingRepository) Set(ctx context.Context, key, value string) error {
 // ReplaceExistingAdminAPIKey 原子轮换仍存在的旧版管理员密钥。
 // 受影响行数为零表示密钥已被删除或不存在，绝不能通过 upsert 重新创建。
 func (r *settingRepository) ReplaceExistingAdminAPIKey(ctx context.Context, value string) (bool, error) {
+	encoded, err := encodeSettingValue(service.SettingKeyAdminAPIKey, value)
+	if err != nil {
+		return false, err
+	}
 	n, err := r.client.Setting.Update().
 		Where(setting.KeyEQ(service.SettingKeyAdminAPIKey), setting.ValueNEQ("")).
-		SetValue(value).
+		SetValue(encoded).
 		SetUpdatedAt(time.Now()).
 		Save(ctx)
 	if err != nil {
@@ -107,7 +119,11 @@ func (r *settingRepository) GetMultiple(ctx context.Context, keys []string) (map
 
 	result := make(map[string]string)
 	for _, s := range settings {
-		result[s.Key] = s.Value
+		value, decErr := decodeSettingValue(s.Key, s.Value)
+		if decErr != nil {
+			return nil, decErr
+		}
+		result[s.Key] = value
 	}
 	return result, nil
 }
@@ -120,7 +136,11 @@ func (r *settingRepository) SetMultiple(ctx context.Context, settings map[string
 	now := time.Now()
 	builders := make([]*ent.SettingCreate, 0, len(settings))
 	for key, value := range settings {
-		builders = append(builders, r.client.Setting.Create().SetKey(key).SetValue(value).SetUpdatedAt(now))
+		encoded, encErr := encodeSettingValue(key, value)
+		if encErr != nil {
+			return encErr
+		}
+		builders = append(builders, r.client.Setting.Create().SetKey(key).SetValue(encoded).SetUpdatedAt(now))
 	}
 	return r.client.Setting.
 		CreateBulk(builders...).
@@ -137,7 +157,11 @@ func (r *settingRepository) GetAll(ctx context.Context) (map[string]string, erro
 
 	result := make(map[string]string)
 	for _, s := range settings {
-		result[s.Key] = s.Value
+		value, decErr := decodeSettingValue(s.Key, s.Value)
+		if decErr != nil {
+			return nil, decErr
+		}
+		result[s.Key] = value
 	}
 	return result, nil
 }
