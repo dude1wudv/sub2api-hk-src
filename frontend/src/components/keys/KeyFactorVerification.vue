@@ -226,7 +226,7 @@ async function runPasskey() {
     const credential = await navigator.credentials.get({
       publicKey: requestOptionsFromJSON(begin.options.publicKey)
     })
-    if (!(credential instanceof PublicKeyCredential)) {
+    if (!(credential instanceof window.PublicKeyCredential)) {
       throw new Error(text('已取消 Passkey 验证。', 'Passkey verification was cancelled.'))
     }
     const ticket = await keysAPI.finishKeyPasskeyVerification(
