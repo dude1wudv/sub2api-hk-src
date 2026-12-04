@@ -91,7 +91,7 @@ const sorting = reactive({ usage: { by: 'created_at', order: 'desc' as 'asc' | '
 const pageState = computed(() => pagination[activeTab.value])
 const sortState = computed(() => sorting[activeTab.value])
 const totalPages = computed(() => Math.max(1, Math.ceil(rowsTotal.value / pageState.value.size)))
-const categoryOptions = computed<Record<string, string>>(() => zh.value ? { auth: '认证', rate_limit: '速率限制', quota: '额度', invalid_request: '请求参数', service_unavailable: '服务不可用', upstream: '上游', internal: '内部错误', cyber: '安全策略' } : { auth: 'Authentication', rate_limit: 'Rate limit', quota: 'Quota', invalid_request: 'Invalid request', service_unavailable: 'Service unavailable', upstream: 'Upstream', internal: 'Internal', cyber: 'Security policy' })
+const categoryOptions = computed<Record<string, string>>(() => zh.value ? { auth: '认证', rate_limit: '速率限制', quota: '额度', invalid_request: '请求参数', service_unavailable: '服务不可用', upstream: '上游', internal: '内部错误', cyber: '安全策略', client_disconnected: '用户侧断开' } : { auth: 'Authentication', rate_limit: 'Rate limit', quota: 'Quota', invalid_request: 'Invalid request', service_unavailable: 'Service unavailable', upstream: 'Upstream', internal: 'Internal', cyber: 'Security policy', client_disconnected: 'Client disconnected' })
 
 const keySelectOptions = computed<UiSelectOption[]>(() => [
   { value: '', label: copy('全部 Key', 'All keys') },
@@ -116,6 +116,7 @@ const requestTypeSelectOptions = computed<UiSelectOption[]>(() => [
   { value: 'ws_v2', label: 'WS' },
   { value: 'live', label: 'Live' },
   { value: 'cyber', label: 'Cyber' },
+  { value: 'claude_refusal', label: copy('Claude 拒答', 'Claude Refusal') },
 ])
 const billingTypeSelectOptions = computed<UiSelectOption[]>(() => [
   { value: '', label: copy('全部方式', 'All sources') },

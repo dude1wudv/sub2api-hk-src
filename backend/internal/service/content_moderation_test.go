@@ -102,6 +102,9 @@ func (r *contentModerationTestRepo) CountFlaggedByUserSince(ctx context.Context,
 		if log.UserID == nil || *log.UserID != userID || !log.Flagged || log.Action == ContentModerationActionHashBlock {
 			continue
 		}
+		if log.Mode == ContentModerationModeObserve || log.Mode == "cyber_log_only" || log.Mode == "risk_control_log_only" {
+			continue
+		}
 		if excludeCyberPolicy && log.Action == ContentModerationActionCyberPolicy {
 			continue
 		}
@@ -1536,6 +1539,8 @@ func TestContentModerationAutoBanSkipsAdminAccount(t *testing.T) {
 	})
 
 	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
 	cfg.BanThreshold = 2
 	cfg.ViolationWindowHours = 24
 
@@ -1563,6 +1568,8 @@ func TestContentModerationAutoBanSkipsAdminAccount(t *testing.T) {
 
 func TestContentModerationAutoBanDisablesRegularUserAtThreshold(t *testing.T) {
 	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
 	cfg.BanThreshold = 2
 	cfg.ViolationWindowHours = 24
 
@@ -1585,6 +1592,8 @@ func TestContentModerationAutoBanDisablesRegularUserAtThreshold(t *testing.T) {
 
 func TestContentModerationAdminBelowBanThresholdRecordsViolationOnly(t *testing.T) {
 	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
 	cfg.BanThreshold = 2
 	cfg.ViolationWindowHours = 24
 
@@ -1734,7 +1743,7 @@ func TestContentModerationClearFlaggedInputHashesAndStatusCount(t *testing.T) {
 	require.Equal(t, int64(0), status.FlaggedHashCount)
 }
 
-func TestContentModerationCheck_AsyncFlaggedWritesRedisHashCache(t *testing.T) {
+func TestContentModerationCheck_AsyncFlaggedWritesOnlyAuditLog(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
 			Results: []moderationAPIResult{{
@@ -1774,8 +1783,9 @@ func TestContentModerationCheck_AsyncFlaggedWritesRedisHashCache(t *testing.T) {
 	}, cfg, ContentModerationInput{Text: "bad prompt"}, strings.Repeat("b", 64), contentModerationIntPtr(25), false)
 
 	require.False(t, decision.Blocked)
-	requireRecordedHashCount(t, hashCache, 1)
-	requireContentModerationLogCount(t, repo, 1)
+	require.True(t, decision.Flagged)
+	require.True(t, requireContentModerationLogCount(t, repo, 1)[0].Flagged)
+	require.Empty(t, hashCache.snapshotRecorded())
 }
 
 func TestBuildContentModerationAccountDisabledEmailBody_ContainsBanDetails(t *testing.T) {

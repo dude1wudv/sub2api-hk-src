@@ -1,16 +1,244 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
+	"math"
 	"strings"
+	"sync/atomic"
 
 	"github.com/tidwall/gjson"
 )
 
-// Policy adapted from kiss-kedaya/sub2api at 2fb59635e90f98e9977bb189c500ca251cb52dd3.
+// Policy adapted from kiss-kedaya/sub2api at 2fb59635e90f98e9977bb189c500ca251cb52dd3
+// and extended with #862 incomplete output capping and runaway SSE flood protection.
 // These are discounted estimates, never evidence of an upstream cache hit.
-const incompleteInputCacheReadPercent = 95
-const maxIncompleteInputTokens = 2_000_000
+const (
+	incompleteInputCacheReadPercent  = 95
+	maxIncompleteInputTokens         = 2_000_000
+	defaultIncompleteOutputTokensCap = 128_000
+	maxIncompleteOutputTokensHardCap = 1_000_000
+	minRunawayModelMaxOutputTokens   = 4_096
+	runawayStreamOutputMultiplier    = 5
+
+	anthropicRunawayStreamErrorMessage = "upstream stream exceeded maximum output limit"
+	anthropicRunawayStreamErrorPayload = `{"type":"error","error":{"type":"upstream_error","message":"upstream stream exceeded maximum output limit"}}`
+)
+
+// anthropicRunawayStreamError signals that an upstream Anthropic SSE stream was
+// aborted mid-stream due to a runaway output flood. Billing is waived for this error.
+type anthropicRunawayStreamError struct {
+	Message string
+}
+
+func (e *anthropicRunawayStreamError) Error() string {
+	if e == nil || e.Message == "" {
+		return anthropicRunawayStreamErrorMessage
+	}
+	return e.Message
+}
+
+var defaultOutputCapPricingService atomic.Pointer[PricingService]
+
+// SetDefaultOutputCapPricingService registers the process-wide PricingService used
+// to resolve model physical max_output_tokens when capping incomplete output estimates.
+func SetDefaultOutputCapPricingService(ps *PricingService) {
+	defaultOutputCapPricingService.Store(ps)
+}
+
+func parsePositiveJSONIntResult(v gjson.Result) int {
+	if v.Type != gjson.Number {
+		return 0
+	}
+	f := v.Float()
+	if f <= 0 || math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f {
+		return 0
+	}
+	if f > float64(maxIncompleteOutputTokensHardCap) {
+		return maxIncompleteOutputTokensHardCap
+	}
+	return int(f)
+}
+
+func extractNestedPositiveIntResult(obj gjson.Result, keys ...string) int {
+	if !obj.IsObject() {
+		return 0
+	}
+	best := 0
+	obj.ForEach(func(k, v gjson.Result) bool {
+		ks := k.String()
+		for _, want := range keys {
+			if ks == want {
+				if n := parsePositiveJSONIntResult(v); n > best {
+					best = n
+				}
+				break
+			}
+		}
+		return true
+	})
+	return best
+}
+
+// extractRequestedMaxOutputTokens reads the caller's requested output token limit
+// from an Anthropic, OpenAI (Chat Completions / Responses), or Gemini request body
+// (including Antigravity {"request": {...}} wrappers). Returns 0 when absent or invalid.
+func extractRequestedMaxOutputTokens(body []byte) int {
+	if len(body) == 0 {
+		return 0
+	}
+	trimmed := bytes.TrimPrefix(body, []byte{0xEF, 0xBB, 0xBF})
+	if !gjson.ValidBytes(trimmed) {
+		return 0
+	}
+	root := gjson.ParseBytes(trimmed)
+	if !root.IsObject() {
+		return 0
+	}
+	if wrapped := root.Get("request"); wrapped.IsObject() {
+		root = wrapped
+	}
+	explicitCap := 0
+	thinkingBudget := 0
+	root.ForEach(func(k, v gjson.Result) bool {
+		switch k.String() {
+		case "max_tokens", "max_output_tokens", "max_completion_tokens":
+			if n := parsePositiveJSONIntResult(v); n > explicitCap {
+				explicitCap = n
+			}
+		case "thinking":
+			if n := extractNestedPositiveIntResult(v, "budget_tokens"); n > thinkingBudget {
+				thinkingBudget = n
+			}
+		case "generationConfig", "generation_config":
+			if v.IsObject() {
+				v.ForEach(func(sk, sv gjson.Result) bool {
+					switch sk.String() {
+					case "maxOutputTokens", "max_output_tokens":
+						if n := parsePositiveJSONIntResult(sv); n > explicitCap {
+							explicitCap = n
+						}
+					case "thinkingConfig", "thinking_config":
+						if n := extractNestedPositiveIntResult(sv, "thinkingBudget", "thinking_budget"); n > thinkingBudget {
+							thinkingBudget = n
+						}
+					}
+					return true
+				})
+			}
+		}
+		return true
+	})
+	if explicitCap <= 0 {
+		return 0
+	}
+	if thinkingBudget > explicitCap {
+		explicitCap = thinkingBudget
+	}
+	if explicitCap > maxIncompleteOutputTokensHardCap {
+		return maxIncompleteOutputTokensHardCap
+	}
+	return explicitCap
+}
+
+// resolveModelMaxOutputTokens looks up the physical max_output_tokens of a model
+// deterministically per candidate: for each candidate model (typically upstreamModel
+// followed by originalModel), it checks PricingService.GetIdentifiedModelPricing
+// first and then account-level upstream_model_metadata before advancing to the next
+// fallback candidate. Returns 0 when unknown.
+func resolveModelMaxOutputTokens(billing *BillingService, account *Account, models ...string) int {
+	var ps *PricingService
+	if billing != nil && billing.pricingService != nil {
+		ps = billing.pricingService
+	} else {
+		ps = defaultOutputCapPricingService.Load()
+	}
+	var snapshot *UpstreamModelMetadataSnapshot
+	snapshotLoaded := false
+	for _, raw := range models {
+		m := strings.TrimSpace(raw)
+		if m == "" {
+			continue
+		}
+		if ps != nil {
+			if p := ps.GetIdentifiedModelPricing(m); p != nil && p.MaxOutputTokens > 0 {
+				if p.MaxOutputTokens > maxIncompleteOutputTokensHardCap {
+					return maxIncompleteOutputTokensHardCap
+				}
+				return p.MaxOutputTokens
+			}
+		}
+		if account != nil {
+			if !snapshotLoaded {
+				snapshot = account.GetUpstreamModelMetadataSnapshot()
+				snapshotLoaded = true
+			}
+			if snapshot != nil {
+				if meta, ok := snapshot.Models[m]; ok && meta.MaxOutputTokens > 0 {
+					if meta.MaxOutputTokens > int64(maxIncompleteOutputTokensHardCap) {
+						return maxIncompleteOutputTokensHardCap
+					}
+					return int(meta.MaxOutputTokens)
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// resolveIncompleteOutputTokenCap combines the request's explicit output limit and
+// the model's physical output limit into a single positive ceiling for estimated
+// incomplete-stream output tokens.
+func resolveIncompleteOutputTokenCap(requestedMaxTokens, modelMaxOutputTokens int) int {
+	if requestedMaxTokens > maxIncompleteOutputTokensHardCap {
+		requestedMaxTokens = maxIncompleteOutputTokensHardCap
+	}
+	if modelMaxOutputTokens > maxIncompleteOutputTokensHardCap {
+		modelMaxOutputTokens = maxIncompleteOutputTokensHardCap
+	}
+	switch {
+	case requestedMaxTokens > 0 && modelMaxOutputTokens > 0:
+		if requestedMaxTokens < modelMaxOutputTokens {
+			return requestedMaxTokens
+		}
+		return modelMaxOutputTokens
+	case modelMaxOutputTokens > 0:
+		return modelMaxOutputTokens
+	case requestedMaxTokens > 0:
+		return requestedMaxTokens
+	default:
+		return defaultIncompleteOutputTokensCap
+	}
+}
+
+// clampIncompleteOutputTokens bounds an estimated incomplete-stream output count to
+// capTokens (defaulting to defaultIncompleteOutputTokensCap when capTokens <= 0).
+func clampIncompleteOutputTokens(estimated, capTokens int) (clamped int, wasCapped bool) {
+	if estimated <= 0 {
+		return 0, false
+	}
+	if capTokens <= 0 {
+		capTokens = defaultIncompleteOutputTokensCap
+	}
+	if estimated > capTokens {
+		return capTokens, true
+	}
+	return estimated, false
+}
+
+// resolveRunawayStreamOutputLimit returns the cliff-free BPE-approx token ceiling
+// above which an uncompleted upstream stream is aborted as a runaway SSE flood.
+func resolveRunawayStreamOutputLimit(modelMaxOutputTokens int) int {
+	base := modelMaxOutputTokens
+	if base <= 0 {
+		base = defaultIncompleteOutputTokensCap
+	} else if base < minRunawayModelMaxOutputTokens {
+		base = minRunawayModelMaxOutputTokens
+	} else if base > maxIncompleteOutputTokensHardCap {
+		base = maxIncompleteOutputTokensHardCap
+	}
+	return base * runawayStreamOutputMultiplier
+}
 
 type incompleteInputEstimate struct{ Total, CacheRead, Fresh int }
 

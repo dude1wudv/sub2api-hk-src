@@ -683,9 +683,10 @@ func writeGatewayErrorResponse(c *gin.Context, status int, errType, message stri
 
 // streamingResult 流式响应结果
 type streamingResult struct {
-	usage            *ClaudeUsage
-	firstTokenMs     *int
-	clientDisconnect bool // 客户端是否在流式传输过程中断开
+	usage                    *ClaudeUsage
+	firstTokenMs             *int
+	clientDisconnect         bool // 客户端是否在流式传输过程中断开
+	nonBillableUpstreamError bool // 失控上游流中止等上游故障，免扣费
 }
 
 // hasObservedTokens 报告流式过程中是否已观测到任何上游计量的 token。
@@ -707,11 +708,12 @@ func (u *ClaudeUsage) hasObservedTokens() bool {
 // 不变式：UpstreamFailoverError 必须保持 result=nil——failover 重试成功后按成功请求
 // 计费，若同时返回部分 usage 会造成双重计费，此处显式拦截兜底。
 func partialStreamUsageResult(c *gin.Context, resp *http.Response, streamResult *streamingResult, model, upstreamModel string, startTime time.Time, err error) *ForwardResult {
-	if streamResult == nil || !streamResult.usage.hasObservedTokens() {
+	if streamResult == nil || streamResult.nonBillableUpstreamError || !streamResult.usage.hasObservedTokens() {
 		return nil
 	}
 	var failoverErr *UpstreamFailoverError
-	if errors.As(err, &failoverErr) {
+	var runawayErr *anthropicRunawayStreamError
+	if errors.As(err, &failoverErr) || errors.As(err, &runawayErr) {
 		return nil
 	}
 	return &ForwardResult{
@@ -883,13 +885,15 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 	clientDisconnected := false // 客户端断开标志，断开后继续读取上游以获取完整usage
 	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
 	sawTerminalEvent := false
+	runawayOutputLimit := resolveRunawayStreamOutputLimit(resolveModelMaxOutputTokens(s.billingService, account, mappedModel, originalModel))
 	defer func() {
 		outputUsage.ApplyFallback(usage)
 		outputUsage.LogRecovery(ctx, account.ID, "anthropic", usage, sawTerminalEvent, clientDisconnected, retErr)
-		// Preserve semantic output usage after a stream error without billing failover.
+		// Preserve semantic output usage after a stream error without billing failover or runaway abort.
 		if result == nil && retErr != nil && usage.hasObservedTokens() {
 			var failoverErr *UpstreamFailoverError
-			if !errors.As(retErr, &failoverErr) {
+			var runawayErr *anthropicRunawayStreamError
+			if !errors.As(retErr, &failoverErr) && !errors.As(retErr, &runawayErr) {
 				result = &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}
 			}
 		}
@@ -1169,6 +1173,20 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		if err != nil {
 			flushToolCarry()
 			return err
+		}
+		if runawayOutputLimit > 0 && !sawTerminalEvent && outputUsage.BPEApproxTokens() > runawayOutputLimit {
+			_ = resp.Body.Close()
+			accountID := int64(0)
+			if account != nil {
+				accountID = account.ID
+			}
+			logger.LegacyPrintf("service.gateway", "[Anthropic] Aborting runaway upstream stream: account=%d model=%s bpe_approx_tokens=%d limit=%d", accountID, originalModel, outputUsage.BPEApproxTokens(), runawayOutputLimit)
+			setOpsUpstreamError(c, http.StatusBadGateway, anthropicRunawayStreamErrorMessage, "")
+			MarkOpsStreamFailure(c, "upstream_stream_runaway", "", anthropicRunawayStreamErrorMessage, http.StatusBadGateway)
+			if !clientDisconnected {
+				sendErrorEvent("upstream_error", anthropicRunawayStreamErrorMessage)
+			}
+			return &anthropicRunawayStreamError{Message: anthropicRunawayStreamErrorMessage}
 		}
 		if sawTerminalEvent {
 			flushToolCarry()

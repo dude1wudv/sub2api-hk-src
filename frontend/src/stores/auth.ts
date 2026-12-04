@@ -4,7 +4,7 @@
  */
 
 import { defineStore } from 'pinia'
-import { ref, computed, readonly } from 'vue'
+import { ref, computed, readonly, onScopeDispose } from 'vue'
 import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
 import type {
   User,
@@ -19,7 +19,9 @@ const AUTH_USER_KEY = 'auth_user'
 const REFRESH_TOKEN_KEY = 'refresh_token'
 const TOKEN_EXPIRES_AT_KEY = 'token_expires_at' // 存储过期时间戳而非有效期
 const PENDING_AUTH_SESSION_KEY = 'pending_auth_session'
-const AUTO_REFRESH_INTERVAL = 60 * 1000 // 60 seconds for user data refresh
+const AUTO_REFRESH_MIN_DELAY = 60 * 1000 // 1 minute
+const AUTO_REFRESH_MAX_DELAY = 10 * 60 * 1000 // 10 minutes
+const REFRESH_USER_DEDUPE_WINDOW = 2000 // collapse burst focus+visibilitychange events
 const TOKEN_REFRESH_BUFFER = 120 * 1000 // 120 seconds before expiry to refresh token
 
 type PendingAuthTokenField = 'pending_auth_token' | 'pending_oauth_token'
@@ -83,7 +85,12 @@ export const useAuthStore = defineStore('auth', () => {
   const tokenExpiresAt = ref<number | null>(null) // 过期时间戳（毫秒）
   const runMode = ref<'standard' | 'simple'>('standard')
   const pendingAuthSession = ref<PendingAuthSessionSummary | null>(null)
-  let refreshIntervalId: ReturnType<typeof setInterval> | null = null
+  const userRefreshing = ref(false)
+  const userRefreshFailed = ref(false)
+  let autoRefreshActive = false
+  let autoRefreshTimeoutId: ReturnType<typeof setTimeout> | null = null
+  let lastRefreshAt = 0
+  let inflightRefresh: Promise<User> | null = null
   let tokenRefreshTimeoutId: ReturnType<typeof setTimeout> | null = null
 
   // ==================== Computed ====================
@@ -98,6 +105,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isSimpleMode = computed(() => runMode.value === 'simple')
   const hasPendingAuthSession = computed(() => pendingAuthSession.value !== null)
+  const userSyncState = computed<'loading' | 'failed' | 'fresh'>(() =>
+    userRefreshing.value ? 'loading' : userRefreshFailed.value ? 'failed' : 'fresh'
+  )
 
   // ==================== Actions ====================
 
@@ -140,32 +150,64 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * Start auto-refresh interval for user data
-   * Refreshes user data every 60 seconds
-   */
-  function startAutoRefresh(): void {
-    // Clear existing interval if any
-    stopAutoRefresh()
+  /** A random delay in [1 min, 10 min]. */
+  function nextAutoRefreshDelay(): number {
+    return AUTO_REFRESH_MIN_DELAY + Math.floor(Math.random() * (AUTO_REFRESH_MAX_DELAY - AUTO_REFRESH_MIN_DELAY + 1))
+  }
 
-    refreshIntervalId = setInterval(() => {
+  /** (Re)start the countdown to the next background refresh; any earlier countdown is dropped. */
+  function armAutoRefresh(): void {
+    if (autoRefreshTimeoutId) clearTimeout(autoRefreshTimeoutId)
+    autoRefreshTimeoutId = setTimeout(() => {
+      autoRefreshTimeoutId = null
+      armAutoRefresh()
+      if (typeof document !== 'undefined' && document.hidden) return
       if (token.value) {
         refreshUser().catch((error) => {
           console.error('Auto-refresh user failed:', error)
         })
       }
-    }, AUTO_REFRESH_INTERVAL)
+    }, nextAutoRefreshDelay())
+  }
+
+  /** Refresh once when the user returns to the tab or focuses the window. */
+  function refreshOnReturn(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    if (!token.value) return
+    refreshUser().catch((error) => {
+      console.error('Refresh user on focus failed:', error)
+    })
   }
 
   /**
-   * Stop auto-refresh interval
+   * Keep the signed-in user (balance) fresh: refresh when returning to the page,
+   * and in the background at a random interval 1-10 minutes after the last refresh.
+   */
+  function startAutoRefresh(): void {
+    if (typeof window === 'undefined') return
+    stopAutoRefresh()
+
+    autoRefreshActive = true
+    armAutoRefresh()
+    window.addEventListener('focus', refreshOnReturn)
+    document.addEventListener('visibilitychange', refreshOnReturn)
+  }
+
+  /**
+   * Stop auto-refresh
    */
   function stopAutoRefresh(): void {
-    if (refreshIntervalId) {
-      clearInterval(refreshIntervalId)
-      refreshIntervalId = null
+    autoRefreshActive = false
+    if (autoRefreshTimeoutId) {
+      clearTimeout(autoRefreshTimeoutId)
+      autoRefreshTimeoutId = null
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', refreshOnReturn)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
     }
   }
+  onScopeDispose(stopAutoRefresh)
 
   /**
    * Schedule proactive token refresh before expiry (based on expiry timestamp)
@@ -436,26 +478,45 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token.value) {
       throw new Error('Not authenticated')
     }
-
-    try {
-      const response = await authAPI.getCurrentUser()
-      if (response.data.run_mode) {
-        runMode.value = response.data.run_mode
-      }
-      const { run_mode: _run_mode, ...userData } = response.data
-      user.value = userData
-
-      // Update localStorage
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(userData))
-
-      return userData
-    } catch (error) {
-      // If refresh fails with 401, clear auth state
-      if ((error as { status?: number }).status === 401) {
-        clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
-      }
-      throw error
+    if (inflightRefresh) {
+      return inflightRefresh
     }
+    if (user.value && lastRefreshAt > 0 && Date.now() - lastRefreshAt < REFRESH_USER_DEDUPE_WINDOW) {
+      return user.value
+    }
+
+    inflightRefresh = (async () => {
+      userRefreshing.value = true
+      try {
+        const response = await authAPI.getCurrentUser()
+        if (response.data.run_mode) {
+          runMode.value = response.data.run_mode
+        }
+        const { run_mode: _run_mode, ...userData } = response.data
+        user.value = userData
+        lastRefreshAt = Date.now()
+        userRefreshFailed.value = false
+        if (autoRefreshActive) armAutoRefresh()
+
+        // Update localStorage
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(userData))
+
+        return userData
+      } catch (error) {
+        // If refresh fails with 401, clear auth state
+        if ((error as { status?: number }).status === 401) {
+          clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
+        } else {
+          userRefreshFailed.value = true
+        }
+        throw error
+      } finally {
+        userRefreshing.value = false
+        inflightRefresh = null
+      }
+    })()
+
+    return inflightRefresh
   }
 
   /**
@@ -467,6 +528,10 @@ export const useAuthStore = defineStore('auth', () => {
     stopAutoRefresh()
     // Stop token refresh
     stopTokenRefresh()
+    lastRefreshAt = 0
+    inflightRefresh = null
+    userRefreshing.value = false
+    userRefreshFailed.value = false
 
     token.value = null
     refreshTokenValue.value = null
@@ -500,6 +565,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin,
     isSimpleMode,
     hasPendingAuthSession,
+    userSyncState,
 
     // Actions
     login,

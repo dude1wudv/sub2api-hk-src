@@ -1,31 +1,34 @@
-// Adapted from kiss-kedaya/sub2api @ 17036fca, LGPL-3.0-or-later.
+// Adapted from kiss-kedaya/sub2api (#633), LGPL-3.0-or-later.
 package service
 
 import (
 	"context"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
 
-// Smart routing picks among the groups bound to an API key. Without quality
-// signals the order is the key's configured order, so a group whose upstream is
-// slow or erroring keeps winning. This file adds a lightweight, cached score
-// built from the existing channel-monitor aggregates (cache rate, success
-// rate, TTFT) and only reorders candidates: no group is ever dropped, and a
-// group without samples gets the neutral score, which keeps the original order.
+// Smart routing picks among the groups bound to an API key. This file keeps the
+// channel monitor's numbers (success rate, cache rate, first-token time) per group
+// and per model in a cached snapshot, so choosing a group never waits on the
+// monitor query. How the numbers, the group's price and the user's own order are
+// combined is in group_route_plan.go.
 const (
 	groupRouteQualityNeutralScore = 0.5
 	groupRouteQualityTTL          = 2 * time.Minute
 	groupRouteQualityWindow       = time.Hour
+	groupRouteQualityBucket       = 5 * time.Minute
 	groupRouteQualityMinSamples   = int64(20)
 	groupRouteQualityTTFTTargetMs = 5000.0
-	groupRouteQualityWeightSum    = 0.5 + 0.3 + 0.2 // success + cache + ttft
+	groupRouteQualityWeightSum    = 0.5 + 0.3 + 0.2
 )
 
-// GroupRouteQuality is the cached quality signal for one group.
+// GroupRouteQuality is the monitor's aggregate for one group, either for one
+// model (Model set) or across all of the group's models (Model empty).
 type GroupRouteQuality struct {
 	GroupID     int64
+	Model       string
 	SuccessRate float64
 	CacheRate   float64
 	TTFTMs      float64
@@ -33,9 +36,33 @@ type GroupRouteQuality struct {
 	Score       float64
 }
 
+// GroupRouteQualitySnapshot is everything the monitor knows about one group.
+type GroupRouteQualitySnapshot struct {
+	Overall GroupRouteQuality
+	// ByModel is keyed by normalizeRouteModel(model).
+	ByModel map[string]GroupRouteQuality
+}
+
+// lookup returns the numbers to judge `model` by: the group's own numbers for
+// that model when there are enough samples, else the group-wide ones, else
+// nothing (the caller treats the group as unknown, which scores neutral).
+func (s GroupRouteQualitySnapshot) lookup(model string) (GroupRouteQuality, bool) {
+	if q, ok := s.ByModel[normalizeRouteModel(model)]; ok && q.Samples >= groupRouteQualityMinSamples {
+		return q, true
+	}
+	if s.Overall.Samples >= groupRouteQualityMinSamples {
+		return s.Overall, true
+	}
+	return GroupRouteQuality{}, false
+}
+
+func normalizeRouteModel(model string) string {
+	return strings.ToLower(strings.TrimSpace(model))
+}
+
 // GroupRouteQualitySource loads the latest quality snapshot for all groups.
 type GroupRouteQualitySource interface {
-	Snapshot(ctx context.Context) (map[int64]GroupRouteQuality, error)
+	Snapshot(ctx context.Context) (map[int64]GroupRouteQualitySnapshot, error)
 }
 
 // GroupRouteQualityCache keeps the last successful snapshot and refreshes it in
@@ -46,7 +73,7 @@ type GroupRouteQualityCache struct {
 	now    func() time.Time
 
 	mu          sync.Mutex
-	snapshot    map[int64]GroupRouteQuality
+	snapshot    map[int64]GroupRouteQualitySnapshot
 	fetchedAt   time.Time
 	lastAttempt time.Time
 	refreshing  bool
@@ -58,7 +85,7 @@ func NewGroupRouteQualityCache(source GroupRouteQualitySource) *GroupRouteQualit
 		source:   source,
 		ttl:      groupRouteQualityTTL,
 		now:      time.Now,
-		snapshot: map[int64]GroupRouteQuality{},
+		snapshot: map[int64]GroupRouteQualitySnapshot{},
 	}
 }
 
@@ -69,23 +96,33 @@ func (c *GroupRouteQualityCache) clock() time.Time {
 	return c.now()
 }
 
-// Scores returns one score per requested group. Groups without a fresh
-// snapshot get the neutral score so callers preserve their configured order.
-func (c *GroupRouteQualityCache) Scores(ctx context.Context, groupIDs []int64) map[int64]float64 {
-	scores := make(map[int64]float64, len(groupIDs))
-	for _, id := range groupIDs {
-		scores[id] = groupRouteQualityNeutralScore
-	}
-	if c == nil || c.source == nil || len(groupIDs) == 0 {
-		return scores
+// Current returns the latest snapshot (nil when there is no monitor) and starts a
+// background refresh when it is stale. The returned map is never modified after it
+// is published, so callers may read it without holding any lock.
+func (c *GroupRouteQualityCache) Current(ctx context.Context) map[int64]GroupRouteQualitySnapshot {
+	if c == nil || c.source == nil {
+		return nil
 	}
 	c.ensureAsync(ctx)
 	c.mu.Lock()
 	snapshot := c.snapshot
 	c.mu.Unlock()
+	return snapshot
+}
+
+// Scores returns one overall score per requested group for backwards compatibility.
+func (c *GroupRouteQualityCache) Scores(ctx context.Context, groupIDs []int64) map[int64]float64 {
+	scores := make(map[int64]float64, len(groupIDs))
 	for _, id := range groupIDs {
-		if quality, ok := snapshot[id]; ok {
-			scores[id] = quality.Score
+		scores[id] = groupRouteQualityNeutralScore
+	}
+	snapshot := c.Current(ctx)
+	if len(snapshot) == 0 || len(groupIDs) == 0 {
+		return scores
+	}
+	for _, id := range groupIDs {
+		if snap, ok := snapshot[id]; ok {
+			scores[id] = scoreGroupRouteQuality(snap.Overall.SuccessRate, snap.Overall.CacheRate, snap.Overall.TTFTMs, snap.Overall.Samples)
 		}
 	}
 	return scores
@@ -121,11 +158,6 @@ func (c *GroupRouteQualityCache) Refresh(ctx context.Context) error {
 		c.mu.Unlock()
 		return err
 	}
-	for id, quality := range snapshot {
-		quality.GroupID = id
-		quality.Score = scoreGroupRouteQuality(quality.SuccessRate, quality.CacheRate, quality.TTFTMs, quality.Samples)
-		snapshot[id] = quality
-	}
 	c.mu.Lock()
 	c.snapshot = snapshot
 	c.fetchedAt = c.clock()
@@ -158,8 +190,7 @@ func (c *GroupRouteQualityCache) ensureAsync(ctx context.Context) {
 	go func() { _ = c.Refresh(fetchCtx) }()
 }
 
-// scoreGroupRouteQuality blends the three monitor signals into 0..1. The TTFT
-// term is 1 when the sample is instantaneous and 0 at (or above) the target.
+// scoreGroupRouteQuality blends the three monitor signals into 0..1.
 func scoreGroupRouteQuality(successRate, cacheRate, ttftMs float64, samples int64) float64 {
 	if samples < groupRouteQualityMinSamples {
 		return groupRouteQualityNeutralScore
@@ -185,49 +216,122 @@ func clampUnit(value float64) float64 {
 }
 
 // channelMonitorRouteQualitySource adapts the channel-monitor matrix into the
-// cache's snapshot type.
+// cache's per-group & per-model snapshot type.
 type channelMonitorRouteQualitySource struct {
 	monitor *ChannelMonitorV2Service
+	now     func() time.Time
 }
 
 func NewChannelMonitorRouteQualitySource(monitor *ChannelMonitorV2Service) GroupRouteQualitySource {
-	return &channelMonitorRouteQualitySource{monitor: monitor}
+	return &channelMonitorRouteQualitySource{monitor: monitor, now: time.Now}
 }
 
-func (s *channelMonitorRouteQualitySource) Snapshot(ctx context.Context) (map[int64]GroupRouteQuality, error) {
-	out := map[int64]GroupRouteQuality{}
+func (s *channelMonitorRouteQualitySource) clock() time.Time {
+	if s != nil && s.now != nil {
+		return s.now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (s *channelMonitorRouteQualitySource) Snapshot(ctx context.Context) (map[int64]GroupRouteQualitySnapshot, error) {
 	if s == nil || s.monitor == nil {
-		return out, nil
+		return map[int64]GroupRouteQualitySnapshot{}, nil
 	}
-	now := time.Now()
+	end := s.clock().Truncate(groupRouteQualityBucket).Add(groupRouteQualityBucket)
 	filter := ChannelMonitorV2Filter{
-		Start:  now.Add(-groupRouteQualityWindow),
-		End:    now,
-		Bucket: 5 * time.Minute,
+		Start:  end.Add(-groupRouteQualityWindow),
+		End:    end,
+		Bucket: groupRouteQualityBucket,
 	}
-	matrix, err := s.monitor.Matrix(ctx, filter, ChannelMonitorV2GroupByPlatformGroup, true)
+	matrix, err := s.monitor.Matrix(ctx, filter, ChannelMonitorV2GroupByPlatformGroupModel, true)
 	if err != nil {
 		return nil, err
 	}
-	if matrix == nil {
-		return out, nil
+	if matrix == nil || len(matrix.Items) == 0 {
+		return map[int64]GroupRouteQualitySnapshot{}, nil
 	}
-	for _, row := range matrix.Items {
+	return aggregateRouteQualityRows(matrix.Items), nil
+}
+
+// aggregateRouteQualityRows turns group x model monitor rows into per-group
+// snapshots. Group-wide rates are request-count weighted averages of the model rows.
+func aggregateRouteQualityRows(rows []ChannelMonitorV2MatrixRow) map[int64]GroupRouteQualitySnapshot {
+	type sums struct {
+		requests             int64
+		success, cache, ttft float64
+		ttftRequests         int64
+		models               map[string]GroupRouteQuality
+	}
+	acc := map[int64]*sums{}
+	for _, row := range rows {
 		if row.GroupID == nil || *row.GroupID <= 0 {
 			continue
 		}
+		n := row.Metrics.RequestCount
+		if n <= 0 {
+			continue
+		}
+		id := *row.GroupID
+		s := acc[id]
+		if s == nil {
+			s = &sums{models: map[string]GroupRouteQuality{}}
+			acc[id] = s
+		}
 		quality := GroupRouteQuality{
-			GroupID:     *row.GroupID,
+			GroupID:     id,
+			Model:       normalizeRouteModel(row.Model),
 			SuccessRate: row.Metrics.SuccessRate,
 			CacheRate:   row.Metrics.CacheRate,
-			Samples:     row.Metrics.RequestCount,
+			Samples:     n,
 		}
 		if row.Metrics.TTFT.P50Ms != nil {
 			quality.TTFTMs = float64(*row.Metrics.TTFT.P50Ms)
 		}
-		out[quality.GroupID] = quality
+		quality.Score = scoreGroupRouteQuality(quality.SuccessRate, quality.CacheRate, quality.TTFTMs, quality.Samples)
+		s.requests += n
+		s.success += quality.SuccessRate * float64(n)
+		s.cache += quality.CacheRate * float64(n)
+		if quality.TTFTMs > 0 {
+			s.ttft += quality.TTFTMs * float64(n)
+			s.ttftRequests += n
+		}
+		if quality.Model != "" {
+			if prev, exists := s.models[quality.Model]; exists {
+				total := prev.Samples + n
+				prev.SuccessRate = (prev.SuccessRate*float64(prev.Samples) + quality.SuccessRate*float64(n)) / float64(total)
+				prev.CacheRate = (prev.CacheRate*float64(prev.Samples) + quality.CacheRate*float64(n)) / float64(total)
+				if prev.TTFTMs > 0 && quality.TTFTMs > 0 {
+					prev.TTFTMs = (prev.TTFTMs*float64(prev.Samples) + quality.TTFTMs*float64(n)) / float64(total)
+				} else if quality.TTFTMs > 0 {
+					prev.TTFTMs = quality.TTFTMs
+				}
+				prev.Samples = total
+				prev.Score = scoreGroupRouteQuality(prev.SuccessRate, prev.CacheRate, prev.TTFTMs, prev.Samples)
+				s.models[quality.Model] = prev
+			} else {
+				s.models[quality.Model] = quality
+			}
+		}
 	}
-	return out, nil
+
+	out := make(map[int64]GroupRouteQualitySnapshot, len(acc))
+	for id, s := range acc {
+		overall := GroupRouteQuality{
+			GroupID:     id,
+			SuccessRate: s.success / float64(s.requests),
+			CacheRate:   s.cache / float64(s.requests),
+			Samples:     s.requests,
+		}
+		if s.ttftRequests > 0 {
+			overall.TTFTMs = s.ttft / float64(s.ttftRequests)
+		}
+		overall.Score = scoreGroupRouteQuality(overall.SuccessRate, overall.CacheRate, overall.TTFTMs, overall.Samples)
+		out[id] = GroupRouteQualitySnapshot{
+			Overall: overall,
+			ByModel: s.models,
+		}
+	}
+	return out
 }
 
 var (
@@ -262,13 +366,17 @@ func orderGroupIDsByQuality(scores map[int64]float64, groupIDs []int64) []int64 
 	return out
 }
 
-// SetRouteQualityCache installs an explicit cache on the gateway (tests and
-// alternative wiring). When nil, the process default is used.
 func (s *GatewayService) SetRouteQualityCache(cache *GroupRouteQualityCache) {
-	if s == nil {
-		return
+	if s != nil {
+		s.routeQuality = cache
 	}
-	s.routeQuality = cache
+}
+
+func (s *GatewayService) groupRouteQualityCache() *GroupRouteQualityCache {
+	if s != nil && s.routeQuality != nil {
+		return s.routeQuality
+	}
+	return DefaultGroupRouteQualityCache()
 }
 
 func orderGroupIDsByQualityWithCache(cache *GroupRouteQualityCache, ctx context.Context, groupIDs []int64) []int64 {
@@ -279,15 +387,19 @@ func orderGroupIDsByQualityWithCache(cache *GroupRouteQualityCache, ctx context.
 }
 
 // OrderSmartRoutingKeysByQuality applies the monitor-backed route policy to
-// already-authorized candidates without changing the local API-key contract.
+// smart-routing candidates while preserving their original order on ties.
 func OrderSmartRoutingKeysByQuality(ctx context.Context, keys []*APIKey) []*APIKey {
+	if len(keys) < 2 {
+		return keys
+	}
 	ids := make([]int64, 0, len(keys))
 	byID := make(map[int64]*APIKey, len(keys))
 	for _, key := range keys {
-		if key != nil && key.GroupID != nil {
-			ids = append(ids, *key.GroupID)
-			byID[*key.GroupID] = key
+		if key == nil || key.GroupID == nil {
+			continue
 		}
+		ids = append(ids, *key.GroupID)
+		byID[*key.GroupID] = key
 	}
 	ids = orderGroupIDsByQualityWithCache(DefaultGroupRouteQualityCache(), ctx, ids)
 	ordered := make([]*APIKey, 0, len(ids))

@@ -215,6 +215,7 @@ export default {
     paymentPlans: 'Plans',
     channelManagement: 'Channels',
     channelPricing: 'Channel Pricing',
+    modelComparison: 'Model Comparison',
     traffic: 'Traffic',
     groupCacheTests: 'Group cache tests',
     charityPool: 'Charity Pool',
@@ -224,6 +225,8 @@ export default {
     securityAudit: 'Security Audit',
     contentModeration: 'Content Moderation',
     promptAudit: 'Prompt Audit',
+    securityPenalties: 'Security Penalties',
+    securityRecords: 'Security Records',
     auditLogs: 'Audit Logs',
   },
 

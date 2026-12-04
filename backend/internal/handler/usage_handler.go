@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -110,10 +111,23 @@ func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog)
 	return out
 }
 
+func isPersonalAPIKeyAuth(c *gin.Context) bool {
+	return c != nil && strings.TrimSpace(c.GetString("auth_method")) == service.AuditAuthMethodUserAPIKey
+}
+
 func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) (*userUsageFilters, bool) {
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
 		response.Unauthorized(c, "User not authenticated")
+		return nil, false
+	}
+
+	personalAPIKeyAuth := isPersonalAPIKeyAuth(c)
+	if personalAPIKeyAuth && strings.TrimSpace(c.Query("team_id")) != "" {
+		response.ErrorFrom(c, infraerrors.Forbidden(
+			"PERSONAL_API_KEY_FORBIDDEN",
+			"Personal API key cannot access team usage",
+		))
 		return nil, false
 	}
 
@@ -136,6 +150,13 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 		}
 		if apiKey.UserID != subject.UserID {
 			response.Forbidden(c, "Not authorized to access this API key's usage records")
+			return nil, false
+		}
+		if personalAPIKeyAuth && apiKey.TeamID != nil {
+			response.ErrorFrom(c, infraerrors.Forbidden(
+				"PERSONAL_API_KEY_FORBIDDEN",
+				"Personal API key cannot access team API key usage",
+			))
 			return nil, false
 		}
 		apiKeyID = id
@@ -387,6 +408,24 @@ func (h *UsageHandler) ListErrors(c *gin.Context) {
 	// 排序对齐用量明细:列白名单与方向归一在 repo 层,非法值回退 created_at DESC。
 	filter.SetSort(c.Query("sort_by"), c.Query("sort_order"))
 
+	if isPersonalAPIKeyAuth(c) {
+		filter.ExcludeTeamKeys = true
+		if filter.APIKeyID != nil && *filter.APIKeyID > 0 && h.apiKeyService != nil {
+			apiKey, kErr := h.apiKeyService.GetByID(c.Request.Context(), *filter.APIKeyID)
+			if kErr != nil {
+				response.ErrorFrom(c, kErr)
+				return
+			}
+			if apiKey.UserID == subject.UserID && apiKey.TeamID != nil {
+				response.ErrorFrom(c, infraerrors.Forbidden(
+					"PERSONAL_API_KEY_FORBIDDEN",
+					"Personal API key cannot access team API key errors",
+				))
+				return
+			}
+		}
+	}
+
 	result, err := h.opsService.ListUserErrorRequests(c.Request.Context(), subject.UserID, filter)
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -416,7 +455,7 @@ func (h *UsageHandler) GetErrorDetail(c *gin.Context) {
 		response.BadRequest(c, "Invalid id")
 		return
 	}
-	detail, err := h.opsService.GetUserErrorRequestDetail(c.Request.Context(), subject.UserID, id)
+	detail, err := h.opsService.GetUserErrorRequestDetailWithScope(c.Request.Context(), subject.UserID, id, isPersonalAPIKeyAuth(c))
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -448,6 +487,13 @@ func (h *UsageHandler) GetByID(c *gin.Context) {
 	// 验证所有权
 	if record.UserID != subject.UserID {
 		response.Forbidden(c, "Not authorized to access this record")
+		return
+	}
+	if isPersonalAPIKeyAuth(c) && record.TeamID != nil {
+		response.ErrorFrom(c, infraerrors.Forbidden(
+			"PERSONAL_API_KEY_FORBIDDEN",
+			"Personal API key cannot access team usage records",
+		))
 		return
 	}
 
@@ -767,6 +813,13 @@ func (h *UsageHandler) GetMyAPIKeyDailyUsage(c *gin.Context) {
 	}
 	if apiKey.UserID != subject.UserID {
 		response.Forbidden(c, "Not authorized to access this API key's usage")
+		return
+	}
+	if isPersonalAPIKeyAuth(c) && apiKey.TeamID != nil {
+		response.ErrorFrom(c, infraerrors.Forbidden(
+			"PERSONAL_API_KEY_FORBIDDEN",
+			"Personal API key cannot access team API key usage",
+		))
 		return
 	}
 

@@ -95,8 +95,12 @@ func streamOutputUsageTokenCount(value gjson.Result) (int, bool) {
 // retain that count and estimate the unmetered tail. A placeholder zero cannot
 // make observed output free. No semantic output means no invented charge.
 func (u *anthropicStreamOutputUsage) ApplyFallback(usage *ClaudeUsage) {
+	u.ApplyFallbackWithCap(usage, 0)
+}
+
+func (u *anthropicStreamOutputUsage) ApplyFallbackWithCap(usage *ClaudeUsage, capTokens int) {
 	if u == nil || usage == nil {
 		return
 	}
-	usage.OutputTokens, usage.OutputTokensEstimated = u.Apply(usage.OutputTokens)
+	usage.OutputTokens, usage.OutputTokensEstimated = u.ApplyWithCap(usage.OutputTokens, capTokens)
 }

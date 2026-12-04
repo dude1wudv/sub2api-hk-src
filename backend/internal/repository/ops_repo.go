@@ -1014,14 +1014,14 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 	}
 
 	if q := strings.TrimSpace(filter.Query); q != "" {
-		like := "%" + q + "%"
+		like := "%" + escapeLikePattern(q) + "%"
 		args = append(args, like)
 		n := itoa(len(args))
 		clauses = append(clauses, "(e.request_id ILIKE $"+n+" OR e.client_request_id ILIKE $"+n+" OR e.error_message ILIKE $"+n+")")
 	}
 
 	if userQuery := strings.TrimSpace(filter.UserQuery); userQuery != "" {
-		like := "%" + userQuery + "%"
+		like := "%" + escapeLikePattern(userQuery) + "%"
 		args = append(args, like)
 		n := itoa(len(args))
 		clauses = append(clauses, "EXISTS (SELECT 1 FROM users u WHERE u.id = e.user_id AND u.email ILIKE $"+n+")")
@@ -1049,8 +1049,11 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 			clauses = append(clauses, column+" = $"+itoa(len(args)))
 		}
 	}
-	if filter.ExcludeCountTokens {
+	if filter != nil && filter.ExcludeCountTokens {
 		clauses = append(clauses, "COALESCE(e.is_count_tokens, false) = false")
+	}
+	if filter != nil && filter.ExcludeTeamKeys {
+		clauses = append(clauses, "(e.api_key_id IS NULL OR EXISTS (SELECT 1 FROM api_keys ak WHERE ak.id = e.api_key_id AND ak.team_id IS NULL))")
 	}
 	if len(filter.ErrorPhasesAny) > 0 {
 		args = append(args, pq.Array(filter.ErrorPhasesAny))
@@ -1154,7 +1157,7 @@ func buildOpsSystemLogsWhere(filter *service.OpsSystemLogFilter) (string, []any,
 			hasConstraint = true
 		}
 		if v := strings.TrimSpace(filter.Query); v != "" {
-			like := "%" + v + "%"
+			like := "%" + escapeLikePattern(v) + "%"
 			args = append(args, like)
 			n := itoa(len(args))
 			clauses = append(clauses, "(l.message ILIKE $"+n+" OR COALESCE(l.request_id,'') ILIKE $"+n+" OR COALESCE(l.client_request_id,'') ILIKE $"+n+" OR COALESCE(l.extra::text,'') ILIKE $"+n+")")

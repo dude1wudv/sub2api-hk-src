@@ -277,7 +277,8 @@ const requestTypeOptions = ref<SelectOption[]>([
   { value: 'live', label: t('usage.live') },
   { value: 'stream', label: t('usage.stream') },
   { value: 'sync', label: t('usage.sync') },
-  { value: 'cyber', label: t('usage.cyber') }
+  { value: 'cyber', label: t('usage.cyber') },
+  { value: 'claude_refusal', label: t('usage.claudeRefusal') }
 ])
 
 const compactionOptions = ref<SelectOption[]>([
@@ -303,7 +304,7 @@ const errorPhaseOptions = computed<SelectOption[]>(() => [
 ])
 
 // 分类码同用户端 /usage 错误筛选;"other" 无法反查为过滤条件,刻意不列
-const errorCategoryCodes = ['auth', 'rate_limit', 'quota', 'invalid_request', 'service_unavailable', 'upstream', 'internal', 'cyber']
+const errorCategoryCodes = ['auth', 'rate_limit', 'quota', 'invalid_request', 'service_unavailable', 'upstream', 'internal', 'cyber', 'client_disconnected']
 
 const errorCategoryOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('usage.errors.allCategories') },
@@ -312,7 +313,7 @@ const errorCategoryOptions = computed<SelectOption[]>(() => [
 
 const statusCodeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('usage.errors.allStatuses') },
-  ...COMMON_ERROR_STATUS_CODES.map((c) => ({ value: c, label: String(c) })),
+  ...COMMON_ERROR_STATUS_CODES.map((c) => ({ value: c, label: c === 499 ? t('usage.errors.status499Badge') : String(c) })),
 ])
 
 const billingModeOptions = ref<SelectOption[]>([

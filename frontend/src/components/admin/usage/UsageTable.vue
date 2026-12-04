@@ -898,11 +898,25 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
   return formatUsagePercent(usageCacheRate(row))
 }
 
+const MIN_OUTPUT_TOKENS_FOR_RATE = 20
+const MIN_GENERATION_WINDOW_MS_FOR_RATE = 500
+
 const formatOutputTps = (row: AdminUsageLog): string => {
   if (row.duration_ms == null || row.first_token_ms == null) return '—'
-  const outputDuration = row.duration_ms - row.first_token_ms
-  if (outputDuration <= 0) return '—'
-  return `${(row.output_tokens / (outputDuration / 1000)).toFixed(1)} tok/s`
+  const tokens = Number(row.output_tokens)
+  const firstToken = Number(row.first_token_ms)
+  const duration = Number(row.duration_ms)
+  const outputDuration = duration - firstToken
+  if (
+    !Number.isFinite(tokens) || tokens < MIN_OUTPUT_TOKENS_FOR_RATE
+    || !Number.isFinite(firstToken) || firstToken < 0
+    || !Number.isFinite(duration) || duration <= 0
+    || !Number.isFinite(outputDuration) || outputDuration < MIN_GENERATION_WINDOW_MS_FOR_RATE
+    || formatDuration(firstToken) === formatDuration(duration)
+  ) return '—'
+  const rate = (tokens * 1000) / outputDuration
+  if (rate > tokens) return '—'
+  return `${rate.toFixed(1)} tok/s`
 }
 
 </script>

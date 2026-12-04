@@ -807,6 +807,8 @@ type UpstreamFailoverError struct {
 	RequestScopedTransient   bool          // 故障因素与账号无关（如上游按客户端身份/模型容量降载）：可同账号重试，但不得据此对账号做临时封禁
 	SafeToFailoverAfterWrite bool          // 仅写出 SSE 注释等非语义字节时，仍可在同一客户端流中切换账号
 	BoundUpstreamPassthrough bool          // 绑定显式缓存的请求在上游网关账号上收到的 429 / 5xx：反映持有缓存的上游账号状态，原样回写不走错误映射
+	LocalSkipWithoutUpstream bool          // 本地能力/策略跳过（未真正发往上游）：不得覆盖已记录的真实上游 HTTP 错误
+	BudgetExhausted          bool          // 单请求重试预算用尽标记，用于给透传 5xx 补 Retry-After
 	Stage                    GatewayFailureStage
 	Scope                    GatewayFailureScope
 	Reason                   GatewayFailureReason

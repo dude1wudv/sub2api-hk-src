@@ -32,6 +32,7 @@ type RateLimitService struct {
 	tokenCacheInvalidator TokenCacheInvalidator
 	runtimeBlocker        AccountRuntimeBlocker
 	circuitBreaker        *AccountCircuitBreaker
+	modelTransient        *ModelTransientCooldown
 	// ollamaCloudUsageProbe is the optional Ollama Cloud usage probe scheduler
 	// injected via SetOllamaCloudUsageProbeScheduler. See
 	// ratelimit_service_ollama_429.go for how real-Ollama 429s schedule an async
@@ -105,8 +106,33 @@ func NewRateLimitService(accountRepo AccountRepository, usageRepo UsageLogReposi
 		cfg:                cfg,
 		geminiQuotaService: geminiQuotaService,
 		tempUnschedCache:   tempUnschedCache,
+		modelTransient:     NewModelTransientCooldown(),
 		usageCache:         make(map[int64]*geminiUsageCacheEntry),
 	}
+}
+
+// ModelTransientCooldown returns the in-memory (account, model) transient cooldown state machine.
+func (s *RateLimitService) ModelTransientCooldown() *ModelTransientCooldown {
+	if s == nil {
+		return nil
+	}
+	return s.modelTransient
+}
+
+// IsModelTransientCooling reports whether (accountID, model) is currently paused by transient faults.
+func (s *RateLimitService) IsModelTransientCooling(accountID int64, model string) bool {
+	if s == nil || s.modelTransient == nil {
+		return false
+	}
+	return !s.modelTransient.Allow(accountID, model)
+}
+
+// ObserveModelTransientFailure records a provider transient fault (5xx/timeout/broken stream) for (accountID, model).
+func (s *RateLimitService) ObserveModelTransientFailure(accountID int64, model string) {
+	if s == nil || s.modelTransient == nil {
+		return
+	}
+	s.modelTransient.ObserveFailure(accountID, model)
 }
 
 // SetTimeoutCounterCache 设置超时计数器缓存（可选依赖）
@@ -604,7 +630,8 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 			s.handleCustomErrorCode(ctx, account, statusCode, msg)
 			shouldDisable = true
 		} else if statusCode >= 500 {
-			// 未启用自定义错误码时：仅记录5xx错误
+			// 未启用自定义错误码时：记录5xx错误并触发模型级短冷却（10s/45s）
+			s.ObserveModelTransientFailure(account.ID, tempUnschedulableModel(ctx, nil))
 			slog.Warn("account_upstream_error", "account_id", account.ID, "status_code", statusCode)
 			shouldDisable = false
 		}

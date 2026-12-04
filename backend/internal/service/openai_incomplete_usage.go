@@ -160,6 +160,10 @@ func (u *openAIIncompleteUsage) observeSnapshot(output gjson.Result) {
 }
 
 func (u *openAIIncompleteUsage) Apply(usage *OpenAIUsage, inputEstimate int, estimate bool, reason string) {
+	u.ApplyWithCap(usage, inputEstimate, estimate, reason, 0)
+}
+
+func (u *openAIIncompleteUsage) ApplyWithCap(usage *OpenAIUsage, inputEstimate int, estimate bool, reason string, capTokens int) {
 	if u.inputReported {
 		usage.InputTokens = u.usage.InputTokens
 		usage.InputTokensEstimated = false
@@ -189,7 +193,7 @@ func (u *openAIIncompleteUsage) Apply(usage *OpenAIUsage, inputEstimate int, est
 		}
 		return
 	}
-	usage.OutputTokens, usage.OutputTokensEstimated = u.output.Apply(usage.OutputTokens)
+	usage.OutputTokens, usage.OutputTokensEstimated = u.output.ApplyWithCap(usage.OutputTokens, capTokens)
 	// Fill only the missing total when cache fields were reported. Never turn
 	// actual cache usage (including free/zero cache) into an estimated discount.
 	if !u.inputReported && usage.InputTokens == 0 && usage.ImageInputTokens == 0 && (inputEstimate > 0 || usage.CacheReadInputTokens+usage.CacheCreationInputTokens > 0) {
@@ -218,6 +222,7 @@ type openAIIncompleteAttempt struct {
 	tracker                      openAIIncompleteUsage
 	additionalUsage              OpenAIUsage
 	inputEstimate                int
+	requestedMaxOutputTokens     int
 	requestBody                  func() (io.ReadCloser, error)
 	model, endpoint              string
 	serviceTier, reasoningEffort *string
@@ -315,7 +320,10 @@ func beginOpenAIIncompleteAttempt(ctx context.Context, c *gin.Context, body []by
 	if _, ok := ctx.Value(openAIIncompleteContextKey{}).(*openAIIncompleteAttempt); ok {
 		return ctx, func(**OpenAIForwardResult, *error) {}
 	}
-	a := &openAIIncompleteAttempt{client: ctx}
+	a := &openAIIncompleteAttempt{
+		client:                   ctx,
+		requestedMaxOutputTokens: extractRequestedMaxOutputTokens(body),
+	}
 	if c != nil && c.Request != nil {
 		a.requestClient = c.Request.Context()
 	}
@@ -379,7 +387,11 @@ func beginOpenAIIncompleteAttempt(ctx context.Context, c *gin.Context, body []by
 			reason = "client_cancelled"
 			(*result).ClientDisconnect = true
 		}
-		a.tracker.Apply(&mainUsage, a.inputEstimate, estimate, reason)
+		outputCap := resolveIncompleteOutputTokenCap(
+			a.requestedMaxOutputTokens,
+			resolveModelMaxOutputTokens(nil, nil, (*result).UpstreamModel, a.model, (*result).Model, model),
+		)
+		a.tracker.ApplyWithCap(&mainUsage, a.inputEstimate, estimate, reason, outputCap)
 		addOpenAIUsage(&mainUsage, a.additionalUsage)
 		(*result).Usage = mainUsage
 	}

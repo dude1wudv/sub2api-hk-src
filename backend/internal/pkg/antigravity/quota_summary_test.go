@@ -43,7 +43,10 @@ func TestClient_RetrieveUserQuotaSummaryFromURL(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := mustNewClient(t, "")
+	client, err := NewClientWithHTTPClient(server.Client())
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
 	summary, err := client.RetrieveUserQuotaSummaryFromURL(context.Background(), server.URL, "tok", "proj")
 	if err != nil {
 		t.Fatalf("summary: %v", err)
@@ -70,7 +73,10 @@ func TestClient_RetrieveUserQuotaSummaryFromURL_Errors(t *testing.T) {
 			w.WriteHeader(tc.status)
 			_, _ = w.Write([]byte(tc.body))
 		}))
-		client := mustNewClient(t, "")
+		client, err := NewClientWithHTTPClient(server.Client())
+		if err != nil {
+			t.Fatalf("new client: %v", err)
+		}
 		if _, err := client.RetrieveUserQuotaSummaryFromURL(context.Background(), server.URL, "tok", "proj"); err == nil {
 			t.Errorf("status %d body %q must be an error", tc.status, tc.body)
 		}

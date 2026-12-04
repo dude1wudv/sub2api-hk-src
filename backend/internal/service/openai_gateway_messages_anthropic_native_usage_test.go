@@ -28,7 +28,7 @@ func nativeAnthropicUsageSSE(events ...string) string {
 func runNativeAnthropicUsageStream(t *testing.T, body io.ReadCloser, disconnect bool, intervalSeconds int) (*OpenAIForwardResult, error) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	requestBody := []byte(`{"model":"k3","max_tokens":128,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	requestBody := []byte(`{"model":"k3","max_tokens":512,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	c := adaptiveProtocolTestContext("/v1/messages", requestBody)
 	if disconnect {
 		c.Writer = &failWriteResponseWriter{ResponseWriter: c.Writer}

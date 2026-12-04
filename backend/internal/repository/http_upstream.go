@@ -266,12 +266,14 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 		return nil, err
 	}
 	profile := service.HTTPUpstreamProfileDefault
+	publicHostsOnly := false
 	if req != nil {
 		profile = service.HTTPUpstreamProfileFromContext(req.Context())
+		publicHostsOnly = service.HTTPUpstreamPublicHostsOnly(req.Context())
 	}
 
 	// 获取或创建对应的客户端，并标记请求占用
-	entry, err := s.acquireClientWithProfile(proxyURL, accountID, accountConcurrency, profile)
+	entry, err := s.acquireClientWithProfilePolicy(proxyURL, accountID, accountConcurrency, profile, publicHostsOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -315,8 +317,10 @@ func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, acco
 	}
 	applyGrokCLIProxyHeaders(req)
 	upstreamProfile := service.HTTPUpstreamProfileDefault
+	publicHostsOnly := false
 	if req != nil {
 		upstreamProfile = service.HTTPUpstreamProfileFromContext(req.Context())
+		publicHostsOnly = service.HTTPUpstreamPublicHostsOnly(req.Context())
 	}
 
 	targetHost := ""
@@ -333,7 +337,7 @@ func (s *httpUpstreamService) DoWithTLS(req *http.Request, proxyURL string, acco
 		return nil, err
 	}
 
-	entry, err := s.acquireClientWithTLS(proxyURL, accountID, accountConcurrency, profile, upstreamProfile)
+	entry, err := s.acquireClientWithTLSPolicy(proxyURL, accountID, accountConcurrency, profile, upstreamProfile, publicHostsOnly)
 	if err != nil {
 		slog.Debug("tls_fingerprint_acquire_client_failed", "account_id", accountID, "error", err)
 		return nil, err
@@ -419,27 +423,28 @@ func (b *cancelOnCloseBody) Close() error {
 	return b.err
 }
 
-// httpClientForUpstreamRequest 按请求上下文的标记派生客户端：禁用重定向，或对重定向的每一跳做主机校验。
-// 派生的克隆与缓存客户端共享 Transport；未打标记时原样返回。
+func disallowUpstreamRedirects(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+// httpClientForUpstreamRequest 按请求上下文的标记派生客户端：默认禁止 3xx 自动重定向；
+// 仅当显式通过 WithHTTPUpstreamRedirectsAllowed 允许（且未禁用）时启用严格重定向守卫。
 func (s *httpUpstreamService) httpClientForUpstreamRequest(client *http.Client, req *http.Request) *http.Client {
 	if client == nil || req == nil {
 		return client
 	}
 	ctx := req.Context()
-	switch {
-	case service.HTTPUpstreamRedirectsDisabled(ctx):
-		clone := *client
-		clone.CheckRedirect = func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}
-		return &clone
-	case service.HTTPUpstreamPublicHostsOnly(ctx) && client.CheckRedirect == nil:
+	if !service.HTTPUpstreamRedirectsDisabled(ctx) && service.HTTPUpstreamRedirectsAllowed(ctx) {
 		clone := *client
 		clone.CheckRedirect = s.redirectChecker
 		return &clone
-	default:
-		return client
 	}
+	if client.CheckRedirect == nil {
+		clone := *client
+		clone.CheckRedirect = disallowUpstreamRedirects
+		return &clone
+	}
+	return client
 }
 
 // grokAccessDeniedFallbackTransport preserves the subscription CLI proxy as
@@ -619,14 +624,17 @@ func isSupportedGrokCLIVersion(version string) bool {
 		semver.Compare(canonical, minimum) >= 0
 }
 
-// acquireClientWithTLS 获取或创建带 TLS 指纹的客户端
-func (s *httpUpstreamService) acquireClientWithTLS(proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile, upstreamProfile service.HTTPUpstreamProfile) (*upstreamClientEntry, error) {
-	return s.getClientEntryWithTLS(proxyURL, accountID, accountConcurrency, profile, upstreamProfile, true, true)
+func (s *httpUpstreamService) acquireClientWithTLSPolicy(proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile, upstreamProfile service.HTTPUpstreamProfile, publicHostsOnly bool) (*upstreamClientEntry, error) {
+	return s.getClientEntryWithTLSPolicy(proxyURL, accountID, accountConcurrency, profile, upstreamProfile, true, true, publicHostsOnly)
 }
 
 // getClientEntryWithTLS 获取或创建带 TLS 指纹的客户端条目
 // TLS 指纹客户端使用独立的缓存键，与普通客户端隔离
 func (s *httpUpstreamService) getClientEntryWithTLS(proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile, upstreamProfile service.HTTPUpstreamProfile, markInFlight bool, enforceLimit bool) (*upstreamClientEntry, error) {
+	return s.getClientEntryWithTLSPolicy(proxyURL, accountID, accountConcurrency, profile, upstreamProfile, markInFlight, enforceLimit, false)
+}
+
+func (s *httpUpstreamService) getClientEntryWithTLSPolicy(proxyURL string, accountID int64, accountConcurrency int, profile *tlsfingerprint.Profile, upstreamProfile service.HTTPUpstreamProfile, markInFlight bool, enforceLimit bool, publicHostsOnly bool) (*upstreamClientEntry, error) {
 	isolation := s.getIsolationMode()
 	proxyKey, parsedProxy, err := normalizeProxyURL(proxyURL)
 	if err != nil {
@@ -634,9 +642,15 @@ func (s *httpUpstreamService) getClientEntryWithTLS(proxyURL string, accountID i
 	}
 	settings := s.resolvePoolSettings(isolation, accountConcurrency)
 	settings = s.applyProfilePoolSettings(settings, upstreamProfile)
-	// TLS 指纹客户端使用独立的缓存键，加 "tls:" 前缀
+	enforcePublicHosts := s.shouldValidateResolvedIP() || publicHostsOnly
+	// TLS 指纹客户端使用独立的缓存键，加 "tls:" 前缀；
+	// 仅公网请求必须与未强制公网校验的连接池隔离，防止复用先前打开到私网/回环的空闲连接。
 	cacheKey := "tls:" + buildCacheKey(isolation, proxyKey, accountID, upstreamProtocolModeDefault)
 	poolKey := buildPoolKey(settings, upstreamProtocolModeDefault) + ":tls"
+	if enforcePublicHosts {
+		cacheKey += "|public_only"
+		poolKey += "|public_only:true"
+	}
 
 	now := time.Now()
 	nowUnix := now.UnixNano()
@@ -687,15 +701,15 @@ func (s *httpUpstreamService) getClientEntryWithTLS(proxyURL string, accountID i
 
 	// 创建带 TLS 指纹的 Transport
 	slog.Debug("tls_fingerprint_creating_new_client", "account_id", accountID, "cache_key", cacheKey, "proxy", proxyKey)
-	transport, err := buildUpstreamTransportWithTLSFingerprint(settings, parsedProxy, profile)
+	transport, err := buildUpstreamTransportWithTLSFingerprintPolicy(settings, parsedProxy, profile, enforcePublicHosts)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("build TLS fingerprint transport: %w", err)
 	}
 
-	client := &http.Client{Transport: transport}
-	if s.shouldValidateResolvedIP() {
-		client.CheckRedirect = s.redirectChecker
+	client := &http.Client{
+		Transport:     transport,
+		CheckRedirect: disallowUpstreamRedirects,
 	}
 
 	entry := &upstreamClientEntry{
@@ -719,14 +733,11 @@ func (s *httpUpstreamService) shouldValidateResolvedIP() bool {
 	if s.cfg == nil {
 		return false
 	}
-	if !s.cfg.Security.URLAllowlist.Enabled {
-		return false
-	}
 	return !s.cfg.Security.URLAllowlist.AllowPrivateHosts
 }
 
 // validateRequestHost 校验请求主机的解析结果不落在回环、私网、链路本地或未指定地址。
-// 是否全局启用由 security.url_allowlist 决定；带 WithHTTPUpstreamPublicHostsOnly 标记的请求无论配置如何都校验。
+// 当 !security.url_allowlist.allow_private_hosts 或请求带 WithHTTPUpstreamPublicHostsOnly 时强制校验。
 func (s *httpUpstreamService) validateRequestHost(req *http.Request) error {
 	publicHostsOnly := req != nil && service.HTTPUpstreamPublicHostsOnly(req.Context())
 	if !s.shouldValidateResolvedIP() && !publicHostsOnly {
@@ -739,17 +750,56 @@ func (s *httpUpstreamService) validateRequestHost(req *http.Request) error {
 	if host == "" {
 		return errors.New("request host is empty")
 	}
-	if err := urlvalidator.ValidateResolvedIP(host); err != nil {
-		return err
-	}
-	return nil
+	return urlvalidator.ValidateOutboundHost(req.Context(), host, false)
+}
+
+func canonicalUpstreamOrigin(u *url.URL) string {
+	return urlvalidator.CanonicalOrigin(u)
+}
+
+func stripCrossOriginRedirectCredentials(req *http.Request) {
+	urlvalidator.StripCrossOriginRedirectCredentials(req)
 }
 
 func (s *httpUpstreamService) redirectChecker(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
 	}
-	return s.validateRequestHost(req)
+	if req == nil || req.URL == nil {
+		return errors.New("redirect target url is nil")
+	}
+	nextScheme := strings.ToLower(strings.TrimSpace(req.URL.Scheme))
+	if nextScheme != "http" && nextScheme != "https" {
+		return fmt.Errorf("redirect scheme %q is not allowed", req.URL.Scheme)
+	}
+	for _, prev := range via {
+		if prev != nil && prev.URL != nil && strings.EqualFold(prev.URL.Scheme, "https") && nextScheme != "https" {
+			return errors.New("redirect from https to non-https is not allowed")
+		}
+	}
+	if s.cfg != nil && s.cfg.Security.URLAllowlist.Enabled {
+		allowPrivate := s.cfg.Security.URLAllowlist.AllowPrivateHosts && !service.HTTPUpstreamPublicHostsOnly(req.Context())
+		if _, err := urlvalidator.ValidateHTTPSURL(req.URL.String(), urlvalidator.ValidationOptions{
+			AllowedHosts:     s.cfg.Security.URLAllowlist.UpstreamHosts,
+			RequireAllowlist: true,
+			AllowPrivate:     allowPrivate,
+		}); err != nil {
+			return fmt.Errorf("redirect target is not in allowlist: %w", err)
+		}
+	}
+	if err := s.validateRequestHost(req); err != nil {
+		return err
+	}
+	if len(via) > 0 {
+		nextOrigin := canonicalUpstreamOrigin(req.URL)
+		for _, prev := range via {
+			if prev != nil && prev.URL != nil && canonicalUpstreamOrigin(prev.URL) != nextOrigin {
+				stripCrossOriginRedirectCredentials(req)
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // acquireClient 获取或创建客户端，并标记为进行中请求
@@ -760,7 +810,11 @@ func (s *httpUpstreamService) acquireClient(proxyURL string, accountID int64, ac
 
 // acquireClientWithProfile 获取或创建客户端，并按请求 profile 选择协议策略。
 func (s *httpUpstreamService) acquireClientWithProfile(proxyURL string, accountID int64, accountConcurrency int, profile service.HTTPUpstreamProfile) (*upstreamClientEntry, error) {
-	return s.getClientEntry(proxyURL, accountID, accountConcurrency, profile, true, true)
+	return s.acquireClientWithProfilePolicy(proxyURL, accountID, accountConcurrency, profile, false)
+}
+
+func (s *httpUpstreamService) acquireClientWithProfilePolicy(proxyURL string, accountID int64, accountConcurrency int, profile service.HTTPUpstreamProfile, publicHostsOnly bool) (*upstreamClientEntry, error) {
+	return s.getClientEntryWithPolicy(proxyURL, accountID, accountConcurrency, profile, true, true, publicHostsOnly)
 }
 
 // getOrCreateClient 获取或创建客户端
@@ -786,6 +840,10 @@ func (s *httpUpstreamService) getOrCreateClient(proxyURL string, accountID int64
 // markInFlight=true 时会标记进行中请求，用于请求路径防止被淘汰
 // enforceLimit=true 时会限制客户端数量，超限且无法淘汰时返回错误
 func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, accountConcurrency int, profile service.HTTPUpstreamProfile, markInFlight bool, enforceLimit bool) (*upstreamClientEntry, error) {
+	return s.getClientEntryWithPolicy(proxyURL, accountID, accountConcurrency, profile, markInFlight, enforceLimit, false)
+}
+
+func (s *httpUpstreamService) getClientEntryWithPolicy(proxyURL string, accountID int64, accountConcurrency int, profile service.HTTPUpstreamProfile, markInFlight bool, enforceLimit bool, publicHostsOnly bool) (*upstreamClientEntry, error) {
 	// 获取隔离模式
 	isolation := s.getIsolationMode()
 	// 标准化代理 URL 并解析
@@ -797,10 +855,16 @@ func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, a
 	protocolMode := s.resolveProtocolMode(profile, proxyKey, parsedProxy)
 	settings := s.resolvePoolSettings(isolation, accountConcurrency)
 	settings = s.applyProfilePoolSettings(settings, profile)
-	// 构建缓存键（根据隔离策略不同）
+	enforcePublicHosts := s.shouldValidateResolvedIP() || publicHostsOnly
+	// 构建缓存键（根据隔离策略不同）；仅公网请求与未强制公网校验的连接池隔离，
+	// 防止标记请求复用未标记请求留下的私网/回环空闲连接。
 	cacheKey := buildCacheKey(isolation, proxyKey, accountID, protocolMode)
 	// 构建连接池配置键（用于检测配置变更）
 	poolKey := buildPoolKey(settings, protocolMode)
+	if enforcePublicHosts {
+		cacheKey += "|public_only"
+		poolKey += "|public_only:true"
+	}
 
 	now := time.Now()
 	nowUnix := now.UnixNano()
@@ -843,14 +907,14 @@ func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, a
 	}
 
 	// 缓存未命中或需要重建，创建新客户端
-	transport, err := buildUpstreamTransport(settings, parsedProxy, protocolMode)
+	transport, err := buildUpstreamTransportWithPolicy(settings, parsedProxy, protocolMode, enforcePublicHosts)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("build transport: %w", err)
 	}
-	client := &http.Client{Transport: transport}
-	if s.shouldValidateResolvedIP() {
-		client.CheckRedirect = s.redirectChecker
+	client := &http.Client{
+		Transport:     transport,
+		CheckRedirect: disallowUpstreamRedirects,
 	}
 	entry := &upstreamClientEntry{
 		client:       client,
@@ -1456,9 +1520,38 @@ func newUpstreamDialer() *net.Dialer {
 //   - MaxConnsPerHost: 每主机最大连接数（达到后新请求等待）
 //   - IdleConnTimeout: 空闲连接超时（超时后关闭）
 //   - ResponseHeaderTimeout: 等待响应头超时（不影响流式传输）
+//
+// publicHostsOnlyDialContext 让带 WithHTTPUpstreamPublicHostsOnly 标记的请求在「拨号期」也只能连公网。
+func publicHostsOnlyDialContext(base func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	guarded := urlvalidator.NewSafeDialContext(urlvalidator.OutboundPolicy{})
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if service.HTTPUpstreamPublicHostsOnly(ctx) {
+			return guarded(ctx, network, addr)
+		}
+		return base(ctx, network, addr)
+	}
+}
+
+func upstreamDirectDialContext(base func(ctx context.Context, network, addr string) (net.Conn, error), enforcePublicHosts bool) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if enforcePublicHosts {
+		return urlvalidator.NewSafeDialContext(urlvalidator.OutboundPolicy{})
+	}
+	return publicHostsOnlyDialContext(base)
+}
+
 func buildUpstreamTransport(settings poolSettings, proxyURL *url.URL, protocolMode string) (*http.Transport, error) {
+	return buildUpstreamTransportWithPolicy(settings, proxyURL, protocolMode, false)
+}
+
+func buildUpstreamTransportWithPolicy(settings poolSettings, proxyURL *url.URL, protocolMode string, enforcePublicHosts bool) (*http.Transport, error) {
+	dial := newUpstreamDialer().DialContext
+	if proxyURL == nil {
+		// 直连时拨号目标就是请求目的地，可以在拨号期校验；经代理时拨号目标是代理本身、
+		// 目的地由代理解析，本地无从校验（仍保留请求前与重定向逐跳的主机校验）。
+		dial = upstreamDirectDialContext(dial, enforcePublicHosts)
+	}
 	transport := &http.Transport{
-		DialContext:           newUpstreamDialer().DialContext,
+		DialContext:           dial,
 		TLSHandshakeTimeout:   defaultUpstreamTLSHandshakeTimeout,
 		MaxIdleConns:          settings.maxIdleConns,
 		MaxIdleConnsPerHost:   settings.maxIdleConnsPerHost,
@@ -1525,7 +1618,14 @@ func enableHTTP2KeepAlive(transport *http.Transport, protocolMode string) (*http
 //   - http/https: HTTP 代理，使用 HTTPProxyDialer（CONNECT 隧道 + utls 握手）
 //   - socks5: SOCKS5 代理，使用 SOCKS5ProxyDialer（SOCKS5 隧道 + utls 握手）
 func buildUpstreamTransportWithTLSFingerprint(settings poolSettings, proxyURL *url.URL, profile *tlsfingerprint.Profile) (*http.Transport, error) {
+	return buildUpstreamTransportWithTLSFingerprintPolicy(settings, proxyURL, profile, false)
+}
+
+func buildUpstreamTransportWithTLSFingerprintPolicy(settings poolSettings, proxyURL *url.URL, profile *tlsfingerprint.Profile, enforcePublicHosts bool) (*http.Transport, error) {
+	baseDirectDial := upstreamDirectDialContext(newUpstreamDialer().DialContext, enforcePublicHosts)
 	transport := &http.Transport{
+		DialContext:           baseDirectDial,
+		TLSHandshakeTimeout:   defaultUpstreamTLSHandshakeTimeout,
 		MaxIdleConns:          settings.maxIdleConns,
 		MaxIdleConnsPerHost:   settings.maxIdleConnsPerHost,
 		MaxConnsPerHost:       settings.maxConnsPerHost,
@@ -1536,28 +1636,44 @@ func buildUpstreamTransportWithTLSFingerprint(settings poolSettings, proxyURL *u
 	}
 
 	// 根据代理类型选择合适的 TLS 指纹 Dialer
+	// 同时所有分支都必须显式配置 DialContext / Proxy，禁止 DialContext==nil 且 Proxy==nil
+	// 导致明文 HTTP（例如 302 https->http 降级）绕过安全拨号或逃逸代理。
 	if proxyURL == nil {
-		// 直连：使用 TLSFingerprintDialer
+		// 直连：使用 TLSFingerprintDialer，与 DialContext 共享同一安全拨号器 baseDirectDial
 		slog.Debug("tls_fingerprint_transport_direct")
-		dialer := tlsfingerprint.NewDialer(profile, nil)
+		dialer := tlsfingerprint.NewDialer(profile, baseDirectDial)
 		transport.DialTLSContext = dialer.DialTLSContext
 	} else {
 		scheme := strings.ToLower(proxyURL.Scheme)
 		switch scheme {
 		case "socks5", "socks5h":
-			// SOCKS5 代理：使用 SOCKS5ProxyDialer
+			// SOCKS5 代理：HTTPS 走 SOCKS5ProxyDialer，非 HTTPS 通过 ConfigureTransportProxy
+			// 写入的 SOCKS5 DialContext 转发，绝不逃逸代理直连目标。
 			slog.Debug("tls_fingerprint_transport_socks5", "proxy", proxyURL.Host)
+			if err := proxyutil.ConfigureTransportProxy(transport, proxyURL); err != nil {
+				return nil, err
+			}
 			socks5Dialer := tlsfingerprint.NewSOCKS5ProxyDialer(profile, proxyURL)
 			transport.DialTLSContext = socks5Dialer.DialTLSContext
 		case "https":
 			// The fingerprint dialer emits a plaintext CONNECT preface and cannot
 			// establish TLS to an HTTPS proxy. Keep proxy routing via net/http.
-			return buildUpstreamTransport(settings, proxyURL, upstreamProtocolModeDefault)
+			return buildUpstreamTransportWithPolicy(settings, proxyURL, upstreamProtocolModeDefault, enforcePublicHosts)
 		case "http":
-			// HTTP/HTTPS 代理：使用 HTTPProxyDialer（CONNECT 隧道）
+			// HTTP 代理：HTTPS 走 HTTPProxyDialer（CONNECT 隧道 + utls 握手），
+			// 因此 Proxy 函数仅对非 HTTPS 返回代理地址（对 https 返回 nil 以避免 net/http
+			// 跳过 DialTLSContext 破坏 TLS 指纹），同时保证明文 http 请求绝不逃逸代理。
 			slog.Debug("tls_fingerprint_transport_http_connect", "proxy", proxyURL.Host)
 			httpDialer := tlsfingerprint.NewHTTPProxyDialer(profile, proxyURL)
 			transport.DialTLSContext = httpDialer.DialTLSContext
+			transport.DialContext = newUpstreamDialer().DialContext
+			proxyCopy := *proxyURL
+			transport.Proxy = func(req *http.Request) (*url.URL, error) {
+				if req != nil && req.URL != nil && strings.EqualFold(req.URL.Scheme, "https") {
+					return nil, nil
+				}
+				return &proxyCopy, nil
+			}
 		default:
 			// 未知代理类型，回退到普通代理配置（无 TLS 指纹）
 			slog.Debug("tls_fingerprint_transport_unknown_scheme_fallback", "scheme", scheme)
@@ -1604,6 +1720,11 @@ func wrapTrackedBody(body io.ReadCloser, onClose func()) io.ReadCloser {
 	return &trackedBody{ReadCloser: body, onClose: onClose}
 }
 
+const (
+	upstreamZstdDecoderMaxWindow = 8 << 20  // 8 MiB max decompression window
+	upstreamZstdDecoderMaxMemory = 16 << 20 // 16 MiB max decoder memory
+)
+
 // decompressResponseBody 根据 Content-Encoding 解压响应体。
 // 当请求显式设置了 accept-encoding 时，Go 的 Transport 不会自动解压，需要手动处理。
 // 解压成功后会删除 Content-Encoding 和 Content-Length header（长度已不准确）。
@@ -1640,7 +1761,12 @@ func decompressResponseBody(resp *http.Response) {
 			return
 		}
 
-		zr, err := zstd.NewReader(bufferedBody)
+		zr, err := zstd.NewReader(
+			bufferedBody,
+			zstd.WithDecoderConcurrency(1),
+			zstd.WithDecoderMaxWindow(upstreamZstdDecoderMaxWindow),
+			zstd.WithDecoderMaxMemory(upstreamZstdDecoderMaxMemory),
+		)
 		if err != nil {
 			slog.Warn("zstd_decompress_failed", "error", err)
 			return

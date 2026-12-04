@@ -175,6 +175,7 @@ func TestDeepSeekToolsSpine(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.RunMode = config.RunModeStandard
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
+	cfg.Security.URLAllowlist.AllowPrivateHosts = true
 	userRepo := deepSeekToolsSpineUserRepo{user: user}
 	billingCache := service.NewBillingCacheService(nil, userRepo, nil, nil, nil, nil, &config.Config{RunMode: config.RunModeSimple}, nil)
 	t.Cleanup(billingCache.Stop)

@@ -1686,14 +1686,16 @@ func thinkingBlocksNeedFiltering(body []byte, alwaysThinking bool) (needs, decid
 				typ = blockType.Str
 			}
 			switch {
-			case typ == "thinking" || typ == "redacted_thinking":
+			case typ == "thinking":
 				if thinkingEnabled && isAssistant {
-					if alwaysThinking && typ == "redacted_thinking" && data.Type == gjson.String && data.Str != "" {
-						return true
-					}
 					if signature.Type == gjson.String && signature.Str != "" && signature.Str != antigravity.DummyThoughtSignature {
 						return true
 					}
+				}
+				needs = true
+			case typ == "redacted_thinking":
+				if isAssistant && data.Type == gjson.String && data.Str != "" {
+					return true
 				}
 				needs = true
 			case typ == "" && hasThinking:
@@ -1750,18 +1752,28 @@ func filterThinkingBlocksDecoded(body []byte, alwaysThinking bool) []byte {
 
 			blockType, _ := blockMap["type"].(string)
 
-			if blockType == "thinking" || blockType == "redacted_thinking" {
+			if blockType == "thinking" {
 				// When thinking is enabled and this is an assistant message,
 				// only keep thinking blocks with valid signatures
 				if thinkingEnabled && role == "assistant" {
-					if alwaysThinking && blockType == "redacted_thinking" {
-						if data, ok := blockMap["data"].(string); ok && data != "" {
-							newContent = append(newContent, block)
-							continue
-						}
-					}
 					signature, _ := blockMap["signature"].(string)
 					if signature != "" && signature != antigravity.DummyThoughtSignature {
+						newContent = append(newContent, block)
+						continue
+					}
+				}
+				filtered = true
+				filteredThisMessage = true
+				continue
+			}
+
+			if blockType == "redacted_thinking" {
+				// Anthropic's redacted_thinking block carries an encrypted "data"
+				// payload and has no "signature" field. Dropping it mutates the
+				// conversation prefix, invalidating prompt caches and breaking
+				// prefix-bound signatures on subsequent thinking blocks.
+				if role == "assistant" {
+					if data, ok := blockMap["data"].(string); ok && data != "" {
 						newContent = append(newContent, block)
 						continue
 					}

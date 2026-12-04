@@ -15,6 +15,7 @@ const (
 
 type httpUpstreamProfileContextKey struct{}
 type httpUpstreamDisableRedirectsContextKey struct{}
+type httpUpstreamAllowRedirectsContextKey struct{}
 type httpUpstreamPublicHostsOnlyContextKey struct{}
 
 // WithHTTPUpstreamProfile injects an upstream transport profile into ctx.
@@ -56,6 +57,19 @@ func WithHTTPUpstreamRedirectsDisabled(ctx context.Context) context.Context {
 
 func HTTPUpstreamRedirectsDisabled(ctx context.Context) bool {
 	return ctx != nil && ctx.Value(httpUpstreamDisableRedirectsContextKey{}) == true
+}
+
+// WithHTTPUpstreamRedirectsAllowed explicitly opts a non-credentialed media or
+// file download into following validated HTTP redirects (default is disabled).
+func WithHTTPUpstreamRedirectsAllowed(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, httpUpstreamAllowRedirectsContextKey{}, true)
+}
+
+func HTTPUpstreamRedirectsAllowed(ctx context.Context) bool {
+	return ctx != nil && ctx.Value(httpUpstreamAllowRedirectsContextKey{}) == true
 }
 
 // WithHTTPUpstreamPublicHostsOnly marks a request whose destination, and every

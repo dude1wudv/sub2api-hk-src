@@ -130,6 +130,7 @@ type FailoverState struct {
 	LastFailoverErr       *service.UpstreamFailoverError
 	ForceCacheBilling     bool
 	hasBoundSession       bool
+	budget                failoverBudget
 
 	// profitVetoedAccountIDs 记录被分组利润门终检否决的账号，是 FailedAccountIDs
 	// 的子集。之所以单独维护：HandleSelectionExhausted 的 503 退避分支会清空
@@ -148,8 +149,30 @@ func NewFailoverState(maxSwitches int, hasBoundSession bool) *FailoverState {
 		FailedAccountIDs:       make(map[int64]struct{}),
 		SameAccountRetryCount:  make(map[int64]int),
 		hasBoundSession:        hasBoundSession,
+		budget:                 newFailoverBudget(),
 		profitVetoedAccountIDs: make(map[int64]struct{}),
 	}
+}
+
+// NewFailoverStateForBodySize 创建按请求体大小收敛重试预算的 failover 状态。
+func NewFailoverStateForBodySize(maxSwitches int, hasBoundSession bool, bodyLen int) *FailoverState {
+	st := NewFailoverState(maxSwitches, hasBoundSession)
+	st.budget = newFailoverBudgetForBodySize(bodyLen)
+	return st
+}
+
+// recordLastFailoverErr records the latest failover error while avoiding
+// clobbering an observed upstream HTTP failure with a pre-inference local skip
+// or local credential-acquisition error (StatusCode == 0).
+func recordLastFailoverErr(current **service.UpstreamFailoverError, next *service.UpstreamFailoverError) {
+	if current == nil || next == nil {
+		return
+	}
+	if *current != nil && !(*current).LocalSkipWithoutUpstream && (*current).StatusCode >= http.StatusBadRequest &&
+		(next.LocalSkipWithoutUpstream || (next.StatusCode == 0 && next.IsCredentialFailure())) {
+		return
+	}
+	*current = next
 }
 
 // RecordProfitVeto 记录一次分组利润门终检否决：把账号加入排除列表（同时登记到
@@ -189,7 +212,7 @@ func (s *FailoverState) allExclusionsAreProfitVetoed() bool {
 }
 
 // HandleFailoverError 处理 UpstreamFailoverError，返回下一步动作。
-// 包含：缓存计费判断、同账号重试、临时封禁、切换计数、Antigravity 延时。
+// 包含：缓存计费判断、同账号重试、临时封禁、切换计数、重试预算封顶、Antigravity 延时。
 func (s *FailoverState) HandleFailoverError(
 	ctx context.Context,
 	gatewayService TempUnscheduler,
@@ -203,9 +226,19 @@ func (s *FailoverState) HandleFailoverError(
 	if ctx != nil && ctx.Err() != nil {
 		return FailoverCanceled
 	}
-	s.LastFailoverErr = failoverErr
+	recordLastFailoverErr(&s.LastFailoverErr, failoverErr)
+	if failoverErr != nil && !failoverErr.LocalSkipWithoutUpstream {
+		service.MarkRequestUpstreamFailure(ctx)
+	}
 	if failoverErr == nil || !failoverErr.ShouldRetryNextAccount() {
 		return FailoverExhausted
+	}
+	if !failoverErr.LocalSkipWithoutUpstream {
+		if reason := s.budget.spend(s.budget.now()); reason != "" {
+			logFailoverBudgetExhausted(logger.FromContext(ctx), reason, accountID, failoverErr.StatusCode, &s.budget)
+			markFailoverBudgetExhausted(s.LastFailoverErr)
+			return FailoverExhausted
+		}
 	}
 
 	// 同账号重试不算切换账号，粘性会话仅在实际切换时强制缓存计费。

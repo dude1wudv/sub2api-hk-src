@@ -71,14 +71,36 @@ func AdjustBedrockModelRegionPrefix(modelID, region string) string {
 	return modelID
 }
 
-func bedrockRuntimeRegion(account *Account) string {
+const maxBedrockRegionLen = 32
+
+var validBedrockRegionPattern = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]+$`)
+
+// ValidateBedrockRegion validates an AWS region identifier before interpolating
+// it into bedrock-runtime.<region>.amazonaws.com to prevent host/path injection.
+func ValidateBedrockRegion(raw string) (string, error) {
+	region := strings.TrimSpace(raw)
+	if region == "" {
+		return defaultBedrockRegion, nil
+	}
+	if len(region) > maxBedrockRegionLen || !validBedrockRegionPattern.MatchString(region) {
+		return "", fmt.Errorf("invalid aws_region %q", raw)
+	}
+	return region, nil
+}
+
+func resolveBedrockRuntimeRegion(account *Account) (string, error) {
 	if account == nil {
+		return defaultBedrockRegion, nil
+	}
+	return ValidateBedrockRegion(account.GetCredential("aws_region"))
+}
+
+func bedrockRuntimeRegion(account *Account) string {
+	region, err := resolveBedrockRuntimeRegion(account)
+	if err != nil {
 		return defaultBedrockRegion
 	}
-	if region := account.GetCredential("aws_region"); region != "" {
-		return region
-	}
-	return defaultBedrockRegion
+	return region
 }
 
 func shouldForceBedrockGlobal(account *Account) bool {
@@ -170,21 +192,31 @@ func ResolveBedrockModelID(account *Account, requestedModel string) (string, boo
 	return modelID, true
 }
 
-// BuildBedrockURL 构建 Bedrock InvokeModel 的 URL
-// stream=true 时使用 invoke-with-response-stream 端点
-// modelID 中的特殊字符会被 URL 编码（与 litellm 的 urllib.parse.quote(safe="") 对齐）
-func BuildBedrockURL(region, modelID string, stream bool) string {
-	if region == "" {
-		region = defaultBedrockRegion
+// BuildBedrockURLSafe validates region before constructing the Bedrock invoke URL.
+func BuildBedrockURLSafe(region, modelID string, stream bool) (string, error) {
+	validRegion, err := ValidateBedrockRegion(region)
+	if err != nil {
+		return "", err
 	}
 	encodedModelID := url.PathEscape(modelID)
 	// url.PathEscape 不编码冒号（RFC 允许 path 中出现 ":"），
 	// 但 AWS Bedrock 期望模型 ID 中的冒号被编码为 %3A
 	encodedModelID = strings.ReplaceAll(encodedModelID, ":", "%3A")
 	if stream {
-		return fmt.Sprintf("https://bedrock-runtime.%s.amazonaws.com/model/%s/invoke-with-response-stream", region, encodedModelID)
+		return fmt.Sprintf("https://bedrock-runtime.%s.amazonaws.com/model/%s/invoke-with-response-stream", validRegion, encodedModelID), nil
 	}
-	return fmt.Sprintf("https://bedrock-runtime.%s.amazonaws.com/model/%s/invoke", region, encodedModelID)
+	return fmt.Sprintf("https://bedrock-runtime.%s.amazonaws.com/model/%s/invoke", validRegion, encodedModelID), nil
+}
+
+// BuildBedrockURL 构建 Bedrock InvokeModel 的 URL
+// stream=true 时使用 invoke-with-response-stream 端点
+// modelID 中的特殊字符会被 URL 编码（与 litellm 的 urllib.parse.quote(safe="") 对齐）
+func BuildBedrockURL(region, modelID string, stream bool) string {
+	u, err := BuildBedrockURLSafe(region, modelID, stream)
+	if err != nil {
+		return ""
+	}
+	return u
 }
 
 // PrepareBedrockRequestBody 处理请求体以适配 Bedrock API

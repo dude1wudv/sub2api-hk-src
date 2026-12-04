@@ -212,8 +212,70 @@ func validateResolvedHostAllowed(ctx context.Context, host string) error {
 	return nil
 }
 
+// CanonicalOrigin returns the normalized "scheme://host:port" origin for a URL,
+// folding default HTTP(80) and HTTPS(443) ports so cross-origin comparisons are exact.
+func CanonicalOrigin(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	scheme := strings.ToLower(strings.TrimSpace(u.Scheme))
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if scheme == "" || host == "" {
+		return ""
+	}
+	port := strings.TrimSpace(u.Port())
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port != "" {
+		return scheme + "://" + host + ":" + port
+	}
+	return scheme + "://" + host
+}
+
+var crossOriginSensitiveHeaders = []string{
+	"Authorization",
+	"Proxy-Authorization",
+	"Cookie",
+	"X-Api-Key",
+	"Api-Key",
+	"X-Goog-Api-Key",
+	"X-Auth-Token",
+	"X-Access-Token",
+	"X-Token",
+	"X-Secret-Key",
+	"X-Amz-Security-Token",
+	"X-Amz-Credential",
+	"X-Amz-Date",
+	"X-Amz-Signature",
+	"X-Subscription-Token",
+}
+
+// StripCrossOriginRedirectCredentials removes sensitive authentication and
+// session headers from a redirect hop whose origin differs from the prior request.
+func StripCrossOriginRedirectCredentials(req *http.Request) {
+	if req == nil || req.Header == nil {
+		return
+	}
+	for _, h := range crossOriginSensitiveHeaders {
+		req.Header.Del(h)
+	}
+}
+
+func stripRedirectCredentialsIfCrossOrigin(req *http.Request, via []*http.Request) {
+	if req == nil || req.URL == nil || len(via) == 0 || via[len(via)-1] == nil || via[len(via)-1].URL == nil {
+		return
+	}
+	if CanonicalOrigin(req.URL) != CanonicalOrigin(via[len(via)-1].URL) {
+		StripCrossOriginRedirectCredentials(req)
+	}
+}
+
 // NewRedirectGuard 返回 http.Client.CheckRedirect 处理器：每一跳都重新做
-// 字面量 + 解析校验，禁止跳到私网/环回，并限制最大跳数。
+// scheme / 降级 / 字面量 + 解析校验，跨源自动剥离敏感凭据头，并限制最大跳数。
 func NewRedirectGuard(policy OutboundPolicy) func(req *http.Request, via []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= outboundMaxRedirects {
@@ -222,6 +284,22 @@ func NewRedirectGuard(policy OutboundPolicy) func(req *http.Request, via []*http
 		if req == nil || req.URL == nil {
 			return ErrOutboundTargetNotAllowed
 		}
+		scheme := strings.ToLower(strings.TrimSpace(req.URL.Scheme))
+		if scheme != "http" && scheme != "https" {
+			return ErrOutboundTargetNotAllowed
+		}
+		if strings.TrimSpace(req.URL.Hostname()) == "" {
+			return ErrOutboundTargetNotAllowed
+		}
+		if !policy.AllowInsecureHTTP && scheme != "https" {
+			return ErrOutboundTargetNotAllowed
+		}
+		for _, prev := range via {
+			if prev != nil && prev.URL != nil && strings.EqualFold(prev.URL.Scheme, "https") && scheme != "https" {
+				return ErrOutboundTargetNotAllowed
+			}
+		}
+		stripRedirectCredentialsIfCrossOrigin(req, via)
 		if policy.AllowPrivate {
 			return nil
 		}

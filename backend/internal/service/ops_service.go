@@ -787,6 +787,12 @@ func (s *OpsService) GetErrorLogByID(ctx context.Context, id int64) (*OpsErrorLo
 // GetUserErrorRequestDetail 返回某用户自己某条错误请求的脱敏详情(含 error_body)。
 // 安全:强制按用户归属校验;非本人记录一律返回 NotFound(不泄露存在性)。
 func (s *OpsService) GetUserErrorRequestDetail(ctx context.Context, userID, id int64) (*UserErrorRequestDetail, error) {
+	return s.GetUserErrorRequestDetailWithScope(ctx, userID, id, false)
+}
+
+// GetUserErrorRequestDetailWithScope 在 GetUserErrorRequestDetail 基础上，当
+// excludeTeamKeys 为 true（如 uak_ 鉴权）时，拦截关联团队 API Key 的错误详情。
+func (s *OpsService) GetUserErrorRequestDetailWithScope(ctx context.Context, userID, id int64, excludeTeamKeys bool) (*UserErrorRequestDetail, error) {
 	if s.opsRepo == nil {
 		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
 	}
@@ -804,6 +810,15 @@ func (s *OpsService) GetUserErrorRequestDetail(ctx context.Context, userID, id i
 	ownedDirectly := detail.UserID != nil && *detail.UserID == userID
 	if !ownedDirectly {
 		return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+	}
+	if excludeTeamKeys && detail.APIKeyID != nil && *detail.APIKeyID > 0 {
+		if s.apiKeyService == nil {
+			return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+		}
+		apiKey, kErr := s.apiKeyService.GetByID(ctx, *detail.APIKeyID)
+		if kErr != nil || apiKey == nil || apiKey.TeamID != nil {
+			return nil, infraerrors.NotFound("OPS_ERROR_NOT_FOUND", "ops error log not found")
+		}
 	}
 	return ToUserErrorRequestDetail(detail), nil
 }

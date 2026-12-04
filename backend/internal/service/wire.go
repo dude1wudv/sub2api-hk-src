@@ -40,7 +40,32 @@ func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient)
 		// Pricing service initialization failure should not block startup, use fallback prices
 		println("[Service] Warning: Pricing service initialization failed:", err.Error())
 	}
+	SetDefaultOutputCapPricingService(svc)
 	return svc, nil
+}
+
+// ProvideCompositeRouteResolver creates CompositeRouteResolver and kicks off a
+// bounded async pre-warm for active composite groups so first requests hit warm cache (#859).
+func ProvideCompositeRouteResolver(repo CompositeModelRouteRepository, groupRepo GroupRepository) *CompositeRouteResolver {
+	resolver := NewCompositeRouteResolver(repo)
+	if groupRepo != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), defaultCompositeRoutePrewarmDeadline)
+			defer cancel()
+			groups, err := groupRepo.ListActiveByPlatform(ctx, PlatformComposite)
+			if err != nil || len(groups) == 0 {
+				return
+			}
+			ids := make([]int64, 0, len(groups))
+			for _, g := range groups {
+				if g.ID > 0 {
+					ids = append(ids, g.ID)
+				}
+			}
+			resolver.Prewarm(ctx, ids)
+		}()
+	}
+	return resolver
 }
 
 // ProvideUpdateService creates UpdateService with BuildInfo
@@ -491,6 +516,7 @@ func ProvideDeferredService(accountRepo AccountRepository, timingWheel *TimingWh
 // ProvideConcurrencyService creates ConcurrencyService and starts slot cleanup worker.
 func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountRepository, cfg *config.Config) *ConcurrencyService {
 	svc := NewConcurrencyService(cache)
+	svc.EnableAsyncSlotRelease()
 	if cfg != nil {
 		svc.SetAPIKeyQueuePolicy(APIKeyQueuePolicy{MaxWaiting: cfg.Gateway.APIKeyQueue.MaxWaiting, Timeout: time.Duration(cfg.Gateway.APIKeyQueue.TimeoutSeconds) * time.Second})
 	}
@@ -933,6 +959,7 @@ var ProviderSet = wire.NewSet(
 	NewChatCredentialService,
 	NewPasskeyService,
 	NewUserService,
+	NewIPWhitelistAssistService,
 	NewMCPOAuthService,
 	ProvideAPIKeyService,
 	ProvideTeamService,
@@ -944,7 +971,7 @@ var ProviderSet = wire.NewSet(
 	ProvideAPIKeyAuthCacheInvalidator,
 	ProvideAuthCacheInvalidationWorker,
 	NewGroupService,
-	NewCompositeRouteResolver,
+	ProvideCompositeRouteResolver,
 	NewAccountService,
 	NewProxyService,
 	NewRedeemService,
@@ -1056,7 +1083,8 @@ var ProviderSet = wire.NewSet(
 	NewModelPricingResolver,
 	NewModelMetadataCatalog,
 	ProvideModelPlazaService,
-	NewContentModerationService,
+	ProvideSecurityPenaltyService,
+	ProvideContentModerationWithPenalties,
 	NewAffiliateService,
 	ProvidePaymentConfigService,
 	ProvidePaymentService,

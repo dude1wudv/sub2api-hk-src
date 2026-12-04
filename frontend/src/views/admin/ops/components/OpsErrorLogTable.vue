@@ -102,14 +102,14 @@
 
         <template #cell-category="{ row }">
           <span class="text-sm text-gray-900 dark:text-white">
-            {{ t('usage.errors.categories.' + mapErrorCategory(row.phase, row.type)) }}
+            {{ formatErrorCategoryLabel(row.status_code, mapErrorCategory(row.phase, row.type), t) }}
           </span>
         </template>
 
         <template #cell-status="{ row }">
           <div class="flex items-center gap-1.5">
             <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getStatusClass(row.status_code)">
-              {{ row.status_code }}
+              {{ formatErrorStatusLabel(row.status_code, t) }}
             </span>
             <span
               v-if="row.severity"
@@ -124,10 +124,10 @@
 
         <template #cell-message="{ row }">
           <span
-            v-if="row.message"
+            v-if="formatErrorMessageForStatus(row.status_code, row.message, t)"
             class="block max-w-[280px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.message"
-          >{{ formatSmartMessage(row.message) || '-' }}</span>
+            :title="formatErrorMessageForStatus(row.status_code, row.message, t)"
+          >{{ formatSmartMessage(formatErrorMessageForStatus(row.status_code, row.message, t)) || '-' }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
@@ -190,7 +190,7 @@ import type { OpsErrorLog } from '@/api/admin/ops'
 import type { Column } from '@/components/common/types'
 import { getSeverityClass, formatDateTime } from '../utils/opsFormatters'
 import { mapErrorCategory } from '@/utils/errorCategory'
-import { mapErrorSortKey, statusCodeBadgeClass } from '@/utils/errorBadges'
+import { formatErrorCategoryLabel, formatErrorMessageForStatus, formatErrorStatusLabel, mapErrorSortKey, statusCodeBadgeClass } from '@/utils/errorBadges'
 
 const { t } = useI18n()
 

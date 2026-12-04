@@ -215,6 +215,7 @@ export default {
     paymentPlans: '订阅套餐',
     channelManagement: '渠道管理',
     channelPricing: '渠道定价',
+    modelComparison: '模型比价',
     traffic: '流量记录',
     groupCacheTests: '分组缓存测试',
     charityPool: '公益池',
@@ -224,6 +225,8 @@ export default {
     securityAudit: '安全审计',
     contentModeration: '内容审计',
     promptAudit: '提示词审计',
+    securityPenalties: '安全处罚',
+    securityRecords: '安全记录',
     auditLogs: '操作日志',
   },
 

@@ -29,6 +29,7 @@ type incompleteForwardCapture struct {
 	writer                      gin.ResponseWriter
 	writeFailed                 atomic.Bool
 	upstreamModel, billingModel string
+	requestedMaxOutputTokens    int
 	geminiCumulative            bool
 	reasoningEffort             *string
 	imageInputSize              string
@@ -48,7 +49,14 @@ type incompleteForwardAttempt struct {
 }
 
 func newIncompleteForwardCapture(ctx context.Context, c *gin.Context, body []byte) *incompleteForwardCapture {
-	f := &incompleteForwardCapture{ctx: ctx, c: c, model: gjson.GetBytes(body, "model").String(), stream: gjson.GetBytes(body, "stream").Bool(), start: time.Now()}
+	f := &incompleteForwardCapture{
+		ctx:                      ctx,
+		c:                        c,
+		model:                    gjson.GetBytes(body, "model").String(),
+		stream:                   gjson.GetBytes(body, "stream").Bool(),
+		requestedMaxOutputTokens: extractRequestedMaxOutputTokens(body),
+		start:                    time.Now(),
+	}
 	if c != nil && c.Writer != nil {
 		f.writer = c.Writer
 		c.Writer = &incompleteResponseWriter{ResponseWriter: c.Writer, owner: f}
@@ -133,6 +141,9 @@ func (f *incompleteForwardCapture) Do(req *http.Request, send func(*http.Request
 			_ = body.Close()
 		}
 	}
+	if f.requestedMaxOutputTokens <= 0 && len(a.body) > 0 {
+		f.requestedMaxOutputTokens = extractRequestedMaxOutputTokens(a.body)
+	}
 	if model := gjson.GetBytes(a.body, "model").String(); model != "" {
 		f.upstreamModel = model
 	}
@@ -187,6 +198,11 @@ func (a *incompleteForwardAttempt) stop() {
 	}
 }
 
+func (f *incompleteForwardCapture) outputTokenCap() int {
+	modelMax := resolveModelMaxOutputTokens(nil, nil, f.upstreamModel, f.model)
+	return resolveIncompleteOutputTokenCap(f.requestedMaxOutputTokens, modelMax)
+}
+
 func (f *incompleteForwardCapture) usage(existing *ClaudeUsage, err error, disconnected bool) (*ClaudeUsage, bool) {
 	a := f.current
 	if a == nil {
@@ -195,7 +211,8 @@ func (f *incompleteForwardCapture) usage(existing *ClaudeUsage, err error, disco
 	defer a.stop()
 	var failover *UpstreamFailoverError
 	var streamReject *sseStreamErrorEventError
-	if errors.As(err, &failover) || errors.As(err, &streamReject) {
+	var runawayErr *anthropicRunawayStreamError
+	if errors.As(err, &failover) || errors.As(err, &streamReject) || errors.As(err, &runawayErr) {
 		return existing, false
 	}
 	if a.resp != nil && (a.resp.StatusCode < 200 || a.resp.StatusCode >= 300) {
@@ -236,10 +253,11 @@ func (f *incompleteForwardCapture) usage(existing *ClaudeUsage, err error, disco
 	p.mergeActualInput(existing)
 	// Preserve the accounting parser's normal buckets. The captured original
 	// protocol supplies absent counters and provenance only on incomplete work.
+	outputCap := f.outputTokenCap()
 	if p.anthropic {
-		p.anthropicOutput.ApplyFallback(existing)
+		p.anthropicOutput.ApplyFallbackWithCap(existing, outputCap)
 	} else {
-		existing.OutputTokens, existing.OutputTokensEstimated = p.applyGeminiOutput(existing.OutputTokens)
+		existing.OutputTokens, existing.OutputTokensEstimated = p.applyGeminiOutputWithCap(existing.OutputTokens, outputCap)
 	}
 	if !p.inputReported && existing.InputTokens == 0 {
 		total := estimateRequestInputTokens(a.body)
@@ -458,6 +476,10 @@ func (p *incompleteProtocolProgress) mergeActualInput(existing *ClaudeUsage) {
 }
 
 func (p *incompleteProtocolProgress) applyGeminiOutput(existing int) (int, bool) {
+	return p.applyGeminiOutputWithCap(existing, 0)
+}
+
+func (p *incompleteProtocolProgress) applyGeminiOutputWithCap(existing int, capTokens int) (int, bool) {
 	ordinaryExisting := max(0, existing-p.thoughtTokens)
 	if p.thoughtReported {
 		// Once thinking has its own real counter, the parser's aggregate can
@@ -467,7 +489,12 @@ func (p *incompleteProtocolProgress) applyGeminiOutput(existing int) (int, bool)
 	}
 	ordinary, ordinaryEstimated := p.output.Apply(ordinaryExisting)
 	thoughts, thoughtsEstimated := p.thoughtOutput.Apply(p.thoughtTokens)
-	return ordinary + thoughts, ordinaryEstimated || thoughtsEstimated
+	total := ordinary + thoughts
+	estimated := ordinaryEstimated || thoughtsEstimated
+	if estimated && capTokens > 0 {
+		total, _ = clampIncompleteOutputTokens(total, capTokens)
+	}
+	return total, estimated
 }
 
 func (p *incompleteProtocolProgress) hasOutput() bool {

@@ -554,6 +554,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/model-comparison',
+    name: 'AdminModelComparison',
+    component: () => import('@/views/admin/ModelComparisonView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Model Comparison',
+      titleKey: 'nav.modelComparison'
+    }
+  },
+  {
     path: '/admin/channels/monitor',
     name: 'AdminChannelMonitor',
     component: () => import('@/views/admin/ChannelMonitorView.vue'),
@@ -670,6 +681,29 @@ const routes: RouteRecordRaw[] = [
       title: 'System Settings',
       titleKey: 'admin.settings.title',
       descriptionKey: 'admin.settings.description'
+    }
+  },
+  {
+    path: '/security-records',
+    name: 'UserSecurityRecords',
+    component: () => import('@/views/user/SecurityRecordsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Security Records',
+      titleKey: 'nav.securityRecords'
+    }
+  },
+  {
+    path: '/admin/security-penalties',
+    name: 'AdminSecurityPenalties',
+    component: () => import('@/views/admin/SecurityPenaltiesView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Security Penalties',
+      titleKey: 'nav.securityPenalties',
+      requiresRiskControl: true
     }
   },
   {
