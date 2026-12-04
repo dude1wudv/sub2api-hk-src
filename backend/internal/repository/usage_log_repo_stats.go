@@ -731,6 +731,15 @@ func (r *usageLogRepository) GetGlobalStats(ctx context.Context, startTime, endT
 
 // GetStatsWithFilters gets usage statistics with optional filters
 func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters UsageLogFilters) (*UsageStats, error) {
+	if r.rollupReadEnabled.Load() {
+		if stats, covered, rollupErr := r.GetStatsWithRollups(ctx, filters); rollupErr == nil && covered {
+			return stats, nil
+		}
+	}
+	return r.getStatsWithFiltersRaw(ctx, filters)
+}
+
+func (r *usageLogRepository) getStatsWithFiltersRaw(ctx context.Context, filters UsageLogFilters) (*UsageStats, error) {
 	conditions := make([]string, 0, 9)
 	args := make([]any, 0, 9)
 
