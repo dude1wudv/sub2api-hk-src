@@ -1525,6 +1525,7 @@ func newUpstreamDialer() *net.Dialer {
 //   - MaxConnsPerHost: 每主机最大连接数（达到后新请求等待）
 //   - IdleConnTimeout: 空闲连接超时（超时后关闭）
 //   - ResponseHeaderTimeout: 等待响应头超时（不影响流式传输）
+//
 // publicHostsOnlyDialContext 让带 WithHTTPUpstreamPublicHostsOnly 标记的请求在「拨号期」也只能连公网。
 func publicHostsOnlyDialContext(base func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	guarded := urlvalidator.NewSafeDialContext(urlvalidator.OutboundPolicy{})

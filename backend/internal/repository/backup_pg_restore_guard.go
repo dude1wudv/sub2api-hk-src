@@ -1218,4 +1218,3 @@ func pgDumpFailureDetail(raw []byte, password string) string {
 	}
 	return strings.Join(lines, " | ")
 }
-

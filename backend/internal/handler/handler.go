@@ -48,38 +48,38 @@ type AdminHandlers struct {
 
 // Handlers contains all HTTP handlers
 type Handlers struct {
-	Team             *TeamHandler
-	TeamAPIKey       *TeamAPIKeyHandler
-	Auth             *AuthHandler
-	User             *UserHandler
-	MCPOAuth         *MCPOAuthHandler
-	APIKey           *APIKeyHandler
-	Usage            *UsageHandler
-	Redeem           *RedeemHandler
-	Subscription     *SubscriptionHandler
-	Announcement     *AnnouncementHandler
-	ChannelMonitor   *ChannelMonitorUserHandler
-	ChannelMonitorV2 *ChannelMonitorV2Handler
-	Admin            *AdminHandlers
-	Gateway          *GatewayHandler
-	OpenAIGateway    *OpenAIGatewayHandler
-	Setting          *SettingHandler
-	Totp             *TotpHandler
-	Passkey          *PasskeyHandler
-	Payment          *PaymentHandler
-	PaymentWebhook   *PaymentWebhookHandler
-	AvailableChannel *AvailableChannelHandler
-	ModelPlaza       *ModelPlazaHandler
-	AsyncImage       *AsyncImageHandler
-	BatchImage       *BatchImageHandler
-	Workbench        *WorkbenchHandler
-	Chat             *ChatHandler
-	Charity          *CharityHandler
-	Downstream       *DownstreamHandler
+	Team              *TeamHandler
+	TeamAPIKey        *TeamAPIKeyHandler
+	Auth              *AuthHandler
+	User              *UserHandler
+	MCPOAuth          *MCPOAuthHandler
+	APIKey            *APIKeyHandler
+	Usage             *UsageHandler
+	Redeem            *RedeemHandler
+	Subscription      *SubscriptionHandler
+	Announcement      *AnnouncementHandler
+	ChannelMonitor    *ChannelMonitorUserHandler
+	ChannelMonitorV2  *ChannelMonitorV2Handler
+	Admin             *AdminHandlers
+	Gateway           *GatewayHandler
+	OpenAIGateway     *OpenAIGatewayHandler
+	Setting           *SettingHandler
+	Totp              *TotpHandler
+	Passkey           *PasskeyHandler
+	Payment           *PaymentHandler
+	PaymentWebhook    *PaymentWebhookHandler
+	AvailableChannel  *AvailableChannelHandler
+	ModelPlaza        *ModelPlazaHandler
+	AsyncImage        *AsyncImageHandler
+	BatchImage        *BatchImageHandler
+	Workbench         *WorkbenchHandler
+	Chat              *ChatHandler
+	Charity           *CharityHandler
+	Downstream        *DownstreamHandler
 	Bark              *UserBarkHandler
 	IPWhitelistAssist *IPWhitelistAssistHandler
-	VendorStatus     *VendorStatusHandler
-	GroupWatch       *GroupWatchHandler
+	VendorStatus      *VendorStatusHandler
+	GroupWatch        *GroupWatchHandler
 }
 
 // BuildInfo contains build-time information
