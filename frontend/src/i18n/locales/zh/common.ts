@@ -225,6 +225,8 @@ export default {
     securityAudit: '安全审计',
     contentModeration: '内容审计',
     promptAudit: '提示词审计',
+    securityPenalties: '安全处罚',
+    securityRecords: '安全记录',
     auditLogs: '操作日志',
   },
 

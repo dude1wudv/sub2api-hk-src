@@ -143,6 +143,7 @@ export interface ContentModerationRuntimeStatus {
   enabled: boolean
   risk_control_enabled: boolean
   mode: ModerationMode
+  keyword_blocking_mode?: KeywordBlockingMode
   worker_count: number
   max_workers: number
   active_workers: number

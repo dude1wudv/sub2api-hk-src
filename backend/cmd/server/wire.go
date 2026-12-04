@@ -246,6 +246,9 @@ func provideCleanup(
 				return nil
 			}},
 			{"PromptAuditService", func() error {
+				if handlers != nil && handlers.Admin != nil && handlers.Admin.PromptAudit != nil {
+					handlers.Admin.PromptAudit.StopSecurityPenalties()
+				}
 				if promptAudit != nil {
 					return promptAudit.Shutdown(ctx)
 				}

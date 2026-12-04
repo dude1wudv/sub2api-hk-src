@@ -47,6 +47,7 @@ export const adminNavigation: AdminNavGroup[] = [
   { id: 'security', zh: '安全与审计', en: 'Security & audit', items: [
     { path: '/admin/risk-control', key: 'nav.contentModeration', icon: 'shield', flag: 'riskControl' },
     { path: '/admin/prompt-audit', key: 'nav.promptAudit', icon: 'document', flag: 'riskControl' },
+    { path: '/admin/security-penalties', key: 'nav.securityPenalties', icon: 'shield', flag: 'riskControl' },
     { path: '/admin/traffic', key: 'nav.traffic', icon: 'chart' },
     { path: '/admin/usage', key: 'nav.usage', icon: 'chartBar' },
     { path: '/admin/audit-logs', key: 'nav.auditLogs', icon: 'clipboard', standardOnly: true }

@@ -225,6 +225,8 @@ export default {
     securityAudit: 'Security Audit',
     contentModeration: 'Content Moderation',
     promptAudit: 'Prompt Audit',
+    securityPenalties: 'Security Penalties',
+    securityRecords: 'Security Records',
     auditLogs: 'Audit Logs',
   },
 

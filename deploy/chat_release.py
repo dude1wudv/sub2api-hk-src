@@ -64,6 +64,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '375_usage_dashboard_dimension_rollups.sql': 'dcd101c6eb4480b20dd9673749ae5911f169555b2c9fe3a06bcb94bd847ed5a3',
     '376_cmv2_hist_rollup_global_bucket_index_notx.sql': '31e896330bef532656a08aed8647e45ad34c309486cc1c64df08cdaca713a9ad',
     '377_drop_usage_logs_request_id_trgm_indexes_notx.sql': '49d8ebe4aece332db33bc908bfda2c5d15957dae584a3d64b3f3c8fa5c515285',
+    '378_security_penalties.sql': 'c4ea41cdd348ae6ee27266632038548708d0626c0e2e3faabbeff9069688daa1',
 }
 
 

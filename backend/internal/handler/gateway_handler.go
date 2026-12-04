@@ -1094,6 +1094,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 							return
 						}
 						fallbackAPIKey := cloneAPIKeyWithGroup(apiKey, fallbackGroup)
+						if err := service.CheckSecurityPenaltySelectedGroup(c.Request.Context(), fallbackAPIKey); err != nil {
+							h.handleStreamingAwareError(c, http.StatusForbidden, "security_penalty_group_restricted", err.Error(), streamStarted)
+							return
+						}
 						if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), fallbackAPIKey.User, fallbackAPIKey, fallbackGroup, nil, service.PlatformFromAPIKey(fallbackAPIKey)); err != nil {
 							status, code, message, retryAfter := billingErrorDetails(err)
 							if retryAfter > 0 {
@@ -2411,6 +2415,9 @@ func extractQuotaResetSeconds(err error) int {
 }
 
 func billingErrorDetails(err error) (status int, code, message string, retryAfter int) {
+	if errors.Is(err, service.ErrSecurityPenaltyGroupRestricted) {
+		return http.StatusForbidden, "security_penalty_group_restricted", "This conversation is restricted to the configured group; review your security records", 0
+	}
 	if errors.Is(err, service.ErrBillingServiceUnavailable) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {

@@ -23,13 +23,14 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 382
+	candidateMigrationCount         = 383
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
 var phaseTwoMigrations = []string{
+	"378_security_penalties.sql",
 	"377_drop_usage_logs_request_id_trgm_indexes_notx.sql",
 	"376_cmv2_hist_rollup_global_bucket_index_notx.sql",
 	"375_usage_dashboard_dimension_rollups.sql",
@@ -378,6 +379,7 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 		"344_chat_auxiliary.sql", "345_group_usage_rollup_retention_guard.sql",
 		"346_widen_proxy_password.sql", "347_deepseek_suite.sql",
 		"348_external_quality_enterprise_source.sql",
+		"378_security_penalties.sql",
 		"377_drop_usage_logs_request_id_trgm_indexes_notx.sql",
 		"376_cmv2_hist_rollup_global_bucket_index_notx.sql",
 		"375_usage_dashboard_dimension_rollups.sql",

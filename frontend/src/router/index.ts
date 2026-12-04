@@ -684,6 +684,29 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/security-records',
+    name: 'UserSecurityRecords',
+    component: () => import('@/views/user/SecurityRecordsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Security Records',
+      titleKey: 'nav.securityRecords'
+    }
+  },
+  {
+    path: '/admin/security-penalties',
+    name: 'AdminSecurityPenalties',
+    component: () => import('@/views/admin/SecurityPenaltiesView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Security Penalties',
+      titleKey: 'nav.securityPenalties',
+      requiresRiskControl: true
+    }
+  },
+  {
     path: '/admin/risk-control',
     name: 'AdminRiskControl',
     component: () => import('@/views/admin/RiskControlView.vue'),
