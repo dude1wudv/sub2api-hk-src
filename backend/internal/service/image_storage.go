@@ -1,11 +1,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"mime"
 	"net"
@@ -18,9 +23,14 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/util/urlvalidator"
+	_ "golang.org/x/image/webp"
 )
 
-const defaultImageMaxDownloadBytes int64 = 32 << 20 // 32 MiB
+const (
+	defaultImageMaxDownloadBytes int64 = 32 << 20 // 32 MiB
+	maxUploadedImageDimension          = 16384
+	maxUploadedImagePixels       int64 = 100_000_000
+)
 
 // ImageStorage 把图片字节写入对象存储并返回可访问 URL。
 //
@@ -336,12 +346,9 @@ func (u *ImageResultUploader) download(ctx context.Context, rawURL string) ([]by
 	if int64(len(data)) > limit {
 		return nil, "", fmt.Errorf("downloaded image exceeds %d bytes", limit)
 	}
-	contentType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
-	if !strings.HasPrefix(contentType, "image/") {
-		// 声明与嗅探都不是图片时拒绝，避免把任意响应体（内部接口的 JSON/HTML 等）转存给租户。
-		if contentType = detectedImageContentType(data); contentType == "" {
-			return nil, "", errors.New("download image: content is not an image")
-		}
+	contentType, err := validateImageBytes(data)
+	if err != nil {
+		return nil, "", fmt.Errorf("download image: %w", err)
 	}
 	return data, contentType, nil
 }
@@ -357,12 +364,115 @@ func detectImageContentType(data []byte) string {
 	return "image/png"
 }
 
+// detectedImageContentType sniffs magic bytes and returns an allowlisted
+// bitmap MIME type ("image/png", "image/jpeg", "image/webp", "image/gif"),
+// or "" for anything else (never accepts SVG).
 func detectedImageContentType(data []byte) string {
-	ct := strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0])
-	if strings.HasPrefix(ct, "image/") {
-		return ct
+	if len(data) == 0 {
+		return ""
 	}
-	return ""
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0]))
+	switch ct {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+		return ct
+	default:
+		return ""
+	}
+}
+
+func ValidateRasterImageBytes(data []byte) (string, error) {
+	return validateImageBytes(data)
+}
+
+// DecodeAndValidateRasterDataURL 解析 data:image/{png,jpeg,webp,gif};base64,...
+// 并执行大小上限、魔数嗅探、尺寸限制与完整解码校验，严禁 SVG/HTML/XML 或伪造字节载荷。
+func DecodeAndValidateRasterDataURL(raw string, maxDecodedBytes int) (string, []byte, error) {
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		return "", nil, errors.New("not a data url")
+	}
+	comma := strings.IndexByte(trimmed, ',')
+	if comma <= len("data:") || comma+1 >= len(trimmed) {
+		return "", nil, errors.New("invalid data url")
+	}
+	meta := strings.ToLower(strings.TrimSpace(trimmed[len("data:"):comma]))
+	if !strings.Contains(meta, ";base64") {
+		return "", nil, errors.New("data url must be base64 encoded")
+	}
+	declaredMIME := strings.TrimSpace(strings.SplitN(meta, ";", 2)[0])
+	switch declaredMIME {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+	default:
+		return "", nil, fmt.Errorf("unsupported data url image type %q", declaredMIME)
+	}
+	payload := strings.TrimSpace(trimmed[comma+1:])
+	if payload == "" {
+		return "", nil, errors.New("empty data url payload")
+	}
+	if maxDecodedBytes > 0 && len(payload) > base64.StdEncoding.EncodedLen(maxDecodedBytes)+4 {
+		return "", nil, fmt.Errorf("data url payload exceeds %d bytes limit", maxDecodedBytes)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return "", nil, errors.New("invalid base64 image payload")
+	}
+	if len(decoded) == 0 {
+		return "", nil, errors.New("empty image payload")
+	}
+	if maxDecodedBytes > 0 && len(decoded) > maxDecodedBytes {
+		return "", nil, fmt.Errorf("decoded image exceeds %d bytes limit", maxDecodedBytes)
+	}
+	detectedMIME, err := validateImageBytes(decoded)
+	if err != nil {
+		return "", nil, err
+	}
+	if detectedMIME != declaredMIME {
+		return "", nil, fmt.Errorf("image format mismatch: declared %q, decoded %q", declaredMIME, detectedMIME)
+	}
+	return detectedMIME, decoded, nil
+}
+
+// validateImageBytes verifies real bitmap bytes using magic-byte sniffing,
+// header dimension/pixel bounds, and full image.Decode. Only PNG, JPEG, WebP,
+// and GIF are permitted; SVG, HTML, JSON, decompression bombs, and header-only
+// or corrupted/polyglot payloads are rejected.
+func validateImageBytes(data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", errors.New("image payload is empty")
+	}
+	sniffed := detectedImageContentType(data)
+	if sniffed == "" {
+		return "", fmt.Errorf("unsupported or non-image content %q", strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0]))
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return "", errors.New("invalid or undecodable image payload")
+	}
+	var decodedMIME string
+	switch strings.ToLower(format) {
+	case "png":
+		decodedMIME = "image/png"
+	case "jpeg":
+		decodedMIME = "image/jpeg"
+	case "webp":
+		decodedMIME = "image/webp"
+	case "gif":
+		decodedMIME = "image/gif"
+	default:
+		return "", fmt.Errorf("unsupported image format %q", format)
+	}
+	if decodedMIME != sniffed {
+		return "", fmt.Errorf("image format mismatch: sniffed %q, decoded %q", sniffed, decodedMIME)
+	}
+	if cfg.Width > maxUploadedImageDimension || cfg.Height > maxUploadedImageDimension ||
+		int64(cfg.Width)*int64(cfg.Height) > maxUploadedImagePixels {
+		return "", fmt.Errorf("image dimensions %dx%d exceed allowed bounds", cfg.Width, cfg.Height)
+	}
+	img, decodedFormat, err := image.Decode(bytes.NewReader(data))
+	if err != nil || img == nil || !strings.EqualFold(decodedFormat, format) || img.Bounds().Empty() {
+		return "", errors.New("invalid or undecodable image payload")
+	}
+	return decodedMIME, nil
 }
 
 func extensionForContentType(ct string) string {

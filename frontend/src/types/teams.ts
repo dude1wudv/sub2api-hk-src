@@ -256,6 +256,8 @@ export interface TeamWalletDepositRequest {
   amount: number
   ref_id?: string
   note?: string
+  password?: string
+  verification?: ApiKeyVerificationPayload
 }
 
 export interface TeamWalletWithdrawRequest {

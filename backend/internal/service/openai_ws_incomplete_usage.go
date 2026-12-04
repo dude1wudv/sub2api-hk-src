@@ -105,14 +105,15 @@ func (p *openAIWSClientReadPump) closeForControl(ctx context.Context) (coderws.M
 
 // Per-turn WS usage state. It is not shared with a previous or retried turn.
 type openAIWSIncompleteTurn struct {
-	mu       sync.Mutex
-	tracker  openAIIncompleteUsage
-	observer upstreamResponseModelObserver
-	images   *openAIImageOutputCounter
-	input    int
-	request  []byte
-	sent     bool
-	started  time.Time
+	mu                       sync.Mutex
+	tracker                  openAIIncompleteUsage
+	observer                 upstreamResponseModelObserver
+	images                   *openAIImageOutputCounter
+	input                    int
+	requestedMaxOutputTokens int
+	request                  []byte
+	sent                     bool
+	started                  time.Time
 }
 
 func (t *openAIWSIncompleteTurn) Sent(payload []byte) {
@@ -122,6 +123,7 @@ func (t *openAIWSIncompleteTurn) Sent(payload []byte) {
 	t.observer = upstreamResponseModelObserver{}
 	t.images = newOpenAIImageOutputCounter()
 	t.input = 0
+	t.requestedMaxOutputTokens = extractRequestedMaxOutputTokens(payload)
 	t.request = payload
 	t.sent = true
 	t.started = time.Now()
@@ -158,7 +160,11 @@ func (t *openAIWSIncompleteTurn) Apply(result *OpenAIForwardResult, gone bool, t
 	if estimate && !t.tracker.inputReported && result.Usage.InputTokens == 0 && len(t.request) <= 32<<20 {
 		t.input = estimateRequestInputTokens(t.request)
 	}
-	t.tracker.Apply(&result.Usage, t.input, estimate, reason)
+	outputCap := resolveIncompleteOutputTokenCap(
+		t.requestedMaxOutputTokens,
+		resolveModelMaxOutputTokens(nil, nil, result.UpstreamModel, result.Model),
+	)
+	t.tracker.ApplyWithCap(&result.Usage, t.input, estimate, reason, outputCap)
 	if result.UpstreamResponseModel == "" {
 		result.UpstreamResponseModel = t.observer.Model()
 	}

@@ -424,6 +424,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	var firstTokenMs *int
 	clientDisconnected := false
 	sawTerminalEvent := false
+	runawayOutputLimit := resolveRunawayStreamOutputLimit(resolveModelMaxOutputTokens(s.billingService, account, model))
 	defer func() {
 		outputUsage.ApplyFallback(usage)
 		outputUsage.LogRecovery(ctx, account.ID, "anthropic_passthrough", usage, sawTerminalEvent, clientDisconnected, retErr)
@@ -568,6 +569,29 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				}
 				parseSSEUsagePassthrough(data, usage)
 				outputUsage.ApplyFallback(usage)
+				if runawayOutputLimit > 0 && !sawTerminalEvent && outputUsage.BPEApproxTokens() > runawayOutputLimit {
+					_ = resp.Body.Close()
+					accountID := int64(0)
+					if account != nil {
+						accountID = account.ID
+					}
+					logger.LegacyPrintf("service.gateway", "[Anthropic passthrough] Aborting runaway upstream stream: account=%d model=%s bpe_approx_tokens=%d limit=%d", accountID, model, outputUsage.BPEApproxTokens(), runawayOutputLimit)
+					setOpsUpstreamError(c, http.StatusBadGateway, anthropicRunawayStreamErrorMessage, "")
+					MarkOpsStreamFailure(c, "upstream_stream_runaway", "", anthropicRunawayStreamErrorMessage, http.StatusBadGateway)
+					if !clientDisconnected {
+						if inPartialEvent {
+							_, _ = io.WriteString(w, "\n")
+						}
+						_, _ = io.WriteString(w, "event: error\ndata: "+anthropicRunawayStreamErrorPayload+"\n\n")
+						flusher.Flush()
+					}
+					return &streamingResult{
+						usage:                    usage,
+						firstTokenMs:             firstTokenMs,
+						clientDisconnect:         clientDisconnected,
+						nonBillableUpstreamError: true,
+					}, &anthropicRunawayStreamError{Message: anthropicRunawayStreamErrorMessage}
+				}
 			} else {
 				trimmed := strings.TrimSpace(line)
 				if strings.HasPrefix(trimmed, "event:") && anthropicStreamEventIsTerminal(strings.TrimSpace(strings.TrimPrefix(trimmed, "event:")), "") {

@@ -79,6 +79,20 @@ func incompleteTextTokens(runes, ascii uint64) int {
 	return int(min(uint64(maxStreamOutputUsageTokens), runes))
 }
 
+// BPEApproxTokens returns a smooth, cliff-free BPE token approximation (~4 ASCII
+// chars per token, ~1 token per non-ASCII rune) used exclusively for runaway-stream
+// abort detection so mixed ASCII/CJK output near 80% ASCII never hits a 4x jump.
+func (u *incompleteOutputUsage) BPEApproxTokens() int {
+	if u == nil || u.runes == 0 {
+		return 0
+	}
+	var nonASCII uint64
+	if u.runes > u.ascii {
+		nonASCII = u.runes - u.ascii
+	}
+	return int(min(uint64(maxStreamOutputUsageTokens), (u.ascii+3)/4+nonASCII))
+}
+
 func (u *incompleteOutputUsage) Apply(existing int) (int, bool) {
 	if u == nil {
 		return existing, false
@@ -104,4 +118,15 @@ func (u *incompleteOutputUsage) Apply(existing int) (int, bool) {
 		estimate = max(estimate, min(maxStreamOutputUsageTokens, u.authoritativeOutput+tail))
 	}
 	return max(existing, estimate), true
+}
+
+// ApplyWithCap applies the incomplete output estimation and clamps estimated
+// results to capTokens. Confirmed authoritative usage without an unmetered tail
+// is never lowered.
+func (u *incompleteOutputUsage) ApplyWithCap(existing int, capTokens int) (int, bool) {
+	tokens, estimated := u.Apply(existing)
+	if estimated && capTokens > 0 {
+		tokens, _ = clampIncompleteOutputTokens(tokens, capTokens)
+	}
+	return tokens, estimated
 }

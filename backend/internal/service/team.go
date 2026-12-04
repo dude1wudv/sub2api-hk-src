@@ -47,24 +47,32 @@ const (
 )
 
 var (
-	ErrTeamsDisabled             = infraerrors.Forbidden("TEAMS_DISABLED", "teams feature is currently disabled")
-	ErrTeamNotFound              = infraerrors.NotFound("TEAM_NOT_FOUND", "team not found")
-	ErrTeamDisabled              = infraerrors.Forbidden("TEAM_DISABLED", "team is disabled")
-	ErrTeamNotMember             = infraerrors.Forbidden("TEAM_NOT_MEMBER", "user is not an active member of this team")
-	ErrTeamForbidden             = infraerrors.Forbidden("TEAM_FORBIDDEN", "insufficient team permissions")
-	ErrTeamLimitReached          = infraerrors.Forbidden("TEAM_LIMIT_REACHED", "maximum number of owned teams reached")
-	ErrTeamMemberLimitReached    = infraerrors.Conflict("TEAM_MEMBER_LIMIT_REACHED", "team member limit reached")
-	ErrTeamAlreadyMember         = infraerrors.Conflict("TEAM_ALREADY_MEMBER", "user is already a member of this team")
-	ErrTeamOwnerCannotLeave      = infraerrors.BadRequest("TEAM_OWNER_CANNOT_LEAVE", "team owner must transfer ownership or dissolve the team before leaving")
-	ErrTeamFrozenBalanceNonZero  = infraerrors.Conflict("TEAM_FROZEN_BALANCE_NON_ZERO", "team has pending frozen balance and cannot be dissolved yet")
-	ErrTeamInsufficientBalance   = infraerrors.BadRequest("TEAM_INSUFFICIENT_BALANCE", "insufficient available team balance")
-	ErrTeamUserInsufficientFunds = infraerrors.BadRequest("USER_INSUFFICIENT_BALANCE", "insufficient available user balance")
-	ErrTeamInvalidAmount         = infraerrors.BadRequest("TEAM_INVALID_AMOUNT", "invalid amount")
-	ErrTeamRefIDConflict         = infraerrors.Conflict("TEAM_REF_ID_CONFLICT", "idempotency reference id already used with different parameters")
-	ErrTeamInvitationNotFound    = infraerrors.NotFound("TEAM_INVITATION_NOT_FOUND", "team invitation not found")
-	ErrTeamInvitationInvalid     = infraerrors.BadRequest("TEAM_INVITATION_INVALID", "team invitation is invalid, expired, or exhausted")
-	ErrTeamInvitationWrongTarget = infraerrors.Forbidden("TEAM_INVITATION_WRONG_TARGET", "team invitation is intended for another user")
-	ErrTeamInvalidInput          = infraerrors.BadRequest("TEAM_INVALID_INPUT", "invalid team request parameters")
+	ErrTeamsDisabled                   = infraerrors.Forbidden("TEAMS_DISABLED", "teams feature is currently disabled")
+	ErrTeamNotFound                    = infraerrors.NotFound("TEAM_NOT_FOUND", "team not found")
+	ErrTeamDisabled                    = infraerrors.Forbidden("TEAM_DISABLED", "team is disabled")
+	ErrTeamNotMember                   = infraerrors.Forbidden("TEAM_NOT_MEMBER", "user is not an active member of this team")
+	ErrTeamForbidden                   = infraerrors.Forbidden("TEAM_FORBIDDEN", "insufficient team permissions")
+	ErrTeamLimitReached                = infraerrors.Forbidden("TEAM_LIMIT_REACHED", "maximum number of owned teams reached")
+	ErrTeamMemberLimitReached          = infraerrors.Conflict("TEAM_MEMBER_LIMIT_REACHED", "team member limit reached")
+	ErrTeamAlreadyMember               = infraerrors.Conflict("TEAM_ALREADY_MEMBER", "user is already a member of this team")
+	ErrTeamOwnerCannotLeave            = infraerrors.BadRequest("TEAM_OWNER_CANNOT_LEAVE", "team owner must transfer ownership or dissolve the team before leaving")
+	ErrTeamFrozenBalanceNonZero        = infraerrors.Conflict("TEAM_FROZEN_BALANCE_NON_ZERO", "team has pending frozen balance and cannot be dissolved yet")
+	ErrTeamNegativeBalance             = infraerrors.Conflict("TEAM_NEGATIVE_BALANCE", "team has negative balance and must settle debt before dissolution")
+	ErrTeamInflightRequestsActive      = infraerrors.Conflict("TEAM_INFLIGHT_REQUESTS_ACTIVE", "team has active in-flight requests; please retry shortly")
+	ErrUserInflightRequestsActive      = infraerrors.Conflict("USER_INFLIGHT_REQUESTS_ACTIVE", "user has active in-flight requests; please retry shortly")
+	ErrTeamTransferRequiresZeroBalance = infraerrors.Conflict("TEAM_TRANSFER_REQUIRES_ZERO_BALANCE", "team balance must be zero before transferring ownership")
+	ErrTeamInsufficientBalance         = infraerrors.BadRequest("TEAM_INSUFFICIENT_BALANCE", "insufficient available team balance")
+	ErrTeamNonOwnerBalanceRemaining    = infraerrors.Conflict("TEAM_NON_OWNER_BALANCE_REMAINING", "team still holds non-owner deposited balance; consume it before dissolving")
+	ErrTeamUserInsufficientFunds       = infraerrors.BadRequest("USER_INSUFFICIENT_BALANCE", "insufficient available user balance")
+	ErrTeamUnsettledPersonalBilling    = infraerrors.Conflict("TEAM_UNSETTLED_PERSONAL_BILLING", "user has unsettled personal billing jobs; please retry shortly")
+	ErrTeamInvalidAmount               = infraerrors.BadRequest("TEAM_INVALID_AMOUNT", "invalid amount")
+	ErrTeamRefIDConflict               = infraerrors.Conflict("TEAM_REF_ID_CONFLICT", "idempotency reference id already used with different parameters")
+	ErrTeamInvitationNotFound          = infraerrors.NotFound("TEAM_INVITATION_NOT_FOUND", "team invitation not found")
+	ErrTeamInvitationInvalid           = infraerrors.BadRequest("TEAM_INVITATION_INVALID", "team invitation is invalid, expired, or exhausted")
+	ErrTeamInvitationWrongTarget       = infraerrors.Forbidden("TEAM_INVITATION_WRONG_TARGET", "team invitation is intended for another user")
+	ErrTeamPendingInvitationsLimit     = infraerrors.Conflict("TEAM_PENDING_INVITATIONS_LIMIT", "maximum number of pending invitations reached")
+	ErrTeamInviteeUnavailable          = infraerrors.BadRequest("TEAM_INVITEE_UNAVAILABLE", "target user cannot be invited to this team")
+	ErrTeamInvalidInput                = infraerrors.BadRequest("TEAM_INVALID_INPUT", "invalid team request parameters")
 )
 
 // TeamPlatformHooks allows downstream milestones (M2-A / M2-B) to attach
@@ -352,4 +360,12 @@ type TeamRepository interface {
 	DeclineInvitationAtomic(ctx context.Context, inviteID, userID int64) error
 
 	GetTeamUsageSummary(ctx context.Context, teamID int64, startDate, endDate time.Time, onlyUserID *int64) (*TeamUsageSummary, error)
+}
+
+// TeamWalletReplayReader optionally resolves an already-committed wallet ledger entry
+// by (teamID, refID) before acquiring an in-flight balance fence, allowing authorized
+// callers to recover committed transfer receipts even during unrelated in-flight activity
+// or transient cache unavailability.
+type TeamWalletReplayReader interface {
+	GetWalletLedgerByRef(ctx context.Context, teamID int64, refID string) (*TeamWalletLedgerEntry, decimal.Decimal, error)
 }

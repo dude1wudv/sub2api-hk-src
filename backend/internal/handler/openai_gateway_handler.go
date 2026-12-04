@@ -2423,15 +2423,69 @@ type openAIWSTurnBillingAPIKeys struct {
 	keys map[int]*service.APIKey
 }
 
+var (
+	errOpenAIWSTeamDisabled           = errors.New("team is no longer active")
+	errOpenAIWSTeamMemberInactive     = errors.New("team member is no longer active")
+	errOpenAIWSTeamMemberQuotaExhaust = errors.New("team member quota exhausted")
+	errOpenAIWSTeamBudgetExhausted    = errors.New("team budget limit exceeded")
+	errOpenAIWSKeyInactive            = errors.New("api key is no longer active")
+	errOpenAIWSGroupUnauthorized      = errors.New("group is no longer authorized")
+)
+
+func openAIWSInt64PtrEqual(a, b *int64) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+func validateOpenAIWSTurnTeamKey(key *service.APIKey) error {
+	if key == nil {
+		return errOpenAIWSKeyInactive
+	}
+	if !key.IsActive() || key.IsExpired() || key.IsQuotaExhausted() {
+		return errOpenAIWSKeyInactive
+	}
+	if key.User != nil && key.User.Status != "" && !key.User.IsActive() {
+		return errOpenAIWSKeyInactive
+	}
+	if key.TeamID == nil || *key.TeamID <= 0 {
+		return nil
+	}
+	if key.Team == nil || !key.Team.IsActive() || (key.Team.ID > 0 && key.Team.ID != *key.TeamID) {
+		return errOpenAIWSTeamDisabled
+	}
+	if key.TeamMember == nil || !key.TeamMember.IsActive() {
+		return errOpenAIWSTeamMemberInactive
+	}
+	if key.TeamMember.IsQuotaExhausted() {
+		return errOpenAIWSTeamMemberQuotaExhaust
+	}
+	if key.Team.IsBudgetExhausted() {
+		return errOpenAIWSTeamBudgetExhausted
+	}
+	if key.Group != nil && key.Group.IsSubscriptionType() {
+		return errOpenAIWSGroupUnauthorized
+	}
+	return nil
+}
+
 // begin 在 BeforeTurn 重装利润门前调用：后续 turn 重取计费分组并按 turn 记下，
-// 返回换入该分组的上下文供本 turn 的利润门使用。
-func (k *openAIWSTurnBillingAPIKeys) begin(ctx context.Context, apiKeyService *service.APIKeyService, turn int, conn *service.APIKey) context.Context {
+// 返回换入该分组的上下文供本 turn 的利润门使用；对于团队 Key 同时复核最新团队/成员/限额门禁。
+func (k *openAIWSTurnBillingAPIKeys) begin(ctx context.Context, apiKeyService *service.APIKeyService, turn int, conn *service.APIKey) (context.Context, error) {
 	turnKey := conn
 	if turn > 1 && apiKeyService != nil {
-		turnKey = refreshOpenAIWSTurnBillingAPIKey(ctx, apiKeyService, conn)
+		refreshed, err := refreshOpenAIWSTurnBillingAPIKeyStrict(ctx, apiKeyService, conn)
+		if err != nil {
+			return ctx, err
+		}
+		turnKey = refreshed
 	}
 	k.set(turn, turnKey)
-	return withOpenAIWSTurnBillingGroup(ctx, turnKey)
+	return withOpenAIWSTurnBillingGroup(ctx, turnKey), nil
 }
 
 func (k *openAIWSTurnBillingAPIKeys) set(turn int, key *service.APIKey) {
@@ -2460,22 +2514,72 @@ func (k *openAIWSTurnBillingAPIKeys) forTurn(turn int, conn *service.APIKey) *se
 // refreshOpenAIWSTurnBillingAPIKey 返回本 turn 计费用的 API Key：分组取当前认证
 // 快照，其余字段与建连快照共享。不满足采用条件时原样返回建连快照。
 func refreshOpenAIWSTurnBillingAPIKey(ctx context.Context, lookup openAIWSTurnAPIKeyLookup, conn *service.APIKey) *service.APIKey {
-	if lookup == nil || conn == nil || conn.Key == "" || conn.GroupID == nil || conn.Group == nil {
+	turnKey, err := refreshOpenAIWSTurnBillingAPIKeyStrict(ctx, lookup, conn)
+	if err != nil || turnKey == nil {
 		return conn
+	}
+	return turnKey
+}
+
+func refreshOpenAIWSTurnBillingAPIKeyStrict(ctx context.Context, lookup openAIWSTurnAPIKeyLookup, conn *service.APIKey) (*service.APIKey, error) {
+	if lookup == nil || conn == nil || conn.Key == "" {
+		return conn, nil
 	}
 	latest, err := lookup.GetByKey(ctx, conn.Key)
-	if err != nil || latest == nil || latest.ID != conn.ID || latest.GroupID == nil || *latest.GroupID != *conn.GroupID {
-		return conn
+	if err != nil {
+		if errors.Is(err, service.ErrAPIKeyNotFound) {
+			return nil, errOpenAIWSKeyInactive
+		}
+		return conn, nil
 	}
-	group := latest.Group
-	if group == nil || group.ID != conn.Group.ID ||
-		group.Platform != conn.Group.Platform ||
-		group.SubscriptionType != conn.Group.SubscriptionType {
-		return conn
+	if latest == nil || latest.ID != conn.ID || !openAIWSInt64PtrEqual(conn.TeamID, latest.TeamID) {
+		return nil, errOpenAIWSKeyInactive
+	}
+	if conn.TeamID != nil && *conn.TeamID > 0 {
+		if err := validateOpenAIWSTurnTeamKey(latest); err != nil {
+			return nil, err
+		}
+	} else if !latest.IsActive() || latest.IsExpired() || latest.IsQuotaExhausted() {
+		return nil, errOpenAIWSKeyInactive
 	}
 	turnKey := *conn
-	turnKey.Group = group
-	return &turnKey
+	if latest.Team != nil {
+		teamCopy := *latest.Team
+		if latest.Team.DailyLimitUSD != nil {
+			v := *latest.Team.DailyLimitUSD
+			teamCopy.DailyLimitUSD = &v
+		}
+		if latest.Team.DailyWindowStart != nil {
+			t := *latest.Team.DailyWindowStart
+			teamCopy.DailyWindowStart = &t
+		}
+		if latest.Team.MonthlyLimitUSD != nil {
+			v := *latest.Team.MonthlyLimitUSD
+			teamCopy.MonthlyLimitUSD = &v
+		}
+		if latest.Team.MonthlyWindowStart != nil {
+			t := *latest.Team.MonthlyWindowStart
+			teamCopy.MonthlyWindowStart = &t
+		}
+		turnKey.Team = &teamCopy
+	} else {
+		turnKey.Team = nil
+	}
+	if latest.TeamMember != nil {
+		memberCopy := *latest.TeamMember
+		turnKey.TeamMember = &memberCopy
+	} else {
+		turnKey.TeamMember = nil
+	}
+	if conn.GroupID != nil && conn.Group != nil && latest.GroupID != nil && *latest.GroupID == *conn.GroupID {
+		group := latest.Group
+		if group != nil && group.ID == conn.Group.ID &&
+			group.Platform == conn.Group.Platform &&
+			group.SubscriptionType == conn.Group.SubscriptionType {
+			turnKey.Group = group
+		}
+	}
+	return &turnKey, nil
 }
 
 // withOpenAIWSTurnBillingGroup 把本 turn 的计费分组换进认证分组上下文，使利润门
@@ -3358,7 +3462,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				// 长连接跨峰谷/倍率刷新防护：每个 turn 按当前时刻重装门并复核
 				// 当前账号，越线即要求客户端重连重选（连接绑定单一上游账号，
 				// 无法中途换号）。本 turn 的准入与计费共用同一 pricingAt。
-				turnBillingCtx := turnBillingAPIKeys.begin(ctx, h.apiKeyService, turn, apiKey)
+				turnBillingCtx, turnKeyErr := turnBillingAPIKeys.begin(ctx, h.apiKeyService, turn, apiKey)
+				if turnKeyErr != nil {
+					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, turnKeyErr.Error(), nil)
+				}
 				turnCtx, turnAt := h.gatewayService.WithOpenAITurnPricingContext(turnBillingCtx, apiKey.GroupID)
 				turnAccount, vetoed, reason := h.gatewayService.PostSlotAdmission(turnCtx, account)
 				if vetoed {

@@ -24,6 +24,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httpclient"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/servertiming"
+	"github.com/Wei-Shaw/sub2api/internal/util/urlvalidator"
 )
 
 const (
@@ -1987,7 +1988,12 @@ const contentModerationProxyURLCacheTTL = time.Minute
 func (s *ContentModerationService) moderationHTTPClient(ctx context.Context, cfg *ContentModerationConfig) (*http.Client, error) {
 	if cfg == nil || cfg.ProxyID == nil {
 		if s.httpClient == nil {
-			return http.DefaultClient, nil
+			return urlvalidator.NewSafeHTTPClient(urlvalidator.OutboundPolicy{
+				AllowPrivate:      false,
+				AllowInsecureHTTP: false,
+			}, urlvalidator.HTTPClientOptions{
+				Timeout: 30 * time.Second,
+			}), nil
 		}
 		return s.httpClient, nil
 	}

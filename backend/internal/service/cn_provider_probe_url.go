@@ -46,3 +46,11 @@ func cnValidateProbeURL(cfg *config.Config, raw string) (string, error) {
 	}
 	return normalized, nil
 }
+
+// cnProbeAllowsPrivateHosts 返回 CN 探测是否放行私网主机。
+func cnProbeAllowsPrivateHosts(cfg *config.Config, _ *Account) bool {
+	if cfg == nil {
+		return false
+	}
+	return cfg.Security.URLAllowlist.AllowPrivateHosts
+}

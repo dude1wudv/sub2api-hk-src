@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -134,9 +133,9 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		cmd.Env = append(cmd.Environ(), "PGSSLMODE="+d.cfg.SSLMode)
 	}
 
-	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
+	output := &tailBuffer{max: pgRestoreOutputMaxBytes}
+	cmd.Stdout = output
+	cmd.Stderr = output
 
 	stdinPipe, err := cmd.StdinPipe()
 	if err != nil {
@@ -177,7 +176,7 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		return fmt.Errorf("read backup SQL: %w", streamRes.readErr)
 	}
 	if err != nil {
-		detail := pgDumpFailureDetail(output.Bytes(), d.cfg.Password)
+		detail := pgDumpFailureDetail(output.buf, d.cfg.Password)
 		if detail != "" {
 			return fmt.Errorf("%v: %s", err, detail)
 		}

@@ -278,6 +278,9 @@ type LiteLLMModelPricing struct {
 	LiteLLMProvider                         string  `json:"litellm_provider"`
 	Mode                                    string  `json:"mode"`
 	SupportsPromptCaching                   bool    `json:"supports_prompt_caching"`
+	MaxTokens                               int     `json:"max_tokens,omitempty"`
+	MaxInputTokens                          int     `json:"max_input_tokens,omitempty"`
+	MaxOutputTokens                         int     `json:"max_output_tokens,omitempty"`
 	OutputCostPerImage                      float64 `json:"output_cost_per_image"`       // 图片生成模型每张图片价格
 	OutputCostPerImageToken                 float64 `json:"output_cost_per_image_token"` // 图片输出 token 价格
 	InputCostPerImageToken                  float64 `json:"input_cost_per_image_token"`  // 图片输入 token 价格（如 gpt-image-2 图片编辑）
@@ -316,6 +319,9 @@ type LiteLLMRawEntry struct {
 	LiteLLMProvider                     string   `json:"litellm_provider"`
 	Mode                                string   `json:"mode"`
 	SupportsPromptCaching               bool     `json:"supports_prompt_caching"`
+	MaxTokens                           *int     `json:"max_tokens"`
+	MaxInputTokens                      *int     `json:"max_input_tokens"`
+	MaxOutputTokens                     *int     `json:"max_output_tokens"`
 	OutputCostPerImage                  *float64 `json:"output_cost_per_image"`
 	OutputCostPerImageToken             *float64 `json:"output_cost_per_image_token"`
 	InputCostPerImageToken              *float64 `json:"input_cost_per_image_token"`
@@ -833,6 +839,15 @@ func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModel
 		}
 		if entry.LongContextOutputCostMultiplier != nil {
 			pricing.LongContextOutputCostMultiplier = *entry.LongContextOutputCostMultiplier
+		}
+		if entry.MaxTokens != nil && *entry.MaxTokens > 0 {
+			pricing.MaxTokens = *entry.MaxTokens
+		}
+		if entry.MaxInputTokens != nil && *entry.MaxInputTokens > 0 {
+			pricing.MaxInputTokens = *entry.MaxInputTokens
+		}
+		if entry.MaxOutputTokens != nil && *entry.MaxOutputTokens > 0 {
+			pricing.MaxOutputTokens = *entry.MaxOutputTokens
 		}
 		if entry.OutputCostPerImage != nil {
 			pricing.OutputCostPerImage = *entry.OutputCostPerImage

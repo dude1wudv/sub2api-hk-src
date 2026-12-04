@@ -395,7 +395,11 @@ func safeImageURL(value string) string {
 	if strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
 		return trimmed
 	}
-	if strings.HasPrefix(strings.ToLower(trimmed), "data:image/") {
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "data:image/png;") ||
+		strings.HasPrefix(lower, "data:image/jpeg;") ||
+		strings.HasPrefix(lower, "data:image/webp;") ||
+		strings.HasPrefix(lower, "data:image/gif;") {
 		return trimmed
 	}
 

@@ -413,6 +413,9 @@ func (r *teamRepository) AdminAdjustTeamBalanceAtomic(
 		&ledger.ID, &ledger.TeamID, &ledger.ActorUserID, &ledger.Action,
 		&amtFloat, &teamBalFloat, &ledger.RefID, &ledger.Note, &ledger.CreatedAt,
 	); err != nil {
+		if isTeamPGUniqueViolation(err) {
+			return nil, service.ErrTeamRefIDConflict
+		}
 		return nil, fmt.Errorf("insert admin adjust ledger: %w", err)
 	}
 	ledger.Amount = amtFloat
@@ -478,6 +481,10 @@ func (r *teamRepository) AdminRemoveMemberAtomic(
 		return fmt.Errorf("admin soft remove team member: %w", err)
 	}
 
+	if err := revokePendingInvitationsByInviterTx(ctx, tx, teamID, targetUserID); err != nil {
+		return err
+	}
+
 	if deactivateHook != nil {
 		if err := deactivateHook(ctx, tx); err != nil {
 			return fmt.Errorf("admin remove member hook: %w", err)
@@ -533,6 +540,9 @@ func (r *teamRepository) AdminDissolveTeamAtomic(
 	}
 
 	balDec := teamTrunc8(teamParseDecimal(balRaw))
+	if balDec.IsNegative() {
+		return nil, service.ErrTeamNegativeBalance
+	}
 	var ownerBalFloat, refundedFloat float64
 
 	if balDec.IsPositive() {

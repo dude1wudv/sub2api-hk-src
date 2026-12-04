@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"strings"
@@ -147,8 +148,13 @@ func (s *TeamAPIKeyService) ListTeamAPIKeys(
 	return keys, pageResult, nil
 }
 
-// AuthorizeTeamAPIKeyEdit verifies that callerUserID is authorized to inspect/manage keyID inside teamID.
+// AuthorizeTeamAPIKeyEdit verifies that callerUserID is authorized to inspect/edit keyID inside teamID.
+// Editing/updating a team key always requires the key's creator to still be an active team member.
 func (s *TeamAPIKeyService) AuthorizeTeamAPIKeyEdit(ctx context.Context, teamID, keyID, callerUserID int64) (*Team, *TeamMember, *APIKey, error) {
+	return s.authorizeTeamAPIKeyMutation(ctx, teamID, keyID, callerUserID, false)
+}
+
+func (s *TeamAPIKeyService) authorizeTeamAPIKeyMutation(ctx context.Context, teamID, keyID, callerUserID int64, allowOwnerCleanupOfInactiveMember bool) (*Team, *TeamMember, *APIKey, error) {
 	team, member, err := s.loadActiveTeamAndMember(ctx, teamID, callerUserID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -160,13 +166,33 @@ func (s *TeamAPIKeyService) AuthorizeTeamAPIKeyEdit(ctx context.Context, teamID,
 	if apiKey == nil || apiKey.TeamID == nil || *apiKey.TeamID != teamID {
 		return nil, nil, nil, ErrAPIKeyNotFound
 	}
+	if apiKey.UserID == callerUserID {
+		if member.Role != TeamRoleOwner && member.Role != TeamRoleAdmin && !team.AllowMemberKeyCreation {
+			return nil, nil, nil, ErrTeamForbidden
+		}
+		return team, member, apiKey, nil
+	}
 	if member.Role != TeamRoleOwner && member.Role != TeamRoleAdmin {
-		if !team.AllowMemberKeyCreation {
+		return nil, nil, nil, ErrTeamForbidden
+	}
+	keyOwnerMember, err := s.teamRepo.GetMember(ctx, teamID, apiKey.UserID)
+	if err != nil {
+		if errors.Is(err, ErrTeamNotMember) {
+			if allowOwnerCleanupOfInactiveMember && member.Role == TeamRoleOwner {
+				return team, member, apiKey, nil
+			}
 			return nil, nil, nil, ErrTeamForbidden
 		}
-		if apiKey.UserID != callerUserID {
-			return nil, nil, nil, ErrTeamForbidden
+		return nil, nil, nil, fmt.Errorf("get team key owner membership: %w", err)
+	}
+	if keyOwnerMember == nil || keyOwnerMember.Status != TeamMemberStatusActive {
+		if allowOwnerCleanupOfInactiveMember && member.Role == TeamRoleOwner {
+			return team, member, apiKey, nil
 		}
+		return nil, nil, nil, ErrTeamForbidden
+	}
+	if member.Role == TeamRoleAdmin && keyOwnerMember.Role != TeamRoleMember {
+		return nil, nil, nil, ErrTeamForbidden
 	}
 	return team, member, apiKey, nil
 }
@@ -275,9 +301,13 @@ func (s *TeamAPIKeyService) UpdateTeamAPIKey(ctx context.Context, teamID, keyID,
 	if err := validateUpdateAPIKeyRequest(req); err != nil {
 		return nil, err
 	}
-	team, member, apiKey, err := s.AuthorizeTeamAPIKeyEdit(ctx, teamID, keyID, callerUserID)
+	team, _, apiKey, err := s.AuthorizeTeamAPIKeyEdit(ctx, teamID, keyID, callerUserID)
 	if err != nil {
 		return nil, err
+	}
+	// Only the creator of a team key may rotate it and receive a fresh plaintext credential.
+	if rotate && apiKey.UserID != callerUserID {
+		return nil, ErrTeamForbidden
 	}
 	if team.Status != TeamStatusActive && (rotate || (req.Status != nil && *req.Status == StatusActive)) {
 		return nil, ErrTeamDisabled
@@ -297,7 +327,9 @@ func (s *TeamAPIKeyService) UpdateTeamAPIKey(ctx context.Context, teamID, keyID,
 	var fields APIKeyUpdateFields
 	originalStatus := apiKey.Status
 
-	if originalStatus == StatusAPIKeyDisabled && member.Role == TeamRoleMember {
+	// Keys disabled by platform admin / team deactivation cannot be reactivated,
+	// downgraded to inactive, or rotated by ANY team role (owner/admin/member).
+	if originalStatus == StatusAPIKeyDisabled {
 		if rotate || (req.Status != nil && *req.Status != StatusAPIKeyDisabled) {
 			return nil, ErrTeamAPIKeyDisabledByAdmin
 		}
@@ -309,7 +341,7 @@ func (s *TeamAPIKeyService) UpdateTeamAPIKey(ctx context.Context, teamID, keyID,
 		if err != nil {
 			return nil, err
 		}
-		if apiKey.Status == StatusAPIKeyDisabled {
+		if apiKey.Status == "inactive" {
 			apiKey.Status = StatusActive
 		}
 	}
@@ -452,8 +484,9 @@ func (s *TeamAPIKeyService) UpdateTeamAPIKey(ctx context.Context, teamID, keyID,
 }
 
 // DeleteTeamAPIKey soft-deletes a team-scoped API key and invalidates its auth cache.
+// Team owners may delete orphaned/disabled keys left behind by removed or suspended members.
 func (s *TeamAPIKeyService) DeleteTeamAPIKey(ctx context.Context, teamID, keyID, callerUserID int64) error {
-	_, _, apiKey, err := s.AuthorizeTeamAPIKeyEdit(ctx, teamID, keyID, callerUserID)
+	_, _, apiKey, err := s.authorizeTeamAPIKeyMutation(ctx, teamID, keyID, callerUserID, true)
 	if err != nil {
 		return err
 	}
