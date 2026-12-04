@@ -41,6 +41,7 @@ const (
 	AuditActionSessionBindingMismatch       = "auth.session_binding.mismatch"
 	AuditActionStepUpVerify                 = "auth.step_up.verify"
 	AuditActionAuditLogClear                = "admin.audit_log.clear"
+	AuditActionAdminAuthProbeAlert          = "admin.auth_probe.alert"
 	AuditActionUserPersonalAPIKeyCreate     = "user.personal_api_key.create"
 	AuditActionUserPersonalAPIKeyRegenerate = "user.personal_api_key.regenerate"
 	AuditActionUserPersonalAPIKeyUpdate     = "user.personal_api_key.update"

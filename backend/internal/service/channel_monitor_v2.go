@@ -312,6 +312,20 @@ type ChannelMonitorV2Repository interface {
 	RecomputeRange(ctx context.Context, start, end time.Time) error
 }
 
+// ChannelMonitorV2PruneResult reports what one bounded PruneRetention call did.
+type ChannelMonitorV2PruneResult struct {
+	Deleted int64
+	Batches int
+	Backlog bool
+}
+
+// ChannelMonitorV2RetentionPruner is an optional interface implemented by
+// ChannelMonitorV2Repository to prune expired rows in bounded batches during
+// steady-state operation after historical backfill completes.
+type ChannelMonitorV2RetentionPruner interface {
+	PruneRetention(ctx context.Context, now time.Time) (ChannelMonitorV2PruneResult, error)
+}
+
 // ChannelMonitorV2BootstrapProductWindow is the longest UI range that must be
 // filled on first upgrade before the bootstrap banner disappears (30d).
 const ChannelMonitorV2BootstrapProductWindow = 30 * 24 * time.Hour

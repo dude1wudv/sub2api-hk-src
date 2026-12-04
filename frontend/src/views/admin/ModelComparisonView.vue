@@ -384,7 +384,7 @@ async function load() {
     const resp = await getAdminModelPlaza()
     groups.value = Array.isArray(resp.groups) ? resp.groups : []
   } catch (err: unknown) {
-    error.value = err instanceof Error ? err.message : t('common.loadFailed', '加载失败')
+    error.value = err instanceof Error ? err.message : t('admin.modelComparison.loadFailed')
   } finally {
     loading.value = false
   }

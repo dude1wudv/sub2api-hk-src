@@ -28,6 +28,14 @@ func NewAuditLogHandler(auditService *service.AuditLogService, totpService *serv
 	}
 }
 
+// AuditService 返回底层审计日志服务，供路由层安全监视器写入告警审计。
+func (h *AuditLogHandler) AuditService() *service.AuditLogService {
+	if h == nil {
+		return nil
+	}
+	return h.auditService
+}
+
 // List 分页查询审计日志。
 // GET /api/v1/admin/audit-logs
 func (h *AuditLogHandler) List(c *gin.Context) {

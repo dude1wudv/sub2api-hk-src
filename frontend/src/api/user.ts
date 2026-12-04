@@ -194,6 +194,32 @@ export async function getMyPlatformQuotas(): Promise<PlatformQuotasResponse> {
   return data
 }
 
+export interface IpGeoInfo {
+  country?: string
+  region?: string
+  city?: string
+  isp?: string
+  label?: string
+  is_datacenter?: boolean
+}
+
+export interface RecentIpEntry {
+  ip: string
+  count: number
+  geo?: IpGeoInfo
+}
+
+export interface IpWhitelistAssistResponse {
+  current_ip: string
+  current_geo?: IpGeoInfo
+  recent_ips: RecentIpEntry[]
+}
+
+export async function getIpWhitelistAssist(): Promise<IpWhitelistAssistResponse> {
+  const { data } = await apiClient.get<IpWhitelistAssistResponse>('/user/ip-whitelist-assist')
+  return data
+}
+
 export const userAPI = {
   getProfile,
   updateProfile,
@@ -210,6 +236,7 @@ export const userAPI = {
   getAffiliateDetail,
   transferAffiliateQuota,
   getMyPlatformQuotas,
+  getIpWhitelistAssist,
 }
 
 export default userAPI

@@ -36,6 +36,9 @@ func RegisterUserRoutes(
 				user.GET("/mcp/authorize", h.MCPOAuth.Preview)
 				user.POST("/mcp/authorize", h.MCPOAuth.Decide)
 			}
+			if h.IPWhitelistAssist != nil {
+				user.GET("/ip-whitelist-assist", h.IPWhitelistAssist.Get)
+			}
 			user.PUT("/password", h.User.ChangePassword)
 			user.PUT("", h.User.UpdateProfile)
 			user.GET("/aff", h.User.GetAffiliate)

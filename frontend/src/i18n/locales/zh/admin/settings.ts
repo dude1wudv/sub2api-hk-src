@@ -163,6 +163,9 @@ export default {
         emailDomainQuota: '非白名单域名限量注册',
         emailDomainQuotaHint:
           '开启后，白名单非空时，其他可注册主域名各限注册一个账户；关闭时非白名单域名直接拒绝注册。白名单为空时本开关无效果',
+        emailAliasBlock: '禁止邮箱别名（+alias）注册',
+        emailAliasBlockHint:
+          '开启后，拒绝包含 + 标签或 Gmail 点号别名的邮箱注册（默认关闭，不影响已有账号登录）',
         emailBlacklist: {
           title: '邮箱黑名单（精确匹配）',
           hint: '禁止名单中的邮箱注册，或绑定为账号邮箱。按收件箱匹配：Gmail 地址里的点号、googlemail.com 域名，以及各邮箱的 + 后缀都视为同一邮箱。已注册的账号不受影响，可用「检查已注册用户」找出后禁用。名单在弹窗里单独保存，不受页面底部保存按钮影响。',

@@ -76,7 +76,8 @@ type Handlers struct {
 	Chat             *ChatHandler
 	Charity          *CharityHandler
 	Downstream       *DownstreamHandler
-	Bark             *UserBarkHandler
+	Bark              *UserBarkHandler
+	IPWhitelistAssist *IPWhitelistAssistHandler
 	VendorStatus     *VendorStatusHandler
 	GroupWatch       *GroupWatchHandler
 }

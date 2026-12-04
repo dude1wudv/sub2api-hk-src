@@ -30,6 +30,7 @@ export default {
     colCacheWrite: '缓存写 $/M',
     colCacheRead: '缓存读 $/M',
     colPerReq: '按次/媒体 $',
-    exclusive: '专属'
+    exclusive: '专属',
+    loadFailed: '加载失败'
   }
 }

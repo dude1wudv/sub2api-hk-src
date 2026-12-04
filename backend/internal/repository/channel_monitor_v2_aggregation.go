@@ -3,8 +3,11 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 // Platform is derived from group/account (usage_logs has no provider column on upstream schema).
@@ -94,6 +97,117 @@ func (r *channelMonitorV2Repository) pruneChannelMonitorV2Retention(ctx context.
 		}
 	}
 	return nil
+}
+
+type channelMonitorV2PruneLimits struct {
+	batchSize        int
+	maxBatches       int
+	maxDuration      time.Duration
+	statementTimeout time.Duration
+	pause            time.Duration
+}
+
+var channelMonitorV2DefaultPruneLimits = channelMonitorV2PruneLimits{
+	batchSize:        20000,
+	maxBatches:       100,
+	maxDuration:      60 * time.Second,
+	statementTimeout: 20 * time.Second,
+	pause:            150 * time.Millisecond,
+}
+
+// PruneRetention drops rows past their per-tier TTL in bounded ctid batches.
+func (r *channelMonitorV2Repository) PruneRetention(ctx context.Context, now time.Time) (service.ChannelMonitorV2PruneResult, error) {
+	return r.pruneRetentionBatched(ctx, now, channelMonitorV2DefaultPruneLimits)
+}
+
+func (r *channelMonitorV2Repository) pruneRetentionBatched(ctx context.Context, now time.Time, limits channelMonitorV2PruneLimits) (service.ChannelMonitorV2PruneResult, error) {
+	var res service.ChannelMonitorV2PruneResult
+	finished, err := r.channelMonitorV2HistoryWalkFinished(ctx, now, limits.statementTimeout)
+	if err != nil || !finished {
+		return res, err
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, limits.maxDuration)
+	defer cancel()
+	var errs []error
+	active := append([]channelMonitorV2RetentionRule(nil), channelMonitorV2RetentionRules...)
+	for len(active) > 0 {
+		next := active[:0]
+		for _, rule := range active {
+			if res.Batches >= limits.maxBatches || runCtx.Err() != nil {
+				res.Backlog = true
+				return res, errors.Join(errs...)
+			}
+			deleted, execErr := r.deleteExpiredBatch(runCtx, rule, now, limits)
+			if execErr != nil {
+				if runCtx.Err() != nil {
+					res.Backlog = true
+					return res, errors.Join(errs...)
+				}
+				errs = append(errs, execErr)
+				continue
+			}
+			res.Batches++
+			res.Deleted += deleted
+			if deleted >= int64(limits.batchSize) {
+				next = append(next, rule)
+				sleepContext(runCtx, limits.pause)
+			}
+		}
+		active = next
+	}
+	return res, errors.Join(errs...)
+}
+
+func (r *channelMonitorV2Repository) channelMonitorV2HistoryWalkFinished(ctx context.Context, now time.Time, timeout time.Duration) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var cursor sql.NullTime
+	err := r.db.QueryRowContext(ctx, `SELECT backfill_cursor FROM channel_monitor_v2_watermarks WHERE id = 1`).Scan(&cursor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read channel monitor v2 backfill cursor: %w", err)
+	}
+	return cursor.Valid && !cursor.Time.After(channelMonitorV2RetentionCutoff(now, channelMonitorV2MaxRetention())), nil
+}
+
+func channelMonitorV2PruneBatchSQL(rule channelMonitorV2RetentionRule) string {
+	if rule.bucketSeconds == 0 {
+		return fmt.Sprintf(`DELETE FROM %[1]s WHERE ctid = ANY(ARRAY(SELECT ctid FROM %[1]s WHERE bucket_start < $1 ORDER BY bucket_start LIMIT $2))`, rule.table)
+	}
+	return fmt.Sprintf(`DELETE FROM %[1]s WHERE ctid = ANY(ARRAY(SELECT ctid FROM %[1]s WHERE bucket_seconds = $1 AND bucket_start < $2 ORDER BY bucket_start LIMIT $3))`, rule.table)
+}
+
+func channelMonitorV2PruneBatchArgs(rule channelMonitorV2RetentionRule, now time.Time, batchSize int) []any {
+	cutoff := channelMonitorV2RetentionCutoff(now, rule.retention)
+	if rule.bucketSeconds == 0 {
+		return []any{cutoff, batchSize}
+	}
+	return []any{rule.bucketSeconds, cutoff, batchSize}
+}
+
+func (r *channelMonitorV2Repository) deleteExpiredBatch(ctx context.Context, rule channelMonitorV2RetentionRule, now time.Time, limits channelMonitorV2PruneLimits) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, limits.statementTimeout)
+	defer cancel()
+	result, err := r.db.ExecContext(ctx, channelMonitorV2PruneBatchSQL(rule), channelMonitorV2PruneBatchArgs(rule, now, limits.batchSize)...)
+	if err != nil {
+		return 0, fmt.Errorf("prune %s (bucket_seconds=%d): %w", rule.table, rule.bucketSeconds, err)
+	}
+	return result.RowsAffected()
+}
+
+func sleepContext(ctx context.Context, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
 }
 
 func (r *channelMonitorV2Repository) RecomputeRange(ctx context.Context, start, end time.Time) (err error) {

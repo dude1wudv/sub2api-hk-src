@@ -88,6 +88,7 @@ func SetupRouter(
 		return nil
 	}))
 	r.Use(middleware2.ServerTiming(cfg.Server.EnableServerTiming))
+	r.Use(middleware2.Honeypot(redisClient))
 
 	// 公益站独立域名（free.xjtu.shop）守卫与独立前端托管，必须在主站 SPA 之前挂载，
 	// 确保公益域名永不暴露主站管理面或主站登录前端。
@@ -160,7 +161,21 @@ func registerRoutes(
 	routes.RegisterCharityRoutes(v1, h, panelRateLimiter)
 	routes.RegisterWorkbenchRoutes(v1, h, jwtAuth, auditLog, settingService, panelRateLimiter, redisClient)
 	routes.RegisterChatRoutes(v1, h, jwtAuth, auditLog, settingService, panelRateLimiter)
-	routes.RegisterAdminRoutes(v1, h, adminAuth, auditLog, stepUpAuth, settingService, panelRateLimiter)
+	var adminAuthProbe *service.AdminAuthProbeMonitor
+	if redisClient != nil && settingService != nil {
+		var auditRecorder service.AdminAuthProbeAuditRecorder
+		if h != nil && h.Admin != nil && h.Admin.AuditLog != nil {
+			if auditService := h.Admin.AuditLog.AuditService(); auditService != nil {
+				auditRecorder = auditService
+			}
+		}
+		var alertWriter service.AdminAuthProbeAlertWriter
+		if opsService != nil {
+			alertWriter = opsService
+		}
+		adminAuthProbe = service.NewAdminAuthProbeMonitor(redisClient, settingService, alertWriter, auditRecorder)
+	}
+	routes.RegisterAdminRoutes(v1, h, adminAuth, auditLog, stepUpAuth, settingService, panelRateLimiter, adminAuthProbe)
 	routes.RegisterMCPRoutes(v1, h, auditLog, stepUpAuth, settingService, panelRateLimiter, cfg.CORS.AllowedOrigins, redisClient)
 	routes.RegisterMCPOAuthRoutes(r, v1, h, redisClient)
 	routes.RegisterGatewayRoutesWithRedis(r, h, apiKeyAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient, notifiers...)

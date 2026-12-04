@@ -20,6 +20,11 @@ const (
 	defaultDashboardAggregationBackfillTimeout = 30 * time.Minute
 	dashboardAggregationRetentionInterval      = 6 * time.Hour
 
+	// 迟到行自愈：每小时重算最近 3 小时，补上分钟聚合覆盖不到的迟到 usage_logs 行。
+	dashboardAggregationSelfHealWindow   = 3 * time.Hour
+	dashboardAggregationSelfHealInterval = time.Hour
+	dashboardAggregationSelfHealTimeout  = 5 * time.Minute
+
 	// dashboardAggregationLeaderLockKey 保证多副本部署中每个周期只有一个实例执行聚合。
 	dashboardAggregationLeaderLockKey = "dashboard:aggregation:leader"
 	// TTL 必须覆盖 dashboard 聚合与分组日汇总两个有界阶段，避免任务中途失锁。
@@ -60,6 +65,7 @@ type DashboardAggregationService struct {
 	settingRepo          SettingRepository
 	running              int32
 	lastRetentionCleanup atomic.Value // time.Time
+	lastSelfHeal         atomic.Value // time.Time
 
 	lockCache  LeaderLockCache
 	db         *sql.DB
@@ -111,10 +117,12 @@ func (s *DashboardAggregationService) Start() {
 
 	if s.cfg.RecomputeDays > 0 {
 		go s.recomputeRecentDays()
+		s.lastSelfHeal.Store(time.Now().UTC())
 	}
 
 	s.timingWheel.ScheduleRecurring("dashboard:aggregation", interval, func() {
 		s.runScheduledAggregation()
+		s.runSelfHealSafely()
 	})
 	logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] 聚合作业启动 (interval=%v, lookback=%ds)", interval, s.cfg.LookbackSeconds)
 	if !s.cfg.BackfillEnabled {
@@ -345,6 +353,84 @@ func (s *DashboardAggregationService) backfillRange(ctx context.Context, start, 
 
 	s.maybeCleanupRetention(ctx, endUTC)
 	return nil
+}
+
+// acquireAggregationRun 同时拿下进程内的 running 互斥和跨实例的 leader 锁（与分钟聚合同一把），
+// 缺一就返回 errDashboardAggregationRunning。返回的 release 依次释放两者。
+func (s *DashboardAggregationService) acquireAggregationRun(ctx context.Context) (func(), error) {
+	if !atomic.CompareAndSwapInt32(&s.running, 0, 1) {
+		return nil, errDashboardAggregationRunning
+	}
+	releaseLock, ok := tryAcquireSingletonLeaderLock(ctx, s.lockCache, s.db, dashboardAggregationLeaderLockKey, s.instanceID, dashboardAggregationLeaderLockTTL)
+	if !ok {
+		atomic.StoreInt32(&s.running, 0)
+		return nil, errDashboardAggregationRunning
+	}
+	return func() {
+		releaseLock()
+		atomic.StoreInt32(&s.running, 0)
+	}, nil
+}
+
+// aggregateInBatches 按小时把 [start, end) 切成整点对齐的批次逐批聚合，每批一个有界语句。
+func (s *DashboardAggregationService) aggregateInBatches(ctx context.Context, start, end time.Time) error {
+	cursor := start.Truncate(time.Hour)
+	for cursor.Before(end) {
+		windowEnd := cursor.Add(time.Hour)
+		if windowEnd.After(end) {
+			windowEnd = end
+		}
+		if err := s.aggregateRange(ctx, cursor, windowEnd); err != nil {
+			return err
+		}
+		cursor = windowEnd
+	}
+	return nil
+}
+
+// DashboardAggregationSelfHealRange 返回迟到行自愈在 now 时刻重新聚合的 [start, end)。
+func DashboardAggregationSelfHealRange(now time.Time) (start, end time.Time) {
+	end = now.UTC()
+	return end.Add(-dashboardAggregationSelfHealWindow).Truncate(time.Hour), end
+}
+
+// runSelfHealSafely 在分钟聚合的定时回调里调用自愈，捕获 panic 避免影响分钟聚合排期。
+func (s *DashboardAggregationService) runSelfHealSafely() {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] 迟到行自愈 panic（已忽略，不影响分钟聚合）: %v", r)
+		}
+	}()
+	s.runSelfHeal()
+}
+
+// runSelfHeal 每小时（节流）把最近 3 小时重新聚合一遍，补上分钟聚合覆盖不到的迟到行。
+func (s *DashboardAggregationService) runSelfHeal() {
+	if s == nil || s.repo == nil || !s.cfg.Enabled || s.cfg.RecomputeDays <= 0 {
+		return
+	}
+	now := time.Now().UTC()
+	if last, ok := s.lastSelfHeal.Load().(time.Time); ok && now.Sub(last) < dashboardAggregationSelfHealInterval {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), dashboardAggregationSelfHealTimeout)
+	defer cancel()
+	release, err := s.acquireAggregationRun(ctx)
+	if err != nil {
+		return
+	}
+	defer release()
+
+	s.lastSelfHeal.Store(now)
+	start, end := DashboardAggregationSelfHealRange(now)
+	if err := s.aggregateInBatches(ctx, start, end); err != nil {
+		logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] 迟到行自愈失败，下个小时再试 (start=%s end=%s): %v",
+			start.Format(time.RFC3339), end.Format(time.RFC3339), err)
+		return
+	}
+	logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] 迟到行自愈完成 (start=%s end=%s duration=%s)",
+		start.Format(time.RFC3339), end.Format(time.RFC3339), time.Since(now).String())
 }
 
 func (s *DashboardAggregationService) aggregateRange(ctx context.Context, start, end time.Time) error {

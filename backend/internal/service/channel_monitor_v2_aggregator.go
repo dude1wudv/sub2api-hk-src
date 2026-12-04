@@ -57,6 +57,7 @@ type ChannelMonitorV2Aggregator struct {
 	backfillAt       time.Time
 	backfillChunk    time.Duration
 	backfillFailures int
+	lastPruneAt      time.Time
 	// nextWaitFloor is applied after runOnce when failures require backoff.
 	nextWaitFloor time.Duration
 	// cursorLoaded is true after the first successful watermark read (or init).
@@ -267,10 +268,12 @@ func (s *ChannelMonitorV2Aggregator) runOnce() {
 	}
 
 	// Always refresh the trailing overlap so late usage/error writes land in 1m facts.
+	overlapStarted := time.Now()
 	if err := s.repo.RecomputeRange(ctx, now.Add(-channelMonitorV2RecentOverlap), now); err != nil {
 		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] overlap aggregation failed: %v", err)
 		return
 	}
+	overlapElapsed := time.Since(overlapStarted)
 	s.mu.Lock()
 	groupWatch := s.groupWatch
 	s.mu.Unlock()
@@ -282,6 +285,7 @@ func (s *ChannelMonitorV2Aggregator) runOnce() {
 	// Product UI (30d) fills first; remaining 30–90d continues silently.
 	retentionCutoff := now.Add(-channelMonitorV2RetentionMax)
 	if !cursor.After(retentionCutoff) {
+		s.maybePruneRetention(ctx, now, overlapElapsed)
 		return
 	}
 	end := cursor
@@ -434,4 +438,35 @@ func (s *ChannelMonitorV2Aggregator) ensureCursor(ctx context.Context, now time.
 	}
 	s.cursorLoaded = true
 	return nil
+}
+
+const (
+	channelMonitorV2PruneInterval = 30 * time.Minute
+	channelMonitorV2BusyOverlap   = 8 * time.Second
+)
+
+func (s *ChannelMonitorV2Aggregator) maybePruneRetention(ctx context.Context, now time.Time, overlapElapsed time.Duration) {
+	if s == nil || s.repo == nil || overlapElapsed >= channelMonitorV2BusyOverlap {
+		return
+	}
+	pruner, ok := s.repo.(ChannelMonitorV2RetentionPruner)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	if !s.lastPruneAt.IsZero() && now.Sub(s.lastPruneAt) < channelMonitorV2PruneInterval {
+		s.mu.Unlock()
+		return
+	}
+	s.lastPruneAt = now
+	s.mu.Unlock()
+
+	res, err := pruner.PruneRetention(ctx, now)
+	if err != nil {
+		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] steady-state retention prune failed (deleted=%d batches=%d backlog=%t): %v", res.Deleted, res.Batches, res.Backlog, err)
+		return
+	}
+	if res.Deleted > 0 || res.Backlog {
+		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] steady-state retention prune done (deleted=%d batches=%d backlog=%t)", res.Deleted, res.Batches, res.Backlog)
+	}
 }

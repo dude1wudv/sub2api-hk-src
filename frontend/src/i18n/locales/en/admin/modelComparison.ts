@@ -30,6 +30,7 @@ export default {
     colCacheWrite: 'Cache Write $/M',
     colCacheRead: 'Cache Read $/M',
     colPerReq: 'Per Request / Media $',
-    exclusive: 'Exclusive'
+    exclusive: 'Exclusive',
+    loadFailed: 'Failed to load'
   }
 }
