@@ -43,11 +43,6 @@ func RegisterAdminRoutes(
 		// 仪表盘
 		registerDashboardRoutes(admin, h)
 
-		// 模型比价（全量活跃分组与实收定价）
-		if h.ModelPlaza != nil {
-			admin.GET("/model-plaza", h.ModelPlaza.AdminGet)
-		}
-
 		// 用户管理
 		registerUserManagementRoutes(admin, h)
 

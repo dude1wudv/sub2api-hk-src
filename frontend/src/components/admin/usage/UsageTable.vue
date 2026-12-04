@@ -16,7 +16,7 @@
         {{ ipGeoBatchLoading ? t('usage.ipGeo.batchFetching') : t('usage.ipGeo.batchFetch') }}
       </button>
     </div>
-    <div class="overflow-auto">
+    <div class="usage-records-table min-w-0 overflow-auto overscroll-x-contain">
       <DataTable
         :columns="columns"
         :data="data"
@@ -69,7 +69,7 @@
         </template>
 
         <template #cell-api_key="{ row }">
-          <span class="block max-w-48 truncate text-sm font-medium text-gray-900 dark:text-white" :title="row.api_key?.name || '-'">{{ row.api_key?.name || '-' }}</span>
+          <span class="atelier-serif block max-w-48 whitespace-normal break-words text-[15px] font-semibold text-gray-900 dark:text-white">{{ row.api_key?.name || '-' }}</span>
         </template>
 
         <template #cell-account="{ row }">
@@ -396,7 +396,7 @@
         <template #cell-cost="{ row }">
           <div class="text-sm">
             <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="font-mono font-semibold tabular-nums text-primary-700 dark:text-primary-300">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
+              <span class="font-semibold tabular-nums text-[rgb(var(--text-ok))]">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
               <span
                 v-if="row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
@@ -558,7 +558,7 @@
                 : LATENCY_BAR_CLASSES[durationSeverity(row.duration_ms ?? 0)]"
               aria-hidden="true"
             ></span>
-            <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 text-xs">
+            <div class="usage-latency-grid grid min-w-0 grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
               <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
               <span v-else class="text-gray-400 dark:text-gray-500">-</span>
@@ -922,6 +922,28 @@ const formatOutputTps = (row: AdminUsageLog): string => {
 </script>
 
 <style scoped>
+.usage-records-table :deep(.table-header th) {
+  border-bottom: 1px solid var(--atelier-border-strong);
+  background-color: var(--atelier-subtle);
+  color: var(--atelier-ink-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.usage-records-table :deep(.table-body > tr + tr) {
+  border-top-color: var(--atelier-border);
+}
+
+.usage-records-table :deep(.table-body td) {
+  padding-block: 11px;
+}
+
+.usage-latency-grid > :nth-child(2n) {
+  text-align: right;
+}
+
 .usage-detail-popover .flex {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);

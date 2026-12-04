@@ -201,7 +201,7 @@ async function openUsageDetails(wrapper: VueWrapper, testId: string) {
 }
 
 describe('admin UsageTable TPS metrics', () => {
-  it('shows output-phase TPS with first-token and total duration latency', () => {
+  it('shows total-duration output TPS alongside first-token and total latency', () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{
@@ -231,11 +231,11 @@ describe('admin UsageTable TPS metrics', () => {
     const text = wrapper.text()
     expect(text).toContain('First36.64s')
     expect(text).toContain('Total37.48s')
-    expect(text).toContain('Output 1930.2 tok/s')
+    expect(wrapper.get('[data-testid="output-tps"]').text()).toBe('42.8 tok/s')
     expect(text).not.toContain('Overall')
   })
 
-  it('does not fabricate output-phase TPS when first-token timing is unavailable', () => {
+  it('shows total-duration output TPS when first-token timing is unavailable', () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{
@@ -263,7 +263,7 @@ describe('admin UsageTable TPS metrics', () => {
     })
 
     const text = wrapper.text()
-    expect(text).toContain('Output —')
+    expect(wrapper.get('[data-testid="output-tps"]').text()).toBe('50.0 tok/s')
     expect(text).not.toContain('Overall')
   })
 })

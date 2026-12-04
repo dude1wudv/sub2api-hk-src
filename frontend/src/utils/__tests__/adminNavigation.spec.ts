@@ -4,7 +4,7 @@ import { adminNavigation, visibleAdminNavigation } from '../adminNavigation'
 describe('admin navigation preservation', () => {
   it('preserves built-in routes and adds cache tests, traffic, and charity pool without duplicates', () => {
     const paths = adminNavigation.flatMap(group => group.items.map(item => item.path))
-    expect(paths).toHaveLength(29)
+    expect(paths).toHaveLength(28)
     expect(paths).toContain('/admin/charity')
     expect(paths).toContain('/admin/group-cache-tests')
     expect(paths).toContain('/admin/traffic')
@@ -12,6 +12,7 @@ describe('admin navigation preservation', () => {
     expect(paths).toContain('/admin/orders')
     expect(paths).toContain('/admin/prompt-audit')
     expect(paths).toContain('/admin/security-penalties')
+    expect(paths).not.toContain('/admin/model-comparison')
   })
   it('retains the existing simple-mode exclusions', () => {
     const paths = visibleAdminNavigation(true, () => true).flatMap(group => group.items.map(item => item.path))

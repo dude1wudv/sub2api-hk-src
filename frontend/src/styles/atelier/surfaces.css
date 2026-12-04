@@ -233,6 +233,11 @@ body {
   transition: width 260ms var(--motion-ease);
 }
 
+.atelier-serif {
+  font-family: var(--font-serif);
+  letter-spacing: 0;
+}
+
 /* Borderless Full-Width Editorial Table */
 .atelier-table {
   width: 100%;

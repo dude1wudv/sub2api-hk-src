@@ -468,7 +468,7 @@ watch(() => route.query.tab, (tab) => {
     <!-- Editorial Page Header -->
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
+        <h1 class="atelier-serif text-2xl font-semibold text-[var(--atelier-ink)]">
           {{ copy('用量与流量中心', 'Usage & traffic') }}
         </h1>
         <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
@@ -519,12 +519,9 @@ watch(() => route.query.tab, (tab) => {
       >
         <div class="flex flex-wrap items-center justify-between gap-4 pb-4">
           <div>
-            <h2 id="usage-records-title" class="text-base font-semibold tracking-tight text-[var(--atelier-ink)]">
+            <h2 id="usage-records-title" class="atelier-serif text-lg font-semibold text-[var(--atelier-ink)]">
               {{ copy('请求明细', 'Request details') }}
             </h2>
-            <p class="mt-0.5 text-xs text-[var(--atelier-ink-secondary)]">
-              {{ copy('查看每次请求的 Token、费用与响应表现。', 'Inspect tokens, cost and response performance for each request.') }}
-            </p>
           </div>
 
           <div class="flex flex-wrap items-center gap-3">
