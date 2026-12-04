@@ -287,10 +287,11 @@ func (s *TeamAPIKeyService) CreateTeamAPIKey(ctx context.Context, teamID, caller
 		apiKey.ExpiresAt = &expiresAt
 	}
 
+	apiKey.EnsureKeyHash()
 	if err := repo.CreateTeamAPIKeyAtomic(ctx, apiKey); err != nil {
 		return nil, fmt.Errorf("create team api key: %w", err)
 	}
-	s.InvalidateAuthCacheByKey(ctx, apiKey.Key)
+	s.InvalidateAuthCacheForAPIKey(ctx, apiKey)
 	s.compileAPIKeyIPRules(apiKey)
 
 	return apiKey, nil
@@ -335,7 +336,7 @@ func (s *TeamAPIKeyService) UpdateTeamAPIKey(ctx context.Context, teamID, keyID,
 		}
 	}
 
-	oldKey := apiKey.Key
+	oldKey := apiKey.AuthCacheIdentifier()
 	if rotate {
 		apiKey.Key, err = s.GenerateKey()
 		if err != nil {
@@ -462,10 +463,8 @@ func (s *TeamAPIKeyService) UpdateTeamAPIKey(ctx context.Context, teamID, keyID,
 	if err := repo.UpdateTeamAPIKeyAtomic(ctx, callerUserID, apiKey, fields, oldKey, originalStatus); err != nil {
 		return nil, err
 	}
-	s.InvalidateAuthCacheByKey(ctx, oldKey)
-	if rotate {
-		s.InvalidateAuthCacheByKey(ctx, apiKey.Key)
-	}
+	s.InvalidateAuthCacheByCredential(ctx, oldKey)
+	s.InvalidateAuthCacheForAPIKey(ctx, apiKey)
 	s.compileAPIKeyIPRules(apiKey)
 
 	if (fields.QuotaUsed || fields.Quota) && s.rateLimitCacheInvalid != nil {
@@ -497,7 +496,7 @@ func (s *TeamAPIKeyService) DeleteTeamAPIKey(ctx context.Context, teamID, keyID,
 	if err := repo.DeleteTeamAPIKeyAtomic(ctx, callerUserID, apiKey); err != nil {
 		return fmt.Errorf("delete team api key: %w", err)
 	}
-	s.InvalidateAuthCacheByKey(ctx, apiKey.Key)
+	s.InvalidateAuthCacheForAPIKey(ctx, apiKey)
 	s.lastUsedTouchL1.Delete(keyID)
 	return nil
 }

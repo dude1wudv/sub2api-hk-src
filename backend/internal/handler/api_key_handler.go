@@ -26,6 +26,8 @@ type APIKeyHandler struct {
 	personalAPIKeyService *service.UserPersonalAPIKeyService
 	totpService           *service.TotpService
 	userService           *service.UserService
+	secretService         *service.APIKeySecretService
+	verificationService   *service.APIKeyVerificationService
 }
 
 // NewAPIKeyHandler creates a new APIKeyHandler
@@ -37,6 +39,20 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
 
 func (h *APIKeyHandler) SetDownstreamPortalService(s *service.DownstreamPortalService) {
 	h.downstreamService = s
+}
+
+func (h *APIKeyHandler) SetSecretService(s *service.APIKeySecretService) {
+	if h == nil {
+		return
+	}
+	h.secretService = s
+}
+
+func (h *APIKeyHandler) SetVerificationService(s *service.APIKeyVerificationService) {
+	if h == nil {
+		return
+	}
+	h.verificationService = s
 }
 
 func (h *APIKeyHandler) SetPersonalAPIKeyDeps(
@@ -69,6 +85,9 @@ type CreateAPIKeyRequest struct {
 	RateLimit5h *float64 `json:"rate_limit_5h"`
 	RateLimit1d *float64 `json:"rate_limit_1d"`
 	RateLimit7d *float64 `json:"rate_limit_7d"`
+
+	// Optional identity verification (password / TOTP / passkey) required when user policy mandates it.
+	Verification *apiKeyVerificationRequest `json:"verification,omitempty"`
 }
 
 // UpdateAPIKeyRequest represents the update API key request payload
@@ -179,6 +198,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 	for i := range keys {
 		out = append(out, *dto.APIKeyFromService(&keys[i]).Localized(c.GetHeader("Accept-Language")))
 	}
+	h.attachSealedSecretPresence(c.Request.Context(), subject.UserID, keys, out)
 	response.Paginated(c, out, result.Total, page, pageSize)
 }
 
@@ -209,7 +229,9 @@ func (h *APIKeyHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, dto.APIKeyFromService(key).Localized(c.GetHeader("Accept-Language")))
+	out := dto.APIKeyFromService(key).Localized(c.GetHeader("Accept-Language"))
+	h.annotateSealedSecretPresence(c.Request.Context(), subject.UserID, key.ID, out)
+	response.Success(c, out)
 }
 
 // Create handles creating a new API key
@@ -229,6 +251,15 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	if err := validateAPIKeyCreateRequest(req); err != nil {
 		response.BadRequest(c, "Invalid request: numeric limits must be finite and non-negative, and expires_in_days must be greater than zero")
 		return
+	}
+
+	if h.verificationService != nil {
+		method, verifyErr := h.keyVerificationGuard(c, subject.UserID, 0, req.Verification)
+		if verifyErr != nil {
+			respondVerificationError(c, verifyErr)
+			return
+		}
+		annotateKeyShowVerification(c, method)
 	}
 
 	svcReq := service.CreateAPIKeyRequest{
@@ -257,12 +288,17 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		svcReq.RateLimit7d = *req.RateLimit7d
 	}
 
-	executeUserIdempotentJSON(c, "user.api_keys.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	// Exclude ephemeral verification credentials from idempotency payload hash.
+	idempotencyReq := req
+	idempotencyReq.Verification = nil
+
+	c.Header("Cache-Control", "no-store")
+	executeUserIdempotentJSON(c, "user.api_keys.create", idempotencyReq, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		key, err := h.apiKeyService.Create(ctx, subject.UserID, svcReq)
 		if err != nil {
 			return nil, err
 		}
-		return dto.APIKeyFromService(key).Localized(c.GetHeader("Accept-Language")), nil
+		return dto.APIKeyFromServiceCreated(key).Localized(c.GetHeader("Accept-Language")), nil
 	})
 }
 

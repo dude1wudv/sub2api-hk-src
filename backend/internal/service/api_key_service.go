@@ -184,6 +184,7 @@ type APIKeyQuotaUsageState struct {
 	QuotaUsed float64
 	Quota     float64
 	Key       string
+	KeyHash   string
 	Status    string
 }
 
@@ -245,6 +246,10 @@ type CreateAPIKeyRequest struct {
 	RateLimit5h float64 `json:"rate_limit_5h"`
 	RateLimit1d float64 `json:"rate_limit_1d"`
 	RateLimit7d float64 `json:"rate_limit_7d"`
+
+	// PreserveManagedSecret is an internal-only flag for server-managed keys (e.g. Web Chat)
+	// that require transparent key_cipher recovery. Never bound from JSON.
+	PreserveManagedSecret bool `json:"-"`
 }
 
 // UpdateAPIKeyRequest 更新API Key请求
@@ -616,6 +621,7 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		ConcurrencyLimit:      req.ConcurrencyLimit,
 		UserID:                userID,
 		Key:                   key,
+		PreserveManagedSecret: req.PreserveManagedSecret,
 		Name:                  html.EscapeString(req.Name),
 		GroupID:               req.GroupID,
 		RoutingGroupIDs:       append([]int64{}, req.RoutingGroupIDs...),
@@ -635,11 +641,12 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		apiKey.ExpiresAt = &expiresAt
 	}
 
+	apiKey.EnsureKeyHash()
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 
-	s.InvalidateAuthCacheByKey(ctx, apiKey.Key)
+	s.InvalidateAuthCacheForAPIKey(ctx, apiKey)
 	s.compileAPIKeyIPRules(apiKey)
 
 	return apiKey, nil
@@ -999,7 +1006,7 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		return nil, fmt.Errorf("update api key: %w", err)
 	}
 
-	s.InvalidateAuthCacheByKey(ctx, apiKey.Key)
+	s.InvalidateAuthCacheForAPIKey(ctx, apiKey)
 	s.compileAPIKeyIPRules(apiKey)
 
 	// Invalidate Redis rate limit cache so reset takes effect immediately
@@ -1033,7 +1040,7 @@ func (s *APIKeyService) Delete(ctx context.Context, id int64, userID int64) erro
 
 	// 删除成功后再清理缓存,避免"缓存已清但删除失败"的竞态。
 	// 注意:不清零创建相关计数,否则"删除后反复新建"即可绕过创建限流。
-	s.InvalidateAuthCacheByKey(ctx, key)
+	s.InvalidateAuthCacheByCredential(ctx, key)
 	s.lastUsedTouchL1.Delete(id)
 
 	return nil
@@ -1264,8 +1271,12 @@ func (s *APIKeyService) UpdateQuotaUsed(ctx context.Context, apiKeyID int64, cos
 		if err != nil {
 			return fmt.Errorf("increment quota used: %w", err)
 		}
-		if state != nil && state.Status == StatusAPIKeyQuotaExhausted && strings.TrimSpace(state.Key) != "" {
-			s.InvalidateAuthCacheByKey(ctx, state.Key)
+		if state != nil && state.Status == StatusAPIKeyQuotaExhausted {
+			if strings.TrimSpace(state.KeyHash) != "" {
+				s.InvalidateAuthCacheByHash(ctx, state.KeyHash)
+			} else if strings.TrimSpace(state.Key) != "" {
+				s.InvalidateAuthCacheByKey(ctx, state.Key)
+			}
 		}
 		return nil
 	}
@@ -1291,7 +1302,7 @@ func (s *APIKeyService) UpdateQuotaUsed(ctx context.Context, apiKeyID int64, cos
 			return nil // Don't fail the request
 		}
 		// Invalidate cache so next request sees the new status
-		s.InvalidateAuthCacheByKey(ctx, apiKey.Key)
+		s.InvalidateAuthCacheForAPIKey(ctx, apiKey)
 	}
 
 	return nil
@@ -1321,6 +1332,7 @@ func (s *APIKeyService) GetByKeyUncached(ctx context.Context, key string) (*APIK
 		return nil, err
 	}
 	apiKey.Key = key
+	apiKey.EnsureKeyHash()
 	s.compileAPIKeyIPRules(apiKey)
 	return apiKey, nil
 }

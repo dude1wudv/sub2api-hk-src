@@ -19,6 +19,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/atrest"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 
 	"entgo.io/ent/dialect"
@@ -45,38 +46,73 @@ func (r *apiKeyRepository) activeQuery() *dbent.APIKeyQuery {
 }
 
 func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) error {
-	builder := clientFromContext(ctx, r.client).APIKey.Create().
-		SetRoutingGroupIds(key.RoutingGroupIDs).
-		SetAnthropicCacheTTLMode(service.NormalizeAnthropicCacheTTLMode(key.AnthropicCacheTTLMode)).
-		SetConcurrencyLimit(key.ConcurrencyLimit).
-		SetUserID(key.UserID).
-		SetKey(key.Key).
-		SetName(key.Name).
-		SetStatus(key.Status).
-		SetNillableGroupID(key.GroupID).
-		SetNillableTeamID(key.TeamID).
-		SetNillableLastUsedAt(key.LastUsedAt).
-		SetQuota(key.Quota).
-		SetQuotaUsed(key.QuotaUsed).
-		SetNillableExpiresAt(key.ExpiresAt).
-		SetRateLimit5h(key.RateLimit5h).
-		SetRateLimit1d(key.RateLimit1d).
-		SetRateLimit7d(key.RateLimit7d)
+	key.EnsureKeyHash()
+	keyHash, keyPrefix := key.KeyHash, key.KeyPrefix
 
-	if len(key.IPWhitelist) > 0 {
-		builder.SetIPWhitelist(key.IPWhitelist)
-	}
-	if len(key.IPBlacklist) > 0 {
-		builder.SetIPBlacklist(key.IPBlacklist)
+	// Dual-track storage:
+	// - Regular user keys: hash + prefix ONLY (key = NULL, key_cipher = NULL).
+	// - Managed server keys (PreserveManagedSecret, e.g. Web Chat):
+	//   * when atrest.Enabled(): store AES-256-GCM ciphertext in key_cipher (key = NULL);
+	//   * when !atrest.Enabled(): preserve plaintext in key for rollback safety (key_cipher = NULL).
+	var storedPlaintext string
+	var storedCipher string
+	if key.PreserveManagedSecret && key.Key != "" {
+		if atrest.Enabled() {
+			cipher, err := atrest.EncryptString(key.Key)
+			if err != nil {
+				return fmt.Errorf("encrypt managed api key: %w", err)
+			}
+			storedCipher = cipher
+			key.KeyCipher = cipher
+		} else {
+			storedPlaintext = key.Key
+		}
 	}
 
-	created, err := builder.Save(ctx)
-	if err == nil {
+	err := r.withTx(ctx, func(exec *dbent.Client) error {
+		builder := exec.APIKey.Create().
+			SetRoutingGroupIds(key.RoutingGroupIDs).
+			SetAnthropicCacheTTLMode(service.NormalizeAnthropicCacheTTLMode(key.AnthropicCacheTTLMode)).
+			SetConcurrencyLimit(key.ConcurrencyLimit).
+			SetUserID(key.UserID).
+			SetName(key.Name).
+			SetStatus(key.Status).
+			SetNillableGroupID(key.GroupID).
+			SetNillableTeamID(key.TeamID).
+			SetNillableLastUsedAt(key.LastUsedAt).
+			SetQuota(key.Quota).
+			SetQuotaUsed(key.QuotaUsed).
+			SetNillableExpiresAt(key.ExpiresAt).
+			SetRateLimit5h(key.RateLimit5h).
+			SetRateLimit1d(key.RateLimit1d).
+			SetRateLimit7d(key.RateLimit7d)
+
+		if keyHash != "" {
+			builder.SetKeyHash(keyHash).SetKeyPrefix(keyPrefix)
+		}
+		if storedPlaintext != "" {
+			builder.SetKey(storedPlaintext)
+		}
+		if storedCipher != "" {
+			builder.SetKeyCipher(storedCipher)
+		}
+		if len(key.IPWhitelist) > 0 {
+			builder.SetIPWhitelist(key.IPWhitelist)
+		}
+		if len(key.IPBlacklist) > 0 {
+			builder.SetIPBlacklist(key.IPBlacklist)
+		}
+
+		created, err := builder.Save(ctx)
+		if err != nil {
+			return err
+		}
 		key.ID = created.ID
 		key.LastUsedAt = created.LastUsedAt
 		key.CreatedAt = created.CreatedAt
 		key.UpdatedAt = created.UpdatedAt
-	}
+		return r.upsertAPIKeyHash(ctx, exec, key.ID, keyHash, keyPrefix)
+	})
 	return translatePersistenceError(err, nil, service.ErrAPIKeyExists)
 }
 
@@ -95,15 +131,11 @@ func (r *apiKeyRepository) GetByID(ctx context.Context, id int64) (*service.APIK
 	return apiKeyEntityToService(m), nil
 }
 
-// GetKeyAndOwnerID 根据 API Key ID 获取其 key 与所有者（用户）ID。
-// 相比 GetByID，此方法性能更优，因为：
-//   - 使用 Select() 只查询必要字段，减少数据传输量
-//   - 不加载完整的 API Key 实体及其关联数据（User、Group 等）
-//   - 适用于删除等只需 key 与用户 ID 的场景
+// GetKeyAndOwnerID 根据 API Key ID 获取其凭据标识（优先 key_hash，历史行回退明文）与所有者 ID。
 func (r *apiKeyRepository) GetKeyAndOwnerID(ctx context.Context, id int64) (string, int64, error) {
 	m, err := r.activeQuery().
 		Where(apikey.IDEQ(id), apikey.TeamIDIsNil()).
-		Select(apikey.FieldKey, apikey.FieldUserID).
+		Select(apikey.FieldKeyHash, apikey.FieldKey, apikey.FieldUserID).
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
@@ -111,19 +143,38 @@ func (r *apiKeyRepository) GetKeyAndOwnerID(ctx context.Context, id int64) (stri
 		}
 		return "", 0, err
 	}
-	return m.Key, m.UserID, nil
+	credential := m.KeyHash
+	if credential == "" {
+		credential = m.Key
+	}
+	return credential, m.UserID, nil
+}
+
+func (r *apiKeyRepository) findByCredential(ctx context.Context, key string, decorate func(*dbent.APIKeyQuery) *dbent.APIKeyQuery) (*dbent.APIKey, error) {
+	if key == "" {
+		return nil, service.ErrAPIKeyNotFound
+	}
+	hash := service.HashAPIKey(key)
+	m, err := decorate(r.activeQuery().Where(apikey.KeyHashEQ(hash))).Only(ctx)
+	if err == nil {
+		return m, nil
+	}
+	if !dbent.IsNotFound(err) {
+		return nil, err
+	}
+	return decorate(r.activeQuery().Where(apikey.KeyEQ(key))).Only(ctx)
 }
 
 func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.APIKey, error) {
-	m, err := r.activeQuery().
-		Where(apikey.KeyEQ(key)).
-		WithUser(func(q *dbent.UserQuery) {
-			q.WithAllowedGroups(func(gq *dbent.GroupQuery) {
-				gq.Select(group.FieldID)
-			})
-		}).
-		WithGroup().
-		Only(ctx)
+	m, err := r.findByCredential(ctx, key, func(q *dbent.APIKeyQuery) *dbent.APIKeyQuery {
+		return q.
+			WithUser(func(q *dbent.UserQuery) {
+				q.WithAllowedGroups(func(gq *dbent.GroupQuery) {
+					gq.Select(group.FieldID)
+				})
+			}).
+			WithGroup()
+	})
 	if err != nil {
 		if dbent.IsNotFound(err) {
 			return nil, service.ErrAPIKeyNotFound
@@ -134,12 +185,13 @@ func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.A
 }
 
 func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*service.APIKey, error) {
-	m, err := r.activeQuery().
-		Where(apikey.KeyEQ(key)).
-		Select(
+	m, err := r.findByCredential(ctx, key, func(q *dbent.APIKeyQuery) *dbent.APIKeyQuery {
+		return q.Select(
 			apikey.FieldID,
 			apikey.FieldUserID,
 			apikey.FieldGroupID,
+			apikey.FieldKeyHash,
+			apikey.FieldKeyPrefix,
 			apikey.FieldRoutingGroupIds,
 			apikey.FieldName,
 			apikey.FieldStatus,
@@ -252,8 +304,8 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 				// OpenAI 选号从 ctx 分组读取隐私门，漏选会放行未设置隐私的账号。
 				group.FieldRequirePrivacySet,
 			)
-		}).
-		Only(ctx)
+		})
+	})
 	if err != nil {
 		if dbent.IsNotFound(err) {
 			return nil, service.ErrAPIKeyNotFound
@@ -414,70 +466,50 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 }
 
 func (r *apiKeyRepository) Delete(ctx context.Context, id int64) error {
-	// 存在唯一键约束 生成tombstone key 用来释放原key，长度远小于 128，满足 schema 限制
-	tombstoneKey := fmt.Sprintf("__deleted__%d__%d", id, time.Now().UnixNano())
-	// 显式软删除：避免依赖 Hook 行为，确保 deleted_at 一定被设置。
-	affected, err := r.client.APIKey.Update().
-		Where(apikey.IDEQ(id), apikey.DeletedAtIsNil()).
-		SetKey(tombstoneKey).
-		SetDeletedAt(time.Now()).
-		Save(ctx)
-	if err != nil {
-		if dbent.IsNotFound(err) {
-			return service.ErrAPIKeyNotFound
-		}
-		return err
-	}
-	if affected == 0 {
-		exists, err := r.client.APIKey.Query().
-			Where(apikey.IDEQ(id)).
-			Exist(mixins.SkipSoftDelete(ctx))
+	return r.withTx(ctx, func(exec *dbent.Client) error {
+		affected, err := exec.APIKey.Update().
+			Where(apikey.IDEQ(id), apikey.DeletedAtIsNil()).
+			ClearKey().
+			ClearKeyHash().
+			ClearKeyCipher().
+			SetDeletedAt(time.Now()).
+			Save(ctx)
 		if err != nil {
+			if dbent.IsNotFound(err) {
+				return service.ErrAPIKeyNotFound
+			}
 			return err
 		}
-		if exists {
-			return nil
+		if affected == 0 {
+			exists, err := exec.APIKey.Query().
+				Where(apikey.IDEQ(id)).
+				Exist(mixins.SkipSoftDelete(ctx))
+			if err != nil {
+				return err
+			}
+			if exists {
+				return nil
+			}
+			return service.ErrAPIKeyNotFound
 		}
-		return service.ErrAPIKeyNotFound
-	}
-	return nil
+		return r.deleteAPIKeyHash(ctx, exec, id)
+	})
 }
 
 // DeleteWithAudit keeps the legacy method name for rolling-upgrade compatibility.
-// It atomically tombstones and soft-deletes the key without retaining credential
-// material. Tombstoning releases the unique key value for safe reuse.
+// It atomically clears credential material and soft-deletes the key.
 func (r *apiKeyRepository) DeleteWithAudit(ctx context.Context, id int64) error {
-	tombstoneKey := fmt.Sprintf("__deleted__%d__%d", id, time.Now().UnixNano())
-
-	if existingTx := dbent.TxFromContext(ctx); existingTx != nil {
-		return r.deleteWithTombstone(ctx, existingTx.Client(), id, tombstoneKey)
-	}
-
-	tx, err := r.client.Tx(ctx)
-	if err != nil && !errors.Is(err, dbent.ErrTxStarted) {
-		return err
-	}
-	exec := r.client
-	if err == nil {
-		defer func() { _ = tx.Rollback() }()
-		exec = tx.Client()
-	}
-
-	if err := r.deleteWithTombstone(ctx, exec, id, tombstoneKey); err != nil {
-		return err
-	}
-
-	if tx != nil {
-		return tx.Commit()
-	}
-	return nil
+	return r.withTx(ctx, func(exec *dbent.Client) error {
+		return r.deleteWithTombstone(ctx, exec, id)
+	})
 }
 
-func (r *apiKeyRepository) deleteWithTombstone(ctx context.Context, exec *dbent.Client, id int64, tombstoneKey string) error {
+func (r *apiKeyRepository) deleteWithTombstone(ctx context.Context, exec *dbent.Client, id int64) error {
+	now := time.Now()
 	res, err := exec.ExecContext(ctx, `
 		UPDATE api_keys
-		SET key = $1, deleted_at = NOW(), updated_at = NOW()
-		WHERE id = $2 AND deleted_at IS NULL`, tombstoneKey, id)
+		SET key = NULL, key_hash = NULL, key_cipher = NULL, deleted_at = $1, updated_at = $1
+		WHERE id = $2 AND deleted_at IS NULL`, now, id)
 	if err != nil {
 		return err
 	}
@@ -486,8 +518,7 @@ func (r *apiKeyRepository) deleteWithTombstone(ctx context.Context, exec *dbent.
 		return err
 	}
 	if affected == 0 {
-		// 并发/重复删除:记录已存在(已软删)则幂等返回 nil(defer 回滚空事务),否则 NotFound。
-		exists, existErr := r.client.APIKey.Query().
+		exists, existErr := exec.APIKey.Query().
 			Where(apikey.IDEQ(id)).
 			Exist(mixins.SkipSoftDelete(ctx))
 		if existErr != nil {
@@ -498,7 +529,7 @@ func (r *apiKeyRepository) deleteWithTombstone(ctx context.Context, exec *dbent.
 		}
 		return service.ErrAPIKeyNotFound
 	}
-	return nil
+	return r.deleteAPIKeyHash(ctx, exec, id)
 }
 
 func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service.APIKeyListFilters) *dbent.APIKeyQuery {
@@ -508,6 +539,7 @@ func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service
 		q = q.Where(apikey.Or(
 			apikey.NameContainsFold(filters.Search),
 			apikey.KeyContainsFold(filters.Search),
+			apikey.KeyPrefixContainsFold(filters.Search),
 		))
 	}
 	if filters.Status != "" {
@@ -690,7 +722,15 @@ func (r *apiKeyRepository) CountByUserID(ctx context.Context, userID int64) (int
 }
 
 func (r *apiKeyRepository) ExistsByKey(ctx context.Context, key string) (bool, error) {
-	count, err := r.activeQuery().Where(apikey.KeyEQ(key)).Count(ctx)
+	if key == "" {
+		return false, nil
+	}
+	count, err := r.activeQuery().
+		Where(apikey.Or(
+			apikey.KeyHashEQ(service.HashAPIKey(key)),
+			apikey.KeyEQ(key),
+		)).
+		Count(ctx)
 	return count > 0, err
 }
 
@@ -859,25 +899,41 @@ func (r *apiKeyRepository) CountByGroupID(ctx context.Context, groupID int64) (i
 }
 
 func (r *apiKeyRepository) ListKeysByUserID(ctx context.Context, userID int64) ([]string, error) {
-	keys, err := r.activeQuery().
+	rows, err := r.activeQuery().
 		Where(apikey.UserIDEQ(userID)).
-		Select(apikey.FieldKey).
-		Strings(ctx)
+		Select(apikey.FieldKeyHash, apikey.FieldKey).
+		All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return keys, nil
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.KeyHash != "" {
+			out = append(out, row.KeyHash)
+		} else if row.Key != "" {
+			out = append(out, row.Key)
+		}
+	}
+	return out, nil
 }
 
 func (r *apiKeyRepository) ListKeysByGroupID(ctx context.Context, groupID int64) ([]string, error) {
-	keys, err := r.activeQuery().
+	rows, err := r.activeQuery().
 		Where(apiKeyGroupIDPredicate(groupID)).
-		Select(apikey.FieldKey).
-		Strings(ctx)
+		Select(apikey.FieldKeyHash, apikey.FieldKey).
+		All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return keys, nil
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.KeyHash != "" {
+			out = append(out, row.KeyHash)
+		} else if row.Key != "" {
+			out = append(out, row.Key)
+		}
+	}
+	return out, nil
 }
 
 // apiKeyGroupIDPredicate matches both fixed-group keys and smart-routing keys
@@ -921,11 +977,11 @@ func (r *apiKeyRepository) IncrementQuotaUsedAndGetState(ctx context.Context, id
 			END,
 			updated_at = NOW()
 		WHERE id = $3 AND deleted_at IS NULL
-		RETURNING quota_used, quota, key, status
+		RETURNING quota_used, quota, COALESCE(key_hash, ''), COALESCE(key, ''), status
 	`
 
 	state := &service.APIKeyQuotaUsageState{}
-	if err := scanSingleRow(ctx, r.sql, query, []any{amount, service.StatusAPIKeyQuotaExhausted, id}, &state.QuotaUsed, &state.Quota, &state.Key, &state.Status); err != nil {
+	if err := scanSingleRow(ctx, r.sql, query, []any{amount, service.StatusAPIKeyQuotaExhausted, id}, &state.QuotaUsed, &state.Quota, &state.KeyHash, &state.Key, &state.Status); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, service.ErrAPIKeyNotFound
 		}
@@ -1011,6 +1067,17 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 	if m == nil {
 		return nil
 	}
+	rawKey := m.Key
+	keyCipher := derefString(m.KeyCipher)
+	// Dual-track recovery for server-managed keys (e.g. Web Chat):
+	// if plaintext column is NULL and key_cipher is populated, decrypt transparently.
+	if rawKey == "" && strings.TrimSpace(keyCipher) != "" {
+		if plain, err := atrest.DecryptString(keyCipher); err == nil {
+			rawKey = plain
+		} else {
+			slog.Warn("failed to decrypt managed api key cipher", "api_key_id", m.ID, "error", err)
+		}
+	}
 	out := &service.APIKey{
 		AnthropicCacheTTLMode:       m.AnthropicCacheTTLMode,
 		ConcurrencyLimit:            m.ConcurrencyLimit,
@@ -1018,7 +1085,11 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		ID:                          m.ID,
 		TeamID:                      m.TeamID,
 		UserID:                      m.UserID,
-		Key:                         m.Key,
+		Key:                         rawKey,
+		KeyHash:                     m.KeyHash,
+		KeyPrefix:                   m.KeyPrefix,
+		KeyCipher:                   keyCipher,
+		PreserveManagedSecret:       keyCipher != "",
 		Name:                        m.Name,
 		Status:                      m.Status,
 		IPWhitelist:                 m.IPWhitelist,
@@ -1301,6 +1372,7 @@ func (r *apiKeyRepository) apiKeyListByTeamIDQuery(teamID int64, onlyUserID *int
 		q = q.Where(apikey.Or(
 			apikey.NameContainsFold(filters.Search),
 			apikey.KeyContainsFold(filters.Search),
+			apikey.KeyPrefixContainsFold(filters.Search),
 		))
 	}
 	if filters.Status != "" {
@@ -1431,12 +1503,17 @@ func (r *apiKeyRepository) listTeamCacheKeys(ctx context.Context, teamID, userID
 	if userID > 0 {
 		q.Where(apikey.UserIDEQ(userID))
 	}
-	keys, err := q.Select(apikey.FieldKey).Strings(ctx)
+	rows, err := q.Select(apikey.FieldKeyHash, apikey.FieldKey).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for i, key := range keys {
-		keys[i] = fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.KeyHash != "" {
+			out = append(out, row.KeyHash)
+		} else if row.Key != "" {
+			out = append(out, fmt.Sprintf("%x", sha256.Sum256([]byte(row.Key))))
+		}
 	}
-	return keys, nil
+	return out, nil
 }

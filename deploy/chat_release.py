@@ -65,6 +65,12 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '376_cmv2_hist_rollup_global_bucket_index_notx.sql': '31e896330bef532656a08aed8647e45ad34c309486cc1c64df08cdaca713a9ad',
     '377_drop_usage_logs_request_id_trgm_indexes_notx.sql': '49d8ebe4aece332db33bc908bfda2c5d15957dae584a3d64b3f3c8fa5c515285',
     '378_security_penalties.sql': 'c4ea41cdd348ae6ee27266632038548708d0626c0e2e3faabbeff9069688daa1',
+    '379_add_atrest_cipher_columns.sql': 'bac5d99a3b2be502e4f5b1db96affe116873ef7c0432dbe210c03fa9ff2117a5',
+    '380_api_key_hash_storage.sql': '0a8cbb6ed6ce35a9954cdb7ba98bca702a7c0985274f968253a1d221c4f42859',
+    '381_redeem_code_hash_storage.sql': '35e644a71d8cdb5e656a65248418d354504d28d0078a8c4dc7e04ca78ad304c2',
+    '382_api_key_secrets.sql': 'ec1c8bd00ea3cf3f5b1a2b4edd27bd98bb9531cf2902bba2d5e2655925d532a6',
+    '383_api_key_secret_auth_factor.sql': 'c064ff25b3804dcced9939b4a002bedf1deacfc463f2d021df987028060bfb19',
+    '384_user_security_preferences.sql': 'e664b31ea4215e36e98fc12348abbf9437fbb8816d3deeec51b7d3540c400f4f',
 }
 
 

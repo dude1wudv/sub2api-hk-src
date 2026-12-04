@@ -60,6 +60,10 @@ var auditExtraAllowedKeys = map[string]struct{}{
 	"http_status": {}, "latency_ms": {}, "token_applied": {}, "retryable": {},
 	"event_id": {}, "requested_count": {}, "deleted_events": {}, "deleted_jobs": {},
 	"matched_count": {}, "snapshot_max_id": {}, "filter_hash": {}, "confirm": {},
+	"api_key_id": {}, "prefix": {},
+	"api_key_auth_factor": {}, "api_key_verification": {}, "api_key_verification_reason": {},
+	"api_key_create_verification_from": {}, "api_key_create_verification_to": {},
+	"api_key_create_verification_relaxed": {},
 }
 
 // SetAuditExtra adds allowlisted, scalar details to the current audit entry.
@@ -119,6 +123,7 @@ var auditSensitiveReads = map[string]string{
 	"GET /api/v1/admin/users/:id/api-keys":       "admin.users.api_keys.read",
 	"GET /api/v1/admin/groups/:id/api-keys":      "admin.groups.api_keys.read",
 	"GET /api/v1/admin/backups/s3-config":        "admin.backups.s3_config.read",
+	"GET /api/v1/user/api-keys/:id/secret-seal":  service.AuditActionAPIKeySecretFetch,
 }
 
 // auditActionOverrides 变更类请求的动作名精确映射（未命中时自动推导）。
@@ -143,6 +148,12 @@ var auditActionOverrides = map[string]string{
 	"POST /api/v1/admin/prompt-audit/events/batch-delete":     "admin.prompt_audit.events.batch_delete",
 	"POST /api/v1/admin/prompt-audit/events/delete-preview":   "admin.prompt_audit.events.delete_preview",
 	"POST /api/v1/admin/prompt-audit/events/delete-by-filter": "admin.prompt_audit.events.filter_delete",
+	"PUT /api/v1/user/api-keys/:id/secret-seal":               service.AuditActionAPIKeySecretSeal,
+	"DELETE /api/v1/user/api-keys/:id/secret-seal":            service.AuditActionAPIKeySecretDelete,
+	"POST /api/v1/user/security/passkey/verify/begin":         service.AuditActionAPIKeyPasskeyVerify,
+	"POST /api/v1/user/security/passkey/verify/finish":        service.AuditActionAPIKeyPasskeyVerify,
+	"POST /api/v1/user/api-keys/:id/reveal-authorize":         service.AuditActionAPIKeyRevealAuthorize,
+	"PUT /api/v1/user/security/api-key-create-verification":   service.AuditActionAPIKeyCreateVerificationSet,
 }
 
 // auditBodyOmittedRoutes 请求体几乎整体由凭证构成的路由（如整块粘贴 auth JSON 的导入接口）。
@@ -159,6 +170,10 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 	"POST /api/v1/admin/prompt-audit/events/delete-preview":     {},
 	"POST /api/v1/admin/prompt-audit/events/delete-by-filter":   {},
 	"POST /api/v1/workbenches/helios/token":                     {},
+	"PUT /api/v1/user/api-keys/:id/secret-seal":                 {},
+	"POST /api/v1/user/api-keys/:id/reveal-authorize":           {},
+	"POST /api/v1/user/security/passkey/verify/finish":          {},
+	"PUT /api/v1/user/security/api-key-create-verification":     {},
 }
 
 // NewAuditLogMiddleware 创建审计中间件。

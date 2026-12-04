@@ -483,7 +483,11 @@ func (r *usageLogRepository) loadAccounts(ctx context.Context, ids []int64) (map
 		return nil, err
 	}
 	for _, m := range models {
-		out[m.ID] = accountEntityToService(m)
+		acc, convErr := accountEntityToService(m)
+		if convErr != nil {
+			return nil, convErr
+		}
+		out[m.ID] = acc
 	}
 	return out, nil
 }

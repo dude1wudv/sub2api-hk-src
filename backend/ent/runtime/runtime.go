@@ -88,23 +88,17 @@ func init() {
 	// apikeyDescKey is the schema descriptor for key field.
 	apikeyDescKey := apikeyFields[2].Descriptor()
 	// apikey.KeyValidator is a validator for the "key" field. It is called by the builders before save.
-	apikey.KeyValidator = func() func(string) error {
-		validators := apikeyDescKey.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-		}
-		return func(key string) error {
-			for _, fn := range fns {
-				if err := fn(key); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
+	apikey.KeyValidator = apikeyDescKey.Validators[0].(func(string) error)
+	// apikeyDescKeyHash is the schema descriptor for key_hash field.
+	apikeyDescKeyHash := apikeyFields[3].Descriptor()
+	// apikey.KeyHashValidator is a validator for the "key_hash" field. It is called by the builders before save.
+	apikey.KeyHashValidator = apikeyDescKeyHash.Validators[0].(func(string) error)
+	// apikeyDescKeyPrefix is the schema descriptor for key_prefix field.
+	apikeyDescKeyPrefix := apikeyFields[4].Descriptor()
+	// apikey.KeyPrefixValidator is a validator for the "key_prefix" field. It is called by the builders before save.
+	apikey.KeyPrefixValidator = apikeyDescKeyPrefix.Validators[0].(func(string) error)
 	// apikeyDescName is the schema descriptor for name field.
-	apikeyDescName := apikeyFields[3].Descriptor()
+	apikeyDescName := apikeyFields[6].Descriptor()
 	// apikey.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	apikey.NameValidator = func() func(string) error {
 		validators := apikeyDescName.Validators
@@ -122,87 +116,87 @@ func init() {
 		}
 	}()
 	// apikeyDescAnthropicCacheTTLMode is the schema descriptor for anthropic_cache_ttl_mode field.
-	apikeyDescAnthropicCacheTTLMode := apikeyFields[6].Descriptor()
+	apikeyDescAnthropicCacheTTLMode := apikeyFields[9].Descriptor()
 	// apikey.DefaultAnthropicCacheTTLMode holds the default value on creation for the anthropic_cache_ttl_mode field.
 	apikey.DefaultAnthropicCacheTTLMode = apikeyDescAnthropicCacheTTLMode.Default.(string)
 	// apikey.AnthropicCacheTTLModeValidator is a validator for the "anthropic_cache_ttl_mode" field. It is called by the builders before save.
 	apikey.AnthropicCacheTTLModeValidator = apikeyDescAnthropicCacheTTLMode.Validators[0].(func(string) error)
 	// apikeyDescConcurrencyLimit is the schema descriptor for concurrency_limit field.
-	apikeyDescConcurrencyLimit := apikeyFields[7].Descriptor()
+	apikeyDescConcurrencyLimit := apikeyFields[10].Descriptor()
 	// apikey.DefaultConcurrencyLimit holds the default value on creation for the concurrency_limit field.
 	apikey.DefaultConcurrencyLimit = apikeyDescConcurrencyLimit.Default.(int)
 	// apikey.ConcurrencyLimitValidator is a validator for the "concurrency_limit" field. It is called by the builders before save.
 	apikey.ConcurrencyLimitValidator = apikeyDescConcurrencyLimit.Validators[0].(func(int) error)
 	// apikeyDescStatus is the schema descriptor for status field.
-	apikeyDescStatus := apikeyFields[8].Descriptor()
+	apikeyDescStatus := apikeyFields[11].Descriptor()
 	// apikey.DefaultStatus holds the default value on creation for the status field.
 	apikey.DefaultStatus = apikeyDescStatus.Default.(string)
 	// apikey.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	apikey.StatusValidator = apikeyDescStatus.Validators[0].(func(string) error)
 	// apikeyDescQuota is the schema descriptor for quota field.
-	apikeyDescQuota := apikeyFields[12].Descriptor()
+	apikeyDescQuota := apikeyFields[15].Descriptor()
 	// apikey.DefaultQuota holds the default value on creation for the quota field.
 	apikey.DefaultQuota = apikeyDescQuota.Default.(float64)
 	// apikeyDescQuotaUsed is the schema descriptor for quota_used field.
-	apikeyDescQuotaUsed := apikeyFields[13].Descriptor()
+	apikeyDescQuotaUsed := apikeyFields[16].Descriptor()
 	// apikey.DefaultQuotaUsed holds the default value on creation for the quota_used field.
 	apikey.DefaultQuotaUsed = apikeyDescQuotaUsed.Default.(float64)
 	// apikeyDescRateLimit5h is the schema descriptor for rate_limit_5h field.
-	apikeyDescRateLimit5h := apikeyFields[15].Descriptor()
+	apikeyDescRateLimit5h := apikeyFields[18].Descriptor()
 	// apikey.DefaultRateLimit5h holds the default value on creation for the rate_limit_5h field.
 	apikey.DefaultRateLimit5h = apikeyDescRateLimit5h.Default.(float64)
 	// apikeyDescRateLimit1d is the schema descriptor for rate_limit_1d field.
-	apikeyDescRateLimit1d := apikeyFields[16].Descriptor()
+	apikeyDescRateLimit1d := apikeyFields[19].Descriptor()
 	// apikey.DefaultRateLimit1d holds the default value on creation for the rate_limit_1d field.
 	apikey.DefaultRateLimit1d = apikeyDescRateLimit1d.Default.(float64)
 	// apikeyDescRateLimit7d is the schema descriptor for rate_limit_7d field.
-	apikeyDescRateLimit7d := apikeyFields[17].Descriptor()
+	apikeyDescRateLimit7d := apikeyFields[20].Descriptor()
 	// apikey.DefaultRateLimit7d holds the default value on creation for the rate_limit_7d field.
 	apikey.DefaultRateLimit7d = apikeyDescRateLimit7d.Default.(float64)
 	// apikeyDescUsage5h is the schema descriptor for usage_5h field.
-	apikeyDescUsage5h := apikeyFields[18].Descriptor()
+	apikeyDescUsage5h := apikeyFields[21].Descriptor()
 	// apikey.DefaultUsage5h holds the default value on creation for the usage_5h field.
 	apikey.DefaultUsage5h = apikeyDescUsage5h.Default.(float64)
 	// apikeyDescUsage1d is the schema descriptor for usage_1d field.
-	apikeyDescUsage1d := apikeyFields[19].Descriptor()
+	apikeyDescUsage1d := apikeyFields[22].Descriptor()
 	// apikey.DefaultUsage1d holds the default value on creation for the usage_1d field.
 	apikey.DefaultUsage1d = apikeyDescUsage1d.Default.(float64)
 	// apikeyDescUsage7d is the schema descriptor for usage_7d field.
-	apikeyDescUsage7d := apikeyFields[20].Descriptor()
+	apikeyDescUsage7d := apikeyFields[23].Descriptor()
 	// apikey.DefaultUsage7d holds the default value on creation for the usage_7d field.
 	apikey.DefaultUsage7d = apikeyDescUsage7d.Default.(float64)
 	// apikeyDescDownstreamEnabled is the schema descriptor for downstream_enabled field.
-	apikeyDescDownstreamEnabled := apikeyFields[24].Descriptor()
+	apikeyDescDownstreamEnabled := apikeyFields[27].Descriptor()
 	// apikey.DefaultDownstreamEnabled holds the default value on creation for the downstream_enabled field.
 	apikey.DefaultDownstreamEnabled = apikeyDescDownstreamEnabled.Default.(bool)
 	// apikeyDescDownstreamSlug is the schema descriptor for downstream_slug field.
-	apikeyDescDownstreamSlug := apikeyFields[25].Descriptor()
+	apikeyDescDownstreamSlug := apikeyFields[28].Descriptor()
 	// apikey.DownstreamSlugValidator is a validator for the "downstream_slug" field. It is called by the builders before save.
 	apikey.DownstreamSlugValidator = apikeyDescDownstreamSlug.Validators[0].(func(string) error)
 	// apikeyDescDownstreamTitle is the schema descriptor for downstream_title field.
-	apikeyDescDownstreamTitle := apikeyFields[26].Descriptor()
+	apikeyDescDownstreamTitle := apikeyFields[29].Descriptor()
 	// apikey.DefaultDownstreamTitle holds the default value on creation for the downstream_title field.
 	apikey.DefaultDownstreamTitle = apikeyDescDownstreamTitle.Default.(string)
 	// apikey.DownstreamTitleValidator is a validator for the "downstream_title" field. It is called by the builders before save.
 	apikey.DownstreamTitleValidator = apikeyDescDownstreamTitle.Validators[0].(func(string) error)
 	// apikeyDescDownstreamUsername is the schema descriptor for downstream_username field.
-	apikeyDescDownstreamUsername := apikeyFields[27].Descriptor()
+	apikeyDescDownstreamUsername := apikeyFields[30].Descriptor()
 	// apikey.DefaultDownstreamUsername holds the default value on creation for the downstream_username field.
 	apikey.DefaultDownstreamUsername = apikeyDescDownstreamUsername.Default.(string)
 	// apikey.DownstreamUsernameValidator is a validator for the "downstream_username" field. It is called by the builders before save.
 	apikey.DownstreamUsernameValidator = apikeyDescDownstreamUsername.Validators[0].(func(string) error)
 	// apikeyDescDownstreamPasswordHash is the schema descriptor for downstream_password_hash field.
-	apikeyDescDownstreamPasswordHash := apikeyFields[28].Descriptor()
+	apikeyDescDownstreamPasswordHash := apikeyFields[31].Descriptor()
 	// apikey.DefaultDownstreamPasswordHash holds the default value on creation for the downstream_password_hash field.
 	apikey.DefaultDownstreamPasswordHash = apikeyDescDownstreamPasswordHash.Default.(string)
 	// apikey.DownstreamPasswordHashValidator is a validator for the "downstream_password_hash" field. It is called by the builders before save.
 	apikey.DownstreamPasswordHashValidator = apikeyDescDownstreamPasswordHash.Validators[0].(func(string) error)
 	// apikeyDescDownstreamCredentialVersion is the schema descriptor for downstream_credential_version field.
-	apikeyDescDownstreamCredentialVersion := apikeyFields[29].Descriptor()
+	apikeyDescDownstreamCredentialVersion := apikeyFields[32].Descriptor()
 	// apikey.DefaultDownstreamCredentialVersion holds the default value on creation for the downstream_credential_version field.
 	apikey.DefaultDownstreamCredentialVersion = apikeyDescDownstreamCredentialVersion.Default.(int)
 	// apikeyDescDownstreamRateMultiplier is the schema descriptor for downstream_rate_multiplier field.
-	apikeyDescDownstreamRateMultiplier := apikeyFields[30].Descriptor()
+	apikeyDescDownstreamRateMultiplier := apikeyFields[33].Descriptor()
 	// apikey.DefaultDownstreamRateMultiplier holds the default value on creation for the downstream_rate_multiplier field.
 	apikey.DefaultDownstreamRateMultiplier = apikeyDescDownstreamRateMultiplier.Default.(float64)
 	accountMixin := schema.Account{}.Mixin()
@@ -283,41 +277,41 @@ func init() {
 	// account.DefaultCredentials holds the default value on creation for the credentials field.
 	account.DefaultCredentials = accountDescCredentials.Default.(func() map[string]interface{})
 	// accountDescExtra is the schema descriptor for extra field.
-	accountDescExtra := accountFields[5].Descriptor()
+	accountDescExtra := accountFields[6].Descriptor()
 	// account.DefaultExtra holds the default value on creation for the extra field.
 	account.DefaultExtra = accountDescExtra.Default.(func() map[string]interface{})
 	// accountDescConcurrency is the schema descriptor for concurrency field.
-	accountDescConcurrency := accountFields[8].Descriptor()
+	accountDescConcurrency := accountFields[9].Descriptor()
 	// account.DefaultConcurrency holds the default value on creation for the concurrency field.
 	account.DefaultConcurrency = accountDescConcurrency.Default.(int)
 	// accountDescPriority is the schema descriptor for priority field.
-	accountDescPriority := accountFields[10].Descriptor()
+	accountDescPriority := accountFields[11].Descriptor()
 	// account.DefaultPriority holds the default value on creation for the priority field.
 	account.DefaultPriority = accountDescPriority.Default.(int)
 	// accountDescRateMultiplier is the schema descriptor for rate_multiplier field.
-	accountDescRateMultiplier := accountFields[11].Descriptor()
+	accountDescRateMultiplier := accountFields[12].Descriptor()
 	// account.DefaultRateMultiplier holds the default value on creation for the rate_multiplier field.
 	account.DefaultRateMultiplier = accountDescRateMultiplier.Default.(float64)
 	// accountDescStatus is the schema descriptor for status field.
-	accountDescStatus := accountFields[12].Descriptor()
+	accountDescStatus := accountFields[13].Descriptor()
 	// account.DefaultStatus holds the default value on creation for the status field.
 	account.DefaultStatus = accountDescStatus.Default.(string)
 	// account.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	account.StatusValidator = accountDescStatus.Validators[0].(func(string) error)
 	// accountDescAutoPauseOnExpired is the schema descriptor for auto_pause_on_expired field.
-	accountDescAutoPauseOnExpired := accountFields[16].Descriptor()
+	accountDescAutoPauseOnExpired := accountFields[17].Descriptor()
 	// account.DefaultAutoPauseOnExpired holds the default value on creation for the auto_pause_on_expired field.
 	account.DefaultAutoPauseOnExpired = accountDescAutoPauseOnExpired.Default.(bool)
 	// accountDescSchedulable is the schema descriptor for schedulable field.
-	accountDescSchedulable := accountFields[17].Descriptor()
+	accountDescSchedulable := accountFields[18].Descriptor()
 	// account.DefaultSchedulable holds the default value on creation for the schedulable field.
 	account.DefaultSchedulable = accountDescSchedulable.Default.(bool)
 	// accountDescSlowTtftReason is the schema descriptor for slow_ttft_reason field.
-	accountDescSlowTtftReason := accountFields[22].Descriptor()
+	accountDescSlowTtftReason := accountFields[23].Descriptor()
 	// account.DefaultSlowTtftReason holds the default value on creation for the slow_ttft_reason field.
 	account.DefaultSlowTtftReason = accountDescSlowTtftReason.Default.(string)
 	// accountDescSessionWindowStatus is the schema descriptor for session_window_status field.
-	accountDescSessionWindowStatus := accountFields[27].Descriptor()
+	accountDescSessionWindowStatus := accountFields[28].Descriptor()
 	// account.SessionWindowStatusValidator is a validator for the "session_window_status" field. It is called by the builders before save.
 	account.SessionWindowStatusValidator = accountDescSessionWindowStatus.Validators[0].(func(string) error)
 	accountgroupFields := schema.AccountGroup{}.Fields()
@@ -2208,19 +2202,19 @@ func init() {
 	// proxy.PasswordValidator is a validator for the "password" field. It is called by the builders before save.
 	proxy.PasswordValidator = proxyDescPassword.Validators[0].(func(string) error)
 	// proxyDescStatus is the schema descriptor for status field.
-	proxyDescStatus := proxyFields[6].Descriptor()
+	proxyDescStatus := proxyFields[7].Descriptor()
 	// proxy.DefaultStatus holds the default value on creation for the status field.
 	proxy.DefaultStatus = proxyDescStatus.Default.(string)
 	// proxy.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	proxy.StatusValidator = proxyDescStatus.Validators[0].(func(string) error)
 	// proxyDescFallbackMode is the schema descriptor for fallback_mode field.
-	proxyDescFallbackMode := proxyFields[8].Descriptor()
+	proxyDescFallbackMode := proxyFields[9].Descriptor()
 	// proxy.DefaultFallbackMode holds the default value on creation for the fallback_mode field.
 	proxy.DefaultFallbackMode = proxyDescFallbackMode.Default.(string)
 	// proxy.FallbackModeValidator is a validator for the "fallback_mode" field. It is called by the builders before save.
 	proxy.FallbackModeValidator = proxyDescFallbackMode.Validators[0].(func(string) error)
 	// proxyDescExpiryWarnDays is the schema descriptor for expiry_warn_days field.
-	proxyDescExpiryWarnDays := proxyFields[10].Descriptor()
+	proxyDescExpiryWarnDays := proxyFields[11].Descriptor()
 	// proxy.DefaultExpiryWarnDays holds the default value on creation for the expiry_warn_days field.
 	proxy.DefaultExpiryWarnDays = proxyDescExpiryWarnDays.Default.(int)
 	redeemcodeFields := schema.RedeemCode{}.Fields()
@@ -2228,43 +2222,37 @@ func init() {
 	// redeemcodeDescCode is the schema descriptor for code field.
 	redeemcodeDescCode := redeemcodeFields[0].Descriptor()
 	// redeemcode.CodeValidator is a validator for the "code" field. It is called by the builders before save.
-	redeemcode.CodeValidator = func() func(string) error {
-		validators := redeemcodeDescCode.Validators
-		fns := [...]func(string) error{
-			validators[0].(func(string) error),
-			validators[1].(func(string) error),
-		}
-		return func(code string) error {
-			for _, fn := range fns {
-				if err := fn(code); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}()
+	redeemcode.CodeValidator = redeemcodeDescCode.Validators[0].(func(string) error)
+	// redeemcodeDescCodeHash is the schema descriptor for code_hash field.
+	redeemcodeDescCodeHash := redeemcodeFields[1].Descriptor()
+	// redeemcode.CodeHashValidator is a validator for the "code_hash" field. It is called by the builders before save.
+	redeemcode.CodeHashValidator = redeemcodeDescCodeHash.Validators[0].(func(string) error)
+	// redeemcodeDescCodePrefix is the schema descriptor for code_prefix field.
+	redeemcodeDescCodePrefix := redeemcodeFields[2].Descriptor()
+	// redeemcode.CodePrefixValidator is a validator for the "code_prefix" field. It is called by the builders before save.
+	redeemcode.CodePrefixValidator = redeemcodeDescCodePrefix.Validators[0].(func(string) error)
 	// redeemcodeDescType is the schema descriptor for type field.
-	redeemcodeDescType := redeemcodeFields[1].Descriptor()
+	redeemcodeDescType := redeemcodeFields[3].Descriptor()
 	// redeemcode.DefaultType holds the default value on creation for the type field.
 	redeemcode.DefaultType = redeemcodeDescType.Default.(string)
 	// redeemcode.TypeValidator is a validator for the "type" field. It is called by the builders before save.
 	redeemcode.TypeValidator = redeemcodeDescType.Validators[0].(func(string) error)
 	// redeemcodeDescValue is the schema descriptor for value field.
-	redeemcodeDescValue := redeemcodeFields[2].Descriptor()
+	redeemcodeDescValue := redeemcodeFields[4].Descriptor()
 	// redeemcode.DefaultValue holds the default value on creation for the value field.
 	redeemcode.DefaultValue = redeemcodeDescValue.Default.(float64)
 	// redeemcodeDescStatus is the schema descriptor for status field.
-	redeemcodeDescStatus := redeemcodeFields[3].Descriptor()
+	redeemcodeDescStatus := redeemcodeFields[5].Descriptor()
 	// redeemcode.DefaultStatus holds the default value on creation for the status field.
 	redeemcode.DefaultStatus = redeemcodeDescStatus.Default.(string)
 	// redeemcode.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	redeemcode.StatusValidator = redeemcodeDescStatus.Validators[0].(func(string) error)
 	// redeemcodeDescCreatedAt is the schema descriptor for created_at field.
-	redeemcodeDescCreatedAt := redeemcodeFields[7].Descriptor()
+	redeemcodeDescCreatedAt := redeemcodeFields[9].Descriptor()
 	// redeemcode.DefaultCreatedAt holds the default value on creation for the created_at field.
 	redeemcode.DefaultCreatedAt = redeemcodeDescCreatedAt.Default.(func() time.Time)
 	// redeemcodeDescValidityDays is the schema descriptor for validity_days field.
-	redeemcodeDescValidityDays := redeemcodeFields[10].Descriptor()
+	redeemcodeDescValidityDays := redeemcodeFields[12].Descriptor()
 	// redeemcode.DefaultValidityDays holds the default value on creation for the validity_days field.
 	redeemcode.DefaultValidityDays = redeemcodeDescValidityDays.Default.(int)
 	securitysecretMixin := schema.SecuritySecret{}.Mixin()

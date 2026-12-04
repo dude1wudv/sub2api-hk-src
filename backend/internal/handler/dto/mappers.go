@@ -81,13 +81,16 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 	if k == nil {
 		return nil
 	}
+	displayKey := k.MaskedKey()
 	out := &APIKey{
 		RoutingGroupIDs:             append([]int64{}, k.RoutingGroupIDs...),
 		AnthropicCacheTTLMode:       service.NormalizeAnthropicCacheTTLMode(k.AnthropicCacheTTLMode),
 		ConcurrencyLimit:            k.ConcurrencyLimit,
 		ID:                          k.ID,
 		UserID:                      k.UserID,
-		Key:                         k.Key,
+		Key:                         displayKey,
+		KeyPrefix:                   k.DisplayPrefix(),
+		HasSealedSecret:             k.HasSealedSecret,
 		Name:                        k.Name,
 		GroupID:                     k.GroupID,
 		Status:                      k.Status,
@@ -133,6 +136,18 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 	if k.Window7dStart != nil && !service.IsWindowExpired(k.Window7dStart, service.RateLimitWindow7d) {
 		t := k.Window7dStart.Add(service.RateLimitWindow7d)
 		out.Reset7dAt = &t
+	}
+	return out
+}
+
+// APIKeyFromServiceCreated returns the once-only plaintext key DTO on creation or key rotation.
+func APIKeyFromServiceCreated(k *service.APIKey) *APIKey {
+	out := APIKeyFromService(k)
+	if out == nil || k == nil {
+		return out
+	}
+	if k.Key != "" {
+		out.Key = k.Key
 	}
 	return out
 }
@@ -673,10 +688,29 @@ func RedeemCodeFromServiceAdmin(rc *service.RedeemCode) *AdminRedeemCode {
 	}
 }
 
+// SanitizeAdminRedeemCodes re-masks any historical plaintext code stored in idempotency replay journals.
+func SanitizeAdminRedeemCodes(codes []AdminRedeemCode) []AdminRedeemCode {
+	if len(codes) == 0 {
+		return codes
+	}
+	out := make([]AdminRedeemCode, 0, len(codes))
+	for i := range codes {
+		row := codes[i]
+		maskSource := row.CodePrefix
+		if maskSource == "" {
+			maskSource = row.Code
+		}
+		row.Code = service.MaskRedeemCodePrefix(maskSource)
+		out = append(out, row)
+	}
+	return out
+}
+
 func redeemCodeFromServiceBase(rc *service.RedeemCode) RedeemCode {
 	out := RedeemCode{
 		ID:           rc.ID,
-		Code:         rc.Code,
+		Code:         rc.DisplayCode(),
+		CodePrefix:   displayPrefixForDTO(rc),
 		Type:         rc.Type,
 		Value:        rc.Value,
 		Status:       rc.Status,
@@ -700,6 +734,32 @@ func redeemCodeFromServiceBase(rc *service.RedeemCode) RedeemCode {
 	}
 
 	return out
+}
+
+func displayPrefixForDTO(rc *service.RedeemCode) string {
+	if rc == nil || rc.SyntheticCode {
+		return ""
+	}
+	return rc.DisplayPrefix()
+}
+
+// GeneratedRedeemCodeFromService converts newly generated redeem codes to a once-only plaintext DTO.
+func GeneratedRedeemCodeFromService(rc *service.RedeemCode) *GeneratedRedeemCode {
+	if rc == nil {
+		return nil
+	}
+	return &GeneratedRedeemCode{
+		ID:           rc.ID,
+		Code:         rc.Code,
+		CodePrefix:   rc.DisplayPrefix(),
+		Type:         rc.Type,
+		Value:        rc.Value,
+		Status:       rc.Status,
+		CreatedAt:    rc.CreatedAt,
+		ExpiresAt:    rc.ExpiresAt,
+		GroupID:      rc.GroupID,
+		ValidityDays: rc.ValidityDays,
+	}
 }
 
 // AccountSummaryFromService returns a minimal AccountSummary for usage log display.

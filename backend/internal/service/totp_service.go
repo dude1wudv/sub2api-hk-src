@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
+	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -397,6 +400,101 @@ func (s *TotpService) VerifyCode(ctx context.Context, userID int64, code string)
 	// Clear attempt counter on success
 	_ = s.cache.ClearVerifyAttempts(ctx, userID)
 
+	return nil
+}
+
+const totpLoginReplayTTL = 5 * time.Minute
+
+type totpLoginReplayCache interface {
+	MarkLoginCodeUsed(ctx context.Context, userID int64, codeDigest string, ttl time.Duration) (bool, error)
+}
+
+func loginCodeReplayDigest(userID, counter int64, code string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%d:%d:%s", userID, counter, strings.TrimSpace(code))))
+	return hex.EncodeToString(sum[:])
+}
+
+func isSixDigitTotp(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for i := range code {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func validateTotpCodeWithCounter(code, secret string, now time.Time) (int64, bool) {
+	if !isSixDigitTotp(code) {
+		return 0, false
+	}
+	counter := now.Unix() / 30
+	for _, offset := range []int64{0, -1, 1} {
+		candidate := counter + offset
+		valid, err := totp.ValidateCustom(code, secret, time.Unix(candidate*30, 0), totp.ValidateOpts{
+			Period:    30,
+			Skew:      0,
+			Digits:    otp.DigitsSix,
+			Algorithm: otp.AlgorithmSHA1,
+		})
+		if err == nil && valid {
+			return candidate, true
+		}
+	}
+	return 0, false
+}
+
+// ConsumeLoginCode records a used TOTP code so it cannot be replayed within the TOTP window.
+func (s *TotpService) ConsumeLoginCode(ctx context.Context, userID, counter int64, code string) error {
+	if s == nil || s.cache == nil || userID <= 0 {
+		return infraerrors.ServiceUnavailable("TOTP_UNAVAILABLE", "totp verification unavailable")
+	}
+	replayCache, ok := s.cache.(totpLoginReplayCache)
+	if !ok {
+		return nil
+	}
+	digest := loginCodeReplayDigest(userID, counter, code)
+	marked, err := replayCache.MarkLoginCodeUsed(ctx, userID, digest, totpLoginReplayTTL)
+	if err != nil {
+		return infraerrors.ServiceUnavailable("TOTP_UNAVAILABLE", "totp verification unavailable")
+	}
+	if !marked {
+		return ErrTotpInvalidCode
+	}
+	return nil
+}
+
+// VerifyCodeOnce validates a TOTP code and invokes consume(matchedCounter) atomically before succeeding.
+func (s *TotpService) VerifyCodeOnce(ctx context.Context, userID int64, code string, consume func(int64) error) error {
+	if consume == nil {
+		return infraerrors.ServiceUnavailable("TOTP_UNAVAILABLE", "totp verification unavailable")
+	}
+	attempts, err := s.cache.GetVerifyAttempts(ctx, userID)
+	if err == nil && attempts >= maxTotpAttempts {
+		return ErrTotpTooManyAttempts
+	}
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return infraerrors.InternalServer("TOTP_VERIFY_ERROR", "failed to verify totp code")
+	}
+	if !user.TotpEnabled || user.TotpSecretEncrypted == nil {
+		return ErrTotpNotSetup
+	}
+	secret, err := s.encryptor.Decrypt(*user.TotpSecretEncrypted)
+	if err != nil {
+		return infraerrors.InternalServer("TOTP_VERIFY_ERROR", "failed to verify totp code")
+	}
+	counter, valid := validateTotpCodeWithCounter(code, secret, time.Now())
+	if !valid {
+		_, _ = s.cache.IncrementVerifyAttempts(ctx, userID)
+		return ErrTotpInvalidCode
+	}
+	if err := consume(counter); err != nil {
+		return err
+	}
+	_ = s.cache.ClearVerifyAttempts(ctx, userID)
 	return nil
 }
 

@@ -37,6 +37,48 @@
         </div>
       </div>
 
+      <!-- Optional Browser-Side Seal for Later Reveal -->
+      <div
+        v-if="canSealCreatedKey"
+        class="space-y-2.5 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-3.5"
+        data-test="key-seal-box"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[var(--atelier-ink)]">
+            {{ text('浏览器加密封存（可选，方便日后查看）', 'Encrypt in browser for later reveal (optional)') }}
+          </span>
+          <span v-if="sealSaved" class="rounded-full bg-[var(--atelier-ok-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--atelier-ok)]">
+            {{ text('已封存', 'Sealed') }}
+          </span>
+        </div>
+        <p class="text-[11.5px] leading-relaxed text-[var(--atelier-ink-secondary)]">
+          {{ text('在本地浏览器使用登录密码加密保存密文，服务器无法看到密钥明文。日后可通过身份验证再次解密查看。', 'Encrypts the key locally in your browser using your login password so the server never stores plaintext.') }}
+        </p>
+        <div v-if="!sealSaved" class="flex flex-wrap items-center gap-2">
+          <input
+            v-model="sealPassword"
+            type="password"
+            autocomplete="current-password"
+            class="atelier-input !min-h-[34px] flex-1 bg-[var(--atelier-surface)] text-xs"
+            :placeholder="text('输入登录密码用于本地加密', 'Enter login password to seal locally')"
+            :disabled="sealSaving"
+            data-test="seal-password-input"
+            @keyup.enter="saveSeal"
+          />
+          <UiButton
+            variant="secondary"
+            size="sm"
+            :loading="sealSaving"
+            :disabled="sealSaving || !sealPassword"
+            data-test="seal-save-btn"
+            @click="saveSeal"
+          >
+            {{ sealSaving ? text('封存中…', 'Sealing…') : text('加密封存', 'Seal key') }}
+          </UiButton>
+        </div>
+        <p v-if="sealError" role="alert" class="text-xs text-[var(--atelier-err)]">{{ sealError }}</p>
+      </div>
+
       <!-- Tabbed Quick-Start Snippets -->
       <div class="space-y-3 border-t border-[var(--atelier-border)] pt-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -498,6 +540,17 @@
           </label>
         </div>
       </details>
+
+      <!-- Step 5: Identity Verification (when required on create) -->
+      <KeyFactorVerification
+        v-if="!editing && requireCreateVerification"
+        ref="verifyRef"
+        :factors="verificationFactors"
+        :disabled="saving"
+        :title="text('创建密钥前请验证身份', 'Verify your identity before creating a key')"
+        :hint="text('当前账户已启用创建密钥保护，完成验证后即可生成密钥。', 'Create-key verification is enabled for your account.')"
+        @change="verifyPayload = $event"
+      />
     </form>
 
     <!-- Drawer Footer -->
@@ -554,6 +607,7 @@ import {
 import Icon from '@/components/icons/Icon.vue'
 import GroupChangeIndicator from '@/components/common/GroupChangeIndicator.vue'
 import IpWhitelistAssist from '@/components/keys/IpWhitelistAssist.vue'
+import KeyFactorVerification from '@/components/keys/KeyFactorVerification.vue'
 import { useGroupHealth } from '@/composables/useGroupHealth'
 import { useClipboard } from '@/composables/useClipboard'
 import { userFacingError } from '@/utils/userFacingError'
@@ -561,7 +615,14 @@ import { keysAPI } from '@/api/keys'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { isSmartRoutingGroup } from '@/utils/smartRouting'
 import { getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
-import type { ApiKey, Group } from '@/types'
+import { needsKeyVerification } from '@/utils/apiKeyVerification'
+import { isApiKeySealSupported, sealApiKey } from '@/utils/apikeySeal'
+import type {
+  ApiKey,
+  ApiKeyVerificationFactors,
+  ApiKeyVerificationPayload,
+  Group
+} from '@/types'
 
 const props = withDefaults(
   defineProps<{
@@ -578,7 +639,7 @@ const props = withDefaults(
   }
 )
 
-const emit = defineEmits<{ close: []; saved: [key: ApiKey] }>()
+const emit = defineEmits<{ close: []; saved: [key: ApiKey]; sealed: [keyId: number] }>()
 
 const groupHealth = useGroupHealth(toRef(props, 'open'))
 const formId = useId()
@@ -595,6 +656,18 @@ const ipRulesEnabled = ref(false)
 const createdKey = ref<ApiKey | null>(null)
 const copiedSecret = ref(false)
 const copiedSnippet = ref(false)
+const verificationFactors = ref<ApiKeyVerificationFactors | null>(null)
+const verifyPayload = ref<ApiKeyVerificationPayload | null>(null)
+const verifyRef = ref<InstanceType<typeof KeyFactorVerification> | null>(null)
+const createdAuthFactor = ref('')
+const sealPassword = ref('')
+const sealSaving = ref(false)
+const sealSaved = ref(false)
+const sealError = ref('')
+const requireCreateVerification = computed(() => needsKeyVerification(verificationFactors.value))
+const canSealCreatedKey = computed(() =>
+  Boolean(createdKey.value?.key && verificationFactors.value?.seal_available && isApiKeySealSupported())
+)
 
 type ExpiryPreset = 'never' | '7' | '30' | '90' | 'custom'
 const expiryPreset = ref<ExpiryPreset>('never')
@@ -685,8 +758,41 @@ async function copySnippet() {
   }
 }
 
+async function loadVerificationFactors() {
+  try {
+    verificationFactors.value = await keysAPI.getVerificationFactors()
+  } catch {
+    verificationFactors.value = null
+  }
+}
+
+async function saveSeal() {
+  if (!createdKey.value?.key || !sealPassword.value || sealSaving.value) return
+  sealSaving.value = true
+  sealError.value = ''
+  try {
+    const sealed = await sealApiKey(createdKey.value.key, sealPassword.value)
+    await keysAPI.putSecretSeal(createdKey.value.id, sealed, {
+      password: sealPassword.value,
+      authFactor: createdAuthFactor.value || undefined
+    })
+    sealSaved.value = true
+    sealPassword.value = ''
+    emit('sealed', createdKey.value.id)
+  } catch (e) {
+    sealError.value = userFacingError(e, locale.value, text('封存失败，请确认登录密码正确。', 'Failed to seal key. Check your login password and retry.'))
+  } finally {
+    sealSaving.value = false
+  }
+}
+
 function handleClose() {
   createdKey.value = null
+  sealPassword.value = ''
+  sealSaved.value = false
+  sealError.value = ''
+  verifyPayload.value = null
+  createdAuthFactor.value = ''
   emit('close')
 }
 
@@ -818,12 +924,26 @@ watch(
   (open) => {
     if (!open) {
       createdKey.value = null
+      sealPassword.value = ''
+      sealSaved.value = false
+      sealError.value = ''
+      verifyPayload.value = null
+      createdAuthFactor.value = ''
       return
     }
     const key = props.editing
     createdKey.value = null
     copiedSecret.value = false
     copiedSnippet.value = false
+    sealPassword.value = ''
+    sealSaved.value = false
+    sealError.value = ''
+    verifyPayload.value = null
+    createdAuthFactor.value = ''
+    verifyRef.value?.reset()
+    if (!key) {
+      void loadVerificationFactors()
+    }
     snippetTab.value = 'curl'
     expiryPreset.value = 'never'
     Object.assign(form, {
@@ -911,6 +1031,10 @@ async function submit() {
     error.value = text('自定义密钥至少16位，仅支持字母、数字、下划线和连字符。', 'Custom keys need at least 16 letters, numbers, underscores or hyphens.')
     return
   }
+  if (!props.editing && requireCreateVerification.value && !verifyPayload.value) {
+    error.value = text('请先完成身份验证后再创建 API Key。', 'Complete identity verification before creating an API key.')
+    return
+  }
   saving.value = true
   error.value = ''
   const lines = (value: string) => value.split(/[\n,]+/).map((v) => v.trim()).filter(Boolean)
@@ -919,6 +1043,7 @@ async function submit() {
     rate_limit_1d: Number(form.limit1d),
     rate_limit_7d: Number(form.limit7d)
   }
+  const submittedVerification = !props.editing && requireCreateVerification.value ? verifyPayload.value ?? undefined : undefined
   try {
     const key = props.editing
       ? await keysAPI.update(props.editing.id, {
@@ -946,10 +1071,15 @@ async function submit() {
           limits,
           routing,
           Number(form.concurrency),
-          form.cacheTtl
+          form.cacheTtl,
+          submittedVerification
         )
     if (!props.editing && key?.key) {
       createdKey.value = key
+      createdAuthFactor.value = submittedVerification?.method || ''
+      if (submittedVerification?.method === 'password' && submittedVerification.password) {
+        sealPassword.value = submittedVerification.password
+      }
     }
     emit('saved', key)
     if (!props.editing && onboardingStore.isCurrentStep('[data-tour="key-form-submit"]')) {

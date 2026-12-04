@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -23,8 +24,17 @@ func NewRedeemCodeRepository(client *dbent.Client) service.RedeemCodeRepository 
 }
 
 func (r *redeemCodeRepository) Create(ctx context.Context, code *service.RedeemCode) error {
-	created, err := r.client.RedeemCode.Create().
-		SetCode(code.Code).
+	if code == nil {
+		return fmt.Errorf("create redeem code: nil input")
+	}
+	code.EnsureCodeHash()
+	if code.CodeHash == "" {
+		return fmt.Errorf("create redeem code: code hash is required")
+	}
+	client := clientFromContext(ctx, r.client)
+	created, err := client.RedeemCode.Create().
+		SetCodeHash(code.CodeHash).
+		SetCodePrefix(code.CodePrefix).
 		SetType(code.Type).
 		SetValue(code.Value).
 		SetStatus(code.Status).
@@ -35,11 +45,12 @@ func (r *redeemCodeRepository) Create(ctx context.Context, code *service.RedeemC
 		SetNillableUsedAt(code.UsedAt).
 		SetNillableGroupID(code.GroupID).
 		Save(ctx)
-	if err == nil {
-		code.ID = created.ID
-		code.CreatedAt = created.CreatedAt
+	if err != nil {
+		return err
 	}
-	return err
+	code.ID = created.ID
+	code.CreatedAt = created.CreatedAt
+	return r.upsertRedeemCodeHash(ctx, created.ID, code.CodeHash, code.CodePrefix)
 }
 
 func (r *redeemCodeRepository) CreateBatch(ctx context.Context, codes []service.RedeemCode) error {
@@ -47,11 +58,17 @@ func (r *redeemCodeRepository) CreateBatch(ctx context.Context, codes []service.
 		return nil
 	}
 
+	client := clientFromContext(ctx, r.client)
 	builders := make([]*dbent.RedeemCodeCreate, 0, len(codes))
 	for i := range codes {
 		c := &codes[i]
-		b := r.client.RedeemCode.Create().
-			SetCode(c.Code).
+		c.EnsureCodeHash()
+		if c.CodeHash == "" {
+			return fmt.Errorf("create redeem code batch: code hash is required at index %d", i)
+		}
+		b := client.RedeemCode.Create().
+			SetCodeHash(c.CodeHash).
+			SetCodePrefix(c.CodePrefix).
 			SetType(c.Type).
 			SetValue(c.Value).
 			SetStatus(c.Status).
@@ -64,7 +81,24 @@ func (r *redeemCodeRepository) CreateBatch(ctx context.Context, codes []service.
 		builders = append(builders, b)
 	}
 
-	return r.client.RedeemCode.CreateBulk(builders...).Exec(ctx)
+	created, err := client.RedeemCode.CreateBulk(builders...).Save(ctx)
+	if err != nil {
+		return err
+	}
+	if len(created) != len(codes) {
+		return fmt.Errorf("create redeem code batch: inserted %d of %d rows", len(created), len(codes))
+	}
+	ledger := make([]dbentRedeemCodeIdentity, 0, len(created))
+	for i := range created {
+		codes[i].ID = created[i].ID
+		codes[i].CreatedAt = created[i].CreatedAt
+		ledger = append(ledger, dbentRedeemCodeIdentity{
+			ID:     created[i].ID,
+			Hash:   codes[i].CodeHash,
+			Prefix: codes[i].CodePrefix,
+		})
+	}
+	return r.upsertRedeemCodeHashesBatch(ctx, ledger)
 }
 
 func (r *redeemCodeRepository) GetByID(ctx context.Context, id int64) (*service.RedeemCode, error) {
@@ -81,14 +115,26 @@ func (r *redeemCodeRepository) GetByID(ctx context.Context, id int64) (*service.
 }
 
 func (r *redeemCodeRepository) GetByCode(ctx context.Context, code string) (*service.RedeemCode, error) {
+	normalized := service.NormalizeRedeemCode(code)
+	if normalized == "" {
+		return nil, service.ErrRedeemCodeNotFound
+	}
 	m, err := r.client.RedeemCode.Query().
-		Where(redeemcode.CodeEQ(code)).
+		Where(redeemcode.CodeHashEQ(service.HashRedeemCode(normalized))).
 		Only(ctx)
-	if err != nil {
-		if dbent.IsNotFound(err) {
-			return nil, service.ErrRedeemCodeNotFound
-		}
+	if err != nil && !dbent.IsNotFound(err) {
 		return nil, err
+	}
+	if dbent.IsNotFound(err) {
+		m, err = r.client.RedeemCode.Query().
+			Where(redeemcode.CodeEQ(normalized)).
+			Only(ctx)
+		if err != nil {
+			if dbent.IsNotFound(err) {
+				return nil, service.ErrRedeemCodeNotFound
+			}
+			return nil, err
+		}
 	}
 	return redeemCodeEntityToService(m), nil
 }
@@ -133,12 +179,22 @@ func (r *redeemCodeRepository) ListWithFilters(ctx context.Context, params pagin
 		}
 	}
 	if search != "" {
-		q = q.Where(
-			redeemcode.Or(
-				redeemcode.CodeContainsFold(search),
-				redeemcode.HasUserWith(user.EmailContainsFold(search)),
-			),
-		)
+		normalizedSearch := service.NormalizeRedeemCode(search)
+		searchCondition := redeemcode.HasUserWith(user.EmailContainsFold(search))
+		if normalizedSearch != "" {
+			searchCondition = redeemcode.Or(
+				redeemcode.CodeHashEQ(service.HashRedeemCode(normalizedSearch)),
+				redeemcode.CodeEQ(normalizedSearch),
+				searchCondition,
+			)
+			if prefix := service.RedeemCodePrefixFromPlaintext(normalizedSearch); prefix != "" {
+				searchCondition = redeemcode.Or(
+					redeemcode.CodePrefixHasPrefix(prefix),
+					searchCondition,
+				)
+			}
+		}
+		q = q.Where(searchCondition)
 	}
 
 	total, err := q.Count(ctx)
@@ -197,7 +253,6 @@ func redeemCodeListOrder(params pagination.PaginationParams) []func(*entsql.Sele
 
 func (r *redeemCodeRepository) Update(ctx context.Context, code *service.RedeemCode) error {
 	up := r.client.RedeemCode.UpdateOneID(code.ID).
-		SetCode(code.Code).
 		SetType(code.Type).
 		SetValue(code.Value).
 		SetStatus(code.Status).
@@ -415,6 +470,8 @@ func redeemCodeEntityToService(m *dbent.RedeemCode) *service.RedeemCode {
 	out := &service.RedeemCode{
 		ID:           m.ID,
 		Code:         m.Code,
+		CodeHash:     m.CodeHash,
+		CodePrefix:   m.CodePrefix,
 		Type:         m.Type,
 		Value:        m.Value,
 		Status:       m.Status,

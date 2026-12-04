@@ -239,7 +239,7 @@ export async function listTeamAPIKeys(
 
 export async function createTeamAPIKey(
   teamId: number,
-  payload: CreateApiKeyRequest & { verification?: TeamVerification },
+  payload: Omit<CreateApiKeyRequest, 'verification'> & { verification?: TeamVerification },
 ): Promise<TeamAPIKeySecret> {
   const { data } = await apiClient.post<TeamAPIKeySecret>(`/teams/${teamId}/api-keys`, payload)
   return data

@@ -245,6 +245,19 @@ func maskAPIKeyHint(rawKey string) string {
 	return "sk-••••" + trimmed[len(trimmed)-4:]
 }
 
+func maskAPIKeyHintForKey(key *APIKey) string {
+	if key == nil {
+		return "sk-••••"
+	}
+	if strings.TrimSpace(key.Key) != "" {
+		return maskAPIKeyHint(key.Key)
+	}
+	if prefix := strings.TrimSpace(key.DisplayPrefix()); prefix != "" {
+		return prefix + "••••"
+	}
+	return "sk-••••"
+}
+
 func effectiveDownstreamTitle(key *APIKey) string {
 	if key != nil && strings.TrimSpace(key.DownstreamTitle) != "" {
 		return strings.TrimSpace(key.DownstreamTitle)
@@ -317,7 +330,7 @@ func (s *DownstreamPortalService) UpdateDownstreamConfig(ctx context.Context, us
 	if s.apiKeyService != nil {
 		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
-		s.apiKeyService.InvalidateAuthCacheByKey(cacheCtx, key.Key)
+		s.apiKeyService.InvalidateAuthCacheForAPIKey(cacheCtx, key)
 		if req.ResetQuotaAndWindows && s.apiKeyService.rateLimitCacheInvalid != nil {
 			_ = s.apiKeyService.rateLimitCacheInvalid.InvalidateAPIKeyRateLimit(cacheCtx, key.ID)
 		}
@@ -666,7 +679,7 @@ func (s *DownstreamPortalService) GetSummary(ctx context.Context, key *APIKey) (
 
 	return &DownstreamSummaryResponse{
 		Title:              effectiveDownstreamTitle(key),
-		KeyHint:            maskAPIKeyHint(key.Key),
+		KeyHint:            maskAPIKeyHintForKey(key),
 		Status:             status,
 		ExpiresAt:          key.ExpiresAt,
 		DownstreamSince:    key.DownstreamSince,
