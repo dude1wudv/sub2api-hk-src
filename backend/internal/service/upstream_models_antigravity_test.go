@@ -30,6 +30,7 @@ func antigravityModelSyncAccount(plan string) *Account {
 func antigravityModelSyncService() *AccountTestService {
 	return &AccountTestService{
 		antigravityGatewayService: &AntigravityGatewayService{tokenProvider: &AntigravityTokenProvider{}},
+		antigravityModelClient:    &http.Client{Transport: &http.Transport{}, Timeout: time.Second},
 		cfg:                       upstreamModelSyncTestConfig(),
 	}
 }

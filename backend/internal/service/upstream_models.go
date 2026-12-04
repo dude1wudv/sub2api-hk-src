@@ -1422,7 +1422,12 @@ func (s *AccountTestService) fetchAntigravityOAuthUpstreamModels(ctx context.Con
 		return nil, nil, newUpstreamModelSyncConfigError("No Antigravity access token is available", nil)
 	}
 
-	client, err := antigravity.NewClient(upstreamModelsProxyURL(account))
+	var client *antigravity.Client
+	if s.antigravityModelClient != nil {
+		client, err = antigravity.NewClientWithHTTPClient(s.antigravityModelClient)
+	} else {
+		client, err = antigravity.NewClient(upstreamModelsProxyURL(account))
+	}
 	if err != nil {
 		return nil, nil, newUpstreamModelSyncConfigError("Failed to configure Antigravity client", err)
 	}

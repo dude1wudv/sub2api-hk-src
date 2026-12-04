@@ -169,6 +169,7 @@ type AccountTestService struct {
 	claudeTokenProvider       *ClaudeTokenProvider
 	grokTokenProvider         *GrokTokenProvider
 	antigravityGatewayService *AntigravityGatewayService
+	antigravityModelClient    *http.Client
 	httpUpstream              HTTPUpstream
 	cfg                       *config.Config
 	settingService            *SettingService
