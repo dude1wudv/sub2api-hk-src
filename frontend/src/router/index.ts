@@ -554,6 +554,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/model-comparison',
+    name: 'AdminModelComparison',
+    component: () => import('@/views/admin/ModelComparisonView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Model Comparison',
+      titleKey: 'nav.modelComparison'
+    }
+  },
+  {
     path: '/admin/channels/monitor',
     name: 'AdminChannelMonitor',
     component: () => import('@/views/admin/ChannelMonitorView.vue'),

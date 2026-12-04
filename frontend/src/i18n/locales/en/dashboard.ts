@@ -440,6 +440,7 @@ export default {
     allCompactionTypes: 'All Requests',
     compactionOnly: 'Compaction Only',
     cyber: 'Cyber',
+    claudeRefusal: 'Claude Refusal',
     live: 'Live',
     unknown: 'Unknown',
     in: 'In',
@@ -533,10 +534,13 @@ export default {
       keyName: 'Key Name', keyDeleted: 'Deleted', allKeys: 'All keys',
       modelPlaceholder: 'Search model', allCategories: 'All categories', allStatuses: 'All status codes',
       empty: 'No error requests', failedToLoad: 'Failed to load error requests',
+      status499Badge: '499 · Client closed',
+      status499Label: 'Client disconnected or user network interrupted (not a platform outage)',
       categories: {
         auth: 'Auth failed', rate_limit: 'Rate limited', quota: 'Balance/Subscription',
         invalid_request: 'Invalid request', service_unavailable: 'Service unavailable',
         upstream: 'Upstream error', internal: 'Platform error', other: 'Other', cyber: 'Cyber policy',
+        client_disconnected: 'Client disconnected',
       },
       detail: {
         title: 'Error Request Detail',

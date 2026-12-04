@@ -123,3 +123,32 @@ func setGatewayRetryAfter(c *gin.Context, status int, errType, code, message str
 		c.Header("Retry-After", strconv.Itoa(secs))
 	}
 }
+
+// setRetryAfterOnBudgetExhausted5xx sets a 5-10s Retry-After header when a
+// request's retry budget is exhausted on a 5xx upstream error and the upstream
+// did not supply its own Retry-After header.
+func setRetryAfterOnBudgetExhausted5xx(c *gin.Context, status int, budgetExhausted bool) {
+	if c == nil || !budgetExhausted || status < http.StatusInternalServerError {
+		return
+	}
+	s := currentRetryGuard()
+	if !gatewayRetryAfterEnabled.Load() || !s.retryAfterEnabled {
+		return
+	}
+	if c.Writer.Written() || c.Writer.Header().Get("Retry-After") != "" {
+		return
+	}
+	lo, hi := s.retryAfterMinSeconds, s.retryAfterMaxSeconds
+	if lo <= 0 || hi <= 0 {
+		lo, hi = 5, 10
+	}
+	if hi > 10 {
+		hi = 10
+	}
+	if lo > hi {
+		lo = hi
+	}
+	if secs := randRetryAfterSeconds(lo, hi); secs > 0 {
+		c.Header("Retry-After", strconv.Itoa(secs))
+	}
+}

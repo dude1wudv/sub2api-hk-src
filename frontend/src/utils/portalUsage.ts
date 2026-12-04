@@ -122,15 +122,29 @@ export function usageEstimationReasonKey(row: UsageLog): string | null {
   return reasons[row.usage_estimation_reason || ''] || null
 }
 
+const MIN_OUTPUT_TOKENS_FOR_RATE = 20
+const MIN_GENERATION_WINDOW_MS_FOR_RATE = 500
+
 export function usageOutputStageRate(row: UsageLog): number | null {
   if (!isTokenUsage(row) || row.duration_ms == null || row.first_token_ms == null) return null
-  const duration = row.duration_ms - row.first_token_ms
-  return Number.isFinite(duration) && duration > 0 ? finiteNumber(row.output_tokens) / (duration / 1000) : null
+  const tokens = finiteNumber(row.output_tokens)
+  const firstToken = Number(row.first_token_ms)
+  const duration = Number(row.duration_ms)
+  const generationDuration = duration - firstToken
+  if (
+    !Number.isFinite(tokens) || tokens < MIN_OUTPUT_TOKENS_FOR_RATE
+    || !Number.isFinite(firstToken) || firstToken < 0
+    || !Number.isFinite(duration) || duration <= 0
+    || !Number.isFinite(generationDuration) || generationDuration < MIN_GENERATION_WINDOW_MS_FOR_RATE
+    || formatUsageDuration(firstToken) === formatUsageDuration(duration)
+  ) return null
+  const rate = (tokens * 1000) / generationDuration
+  if (rate > tokens) return null
+  return rate
 }
 
 export function usageOutputRate(row: UsageLog): number | null {
-  if (!isTokenUsage(row) || row.duration_ms == null || !Number.isFinite(row.duration_ms) || row.duration_ms <= 0) return null
-  return finiteNumber(row.output_tokens) / (row.duration_ms / 1000)
+  return usageOutputStageRate(row)
 }
 
 export function formatUsageRate(value: number | null): string { return value == null ? '—' : `${value.toFixed(1)} tok/s` }
@@ -152,7 +166,7 @@ export function formatUsageDuration(value: number | null | undefined): string {
 }
 
 export function usageRequestLabel(value: UsageRequestType | null | undefined, english = false): string {
-  return (english ? { sync: 'Sync', stream: 'Stream', ws_v2: 'WS', live: 'Live', cyber: 'Cyber', unknown: 'Unknown' } : { sync: '同步', stream: '流式', ws_v2: 'WS', live: 'Live', cyber: 'Cyber', unknown: '未知' })[value || 'unknown']
+  return (english ? { sync: 'Sync', stream: 'Stream', ws_v2: 'WS', live: 'Live', cyber: 'Cyber', claude_refusal: 'Claude Refusal', unknown: 'Unknown' } : { sync: '同步', stream: '流式', ws_v2: 'WS', live: 'Live', cyber: 'Cyber', claude_refusal: 'Claude 拒答', unknown: '未知' })[value || 'unknown']
 }
 export function usageRowRequestLabel(row: UsageLog, english = false): string { return usageRequestLabel(resolveUsageRequestType(row), english) }
 export function usageErrorRequestLabel(row: UserErrorRequest, english = false): string { return usageRequestLabel(numericRequestTypeKind(row.request_type, row.stream), english) }

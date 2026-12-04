@@ -44,6 +44,30 @@ func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient)
 	return svc, nil
 }
 
+// ProvideCompositeRouteResolver creates CompositeRouteResolver and kicks off a
+// bounded async pre-warm for active composite groups so first requests hit warm cache (#859).
+func ProvideCompositeRouteResolver(repo CompositeModelRouteRepository, groupRepo GroupRepository) *CompositeRouteResolver {
+	resolver := NewCompositeRouteResolver(repo)
+	if groupRepo != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), defaultCompositeRoutePrewarmDeadline)
+			defer cancel()
+			groups, err := groupRepo.ListActiveByPlatform(ctx, PlatformComposite)
+			if err != nil || len(groups) == 0 {
+				return
+			}
+			ids := make([]int64, 0, len(groups))
+			for _, g := range groups {
+				if g.ID > 0 {
+					ids = append(ids, g.ID)
+				}
+			}
+			resolver.Prewarm(ctx, ids)
+		}()
+	}
+	return resolver
+}
+
 // ProvideUpdateService creates UpdateService with BuildInfo
 func ProvideUpdateService(cache UpdateCache, githubClient GitHubReleaseClient, buildInfo BuildInfo) *UpdateService {
 	return NewUpdateService(cache, githubClient, buildInfo.Version, buildInfo.BuildType)
@@ -945,7 +969,7 @@ var ProviderSet = wire.NewSet(
 	ProvideAPIKeyAuthCacheInvalidator,
 	ProvideAuthCacheInvalidationWorker,
 	NewGroupService,
-	NewCompositeRouteResolver,
+	ProvideCompositeRouteResolver,
 	NewAccountService,
 	NewProxyService,
 	NewRedeemService,

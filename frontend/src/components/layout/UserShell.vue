@@ -327,7 +327,13 @@
             to="/purchase"
             class="user-balance-pill hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-canvas)] px-2.5 text-xs transition-colors hover:border-[var(--atelier-border-strong)] sm:inline-flex"
             :aria-label="(zh ? '可用余额 ' : 'Available balance ') + formatMoney(availableBalance)"
+            :title="balanceSyncTooltip"
           >
+            <span
+              class="inline-block h-1.5 w-1.5 rounded-full transition-colors"
+              :class="balanceDotClass"
+              aria-hidden="true"
+            />
             <span class="text-[var(--atelier-ink-muted)]">{{ zh ? '余额' : 'Balance' }}</span>
             <span class="font-mono font-semibold tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(availableBalance) }}</span>
           </RouterLink>
@@ -486,6 +492,7 @@ import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { launchHeliosWorkbench } from '@/utils/heliosLaunch'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
+import { useBalanceSyncIndicator } from '@/composables/useBalanceSyncIndicator'
 
 const { t, locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
@@ -493,6 +500,17 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const balanceSyncIndicator = useBalanceSyncIndicator(() => authStore.userSyncState)
+const balanceDotClass = computed(() => {
+  if (balanceSyncIndicator.value === 'loading') return 'bg-sky-500 animate-pulse'
+  if (balanceSyncIndicator.value === 'failed') return 'bg-amber-500'
+  return 'bg-emerald-500'
+})
+const balanceSyncTooltip = computed(() => {
+  if (balanceSyncIndicator.value === 'loading') return zh.value ? '正在同步余额…' : 'Syncing balance…'
+  if (balanceSyncIndicator.value === 'failed') return zh.value ? '余额同步失败，返回页面将重试' : 'Balance sync failed; will retry on return'
+  return zh.value ? '余额已同步' : 'Balance synced'
+})
 const teamsStore = useTeamsStore()
 watch([() => authStore.user?.id, () => appStore.cachedPublicSettings?.teams_enabled === true], ([userId, enabled], previous) => {
   if (!userId || !enabled || (previous[0] && userId !== previous[0])) teamsStore.clear()

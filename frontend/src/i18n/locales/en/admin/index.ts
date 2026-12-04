@@ -8,6 +8,7 @@ import settings from './settings'
 import audit from './audit'
 import promptAudit from './promptAudit'
 import plugins from './plugins'
+import modelComparison from './modelComparison'
 
 import teams from './teams'
 
@@ -23,4 +24,5 @@ export default {
   ...audit,
   ...promptAudit,
   ...plugins,
+  ...modelComparison,
 }

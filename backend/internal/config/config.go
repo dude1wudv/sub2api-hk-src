@@ -760,10 +760,16 @@ type TokenRefreshConfig struct {
 	CycleTimeoutSeconds int `mapstructure:"cycle_timeout_seconds"`
 }
 
+// DefaultPricingFallbackFile 是模型定价回退文件的默认相对路径。
+const DefaultPricingFallbackFile = "./resources/model-pricing/model_prices_and_context_window.json"
+
+// DefaultPricingRemoteURL 是模型定价数据的默认远程地址（models.dev 公开 API）。
+const DefaultPricingRemoteURL = "https://models.dev/api.json"
+
 type PricingConfig struct {
-	// 价格数据远程URL（默认使用LiteLLM镜像）
+	// 价格数据远程URL（默认使用 models.dev API，亦兼容 LiteLLM 扁平 JSON）
 	RemoteURL string `mapstructure:"remote_url"`
-	// 哈希校验文件URL
+	// 哈希校验文件URL（可选；留空时自动使用 ETag/If-None-Match 条件刷新，旧 LiteLLM 源可配置 .sha256）
 	HashURL string `mapstructure:"hash_url"`
 	// 本地数据目录
 	DataDir string `mapstructure:"data_dir"`
@@ -1104,10 +1110,24 @@ type AccountCircuitBreakerConfig struct {
 	FastTripMinRequests int     `mapstructure:"fast_trip_min_requests"`
 }
 
+// GatewayRetryGuardConfig 控制单个客户端请求的重试硬上限（gateway.retry_guard.*）。
+type GatewayRetryGuardConfig struct {
+	MaxAttempts          int  `mapstructure:"max_attempts"`
+	LargeBodyMaxAttempts int  `mapstructure:"large_body_max_attempts"`
+	MaxElapsedSeconds    int  `mapstructure:"max_elapsed_seconds"`
+	BackoffBaseMs        int  `mapstructure:"backoff_base_ms"`
+	BackoffMaxMs         int  `mapstructure:"backoff_max_ms"`
+	RetryAfterEnabled    bool `mapstructure:"retry_after_enabled"`
+	RetryAfterMinSeconds int  `mapstructure:"retry_after_min_seconds"`
+	RetryAfterMaxSeconds int  `mapstructure:"retry_after_max_seconds"`
+}
+
 type GatewayConfig struct {
 	APIKeyQueue APIKeyQueueConfig `mapstructure:"api_key_queue"`
-	// AccountCircuitBreaker 上游账号 5xx 错误率无锁断路器配置（默认关闭，部署观察后可随时开启）
+	// AccountCircuitBreaker 上游账号 5xx 错误率无锁断路器配置（默认开启：5 分钟 >95% 自动摘除 1 分钟并自愈）
 	AccountCircuitBreaker AccountCircuitBreakerConfig `mapstructure:"account_circuit_breaker"`
+	// RetryGuard 单个客户端请求的重试硬上限（总尝试次数、总耗时与退避抖动）
+	RetryGuard GatewayRetryGuardConfig `mapstructure:"retry_guard"`
 	// UpstreamErrorPrivacyEnabled 控制上游财务/中转商错误信息出站脱敏（默认开启，保留官方公开链接）
 	UpstreamErrorPrivacyEnabled bool `mapstructure:"upstream_error_privacy_enabled"`
 	// RetryAfterEnabled 控制网关自生成的 503/429 是否附加 Retry-After 响应头（默认开启）
@@ -2306,6 +2326,7 @@ func setDefaults() {
 		"*.openai.azure.com",
 	})
 	viper.SetDefault("security.url_allowlist.pricing_hosts", []string{
+		"models.dev",
 		"raw.githubusercontent.com",
 	})
 	viper.SetDefault("security.url_allowlist.crs_hosts", []string{})
@@ -2556,11 +2577,12 @@ func setDefaults() {
 	viper.SetDefault("rate_limit.overload_cooldown_minutes", 10)
 	viper.SetDefault("rate_limit.oauth_401_cooldown_minutes", 10)
 
-	// Pricing - 从 model-price-repo main 分支同步模型定价和上下文窗口数据
-	viper.SetDefault("pricing.remote_url", "https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.json")
-	viper.SetDefault("pricing.hash_url", "https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.sha256")
+	// Pricing - 默认从 models.dev 同步模型定价与上下文窗口数据（ETag 条件刷新），
+	// 显式配置旧 LiteLLM JSON + hash_url 时仍完整兼容。
+	viper.SetDefault("pricing.remote_url", DefaultPricingRemoteURL)
+	viper.SetDefault("pricing.hash_url", "")
 	viper.SetDefault("pricing.data_dir", "./data")
-	viper.SetDefault("pricing.fallback_file", "./resources/model-pricing/model_prices_and_context_window.json")
+	viper.SetDefault("pricing.fallback_file", DefaultPricingFallbackFile)
 	viper.SetDefault("pricing.override_file", "")
 	viper.SetDefault("pricing.update_interval_hours", 24)
 	viper.SetDefault("pricing.hash_check_interval_minutes", 10)
@@ -2747,7 +2769,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.max_body_size", int64(256*1024*1024))
 	viper.SetDefault("gateway.upstream_error_privacy_enabled", true)
 	viper.SetDefault("gateway.retry_after_enabled", true)
-	viper.SetDefault("gateway.account_circuit_breaker.enabled", false)
+	viper.SetDefault("gateway.account_circuit_breaker.enabled", true)
 	viper.SetDefault("gateway.account_circuit_breaker.window_seconds", 300)
 	viper.SetDefault("gateway.account_circuit_breaker.error_rate", 0.95)
 	viper.SetDefault("gateway.account_circuit_breaker.min_requests", 5)
@@ -2756,6 +2778,14 @@ func setDefaults() {
 	viper.SetDefault("gateway.account_circuit_breaker.max_cooldown_seconds", 600)
 	viper.SetDefault("gateway.account_circuit_breaker.valve_min_accounts", 3)
 	viper.SetDefault("gateway.account_circuit_breaker.fast_trip_min_requests", 5)
+	viper.SetDefault("gateway.retry_guard.max_attempts", 30)
+	viper.SetDefault("gateway.retry_guard.large_body_max_attempts", 4)
+	viper.SetDefault("gateway.retry_guard.max_elapsed_seconds", 120)
+	viper.SetDefault("gateway.retry_guard.backoff_base_ms", 100)
+	viper.SetDefault("gateway.retry_guard.backoff_max_ms", 1000)
+	viper.SetDefault("gateway.retry_guard.retry_after_enabled", true)
+	viper.SetDefault("gateway.retry_guard.retry_after_min_seconds", 5)
+	viper.SetDefault("gateway.retry_guard.retry_after_max_seconds", 15)
 	// Without explicit config or env, load() replaces this with a size derived
 	// from the memory limit (see autoRequestBodyMemoryBudget).
 	viper.SetDefault("gateway.request_body_memory_budget_bytes", defaultRequestBodyMemoryBudgetBytes)

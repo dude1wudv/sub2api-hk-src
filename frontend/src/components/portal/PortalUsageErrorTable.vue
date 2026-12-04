@@ -5,8 +5,9 @@ import { useMediaQuery } from '@vueuse/core'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 import type { UserErrorRequest } from '@/types'
 import { portalErrorColumns, type PortalErrorColumnKey, usageErrorRequestLabel, usageColumnLabel } from '@/utils/portalUsage'
+import { formatErrorCategoryLabel, formatErrorMessageForStatus, formatErrorStatusLabel, isClientDisconnectedStatus } from '@/utils/errorBadges'
 const props = defineProps<{ rows: UserErrorRequest[]; columns: PortalErrorColumnKey[]; sortBy: string; sortOrder: 'asc' | 'desc' }>()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
 const copy = (cn: string, en: string) => zh.value ? cn : en
 const emit = defineEmits<{ sort: [key: string]; detail: [row: UserErrorRequest] }>()
@@ -17,8 +18,13 @@ const extras = computed(() => visible.value.filter(column => !primaryKeys.has(co
 const sortableVisible = computed(() => visible.value.filter(column => 'sortable' in column && column.sortable))
 function shown(key: string) { return props.columns.includes(key as PortalErrorColumnKey) }
 function date(value: string) { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString(locale.value, { hour12: false }) }
-const categories = computed<Record<string, string>>(() => zh.value ? { auth: '认证', rate_limit: '速率限制', quota: '额度', invalid_request: '请求参数', service_unavailable: '服务不可用', upstream: '上游', internal: '内部错误', cyber: '安全策略' } : { auth: 'Authentication', rate_limit: 'Rate limit', quota: 'Quota', invalid_request: 'Invalid request', service_unavailable: 'Service unavailable', upstream: 'Upstream', internal: 'Internal', cyber: 'Security policy' })
-function categoryName(value: string) { return categories.value[value] || value || '—' }
+const categories = computed<Record<string, string>>(() => zh.value ? { auth: '认证', rate_limit: '速率限制', quota: '额度', invalid_request: '请求参数', service_unavailable: '服务不可用', upstream: '上游', internal: '内部错误', cyber: '安全策略', client_disconnected: '用户侧断开' } : { auth: 'Authentication', rate_limit: 'Rate limit', quota: 'Quota', invalid_request: 'Invalid request', service_unavailable: 'Service unavailable', upstream: 'Upstream', internal: 'Internal', cyber: 'Security policy', client_disconnected: 'Client disconnected' })
+function categoryName(row: UserErrorRequest) {
+  if (isClientDisconnectedStatus(row.status_code)) return formatErrorCategoryLabel(row.status_code, row.category, t)
+  return categories.value[row.category] || row.category || '—'
+}
+function statusLabel(row: UserErrorRequest) { return formatErrorStatusLabel(row.status_code, t) }
+function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus(row.status_code, row.message, t) }
 </script>
 
 <template>
@@ -31,14 +37,14 @@ function categoryName(value: string) { return categories.value[value] || value |
     <p v-if="!rows.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</p>
     <article v-for="row in rows" :key="row.id" class="error-card">
       <header class="error-card-head">
-        <span v-if="shown('status_code')" class="error-status">{{ row.status_code }}</span>
-        <span v-if="shown('category')">{{ categoryName(row.category) }}</span>
+        <span v-if="shown('status_code')" class="error-status">{{ statusLabel(row) }}</span>
+        <span v-if="shown('category')">{{ categoryName(row) }}</span>
         <button v-if="shown('created_at')" type="button" class="error-detail" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button>
       </header>
       <time v-if="shown('created_at')" class="error-card-time">{{ date(row.created_at) }}</time>
       <p v-if="shown('model')" class="error-card-model">{{ row.model || '—' }}</p>
       <p v-if="shown('type')" class="error-card-type">{{ usageErrorRequestLabel(row, !zh) }}</p>
-      <p v-if="shown('message')" class="error-message">{{ row.message }}</p>
+      <p v-if="shown('message')" class="error-message">{{ messageText(row) }}</p>
       <dl v-if="extras.length" class="error-card-extra">
         <div v-for="column in extras" :key="column.key">
           <dt>{{ usageColumnLabel(column.key, !zh) }}</dt>
@@ -58,9 +64,9 @@ function categoryName(value: string) { return categories.value[value] || value |
     <template v-if="column.key === 'created_at'"><time>{{ date(row.created_at) }}</time><button class="error-detail" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button></template>
     <template v-else-if="column.key === 'type'">{{ usageErrorRequestLabel(row, !zh) }}</template>
     <template v-else-if="column.key === 'model'"><span class="error-wrap">{{ row.model || '—' }}</span></template>
-    <template v-else-if="column.key === 'status_code'"><span class="error-status">{{ row.status_code }}</span></template>
-    <template v-else-if="column.key === 'category'">{{ categoryName(row.category) }}</template>
-    <template v-else-if="column.key === 'message'"><span class="error-message" :title="row.message">{{ row.message }}</span></template>
+    <template v-else-if="column.key === 'status_code'"><span class="error-status">{{ statusLabel(row) }}</span></template>
+    <template v-else-if="column.key === 'category'">{{ categoryName(row) }}</template>
+    <template v-else-if="column.key === 'message'"><span class="error-message" :title="messageText(row)">{{ messageText(row) }}</span></template>
     <template v-else-if="column.key === 'key_name'">{{ row.key_name || '—' }}<small v-if="row.key_deleted">{{ copy('已删除', 'Deleted') }}</small></template>
     <template v-else-if="column.key === 'endpoint'"><span class="error-wrap">{{ row.inbound_endpoint || '—' }}</span></template>
     <template v-else-if="column.key === 'client_ip'">{{ row.client_ip || '—' }}</template>

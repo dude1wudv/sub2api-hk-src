@@ -4,19 +4,27 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 )
 
-var codexSelectedPageName = regexp.MustCompile(`^codex_apps_selected_page_part_([1-9][0-9]*)_of_([1-9][0-9]*)$`)
+const (
+	codexSelectedPagePartPrefix      = "codex_apps_selected_page_part_"
+	codexWritingBlockEditsPartPrefix = "codex_apps_writing_block_edits_part_"
+)
 
-// Codex injects external context as standalone outputs, without a model tool call.
-// Use the legacy user-message representation for HTTP Responses interoperability.
+// Codex injects external context as standalone outputs without a model tool call
+// (namespace=agent). Normalize recognized items into user messages for HTTP Responses
+// interoperability (#8609 / #766 / #782) while preserving HK's terminal_info support.
 func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
 	if !mayContainCodexCallOutputCandidate(body,
-		"codex_apps_open_page", "codex_apps_selected_page_part_",
-		"browser_info", "terminal_info", "goal_objective", "untrusted_context", "untrusted_content", "ide_context", "proposed_plan",
+		"codex_apps_open_page", codexSelectedPagePartPrefix,
+		"browser_info", "browser_tabs", "terminal_info",
+		"codex_git_state", "latex_document", "selected_capabilities",
+		"codex_code_review_current_pull_request", "codex_code_review_merge_conflict",
+		"codex_apps_page_task_chat_reference", "codex_apps_artifact_outline",
+		"codex_apps_artifact_platform", "codex_apps_writing_block_edits",
+		"goal_objective", "untrusted_context", "untrusted_content", "ide_context", "proposed_plan",
 	) || !hasUniqueJSONMembers(body) {
 		return body, false
 	}
@@ -54,7 +62,7 @@ func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
 			continue
 		}
 		text := "<external_" + name + ">" + *output + "</external_" + name + ">"
-		if validCodexPageContext(name, *output) {
+		if isCodexPageContextName(name) {
 			text = "<external_" + name + ">\n" + *output + "\n</external_" + name + ">"
 		}
 		message := map[string]any{
@@ -87,14 +95,42 @@ func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
 	return encoded, true
 }
 
-func validCodexUntrustedContext(name, output string) bool {
+func isCodexPageContextName(name string) bool {
+	return name == "codex_apps_open_page" || strings.HasPrefix(name, codexSelectedPagePartPrefix)
+}
+
+func isCodexNonBlankTextContextName(name string) bool {
 	switch name {
-	case "browser_info", "terminal_info", "goal_objective", "untrusted_context", "ide_context":
+	case "browser_info",
+		"browser_tabs",
+		"terminal_info",
+		"codex_git_state",
+		"latex_document",
+		"selected_capabilities",
+		"codex_code_review_current_pull_request",
+		"codex_code_review_merge_conflict",
+		"codex_apps_page_task_chat_reference",
+		"codex_apps_artifact_outline",
+		"codex_apps_artifact_platform",
+		"codex_apps_writing_block_edits",
+		"goal_objective",
+		"untrusted_context",
+		"ide_context":
+		return true
+	default:
+		_, _, ok := parseCodexPartRange(name, codexWritingBlockEditsPartPrefix)
+		return ok
+	}
+}
+
+func validCodexUntrustedContext(name, output string) bool {
+	switch {
+	case isCodexNonBlankTextContextName(name):
 		return strings.TrimSpace(output) != ""
-	case "untrusted_content":
+	case name == "untrusted_content":
 		// Codex's fallback for an unnamed context source can carry any text, including an empty value.
 		return true
-	case "proposed_plan":
+	case name == "proposed_plan":
 		// Codex splits an approved plan by byte length, so a chunk can be all whitespace.
 		return output != ""
 	default:
@@ -106,16 +142,8 @@ func validCodexPageContext(name, output string) bool {
 	if name == "codex_apps_open_page" {
 		return validCodexPageSnapshot(output)
 	}
-	parts := codexSelectedPageName.FindStringSubmatch(name)
-	if len(parts) != 3 {
-		return false
-	}
-	part, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return false
-	}
-	total, err := strconv.Atoi(parts[2])
-	if err != nil || part > total {
+	part, total, ok := parseCodexPartRange(name, codexSelectedPagePartPrefix)
+	if !ok {
 		return false
 	}
 	header, snapshot, ok := strings.Cut(output, "\n")
@@ -124,6 +152,42 @@ func validCodexPageContext(name, output string) bool {
 	}
 	// A multi-part snapshot may split inside a JSON string; preserve each chunk verbatim.
 	return total > 1 || validCodexPageSnapshot(snapshot)
+}
+
+func parseCodexPartRange(name, prefix string) (part, total int, ok bool) {
+	rest, hasPrefix := strings.CutPrefix(name, prefix)
+	if !hasPrefix {
+		return 0, 0, false
+	}
+	partStr, totalStr, hasSep := strings.Cut(rest, "_of_")
+	if !hasSep {
+		return 0, 0, false
+	}
+	part, ok = parsePositiveCanonicalInt(partStr)
+	if !ok {
+		return 0, 0, false
+	}
+	total, ok = parsePositiveCanonicalInt(totalStr)
+	if !ok || part > total {
+		return 0, 0, false
+	}
+	return part, total, true
+}
+
+func parsePositiveCanonicalInt(s string) (int, bool) {
+	if len(s) == 0 || s[0] < '1' || s[0] > '9' {
+		return 0, false
+	}
+	for i := 1; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, true
 }
 
 func validCodexPageSnapshot(text string) bool {

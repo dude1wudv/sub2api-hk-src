@@ -8,17 +8,40 @@ import (
 	middleware "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
-// Adapted from kiss-kedaya/sub2api AlongKeyRoutes. Keep the local API/storage
-// contract, but choose again from quality-ordered eligible groups on each
-// retryable, uncommitted attempt. Existing forwarders decide whether replay is
-// safe; this helper never replays a response or resets their retry budgets.
+// Adapted from kiss-kedaya/sub2api AlongKeyRoutes + #633 5-factor scoring and
+// 1h session group stickiness. Keep the local API/storage contract, and choose
+// again from quality+price+priority ordered eligible groups on each retryable,
+// uncommitted attempt.
 type smartRouteGateway interface {
 	inflightReservationEstimator
 	ResolveChannelMappingAndRestrict(context.Context, *int64, string) (service.ChannelMappingResult, bool)
 	RebindSmartRoutingProfitContext(context.Context, *service.APIKey) context.Context
 	SmartRoutingModels(context.Context, *service.APIKey) ([]string, error)
+	PlanSmartRoutingCandidates(context.Context, *service.APIKey, []*service.APIKey, string, string) ([]*service.APIKey, func(groupID int64))
+}
+
+func extractSmartRouteSessionHash(c *gin.Context, body []byte) string {
+	if c != nil && c.Request != nil {
+		if hash := service.RouteSessionHashFromContext(c.Request.Context()); hash != "" {
+			return hash
+		}
+		for _, hdr := range []string{"session_id", "x-session-id", "anthropic-session-id", "x-claude-code-session-id"} {
+			if v := strings.TrimSpace(c.GetHeader(hdr)); v != "" {
+				return v
+			}
+		}
+	}
+	if len(body) > 0 {
+		for _, path := range []string{"prompt_cache_key", "metadata.user_id", "user"} {
+			if v := strings.TrimSpace(gjson.GetBytes(body, path).String()); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 type smartRouteBinding struct {
@@ -50,6 +73,11 @@ func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billin
 	candidates, err := keys.SmartRoutingKeys(c.Request.Context(), current)
 	if err != nil {
 		return nil, service.OpenAIAccountScheduleDecision{}, err
+	}
+	sessionHash := extractSmartRouteSessionHash(c, binding.Body)
+	rememberGroup := func(int64) {}
+	if gateway != nil {
+		candidates, rememberGroup = gateway.PlanSmartRoutingCandidates(c.Request.Context(), current, candidates, binding.Model, sessionHash)
 	}
 	// Billing eligibility increments RPM. Charge admission once per group, not
 	// once per account retry; the handler already checked the original group.
@@ -162,6 +190,9 @@ func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billin
 		c.Set(string(middleware.ContextKeyAPIKey), candidate)
 		c.Set(string(middleware.ContextKeySubscription), subscription)
 		c.Request = c.Request.WithContext(ctx)
+		if candidate.GroupID != nil && *candidate.GroupID > 0 {
+			rememberGroup(*candidate.GroupID)
+		}
 		return selection, decision, nil
 	}
 	if lastErr == nil {

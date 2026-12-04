@@ -215,6 +215,7 @@ export default {
     paymentPlans: '订阅套餐',
     channelManagement: '渠道管理',
     channelPricing: '渠道定价',
+    modelComparison: '模型比价',
     traffic: '流量记录',
     groupCacheTests: '分组缓存测试',
     charityPool: '公益池',

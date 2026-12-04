@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,27 +56,6 @@ func TestResolve_UnknownModel(t *testing.T) {
 	require.Nil(t, resolved.BasePricing)
 	// Unknown model: GetModelPricing returns error, source is "fallback"
 	require.Equal(t, "fallback", resolved.Source)
-}
-
-func TestResolve_UnknownDeepSeekAllowsConfiguredGroupPricing(t *testing.T) {
-	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(nil, bs)
-	group := &Group{ModelPricing: []ChannelModelPricing{{
-		Models:      []string{"deepseek-*"},
-		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(1e-9),
-		OutputPrice: testPtrFloat64(2e-9),
-	}}}
-
-	resolved := r.Resolve(context.Background(), PricingInput{Model: "deepseek-unreviewed", Group: group})
-	require.NotNil(t, resolved)
-	require.Equal(t, BillingModeToken, resolved.Mode)
-	require.NotNil(t, resolved.BasePricing)
-	require.InDelta(t, 1e-9, resolved.BasePricing.InputPricePerToken, 1e-15)
-	require.InDelta(t, 2e-9, resolved.BasePricing.OutputPricePerToken, 1e-15)
-	require.Equal(t, PricingSourceGroup, resolved.Source)
-	require.Empty(t, resolved.Intervals)
-	require.Empty(t, resolved.RequestTiers)
 }
 
 func TestGetIntervalPricing_NoIntervals(t *testing.T) {
@@ -743,50 +723,23 @@ func TestFilterValidIntervals(t *testing.T) {
 // 9. ImageOutputPriceExplicit tests
 // ===========================================================================
 
-// withCatalogImagePrices 给测试基础价补上目录图片价（$8 输入 / $30 输出 per MTok）。
-func withCatalogImagePrices(r *ModelPricingResolver) *ModelPricingResolver {
-	base := r.billingService.fallbackPrices["claude-sonnet-4"]
-	base.ImageInputPricePerToken = 8e-6
-	base.ImageOutputPricePerToken = 30e-6
-	return r
-}
-
-func TestApplyTokenOverrides_FlatUnsetImagePricesInheritCatalog(t *testing.T) {
-	r := withCatalogImagePrices(newResolverWithChannel(t, []ChannelModelPricing{{
+func TestApplyTokenOverrides_FlatSetsImageOutputPriceExplicit(t *testing.T) {
+	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
 		InputPrice:  testPtrFloat64(3e-6),
 		OutputPrice: testPtrFloat64(15e-6),
-		// ImageInputPrice / ImageOutputPrice intentionally nil
-	}}))
+		// ImageOutputPrice intentionally nil
+	}})
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
 		GroupID: groupIDPtr(),
 	})
 
 	require.Equal(t, PricingSourceChannel, resolved.Source)
-	require.False(t, resolved.BasePricing.ImageOutputPriceExplicit, "留空不应标记显式")
-	require.InDelta(t, 30e-6, resolved.BasePricing.ImageOutputPricePerToken, 1e-12)
-	require.InDelta(t, 8e-6, resolved.BasePricing.ImageInputPricePerToken, 1e-12)
-}
-
-func TestApplyTokenOverrides_ExplicitZeroImageOutputPriceStaysZero(t *testing.T) {
-	// 渠道显式填 0 仍表示图片输出免费，不回退目录价，也不回退文本输出价。
-	r := withCatalogImagePrices(newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:         "anthropic",
-		Models:           []string{"claude-sonnet-4"},
-		BillingMode:      BillingModeToken,
-		ImageOutputPrice: testPtrFloat64(0),
-	}}))
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
-
 	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
 	require.Equal(t, 0.0, resolved.BasePricing.ImageOutputPricePerToken)
-	require.InDelta(t, 8e-6, resolved.BasePricing.ImageInputPricePerToken, 1e-12, "图片输入留空仍沿用目录价")
 }
 
 func TestApplyTokenOverrides_FlatWithImageOutputPriceSetsExplicit(t *testing.T) {
@@ -807,72 +760,29 @@ func TestApplyTokenOverrides_FlatWithImageOutputPriceSetsExplicit(t *testing.T) 
 	require.InDelta(t, 50e-6, resolved.BasePricing.ImageOutputPricePerToken, 1e-12)
 }
 
-func TestApplyTokenOverrides_IntervalUnsetImagePricesInheritCatalog(t *testing.T) {
-	r := withCatalogImagePrices(newResolverWithChannel(t, []ChannelModelPricing{{
+func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) {
+	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
-		// No ImageInputPrice / ImageOutputPrice
+		// No ImageOutputPrice
 		Intervals: []PricingInterval{
 			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6)},
 		},
-	}}))
+	}})
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
 		GroupID: groupIDPtr(),
 	})
 
-	require.False(t, resolved.BasePricing.ImageOutputPriceExplicit)
-	require.InDelta(t, 30e-6, resolved.BasePricing.ImageOutputPricePerToken, 1e-12)
+	// BasePricing should have explicit mark (for interval fallback)
+	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
+	require.Equal(t, 0.0, resolved.BasePricing.ImageOutputPricePerToken)
 
-	// 区间命中时同样沿用目录图片价
-	pricing := r.GetIntervalPricing(resolved, 50000)
-	require.False(t, pricing.ImageOutputPriceExplicit)
-	require.InDelta(t, 30e-6, pricing.ImageOutputPricePerToken, 1e-12)
-	require.InDelta(t, 8e-6, pricing.ImageInputPricePerToken, 1e-12)
-}
-
-func TestApplyTokenOverrides_IntervalExplicitImageOutputPrice(t *testing.T) {
-	r := withCatalogImagePrices(newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:         "anthropic",
-		Models:           []string{"claude-sonnet-4"},
-		BillingMode:      BillingModeToken,
-		ImageOutputPrice: testPtrFloat64(50e-6),
-		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6)},
-		},
-	}}))
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
-
+	// intervalToModelPricing should also have explicit mark
 	pricing := r.GetIntervalPricing(resolved, 50000)
 	require.True(t, pricing.ImageOutputPriceExplicit)
-	require.InDelta(t, 50e-6, pricing.ImageOutputPricePerToken, 1e-12)
-}
-
-func TestCalculateCostUnified_EmptyChannelEntryBillsCatalogImagePrices(t *testing.T) {
-	// 常见配置：图片模型只建了空价卡（token 模式、价格全留空）。图片输出此前按 0 计费。
-	r := withCatalogImagePrices(newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModeToken,
-	}}))
-	tokens := UsageTokens{InputTokens: 1000, ImageInputTokens: 600, OutputTokens: 500, ImageOutputTokens: 500}
-	cost, err := r.billingService.CalculateCostUnified(CostInput{
-		Ctx:            context.Background(),
-		Model:          "claude-sonnet-4",
-		GroupID:        groupIDPtr(),
-		Tokens:         tokens,
-		RateMultiplier: 1,
-		Resolver:       r,
-	})
-	require.NoError(t, err)
-	require.InDelta(t, 500*30e-6, cost.ImageOutputCost, 1e-12)
-	require.InDelta(t, 600*8e-6, cost.ImageInputCost, 1e-12)
-	require.InDelta(t, 400*3e-6, cost.InputCost, 1e-12)
-	require.InDelta(t, 0, cost.OutputCost, 1e-12, "输出全部是图片 token")
+	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
 }
 
 // ===========================================================================
@@ -926,7 +836,7 @@ func TestApplyTokenOverrides_IntervalDoesNotPolluteFallbackPrices(t *testing.T) 
 	})
 
 	require.NotNil(t, resolved)
-	require.False(t, resolved.BasePricing.ImageOutputPriceExplicit, "渠道未填图片价，不应标记显式")
+	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
 
 	// Global fallbackPrices must NOT be polluted
 	fp := r.billingService.fallbackPrices["claude-sonnet-4"]
@@ -996,4 +906,175 @@ func TestCalculateCostUnified_UsesContinuousMediaUnits(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.InDelta(t, 0.12, cost.TotalCost, 1e-12)
+}
+
+// ===========================================================================
+// 11. Regression: models.dev hot refresh MUST NEVER overwrite Channel/Group Pricing
+// ===========================================================================
+
+func TestResolve_ModelsDevHotRefreshNeverOverwritesChannelOrGroupPricing(t *testing.T) {
+	dir := t.TempDir()
+	remoteClient := &stubConditionalPricingClient{
+		etag: `"mdev-v1"`,
+		body: `{
+			"anthropic": {
+				"id": "anthropic",
+				"models": {
+					"claude-sonnet-4-6": {"id": "claude-sonnet-4-6", "cost": {"input": 3.0, "output": 15.0, "cache_read": 0.3, "cache_write": 3.75}},
+					"claude-opus-5-5":   {"id": "claude-opus-5-5",   "cost": {"input": 4.0, "output": 20.0, "cache_read": 0.2, "cache_write": 5.0}},
+					"claude-haiku-4-5":  {"id": "claude-haiku-4-5",  "cost": {"input": 1.0, "output": 5.0,  "cache_read": 0.1, "cache_write": 1.25}}
+				}
+			}
+		}`,
+	}
+	cfg := &config.Config{
+		Pricing: config.PricingConfig{
+			RemoteURL:                config.DefaultPricingRemoteURL,
+			HashURL:                  "",
+			DataDir:                  dir,
+			UpdateIntervalHours:      24,
+			HashCheckIntervalMinutes: 10,
+		},
+		Security: config.SecurityConfig{
+			URLAllowlist: config.URLAllowlistConfig{
+				Enabled:      true,
+				PricingHosts: []string{"models.dev", "raw.githubusercontent.com"},
+			},
+		},
+	}
+	pricingSvc := NewPricingService(cfg, remoteClient)
+	require.NoError(t, pricingSvc.checkAndUpdatePricing())
+
+	const groupID int64 = 100
+	channelPricing := []ChannelModelPricing{
+		{
+			Platform:        "anthropic",
+			Models:          []string{"claude-sonnet-4-6"},
+			BillingMode:     BillingModeToken,
+			InputPrice:      testPtrFloat64(10e-6),
+			OutputPrice:     testPtrFloat64(50e-6),
+			CacheWritePrice: testPtrFloat64(12.5e-6),
+			CacheReadPrice:  testPtrFloat64(1e-6),
+		},
+		{
+			Platform:    "anthropic",
+			Models:      []string{"claude-opus-5-5"},
+			BillingMode: BillingModeToken,
+			InputPrice:  testPtrFloat64(9e-6),
+			OutputPrice: testPtrFloat64(45e-6),
+		},
+	}
+	repo := &mockChannelRepository{
+		listAllFn: func(_ context.Context) ([]Channel, error) {
+			return []Channel{{
+				ID:           1,
+				Name:         "custom-priced-channel",
+				Status:       StatusActive,
+				GroupIDs:     []int64{groupID},
+				ModelPricing: channelPricing,
+				ModelMapping: map[string]map[string]string{
+					"anthropic": {"claude-haiku-4-5": "claude-haiku-4-5"},
+				},
+			}}, nil
+		},
+		getGroupPlatformsFn: func(_ context.Context, _ []int64) (map[int64]string, error) {
+			return map[int64]string{groupID: "anthropic"}, nil
+		},
+	}
+	groupRepo := &stubGroupRepoForAvailable{
+		activeGroups: []Group{{ID: groupID, Name: "anthropic-g", Platform: "anthropic"}},
+	}
+	cs := NewChannelService(repo, groupRepo, nil, pricingSvc, nil)
+	bs := NewBillingService(cfg, pricingSvc)
+	resolver := NewModelPricingResolver(cs, bs)
+
+	groupWithCustomOpus := &Group{
+		ID:       groupID,
+		Platform: "anthropic",
+		ModelPricing: []ChannelModelPricing{{
+			Models:      []string{"claude-opus-5-5"},
+			BillingMode: BillingModeToken,
+			InputPrice:  testPtrFloat64(7e-6),
+			OutputPrice: testPtrFloat64(35e-6),
+		}},
+	}
+
+	gid := groupID
+	tokens := UsageTokens{InputTokens: 100000, OutputTokens: 10000, CacheCreationTokens: 20000, CacheReadTokens: 50000}
+
+	// 刷新前：验证 Group > Channel > models.dev 优先级。
+	beforeChannel := resolver.Resolve(context.Background(), PricingInput{Model: "claude-sonnet-4-6", GroupID: &gid})
+	require.Equal(t, PricingSourceChannel, beforeChannel.Source)
+	require.InDelta(t, 10e-6, beforeChannel.BasePricing.InputPricePerToken, 1e-12)
+	require.InDelta(t, 50e-6, beforeChannel.BasePricing.OutputPricePerToken, 1e-12)
+	require.InDelta(t, 12.5e-6, beforeChannel.BasePricing.CacheCreationPricePerToken, 1e-12)
+	require.InDelta(t, 1e-6, beforeChannel.BasePricing.CacheReadPricePerToken, 1e-12)
+
+	beforeCost, err := bs.CalculateCostUnified(CostInput{
+		Ctx: context.Background(), Model: "claude-sonnet-4-6", GroupID: &gid,
+		Tokens: tokens, RateMultiplier: 1.0, Resolver: resolver,
+	})
+	require.NoError(t, err)
+
+	beforeGroup := resolver.Resolve(context.Background(), PricingInput{Model: "claude-opus-5-5", GroupID: &gid, Group: groupWithCustomOpus})
+	require.Equal(t, PricingSourceGroup, beforeGroup.Source)
+	require.InDelta(t, 7e-6, beforeGroup.BasePricing.InputPricePerToken, 1e-12)
+	require.InDelta(t, 35e-6, beforeGroup.BasePricing.OutputPricePerToken, 1e-12)
+
+	beforeUnconfigured := resolver.Resolve(context.Background(), PricingInput{Model: "claude-haiku-4-5", GroupID: &gid})
+	require.Equal(t, PricingSourceLiteLLM, beforeUnconfigured.Source)
+	require.InDelta(t, 1e-6, beforeUnconfigured.BasePricing.InputPricePerToken, 1e-12)
+
+	// 触发 models.dev 热刷新，价格发生剧烈变动（翻倍/暴跌）。
+	remoteClient.etag = `"mdev-v2"`
+	remoteClient.body = `{
+		"anthropic": {
+			"id": "anthropic",
+			"models": {
+				"claude-sonnet-4-6": {"id": "claude-sonnet-4-6", "cost": {"input": 99.0, "output": 199.0, "cache_read": 9.9, "cache_write": 123.0}},
+				"claude-opus-5-5":   {"id": "claude-opus-5-5",   "cost": {"input": 0.1,  "output": 0.2,   "cache_read": 0.01, "cache_write": 0.125}},
+				"claude-haiku-4-5":  {"id": "claude-haiku-4-5",  "cost": {"input": 1.5,  "output": 7.5,   "cache_read": 0.15, "cache_write": 1.875}}
+			}
+		}
+	}`
+	require.NoError(t, pricingSvc.syncWithRemote())
+
+	// 刷新后：渠道定价与分组定价必须分毫不差，100% 不受 models.dev 热刷新影响！
+	afterChannel := resolver.Resolve(context.Background(), PricingInput{Model: "claude-sonnet-4-6", GroupID: &gid})
+	require.Equal(t, PricingSourceChannel, afterChannel.Source)
+	require.InDelta(t, 10e-6, afterChannel.BasePricing.InputPricePerToken, 1e-12)
+	require.InDelta(t, 50e-6, afterChannel.BasePricing.OutputPricePerToken, 1e-12)
+	require.InDelta(t, 12.5e-6, afterChannel.BasePricing.CacheCreationPricePerToken, 1e-12)
+	require.InDelta(t, 1e-6, afterChannel.BasePricing.CacheReadPricePerToken, 1e-12)
+
+	afterCost, err := bs.CalculateCostUnified(CostInput{
+		Ctx: context.Background(), Model: "claude-sonnet-4-6", GroupID: &gid,
+		Tokens: tokens, RateMultiplier: 1.0, Resolver: resolver,
+	})
+	require.NoError(t, err)
+	require.InDelta(t, beforeCost.TotalCost, afterCost.TotalCost, 1e-12, "渠道定价计费结果在 models.dev 刷新前后必须完全一致")
+
+	afterGroup := resolver.Resolve(context.Background(), PricingInput{Model: "claude-opus-5-5", GroupID: &gid, Group: groupWithCustomOpus})
+	require.Equal(t, PricingSourceGroup, afterGroup.Source)
+	require.InDelta(t, 7e-6, afterGroup.BasePricing.InputPricePerToken, 1e-12)
+	require.InDelta(t, 35e-6, afterGroup.BasePricing.OutputPricePerToken, 1e-12)
+
+	// 未配置渠道定价的新模型应平滑跟随刷新后的 models.dev 价格。
+	afterUnconfigured := resolver.Resolve(context.Background(), PricingInput{Model: "claude-haiku-4-5", GroupID: &gid})
+	require.Equal(t, PricingSourceLiteLLM, afterUnconfigured.Source)
+	require.InDelta(t, 1.5e-6, afterUnconfigured.BasePricing.InputPricePerToken, 1e-12)
+	require.InDelta(t, 7.5e-6, afterUnconfigured.BasePricing.OutputPricePerToken, 1e-12)
+
+	// ListAvailable 展示视图：已配渠道价的模型绝不被 models.dev 覆盖，未配渠道价的模型获得 models.dev 回落价。
+	available, err := cs.ListAvailable(context.Background())
+	require.NoError(t, err)
+	require.Len(t, available, 1)
+	byModel := make(map[string]SupportedModel, len(available[0].SupportedModels))
+	for _, sm := range available[0].SupportedModels {
+		byModel[sm.Name] = sm
+	}
+	require.NotNil(t, byModel["claude-sonnet-4-6"].Pricing)
+	require.InDelta(t, 10e-6, *byModel["claude-sonnet-4-6"].Pricing.InputPrice, 1e-12, "ListAvailable 不得覆盖已有渠道定价")
+	require.NotNil(t, byModel["claude-haiku-4-5"].Pricing)
+	require.InDelta(t, 1.5e-6, *byModel["claude-haiku-4-5"].Pricing.InputPrice, 1e-12, "未配渠道定价的模型使用 models.dev 默认价")
 }

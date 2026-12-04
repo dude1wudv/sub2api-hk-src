@@ -109,3 +109,18 @@ func normalizeEffortModelID(model string) string {
 	}
 	return id
 }
+
+// DottedVersionToHyphen 把夹在数字之间的点替换成连字符（5.5 -> 5-5）。
+// 供计费侧复用：目录键用连字符，用户会打点号写法。
+func DottedVersionToHyphen(id string) string {
+	if !strings.Contains(id, ".") {
+		return id
+	}
+	b := []byte(id)
+	for i := 1; i < len(b)-1; i++ {
+		if b[i] == '.' && b[i-1] >= '0' && b[i-1] <= '9' && b[i+1] >= '0' && b[i+1] <= '9' {
+			b[i] = '-'
+		}
+	}
+	return string(b)
+}

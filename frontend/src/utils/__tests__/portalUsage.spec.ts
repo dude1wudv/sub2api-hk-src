@@ -57,12 +57,14 @@ describe('portal usage calculations', () => {
     expect(usageCacheRate(usage({ input_tokens: 0, cache_creation_tokens: 0, cache_read_tokens: 0 }))).toBeNull()
   })
 
-  it('uses the post-first-token duration for output-stage throughput and total duration for TPS', () => {
+  it('uses the post-first-token duration with noise guards for output TPS', () => {
     expect(usageOutputStageRate(usage())).toBe(20)
-    expect(usageOutputRate(usage())).toBe(16)
+    expect(usageOutputRate(usage())).toBe(20)
     expect(usageOutputStageRate(usage({ first_token_ms: 5000 }))).toBeNull()
     expect(usageOutputStageRate(usage({ first_token_ms: null }))).toBeNull()
     expect(usageOutputRate(usage({ duration_ms: 0 }))).toBeNull()
+    expect(usageOutputRate(usage({ output_tokens: 19 }))).toBeNull()
+    expect(usageOutputRate(usage({ first_token_ms: 4600, duration_ms: 5000 }))).toBeNull()
     expect(formatUsageRate(null)).toBe('—')
   })
 

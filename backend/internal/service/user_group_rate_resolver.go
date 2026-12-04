@@ -101,3 +101,20 @@ func (r *userGroupRateResolver) Resolve(ctx context.Context, userID, groupID int
 	}
 	return multiplier
 }
+
+// ResolveSnapshotOnly reads a user's group rate multiplier from warm in-process
+// cache only, never querying the database. Used by smart-routing cost scoring.
+func (r *userGroupRateResolver) ResolveSnapshotOnly(userID, groupID int64, groupDefaultMultiplier float64) float64 {
+	if r == nil || userID <= 0 || groupID <= 0 {
+		return groupDefaultMultiplier
+	}
+	if r.cache != nil {
+		key := fmt.Sprintf("%d:%d", userID, groupID)
+		if cached, ok := r.cache.Get(key); ok {
+			if multiplier, castOK := cached.(float64); castOK {
+				return multiplier
+			}
+		}
+	}
+	return groupDefaultMultiplier
+}

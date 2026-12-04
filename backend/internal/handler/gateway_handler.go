@@ -105,6 +105,7 @@ func NewGatewayHandler(
 
 	if cfg != nil {
 		setGatewayRetryAfterEnabled(cfg.Gateway.RetryAfterEnabled)
+		ConfigureRetryGuard(cfg)
 	}
 	registerCircuitRecoveryHint(gatewayService)
 
@@ -1814,7 +1815,13 @@ func (h *GatewayHandler) handleConcurrencyError(c *gin.Context, err error, slotT
 }
 
 func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, platform string, streamStarted bool) {
-	if service.IsUpstreamErrorProtectionEnabled(c) && failoverErr != nil {
+	if failoverErr == nil {
+		h.handleFailoverExhaustedSimple(c, http.StatusBadGateway, streamStarted)
+		return
+	}
+	copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
+	setRetryAfterOnBudgetExhausted5xx(c, failoverErr.StatusCode, failoverErr.BudgetExhausted)
+	if service.IsUpstreamErrorProtectionEnabled(c) {
 		service.SetOpsUpstreamError(c, failoverErr.StatusCode, "", "")
 		status, typ, msg := service.ProtectedUpstreamError(c, failoverErr.StatusCode)
 		h.handleStreamingAwareError(c, status, typ, msg, streamStarted)
@@ -1855,6 +1862,21 @@ func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *se
 	// 记录原始上游状态码，以便 ops 错误日志捕获真实的上游错误
 	upstreamMsg := service.ExtractUpstreamErrorMessage(responseBody)
 	service.SetOpsUpstreamError(c, statusCode, upstreamMsg, "")
+
+	// #784: 重试/切换耗尽时优先返回最后一次真实上游错误（401/403 凭证错误与财务错误仍映射为 502）
+	if statusCode >= http.StatusBadRequest && !failoverErr.IsCredentialFailure() && upstreamMsg != "" {
+		safeMsg := service.ClientUpstreamErrorMessage(upstreamMsg)
+		if safeMsg != "" {
+			errType := "upstream_error"
+			if statusCode == http.StatusTooManyRequests {
+				errType = "rate_limit_error"
+			} else if statusCode == 529 {
+				errType = "overloaded_error"
+			}
+			h.handleStreamingAwareError(c, statusCode, errType, safeMsg, streamStarted)
+			return
+		}
+	}
 
 	// 使用默认的错误映射
 	status, errType, errMsg := h.mapUpstreamError(statusCode)

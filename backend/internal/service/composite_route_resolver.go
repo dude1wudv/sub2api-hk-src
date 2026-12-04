@@ -3,10 +3,15 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -20,6 +25,12 @@ const (
 	// handler and select those credentials, so this group misconfiguration must
 	// be rejected instead of guessing a platform from the model name.
 	CompositeRouteReasonOAuthAmbiguous = "model is exposed by multiple provider platforms including OAuth accounts"
+
+	defaultCompositeRouteCacheTTL        = 30 * time.Second
+	defaultCompositeRouteStaleTTL        = 2 * time.Minute
+	defaultCompositeRouteRefreshTimeout  = 5 * time.Second
+	defaultCompositeRouteFailureBackoff  = 5 * time.Second
+	defaultCompositeRoutePrewarmDeadline = 10 * time.Second
 )
 
 // OAuthAmbiguous reports whether the request must be rejected because the
@@ -33,13 +44,206 @@ func (d CompositeRouteDecision) AmbiguousMessage() string {
 	return fmt.Sprintf("Model %q is mapped on multiple provider platforms in this group; configure an explicit composite route", d.PublicModel)
 }
 
+type compositeRouteCacheEntry struct {
+	routes     []CompositeModelRoute
+	fetchedAt  time.Time
+	generation uint64
+}
+
+type compositeRouteRefreshState struct {
+	nextTry    time.Time
+	generation uint64
+}
+
 type CompositeRouteResolver struct {
 	repo                   CompositeModelRouteRepository
 	modelOwnershipResolver CompositeModelOwnershipResolver
+
+	cacheMu        sync.RWMutex
+	cache          map[int64]compositeRouteCacheEntry
+	generations    map[int64]uint64
+	refreshStateMu sync.Mutex
+	refreshState   map[int64]compositeRouteRefreshState
+	refreshSF      singleflight.Group
+	cacheTTL       time.Duration
+	staleTTL       time.Duration
+	now            func() time.Time
 }
 
 func NewCompositeRouteResolver(repo CompositeModelRouteRepository) *CompositeRouteResolver {
-	return &CompositeRouteResolver{repo: repo}
+	return &CompositeRouteResolver{
+		repo:         repo,
+		cache:        make(map[int64]compositeRouteCacheEntry),
+		generations:  make(map[int64]uint64),
+		refreshState: make(map[int64]compositeRouteRefreshState),
+		cacheTTL:     defaultCompositeRouteCacheTTL,
+		staleTTL:     defaultCompositeRouteStaleTTL,
+		now:          time.Now,
+	}
+}
+
+func (r *CompositeRouteResolver) clock() time.Time {
+	if r != nil && r.now != nil {
+		return r.now()
+	}
+	return time.Now()
+}
+
+func (r *CompositeRouteResolver) currentGeneration(groupID int64) uint64 {
+	r.cacheMu.RLock()
+	gen := r.generations[groupID]
+	r.cacheMu.RUnlock()
+	return gen
+}
+
+// InvalidateGroup bumps the group's generation and triggers a zero-gap
+// background reload so active readers never stall on a cold cache miss (#859).
+func (r *CompositeRouteResolver) InvalidateGroup(groupID int64) {
+	if r == nil || groupID <= 0 {
+		return
+	}
+	r.cacheMu.Lock()
+	if r.generations == nil {
+		r.generations = make(map[int64]uint64)
+	}
+	r.generations[groupID]++
+	newGen := r.generations[groupID]
+	delete(r.cache, groupID)
+	r.cacheMu.Unlock()
+
+	r.refreshStateMu.Lock()
+	if r.refreshState != nil {
+		delete(r.refreshState, groupID)
+	}
+	r.refreshStateMu.Unlock()
+
+	if r.repo != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), defaultCompositeRouteRefreshTimeout)
+			defer cancel()
+			_, _ = r.loadRoutesForGroup(ctx, groupID, newGen)
+		}()
+	}
+}
+
+// Prewarm eagerly populates the route cache for composite groups at startup
+// with a bounded deadline so the first gateway requests hit warm memory (#859).
+func (r *CompositeRouteResolver) Prewarm(ctx context.Context, groupIDs []int64) {
+	if r == nil || r.repo == nil || len(groupIDs) == 0 {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	warmCtx, cancel := context.WithTimeout(ctx, defaultCompositeRoutePrewarmDeadline)
+	defer cancel()
+	for _, groupID := range groupIDs {
+		if groupID <= 0 || warmCtx.Err() != nil {
+			continue
+		}
+		if _, err := r.listRoutes(warmCtx, groupID); err != nil {
+			slog.Warn("composite_route_prewarm_failed", "group_id", groupID, "error", err)
+		}
+	}
+}
+
+func (r *CompositeRouteResolver) shouldTryBackgroundRefresh(groupID int64, curGen uint64, now time.Time) bool {
+	r.refreshStateMu.Lock()
+	defer r.refreshStateMu.Unlock()
+	if r.refreshState == nil {
+		r.refreshState = make(map[int64]compositeRouteRefreshState)
+	}
+	state, ok := r.refreshState[groupID]
+	if !ok || state.generation != curGen {
+		return true
+	}
+	return state.nextTry.IsZero() || !now.Before(state.nextTry)
+}
+
+func (r *CompositeRouteResolver) recordRefreshFailure(groupID int64, generation uint64) {
+	if r == nil || groupID <= 0 || r.currentGeneration(groupID) != generation {
+		return
+	}
+	r.refreshStateMu.Lock()
+	defer r.refreshStateMu.Unlock()
+	if r.refreshState == nil {
+		r.refreshState = make(map[int64]compositeRouteRefreshState)
+	}
+	r.refreshState[groupID] = compositeRouteRefreshState{
+		nextTry:    r.clock().Add(defaultCompositeRouteFailureBackoff),
+		generation: generation,
+	}
+}
+
+func (r *CompositeRouteResolver) loadRoutesForGroup(ctx context.Context, groupID int64, gen uint64) ([]CompositeModelRoute, error) {
+	key := strconv.FormatInt(groupID, 10) + ":" + strconv.FormatUint(gen, 10)
+	v, err, _ := r.refreshSF.Do(key, func() (any, error) {
+		routes, err := r.repo.ListByGroup(ctx, groupID, false)
+		if err != nil {
+			r.recordRefreshFailure(groupID, gen)
+			return nil, err
+		}
+		cp := make([]CompositeModelRoute, len(routes))
+		copy(cp, routes)
+		r.cacheMu.Lock()
+		if r.generations == nil {
+			r.generations = make(map[int64]uint64)
+		}
+		if r.generations[groupID] == gen {
+			if r.cache == nil {
+				r.cache = make(map[int64]compositeRouteCacheEntry)
+			}
+			r.cache[groupID] = compositeRouteCacheEntry{
+				routes:     cp,
+				fetchedAt:  r.clock(),
+				generation: gen,
+			}
+		}
+		r.cacheMu.Unlock()
+		return cp, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	routes, _ := v.([]CompositeModelRoute)
+	return routes, nil
+}
+
+func (r *CompositeRouteResolver) listRoutes(ctx context.Context, groupID int64) ([]CompositeModelRoute, error) {
+	if r == nil || r.repo == nil || groupID <= 0 {
+		return nil, nil
+	}
+	ttl := r.cacheTTL
+	if ttl <= 0 {
+		ttl = defaultCompositeRouteCacheTTL
+	}
+	staleTTL := r.staleTTL
+	if staleTTL < ttl {
+		staleTTL = defaultCompositeRouteStaleTTL
+	}
+	now := r.clock()
+	r.cacheMu.RLock()
+	entry, ok := r.cache[groupID]
+	curGen := r.generations[groupID]
+	r.cacheMu.RUnlock()
+
+	if ok && entry.generation == curGen {
+		age := now.Sub(entry.fetchedAt)
+		if age < ttl {
+			return entry.routes, nil
+		}
+		if age < staleTTL {
+			if r.shouldTryBackgroundRefresh(groupID, curGen, now) {
+				go func() {
+					bgCtx, cancel := context.WithTimeout(context.Background(), defaultCompositeRouteRefreshTimeout)
+					defer cancel()
+					_, _ = r.loadRoutesForGroup(bgCtx, groupID, curGen)
+				}()
+			}
+			return entry.routes, nil
+		}
+	}
+	return r.loadRoutesForGroup(ctx, groupID, curGen)
 }
 
 func (r *CompositeRouteResolver) SetModelOwnershipResolver(resolver CompositeModelOwnershipResolver) {
@@ -53,7 +257,7 @@ func (r *CompositeRouteResolver) ListExactPublicModels(ctx context.Context, grou
 	if r == nil || r.repo == nil || groupID <= 0 {
 		return nil, nil
 	}
-	routes, err := r.repo.ListByGroup(ctx, groupID, false)
+	routes, err := r.listRoutes(ctx, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +280,7 @@ func (r *CompositeRouteResolver) FilterCodexModels(ctx context.Context, groupID 
 	if r == nil || r.repo == nil || groupID <= 0 {
 		return models, nil
 	}
-	routes, err := r.repo.ListByGroup(ctx, groupID, false)
+	routes, err := r.listRoutes(ctx, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +312,7 @@ func (r *CompositeRouteResolver) Resolve(ctx context.Context, groupID int64, mod
 	}
 
 	if r != nil && r.repo != nil && groupID > 0 {
-		routes, err := r.repo.ListByGroup(ctx, groupID, false)
+		routes, err := r.listRoutes(ctx, groupID)
 		if err != nil {
 			return decision, fmt.Errorf("list composite routes: %w", err)
 		}
