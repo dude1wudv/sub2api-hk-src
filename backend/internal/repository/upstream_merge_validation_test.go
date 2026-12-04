@@ -23,13 +23,16 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 379
+	candidateMigrationCount         = 382
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
 var phaseTwoMigrations = []string{
+	"377_drop_usage_logs_request_id_trgm_indexes_notx.sql",
+	"376_cmv2_hist_rollup_global_bucket_index_notx.sql",
+	"375_usage_dashboard_dimension_rollups.sql",
 	"374_team_live_balance_outbox.sql",
 	"373_batch_image_jobs_team_id_index_notx.sql",
 	"372_batch_image_jobs_team_id.sql",
@@ -375,6 +378,9 @@ func TestUpstreamMergeValidation_FeatureBaselineHistoryAndFreshSchemaConverge(t 
 		"344_chat_auxiliary.sql", "345_group_usage_rollup_retention_guard.sql",
 		"346_widen_proxy_password.sql", "347_deepseek_suite.sql",
 		"348_external_quality_enterprise_source.sql",
+		"377_drop_usage_logs_request_id_trgm_indexes_notx.sql",
+		"376_cmv2_hist_rollup_global_bucket_index_notx.sql",
+		"375_usage_dashboard_dimension_rollups.sql",
 	})
 	for _, name := range migrationFiles(t, migrations.FS) {
 		if slices.Contains(followups, name) {

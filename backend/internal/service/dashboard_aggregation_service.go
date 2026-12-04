@@ -397,6 +397,9 @@ func (s *DashboardAggregationService) aggregateInBatches(ctx context.Context, st
 		if err := s.aggregateRange(ctx, cursor, windowEnd); err != nil {
 			return err
 		}
+		if err := s.ensureDimensionRollupStorageBudget(ctx); err != nil {
+			return err
+		}
 		cursor = windowEnd
 	}
 	return nil
