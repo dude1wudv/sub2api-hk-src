@@ -1,462 +1,208 @@
 <template>
-  <div class="mx-auto max-w-[1440px] space-y-6 pb-10">
-    <!-- Editorial Page Header -->
-    <header class="flex flex-wrap items-end justify-between gap-4">
+  <div class="pg-workbench">
+    <header class="pg-page-header pg-row">
       <div>
-        <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
-          {{ zh ? 'API 调试台' : 'API Playground' }}
-        </h1>
-        <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
-          {{ zh ? '直接选用你的 API 密钥向网关发送测试请求，实时观测首字延迟、吞吐速率、原始 JSON 与当前生效倍率。' : 'Send live gateway requests with your API key to inspect TTFT, throughput, raw JSON payloads, and effective billing multipliers.' }}
-        </p>
+        <h1>{{ zh ? 'API 调试台' : 'API Playground' }}</h1>
+        <p>{{ zh ? '向网关发送请求，查看响应与用量。' : 'Send a gateway request and inspect the response and usage.' }}</p>
       </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <span
-          v-if="billingInfo"
-          class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium"
-          :class="peakActive
-            ? 'border-[var(--atelier-warn)]/30 bg-[var(--atelier-warn-bg)] text-[var(--atelier-warn)]'
-            : 'border-[var(--atelier-border)] bg-[var(--atelier-surface)] text-[var(--atelier-ink-secondary)]'"
-        >
-          <UiStatusDot :tone="peakActive ? 'warn' : 'ok'" />
-          <span>{{ zh ? '生效倍率' : 'Effective' }}</span>
-          <strong class="font-mono tabular-nums text-[var(--atelier-ink)]">
-            {{ formatMultiplier(billingInfo.effective_rate_multiplier) }}
-          </strong>
-          <template v-if="peakActive"> · {{ zh ? '高峰期' : 'Peak' }}</template>
-        </span>
-
-        <UiButton variant="secondary" size="md" type="button" @click="router.push('/keys')">
-          <Icon name="key" size="sm" aria-hidden="true" />
-          {{ zh ? '管理密钥' : 'Manage keys' }}
-        </UiButton>
-        <UiButton variant="primary" size="md" type="button" @click="copyActiveSnippet">
-          <Icon name="copy" size="sm" aria-hidden="true" />
-          {{ zh ? '复制代码' : 'Copy snippet' }}
-        </UiButton>
-      </div>
+      <RouterLink to="/keys" class="pg-link">
+        <Icon name="key" size="sm" aria-hidden="true" />
+        {{ zh ? '管理密钥' : 'Manage keys' }}
+      </RouterLink>
     </header>
 
-    <!-- Asymmetric Split Workspace -->
-    <div class="grid grid-cols-1 items-start gap-5 xl:grid-cols-[440px_minmax(0,1fr)]">
-      <!-- Left: Request Configuration -->
-      <section class="atelier-surface overflow-hidden" :aria-label="zh ? '请求配置' : 'Request parameters'">
-        <header class="border-b border-[var(--atelier-border)] px-5 py-4">
-          <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-            {{ zh ? '请求配置' : 'Request Parameters' }}
-          </h2>
-          <p class="mt-0.5 text-xs text-[var(--atelier-ink-muted)]">
-            {{ zh ? '密钥仅保存在当前内存会话中，不会写入本地存储。' : 'API keys stay in memory for this session only and are never saved to localStorage.' }}
-          </p>
+    <UiSegmented v-model="mobilePane" :options="paneOptions" :aria-label="zh ? '调试工作区' : 'Playground workspace'"
+      class="pg-mobile-nav [&>button]:flex-1" />
+
+    <div class="pg-grid" :data-pane="mobilePane">
+      <section class="pg-panel pg-request" aria-labelledby="pg-request-title">
+        <header class="pg-panel-header pg-row">
+          <h2 id="pg-request-title">{{ zh ? '请求' : 'Request' }}</h2>
+          <code class="pg-endpoint">POST {{ endpoint }}</code>
         </header>
 
-        <div class="space-y-4 p-5">
-          <!-- API Key Selector -->
-          <div v-if="keyOptions.length > 0" class="space-y-1.5">
-            <span class="block text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              {{ zh ? 'API 密钥' : 'API Key' }}
-            </span>
-            <Select
-              v-model="selectedKeyId"
-              :options="keyOptions"
-              :searchable="keyOptions.length > 5"
-              :placeholder="zh ? '选择 API 密钥' : 'Select API key'"
-              :aria-label="zh ? '选择 API 密钥' : 'Select API key'"
-            />
-          </div>
-
-          <label v-if="selectedKeyId === '__custom__' || keyOptions.length === 0" class="block space-y-1.5">
-            <span class="block text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              {{ zh ? '临时测试 API Key' : 'Custom API Key' }}
-            </span>
-            <input
-              v-model="customKey"
-              type="password"
-              class="atelier-input font-mono text-xs"
-              autocomplete="off"
-              :placeholder="zh ? '粘贴 sk-... 密钥（仅本次调试有效）' : 'Paste sk-... key (memory only)'"
-            />
-          </label>
-
-          <!-- Protocol Switch -->
-          <div class="space-y-1.5">
-            <span class="block text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              {{ zh ? '网关协议' : 'Protocol' }}
-            </span>
-            <UiSegmented
-              v-model="protocol"
-              :options="protocolOptions"
-              :aria-label="zh ? '网关协议' : 'Protocol'"
-              class="w-full [&>button]:flex-1"
-            >
-              <template #option="{ option }">
-                <span class="flex flex-col items-center leading-tight py-0.5">
-                  <span class="text-xs font-semibold">{{ option.label }}</span>
-                  <code class="mt-0.5 font-mono text-[10px] opacity-70">
-                    {{ option.value === 'openai' ? '/v1/chat/completions' : '/v1/messages' }}
-                  </code>
-                </span>
-              </template>
-            </UiSegmented>
-          </div>
-
-          <!-- Model ID -->
-          <label class="block space-y-1.5">
-            <span class="block text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              {{ zh ? '模型名称' : 'Model ID' }}
-            </span>
-            <input
-              v-model="model"
-              type="text"
-              class="atelier-input font-mono text-xs"
-              placeholder="gpt-4o / claude-sonnet-4-5"
-            />
-          </label>
-
-          <!-- Quick Model Chips -->
-          <div v-if="quickModels.length" class="space-y-1.5">
-            <span class="block text-[11px] font-medium text-[var(--atelier-ink-muted)]">
-              {{ zh ? '常用 / 推荐模型' : 'Quick models' }}
-            </span>
-            <div class="flex flex-wrap gap-1.5" role="group" :aria-label="zh ? '常用模型' : 'Quick models'">
-              <button
-                v-for="item in quickModels"
-                :key="item"
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs transition-colors"
-                :class="model === item
-                  ? 'border-[var(--atelier-ink)] bg-[var(--atelier-ink)] text-[var(--atelier-ink-inverse)]'
-                  : 'border-[var(--atelier-border)] bg-[var(--atelier-surface)] text-[var(--atelier-ink-secondary)] hover:border-[var(--atelier-border-strong)] hover:text-[var(--atelier-ink)]'"
-                :aria-pressed="model === item"
-                @click="model = item"
-              >
-                <BrandModelIcon :model="item" size="xs" />
-                <span>{{ item }}</span>
-              </button>
+        <form class="pg-editor" @submit.prevent="runRequest">
+          <div class="pg-fields">
+            <div class="pg-field">
+              <span>{{ zh ? 'API 密钥' : 'API key' }}</span>
+              <KeySelect v-model="selectedKeyId" :options="keyOptions" :searchable="keyOptions.length > 5"
+                :placeholder="zh ? '选择密钥' : 'Select a key'" :aria-label="zh ? '选择 API 密钥' : 'Select API key'" />
+            </div>
+            <div class="pg-field">
+              <label for="pg-model-choice">{{ zh ? '模型' : 'Model' }}</label>
+              <UiSelect id="pg-model-choice" :model-value="customModel ? null : model" :options="modelOptions"
+                @update:model-value="chooseModel" />
             </div>
           </div>
 
-          <!-- System Prompt -->
-          <label class="block space-y-1.5">
-            <span class="block text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              {{ zh ? 'System Prompt（可选）' : 'System prompt (optional)' }}
-            </span>
-            <textarea
-              v-model="systemPrompt"
-              rows="2"
-              class="atelier-input resize-y text-xs leading-relaxed"
-              :placeholder="zh ? '设定角色、语气或输出格式要求…' : 'Define role, style, or output format…'"
-            />
+          <label v-if="customModel" class="pg-field">
+            <span>{{ zh ? '模型 ID' : 'Model ID' }}</span>
+            <input v-model="model" type="text" class="atelier-input pg-mono" spellcheck="false" autocomplete="off" />
           </label>
 
-          <!-- Prompt Presets -->
-          <div class="space-y-1.5">
-            <span class="block text-[11px] font-medium text-[var(--atelier-ink-muted)]">
-              {{ zh ? '快捷测试场景' : 'Prompt presets' }}
-            </span>
-            <div class="flex flex-wrap gap-1.5" role="group" :aria-label="zh ? '快捷测试场景' : 'Prompt presets'">
-              <button
-                v-for="preset in promptPresets"
-                :key="preset.id"
-                type="button"
-                class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors"
-                :class="activePresetId === preset.id
-                  ? 'border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] font-medium text-[var(--atelier-ink)]'
-                  : 'border-[var(--atelier-border)] bg-[var(--atelier-surface)] text-[var(--atelier-ink-secondary)] hover:border-[var(--atelier-border-strong)] hover:text-[var(--atelier-ink)]'"
-                :aria-pressed="activePresetId === preset.id"
-                @click="applyPreset(preset)"
-              >
-                <Icon v-if="activePresetId === preset.id" name="check" size="xs" aria-hidden="true" />
-                <span>{{ preset.label }}</span>
-              </button>
+          <label v-if="selectedKeyId === '__custom__'" class="pg-field">
+            <span>{{ zh ? '临时 API 密钥' : 'Temporary API key' }}</span>
+            <input v-model="customKey" type="password" class="atelier-input pg-mono" autocomplete="off"
+              :placeholder="zh ? '粘贴密钥（仅保留在当前页面）' : 'Paste a key (kept in this page only)'" />
+          </label>
+
+          <label class="pg-field">
+            <span>{{ zh ? '提示词' : 'Prompt' }}</span>
+            <textarea v-model="userPrompt" rows="5" class="atelier-input pg-prompt"
+              :placeholder="zh ? '输入要测试的问题或指令…' : 'Enter a prompt to test…'"
+              @keydown.ctrl.enter.prevent="runRequest" @keydown.meta.enter.prevent="runRequest" />
+          </label>
+
+          <div class="pg-row pg-actions">
+            <UiButton :variant="running ? 'danger' : 'primary'" size="md" :type="running ? 'button' : 'submit'"
+              :class="{ 'pg-send': !running }" :disabled="!running && !canRun" @click="running && stopRequest()">
+              <Icon :name="running ? 'x' : 'play'" size="sm" aria-hidden="true" />
+              {{ running ? (zh ? '停止' : 'Stop') : (zh ? '发送请求' : 'Send request') }}
+            </UiButton>
+            <kbd class="pg-shortcut">Ctrl / ⌘ + Enter</kbd>
+            <span class="pg-billing-note">{{ zh ? '请求按密钥计费' : 'Requests are billed to the key' }}</span>
+          </div>
+
+          <details class="pg-advanced">
+            <summary>{{ zh ? '协议与高级参数' : 'Protocol & advanced options' }}</summary>
+            <div class="pg-settings">
+              <div class="pg-field">
+                <span>{{ zh ? '协议' : 'Protocol' }}</span>
+                <UiSegmented v-model="protocol" :options="protocolOptions" size="sm" :aria-label="zh ? '协议' : 'Protocol'" />
+              </div>
+              <div class="pg-field">
+                <span>{{ zh ? '提示词模板' : 'Prompt presets' }}</span>
+                <div class="pg-row" role="group" :aria-label="zh ? '提示词模板' : 'Prompt presets'">
+                  <button v-for="preset in promptPresets" :key="preset.id" type="button" class="pg-preset"
+                    :aria-pressed="userPrompt === preset.user && systemPrompt === preset.system" @click="applyPreset(preset)">
+                    {{ preset.label }}
+                  </button>
+                </div>
+              </div>
+              <label class="pg-field">
+                <span>{{ zh ? '系统提示词（可选）' : 'System prompt (optional)' }}</span>
+                <textarea v-model="systemPrompt" rows="2" class="atelier-input pg-prompt"
+                  :placeholder="zh ? '设定角色、语气或输出格式…' : 'Define role, style, or output format…'" />
+              </label>
+              <div class="pg-fields">
+                <UiSlider v-model="temperature" :min="0" :max="2" :step="0.1" :label="zh ? '随机度' : 'Temperature'">
+                  <template #value>{{ temperature.toFixed(1) }}</template>
+                </UiSlider>
+                <UiSlider v-model="maxTokens" :min="64" :max="4096" :step="64" :label="zh ? '最大输出 Token' : 'Max tokens'">
+                  <template #value>{{ maxTokens }}</template>
+                </UiSlider>
+              </div>
+              <div class="pg-row pg-stream">
+                <span>{{ zh ? '流式响应（SSE）' : 'Stream response (SSE)' }}</span>
+                <UiSwitch v-model="stream" :aria-label="zh ? '流式响应（SSE）' : 'Stream response (SSE)'" />
+              </div>
             </div>
-          </div>
+          </details>
 
-          <!-- User Prompt -->
-          <label class="block space-y-1.5">
-            <span class="flex items-center justify-between text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>User Prompt</span>
-              <small class="font-normal text-[11px] text-[var(--atelier-ink-muted)]">
-                {{ zh ? 'Ctrl / ⌘ + Enter 发送' : 'Ctrl / ⌘ + Enter to send' }}
-              </small>
-            </span>
-            <textarea
-              v-model="userPrompt"
-              rows="4"
-              class="atelier-input resize-y text-sm leading-relaxed"
-              :placeholder="zh ? '输入你想测试的问题或指令…' : 'Enter a prompt to test…'"
-              @keydown.ctrl.enter.prevent="runRequest"
-              @keydown.meta.enter.prevent="runRequest"
-            />
-          </label>
-
-          <!-- Sliders -->
-          <div class="atelier-surface-subtle space-y-3.5 p-4">
-            <UiSlider
-              v-model="temperature"
-              :min="0"
-              :max="2"
-              :step="0.1"
-              :label="zh ? '随机度 (Temperature)' : 'Temperature'"
-            >
-              <template #value>{{ temperature.toFixed(1) }}</template>
-            </UiSlider>
-
-            <UiSlider
-              v-model="maxTokens"
-              :min="64"
-              :max="4096"
-              :step="64"
-              :label="zh ? '最大输出 (Max Tokens)' : 'Max tokens'"
-            >
-              <template #value>{{ maxTokens }}</template>
-            </UiSlider>
-          </div>
-
-          <!-- SSE Switch -->
-          <div class="flex items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border)] px-4 py-3">
+          <dl v-if="billingInfo" class="pg-billing">
+            <div :data-peak="peakActive">
+              <dt>{{ zh ? '生效倍率' : 'Effective rate' }}</dt>
+              <dd>{{ formatMultiplier(billingInfo.effective_rate_multiplier) }}</dd>
+              <span v-if="peakActive">{{ zh ? '高峰期' : 'Peak' }}</span>
+            </div>
             <div>
-              <strong class="block text-xs font-semibold text-[var(--atelier-ink)]">
-                {{ zh ? '启用 SSE 流式输出' : 'Stream SSE response' }}
-              </strong>
-              <small class="text-[11px] text-[var(--atelier-ink-muted)]">
-                {{ zh ? '开启后可精准测量首字延迟 (TTFT)' : 'Enables accurate Time-To-First-Token measurement' }}
-              </small>
+              <dt>{{ zh ? '分组' : 'Group' }}</dt>
+              <dd>{{ formatMultiplier(billingInfo.group_rate_multiplier) }}</dd>
             </div>
-            <UiSwitch v-model="stream" :aria-label="zh ? '启用 SSE 流式输出' : 'Stream SSE response'" />
-          </div>
-
-          <!-- Actions -->
-          <div class="flex items-center gap-2 pt-1">
-            <UiButton
-              v-if="!running"
-              variant="primary"
-              size="lg"
-              type="button"
-              class="flex-1"
-              :disabled="!canRun"
-              @click="runRequest"
-            >
-              <Icon name="play" size="sm" aria-hidden="true" />
-              {{ zh ? '发送测试请求' : 'Send request' }}
-            </UiButton>
-            <UiButton
-              v-else
-              variant="danger"
-              size="lg"
-              type="button"
-              class="flex-1"
-              @click="stopRequest"
-            >
-              <Icon name="x" size="sm" aria-hidden="true" />
-              {{ zh ? '中止生成' : 'Stop' }}
-            </UiButton>
-            <UiButton
-              variant="secondary"
-              size="lg"
-              type="button"
-              :disabled="running"
-              @click="clearOutput"
-            >
-              {{ zh ? '清空输出' : 'Clear' }}
-            </UiButton>
-          </div>
-        </div>
+            <div v-if="billingInfo.user_rate_multiplier != null">
+              <dt>{{ zh ? '个人覆盖' : 'Personal' }}</dt>
+              <dd>{{ formatMultiplier(billingInfo.user_rate_multiplier) }}</dd>
+            </div>
+            <div v-if="billingInfo.peak_rate_enabled && billingInfo.peak_start && billingInfo.peak_end">
+              <dt>{{ zh ? '高峰时段' : 'Peak window' }}</dt>
+              <dd>{{ billingInfo.peak_start }}–{{ billingInfo.peak_end }}</dd>
+            </div>
+          </dl>
+        </form>
       </section>
 
-      <!-- Right: Live Telemetry & Output Inspector -->
-      <section class="atelier-surface flex min-h-[640px] flex-col overflow-hidden" :aria-label="zh ? '响应与观测面板' : 'Response and telemetry'">
-        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border)] px-5 py-4">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-              {{ zh ? '响应与观测面板' : 'Response & Telemetry' }}
-            </h2>
-            <span class="inline-flex items-center gap-1.5 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-[11px]">
-              <span class="font-semibold text-[var(--atelier-ink)]">POST</span>
-              <code class="text-[var(--atelier-ink-secondary)]">{{ protocol === 'anthropic' ? '/v1/messages' : '/v1/chat/completions' }}</code>
+      <section class="pg-panel pg-inspector" aria-labelledby="pg-response-title" :data-phase="phase">
+        <header class="pg-panel-header pg-row">
+          <div class="pg-row">
+            <h2 id="pg-response-title" ref="responseTitle" tabindex="-1">{{ zh ? '响应' : 'Response' }}</h2>
+            <span v-if="phase !== 'idle'" class="pg-status" :data-phase="phase" role="status" aria-atomic="true">
+              {{ statusLabel }}<template v-if="httpStatus !== null"> ({{ httpStatus }})</template>
             </span>
           </div>
-
-          <span
-            v-if="running"
-            class="inline-flex items-center gap-1.5 rounded-full bg-[var(--atelier-info-bg)] px-2.5 py-1 text-xs font-medium text-[var(--atelier-info)]"
-            role="status"
-          >
-            <UiStatusDot tone="info" class="animate-pulse" />
-            {{ zh ? '流式接收中…' : 'Streaming…' }}
-          </span>
+          <UiButton v-if="running" variant="danger" size="sm" type="button" @click="stopRequest">
+            {{ zh ? '停止' : 'Stop' }}
+          </UiButton>
+          <UiButton v-else-if="phase !== 'idle'" variant="ghost" size="sm" type="button" @click="clearOutput">
+            {{ zh ? '清空' : 'Clear' }}
+          </UiButton>
         </header>
 
-        <!-- Slim Indeterminate Bar when Running -->
-        <div v-if="running" class="h-[2px] w-full overflow-hidden bg-[var(--atelier-subtle)]" aria-hidden="true">
-          <div class="pg-progress-indeterminate h-full w-1/3 bg-[var(--atelier-ink)]" />
-        </div>
+        <dl v-if="metrics.length" class="pg-metrics">
+          <div v-for="metric in metrics" :key="metric.label">
+            <dt>{{ metric.label }}</dt>
+            <dd>{{ metric.value }}</dd>
+          </div>
+        </dl>
 
-        <!-- Horizontal Borderless Telemetry Strip -->
-        <div class="grid grid-cols-2 divide-y divide-[var(--atelier-border)] border-b border-[var(--atelier-border)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div class="px-5 py-3.5">
-            <span class="block text-[11px] text-[var(--atelier-ink-muted)]">{{ zh ? '首字延迟 (TTFT)' : 'TTFT' }}</span>
-            <strong class="mt-0.5 block font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-              {{ ttftMs !== null ? `${ttftMs} ms` : '—' }}
-            </strong>
-          </div>
-          <div class="px-5 py-3.5">
-            <span class="block text-[11px] text-[var(--atelier-ink-muted)]">{{ zh ? '总耗时' : 'Total time' }}</span>
-            <strong class="mt-0.5 block font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-              {{ totalMs !== null ? `${totalMs} ms` : '—' }}
-            </strong>
-          </div>
-          <div class="px-5 py-3.5">
-            <span class="block text-[11px] text-[var(--atelier-ink-muted)]">{{ zh ? 'Token 消耗 (入/出)' : 'Tokens (in/out)' }}</span>
-            <strong class="mt-0.5 block font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-              {{ usage.totalTokens > 0 ? `${usage.inputTokens} / ${usage.outputTokens}` : '—' }}
-            </strong>
-          </div>
-          <div class="px-5 py-3.5">
-            <span class="block text-[11px] text-[var(--atelier-ink-muted)]">{{ zh ? '生成速率' : 'Throughput' }}</span>
-            <strong class="mt-0.5 block font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-              {{ tokensPerSecond !== null ? `${tokensPerSecond} tok/s` : '—' }}
-            </strong>
-          </div>
-        </div>
-
-        <!-- Billing Multiplier Info Bar -->
-        <div
-          v-if="billingInfo"
-          class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-border)] bg-[var(--atelier-subtle)]/55 px-5 py-2.5 text-xs"
-        >
-          <div class="flex flex-wrap items-center gap-2 text-[var(--atelier-ink-secondary)]">
-            <span>
-              {{ zh ? '分组倍率' : 'Group' }}
-              <strong class="font-mono tabular-nums text-[var(--atelier-ink)]">{{ formatMultiplier(billingInfo.group_rate_multiplier) }}</strong>
-            </span>
-            <template v-if="billingInfo.user_rate_multiplier != null">
-              <span class="text-[var(--atelier-ink-muted)]">·</span>
-              <span>
-                {{ zh ? '个人覆盖' : 'Personal' }}
-                <strong class="font-mono tabular-nums text-[var(--atelier-ink)]">{{ formatMultiplier(billingInfo.user_rate_multiplier) }}</strong>
-              </span>
+        <UiTabs v-model="outputTab" :tabs="outputTabs" :aria-label="zh ? '响应视图' : 'Output views'" class="pg-views">
+          <TabsContent value="response" class="pg-tab-panel pg-result" tabindex="0">
+            <div v-if="errorMessage" class="pg-error" role="alert">
+              <Icon name="exclamationCircle" size="sm" aria-hidden="true" />
+              <p>{{ errorMessage }}</p>
+            </div>
+            <template v-if="outputText">
+              <div class="pg-view-toolbar">
+                <UiButton variant="ghost" size="sm" type="button" @click="copyText(outputText)">
+                  <Icon name="copy" size="xs" aria-hidden="true" />
+                  {{ zh ? '复制文本' : 'Copy output' }}
+                </UiButton>
+              </div>
+              <pre class="pg-output">{{ outputText }}</pre>
             </template>
-            <template v-if="billingInfo.peak_rate_enabled && billingInfo.peak_start && billingInfo.peak_end">
-              <span class="text-[var(--atelier-ink-muted)]">·</span>
-              <span>
-                {{ zh ? '高峰时段' : 'Peak window' }}
-                <strong class="font-mono tabular-nums text-[var(--atelier-ink)]">{{ billingInfo.peak_start }}–{{ billingInfo.peak_end }}</strong>
-              </span>
-            </template>
-          </div>
-          <span
-            class="rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
-            :class="peakActive
-              ? 'bg-[var(--atelier-warn-bg)] text-[var(--atelier-warn)]'
-              : 'bg-[var(--atelier-ok-bg)] text-[var(--atelier-ok)]'"
-          >
-            {{ zh ? '当前生效' : 'Active' }} {{ formatMultiplier(billingInfo.effective_rate_multiplier) }}
-          </span>
-        </div>
+            <div v-else-if="!errorMessage" class="pg-empty">
+              <Icon name="terminal" size="md" aria-hidden="true" />
+              <p>{{ emptyMessage }}</p>
+            </div>
+          </TabsContent>
 
-        <!-- Output Underline Tabs -->
-        <div class="px-5 pt-2">
-          <UiTabs
-            v-model="outputTab"
-            :tabs="outputTabs"
-            :aria-label="zh ? '响应视图' : 'Output views'"
-          />
-        </div>
-
-        <!-- Error Banner -->
-        <div
-          v-if="errorMessage"
-          class="mx-5 mt-4 flex items-start gap-2.5 rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-3 text-xs text-[var(--atelier-err)]"
-          role="alert"
-        >
-          <Icon name="exclamationCircle" size="sm" class="mt-0.5 shrink-0" aria-hidden="true" />
-          <div class="min-w-0">
-            <strong class="block font-semibold">{{ zh ? '请求失败' : 'Request failed' }}</strong>
-            <p class="mt-0.5 break-words">{{ errorMessage }}</p>
-          </div>
-        </div>
-
-        <!-- Tab 1: Live Text Output -->
-        <div v-if="outputTab === 'response'" class="flex flex-1 flex-col p-5">
-          <div v-if="outputText" class="flex flex-1 flex-col gap-3">
-            <pre class="min-h-[340px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)]/50 p-4 font-sans text-sm leading-relaxed text-[var(--atelier-ink)]">{{ outputText }}</pre>
-            <div class="flex justify-end">
-              <UiButton variant="secondary" size="sm" type="button" @click="copyText(outputText)">
-                <Icon name="copy" size="xs" aria-hidden="true" />
-                {{ zh ? '复制回复文本' : 'Copy output' }}
+          <TabsContent value="json" class="pg-tab-panel" tabindex="0">
+            <div class="pg-code-header pg-row">
+              <h3>{{ sentRequestJson ? (zh ? '已发送的请求体' : 'Sent request body') : (zh ? '请求体预览' : 'Request body preview') }}</h3>
+              <UiButton variant="ghost" size="sm" type="button" @click="copyText(inspectedRequestJson)">{{ zh ? '复制' : 'Copy' }}</UiButton>
+            </div>
+            <pre class="pg-code" tabindex="0">{{ inspectedRequestJson }}</pre>
+            <div class="pg-code-header pg-row">
+              <h3>{{ zh ? '响应数据' : 'Response payload' }}</h3>
+              <UiButton v-if="formattedResponseJson" variant="ghost" size="sm" type="button" @click="copyText(formattedResponseJson)">
+                {{ zh ? '复制' : 'Copy' }}
               </UiButton>
             </div>
-          </div>
+            <pre v-if="formattedResponseJson" class="pg-code" tabindex="0">{{ formattedResponseJson }}</pre>
+            <p v-else class="pg-json-empty">{{ zh ? '暂无响应数据。' : 'No response payload available.' }}</p>
+          </TabsContent>
 
-          <div v-else class="relative flex flex-1 flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[var(--atelier-border-strong)] px-6 py-16 text-center">
-            <DotMatrixBackdrop mask="center" class="opacity-60" />
-            <div class="relative z-10 flex flex-col items-center">
-              <div class="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] text-[var(--atelier-ink-secondary)]" aria-hidden="true">
-                <Icon name="terminal" size="md" />
-              </div>
-              <h3 class="text-sm font-semibold text-[var(--atelier-ink)]">
-                {{ running ? (zh ? '正在等待首字返回…' : 'Waiting for first token…') : (zh ? '尚未发起请求' : 'No response yet') }}
-              </h3>
-              <p class="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--atelier-ink-muted)]">
-                {{ zh ? '在左侧选择 API Key 与模型，点击「发送测试请求」即可实时查看流式回复与延迟指标。' : 'Select an API key and model on the left, then click Send request to inspect live output and latency.' }}
-              </p>
+          <TabsContent value="snippet" class="pg-tab-panel" tabindex="0">
+            <div class="pg-code-header pg-row">
+              <UiSegmented v-model="snippetLang" :options="snippetOptions" size="sm" :aria-label="zh ? '代码语言' : 'Snippet language'" />
+              <UiButton variant="ghost" size="sm" type="button" @click="copyText(activeSnippet)">
+                <Icon name="copy" size="xs" aria-hidden="true" />
+                {{ zh ? '复制代码' : 'Copy code' }}
+              </UiButton>
             </div>
-          </div>
-        </div>
-
-        <!-- Tab 2: Raw JSON -->
-        <div v-else-if="outputTab === 'json'" class="grid flex-1 grid-cols-1 gap-4 p-5 lg:grid-cols-2">
-          <div class="flex flex-col overflow-hidden rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)]/50">
-            <div class="flex items-center justify-between border-b border-[var(--atelier-border)] px-3.5 py-2 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>Request Body</span>
-              <button type="button" class="font-medium text-[var(--atelier-ink)] hover:underline" @click="copyText(formattedRequestJson)">
-                {{ zh ? '复制' : 'Copy' }}
-              </button>
-            </div>
-            <pre class="max-h-[440px] flex-1 overflow-auto p-3.5 font-mono text-xs leading-relaxed text-[var(--atelier-ink)]">{{ formattedRequestJson }}</pre>
-          </div>
-
-          <div class="flex flex-col overflow-hidden rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)]/50">
-            <div class="flex items-center justify-between border-b border-[var(--atelier-border)] px-3.5 py-2 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>{{ zh ? '响应原始负载' : 'Raw Response Payload' }}</span>
-              <button v-if="formattedResponseJson" type="button" class="font-medium text-[var(--atelier-ink)] hover:underline" @click="copyText(formattedResponseJson)">
-                {{ zh ? '复制' : 'Copy' }}
-              </button>
-            </div>
-            <pre class="max-h-[440px] flex-1 overflow-auto p-3.5 font-mono text-xs leading-relaxed text-[var(--atelier-ink)]">{{ formattedResponseJson || (zh ? '// 发送请求后在此展示原始响应 JSON' : '// Send a request to inspect raw JSON') }}</pre>
-          </div>
-        </div>
-
-        <!-- Tab 3: Code Snippets -->
-        <div v-else class="flex flex-1 flex-col gap-3 p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <UiSegmented
-              v-model="snippetLang"
-              :options="snippetOptions"
-              size="sm"
-              :aria-label="zh ? '代码语言' : 'Snippet language'"
-            />
-            <UiButton variant="secondary" size="sm" type="button" @click="copyActiveSnippet">
-              <Icon name="copy" size="xs" aria-hidden="true" />
-              {{ zh ? '复制代码' : 'Copy code' }}
-            </UiButton>
-          </div>
-          <div class="flex-1 overflow-hidden rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)]/50">
-            <pre class="max-h-[460px] overflow-auto p-4 font-mono text-xs leading-relaxed text-[var(--atelier-ink)]">{{ activeSnippet }}</pre>
-          </div>
-        </div>
+            <pre class="pg-code" tabindex="0">{{ activeSnippet }}</pre>
+          </TabsContent>
+        </UiTabs>
       </section>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import Select, { type SelectOption } from '@/components/common/Select.vue'
+import { TabsContent } from 'reka-ui'
+import KeySelect, { type SelectOption } from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { keysAPI } from '@/api/keys'
 import { hasPlaintextApiKey } from '@/utils/maskApiKey'
@@ -476,85 +222,89 @@ import {
   type PlaygroundProtocol,
   type PlaygroundUsage
 } from '@/utils/playgroundStream'
-import {
-  BrandModelIcon,
-  DotMatrixBackdrop,
-  UiButton,
-  UiSegmented,
-  UiSlider,
-  UiStatusDot,
-  UiSwitch,
-  UiTabs
-} from '@/ui'
+import { UiButton, UiSegmented, UiSelect, UiSlider, UiSwitch, UiTabs } from '@/ui'
 
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
 const route = useRoute()
-const router = useRouter()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 const { openAIBase } = usePatrickApiBase()
 
 const apiKeys = ref<ApiKey[]>([])
-const selectedKeyId = ref<string>('')
+const selectedKeyId = ref('')
 const customKey = ref('')
 const protocol = ref<PlaygroundProtocol>('openai')
-const model = ref('gpt-4o-mini')
-const quickModels = ref<string[]>(['gpt-4o-mini', 'gpt-4o', 'claude-sonnet-4-5', 'gemini-2.5-pro'])
+const defaultModel = 'gpt-4o-mini'
+const model = ref(defaultModel)
+const customModel = ref(false)
+const fallbackModels = [defaultModel, 'gpt-4o', 'claude-sonnet-4-5', 'gemini-2.5-pro']
+const quickModels = ref(fallbackModels)
 const systemPrompt = ref('')
 const userPrompt = ref('')
-const activePresetId = ref('')
 const temperature = ref(0.7)
 const maxTokens = ref(1024)
 const stream = ref(true)
 
-const running = ref(false)
+const mobilePane = ref<'request' | 'response'>('request')
+const responseTitle = ref<HTMLElement | null>(null)
+const phase = ref<'idle' | 'pending' | 'streaming' | 'complete' | 'stopped' | 'failed'>('idle')
+const running = computed(() => phase.value === 'pending' || phase.value === 'streaming')
+const httpStatus = ref<number | null>(null)
 const outputText = ref('')
 const errorMessage = ref('')
-const rawResponsePayload = ref<unknown>(null)
+const sentRequestJson = ref('')
+const rawResponsePayload = ref<unknown>(undefined)
 const ttftMs = ref<number | null>(null)
 const totalMs = ref<number | null>(null)
-const usage = ref<PlaygroundUsage>({ inputTokens: 0, outputTokens: 0, totalTokens: 0 })
+const usage = ref<Partial<PlaygroundUsage>>({})
+type ReportedUsage = {
+  prompt_tokens?: number
+  completion_tokens?: number
+  input_tokens?: number
+  output_tokens?: number
+  total_tokens?: number
+}
 const outputTab = ref('response')
 const snippetLang = ref<'curl' | 'python' | 'node'>('curl')
 const billingInfo = ref<KeyBillingInfo | null>(null)
 let abortController: AbortController | null = null
 let billingController: AbortController | null = null
+let disposed = false
 
 const protocolOptions = [
   { value: 'openai' as const, label: 'OpenAI' },
-  { value: 'anthropic' as const, label: 'Anthropic' },
+  { value: 'anthropic' as const, label: 'Anthropic' }
 ]
-
 const snippetOptions = [
   { value: 'curl' as const, label: 'cURL' },
   { value: 'python' as const, label: 'Python' },
-  { value: 'node' as const, label: 'Node.js' },
+  { value: 'node' as const, label: 'Node.js' }
 ]
 
-const keyOptions = computed<SelectOption[]>(() => {
-  const list: SelectOption[] = apiKeys.value
-    .filter((k) => k.status === 'active' && hasPlaintextApiKey(k.key))
-    .map((k) => ({
-      value: String(k.id),
-      label: `${k.name} · ${k.group?.name || 'Default'}`
-    }))
-  list.push({
-    value: '__custom__',
-    label: zh.value ? '手动粘贴临时 API Key…' : 'Paste temporary API Key…'
-  })
-  return list
-})
+const usableKeys = computed(() => apiKeys.value.filter((key) => key.status === 'active' && hasPlaintextApiKey(key.key)))
+const keyOptions = computed<SelectOption[]>(() => [
+  ...usableKeys.value.map((key) => ({
+    value: String(key.id),
+    label: `${key.name} (${key.group?.name || (zh.value ? '默认分组' : 'Default')})`
+  })),
+  { value: '__custom__', label: zh.value ? '使用临时密钥…' : 'Use a temporary key…' }
+])
 
-const activeApiKey = computed(() => {
-  if (selectedKeyId.value === '__custom__' || !selectedKeyId.value) {
-    return customKey.value.trim()
-  }
-  const found = apiKeys.value.find((k) => String(k.id) === selectedKeyId.value)
-  return hasPlaintextApiKey(found?.key) ? found.key.trim() : ''
-})
-
+const activeApiKey = computed(() => selectedKeyId.value === '__custom__'
+  ? customKey.value.trim()
+  : usableKeys.value.find((key) => String(key.id) === selectedKeyId.value)?.key?.trim() || '')
 const peakActive = computed(() => isPeakRateActive(billingInfo.value))
+const modelOptions = computed(() => [
+  ...Array.from(new Set([...quickModels.value, ...(!customModel.value && model.value ? [model.value] : [])]))
+    .map((name) => ({ value: name, label: name })),
+  { value: null, label: zh.value ? '输入模型 ID…' : 'Enter a model ID…' }
+])
+
+function chooseModel(value: string | number | boolean | null) {
+  customModel.value = value === null
+  if (typeof value === 'string') model.value = value
+}
 
 const promptPresets = computed(() => [
   {
@@ -577,20 +327,51 @@ const promptPresets = computed(() => [
   }
 ])
 
+const paneOptions = computed(() => [
+  { value: 'request' as const, label: zh.value ? '请求' : 'Request' },
+  { value: 'response' as const, label: zh.value ? '响应' : 'Response' }
+])
 const outputTabs = computed(() => [
-  { value: 'response', label: zh.value ? '实时输出' : 'Response' },
-  { value: 'json', label: 'Request / JSON' },
-  { value: 'snippet', label: zh.value ? '导出代码' : 'Code Snippets' }
+  { value: 'response', label: zh.value ? '文本' : 'Output' },
+  { value: 'json', label: 'JSON' },
+  { value: 'snippet', label: zh.value ? '代码片段' : 'Snippets' }
 ])
 
-const canRun = computed(() => Boolean(activeApiKey.value && model.value.trim() && userPrompt.value.trim()))
+const statusLabel = computed(() => ({
+  idle: '',
+  pending: zh.value ? '等待响应' : 'Waiting',
+  streaming: zh.value ? '接收中' : 'Streaming',
+  complete: zh.value ? '已完成' : 'Complete',
+  stopped: zh.value ? '已停止' : 'Stopped',
+  failed: zh.value ? '请求失败' : 'Failed'
+})[phase.value])
 
-const tokensPerSecond = computed(() => {
-  if (!usage.value.outputTokens || !totalMs.value || totalMs.value <= 0) return null
-  const secs = Math.max(0.05, (totalMs.value - (ttftMs.value ?? 0)) / 1000)
-  return (usage.value.outputTokens / secs).toFixed(1)
+const emptyMessage = computed(() => {
+  if (running.value) return zh.value ? '正在等待输出文本…' : 'Waiting for response text…'
+  if (phase.value === 'complete') return zh.value ? '响应没有文本，可查看 JSON。' : 'The response has no text. Inspect JSON for the payload.'
+  if (phase.value === 'stopped') return zh.value ? '停止前未收到文本。' : 'Stopped before any text arrived.'
+  return zh.value ? '发送请求后，响应会显示在这里。' : 'Send a request to see its response here.'
 })
 
+const metrics = computed(() => {
+  const items: { label: string; value: string }[] = []
+  const { inputTokens, outputTokens, totalTokens } = usage.value
+  if (totalMs.value !== null) items.push({ label: zh.value ? '耗时' : 'Time', value: `${totalMs.value} ms` })
+  if (ttftMs.value !== null) items.push({ label: 'TTFT', value: `${ttftMs.value} ms` })
+  if (inputTokens !== undefined) items.push({ label: zh.value ? '输入 Token' : 'Input tokens', value: String(inputTokens) })
+  if (outputTokens !== undefined) items.push({ label: zh.value ? '输出 Token' : 'Output tokens', value: String(outputTokens) })
+  if (inputTokens === undefined && outputTokens === undefined && totalTokens !== undefined) {
+    items.push({ label: zh.value ? '总 Token' : 'Total tokens', value: String(totalTokens) })
+  }
+  if (phase.value === 'complete' && outputTokens && ttftMs.value !== null && totalMs.value !== null && totalMs.value > ttftMs.value) {
+    const rate = outputTokens * 1000 / (totalMs.value - ttftMs.value)
+    items.push({ label: zh.value ? '输出速率（估算）' : 'Output rate (est.)', value: `${rate.toFixed(1)} tok/s` })
+  }
+  return items
+})
+
+const canRun = computed(() => Boolean(activeApiKey.value && model.value.trim() && userPrompt.value.trim()))
+const endpoint = computed(() => buildPlaygroundEndpoint(protocol.value))
 const requestOptions = computed(() => ({
   protocol: protocol.value,
   model: model.value,
@@ -600,212 +381,279 @@ const requestOptions = computed(() => ({
   maxTokens: maxTokens.value,
   stream: stream.value
 }))
+const inspectedRequestJson = computed(() => sentRequestJson.value || JSON.stringify(buildPlaygroundBody(requestOptions.value), null, 2))
+const formattedResponseJson = computed(() => rawResponsePayload.value === undefined ? '' : JSON.stringify(rawResponsePayload.value, null, 2))
+const activeSnippet = computed(() => buildSnippet(snippetLang.value, requestOptions.value, openAIBase.value || window.location.origin))
 
-const formattedRequestJson = computed(() => JSON.stringify(buildPlaygroundBody(requestOptions.value), null, 2))
-const formattedResponseJson = computed(() =>
-  rawResponsePayload.value ? JSON.stringify(rawResponsePayload.value, null, 2) : ''
-)
-
-const activeSnippet = computed(() =>
-  buildSnippet(snippetLang.value, requestOptions.value, openAIBase.value || window.location.origin)
-)
-
-function applyPreset(preset: { id: string; system: string; user: string }) {
-  activePresetId.value = preset.id
+function applyPreset(preset: { system: string; user: string }) {
   systemPrompt.value = preset.system
   userPrompt.value = preset.user
 }
 
 async function copyText(text: string) {
-  if (await copyToClipboard(text)) {
-    appStore.showSuccess(zh.value ? '已复制到剪贴板' : 'Copied to clipboard')
-  }
-}
-
-async function copyActiveSnippet() {
-  await copyText(activeSnippet.value)
+  if (await copyToClipboard(text)) appStore.showSuccess(zh.value ? '已复制到剪贴板' : 'Copied to clipboard')
 }
 
 function clearOutput() {
+  phase.value = 'idle'
+  httpStatus.value = null
   outputText.value = ''
   errorMessage.value = ''
-  rawResponsePayload.value = null
+  sentRequestJson.value = ''
+  rawResponsePayload.value = undefined
   ttftMs.value = null
   totalMs.value = null
-  usage.value = { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+  usage.value = {}
 }
 
 function stopRequest() {
   abortController?.abort()
-  abortController = null
-  running.value = false
 }
 
-async function refreshBilling(key: string) {
+function recordUsage(reported?: ReportedUsage) {
+  const input = reported?.prompt_tokens ?? reported?.input_tokens
+  const output = reported?.completion_tokens ?? reported?.output_tokens
+  const total = reported?.total_tokens
+  if (typeof input === 'number' && Number.isFinite(input)) usage.value.inputTokens = input
+  if (typeof output === 'number' && Number.isFinite(output)) usage.value.outputTokens = output
+  if (typeof total === 'number' && Number.isFinite(total)) usage.value.totalTokens = total
+}
+
+watch(activeApiKey, async (key) => {
   billingController?.abort()
   billingInfo.value = null
   if (!key) return
-  billingController = new AbortController()
-  const res = await getKeyBillingInfo(key, billingController.signal)
-  if (res.data) {
-    billingInfo.value = res.data
-  }
-}
-
-watch(activeApiKey, (nextKey) => {
-  void refreshBilling(nextKey)
+  const controller = new AbortController()
+  billingController = controller
+  const result = await getKeyBillingInfo(key, controller.signal)
+  if (!controller.signal.aborted) billingInfo.value = result.data
 })
+
+watch(() => route.query.model, (requestedModel) => {
+  if (typeof requestedModel === 'string' && requestedModel.trim()) {
+    model.value = requestedModel.trim()
+    customModel.value = false
+    protocol.value = /claude/i.test(model.value) ? 'anthropic' : 'openai'
+  }
+}, { immediate: true })
 
 async function runRequest() {
   if (!canRun.value || running.value) return
   clearOutput()
-  running.value = true
+  phase.value = 'pending'
+  const moveFocus = mobilePane.value === 'request' && window.matchMedia('(max-width: 899px)').matches
+  mobilePane.value = 'response'
   outputTab.value = 'response'
-  abortController = new AbortController()
+  if (moveFocus) void nextTick(() => responseTitle.value?.focus())
 
+  const controller = new AbortController()
+  abortController = controller
+  const options = requestOptions.value
+  const requestEndpoint = buildPlaygroundEndpoint(options.protocol)
+  const headers = buildPlaygroundHeaders(options.protocol, activeApiKey.value)
+  const body = buildPlaygroundBody(options)
+  sentRequestJson.value = JSON.stringify(body, null, 2)
   const startedAt = performance.now()
-  const endpoint = buildPlaygroundEndpoint(protocol.value)
-  const headers = buildPlaygroundHeaders(protocol.value, activeApiKey.value)
-  const body = buildPlaygroundBody(requestOptions.value)
+  const elapsed = () => Math.round(performance.now() - startedAt)
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetch(requestEndpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: abortController.signal
+      signal: controller.signal
     })
+    httpStatus.value = response.status
 
     if (!response.ok) {
-      let msg = `HTTP ${response.status}`
+      const text = await response.text()
+      let message = `HTTP ${response.status}`
       try {
-        const errJson = await response.json()
-        rawResponsePayload.value = errJson
-        msg = errJson?.error?.message || errJson?.message || msg
+        const payload = JSON.parse(text)
+        rawResponsePayload.value = payload
+        message = payload?.error?.message || payload?.message || message
       } catch {
-        const rawText = await response.text().catch(() => '')
-        if (rawText) msg = `${msg}: ${rawText.slice(0, 240)}`
+        if (text) message += `: ${text.slice(0, 240)}`
       }
-      errorMessage.value = msg
-      totalMs.value = Math.round(performance.now() - startedAt)
-      return
+      throw new Error(message)
     }
 
-    if (!stream.value || !response.body) {
+    if (!options.stream || !response.body) {
       const payload = await response.json()
-      const elapsed = Math.round(performance.now() - startedAt)
-      ttftMs.value = elapsed
-      totalMs.value = elapsed
       rawResponsePayload.value = payload
-      const parsed = extractNonStreamResult(protocol.value, payload)
-      outputText.value = parsed.text
-      usage.value = parsed.usage
-      return
-    }
+      outputText.value = extractNonStreamResult(options.protocol, payload).text
+      recordUsage(payload?.usage)
+    } else {
+      phase.value = 'streaming'
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      const events: unknown[] = []
+      let buffer = ''
 
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    const events: unknown[] = []
-
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split(/\r?\n/)
-      buffer = lines.pop() ?? ''
-
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue
-        const chunk = parseSseDataLine(protocol.value, line.slice(5))
-        if (chunk.rawEvent && events.length < 40) {
-          events.push(chunk.rawEvent)
-        }
+      function readLine(line: string) {
+        if (!line.startsWith('data:')) return
+        const chunk = parseSseDataLine(options.protocol, line.slice(5))
+        if (chunk.rawEvent && events.length < 40) events.push(chunk.rawEvent)
         if (chunk.textDelta) {
-          if (ttftMs.value === null) {
-            ttftMs.value = Math.round(performance.now() - startedAt)
-          }
+          ttftMs.value ??= elapsed()
           outputText.value += chunk.textDelta
         }
         if (chunk.usage) {
-          const inputTokens = chunk.usage.inputTokens ?? usage.value.inputTokens
-          const outputTokens = chunk.usage.outputTokens ?? usage.value.outputTokens
-          const totalTokens = chunk.usage.totalTokens ?? inputTokens + outputTokens
-          usage.value = { inputTokens, outputTokens, totalTokens }
+          if (options.protocol === 'openai') {
+            recordUsage((chunk.rawEvent as { usage?: ReportedUsage } | undefined)?.usage)
+          } else {
+            usage.value = { ...usage.value, ...chunk.usage }
+          }
         }
       }
-    }
 
-    totalMs.value = Math.round(performance.now() - startedAt)
-    if (ttftMs.value === null) ttftMs.value = totalMs.value
-    rawResponsePayload.value = { streamed_events_sample: events, usage: usage.value }
-  } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      totalMs.value = Math.round(performance.now() - startedAt)
-      return
+      try {
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split(/\r?\n/)
+          buffer = lines.pop() ?? ''
+          for (const line of lines) readLine(line)
+        }
+        readLine(buffer + decoder.decode())
+      } finally {
+        reader.releaseLock()
+        if (events.length) rawResponsePayload.value = { streamed_events_sample: events, usage: usage.value }
+      }
     }
-    errorMessage.value = err instanceof Error ? err.message : String(err)
-    totalMs.value = Math.round(performance.now() - startedAt)
+    phase.value = 'complete'
+  } catch (err: unknown) {
+    phase.value = controller.signal.aborted ? 'stopped' : 'failed'
+    if (phase.value === 'failed') errorMessage.value = err instanceof Error ? err.message : String(err)
   } finally {
-    running.value = false
+    totalMs.value = elapsed()
     abortController = null
   }
 }
 
-onMounted(async () => {
-  if (typeof route.query.model === 'string' && route.query.model.trim()) {
-    model.value = route.query.model.trim()
-    if (model.value.toLowerCase().includes('claude')) {
-      protocol.value = 'anthropic'
-    }
-  }
-  if (!userPrompt.value) {
-    applyPreset(promptPresets.value[0])
-  }
+async function loadKeys() {
+  const result = await keysAPI.list(1, 50).catch(() => null)
+  if (disposed) return
+  apiKeys.value = result?.items || []
+  if (selectedKeyId.value) return
+  const requestedKeyId = route.query.keyId
+  const key = typeof requestedKeyId === 'string'
+    ? usableKeys.value.find((item) => String(item.id) === requestedKeyId)
+    : usableKeys.value[0]
+  selectedKeyId.value = key ? String(key.id) : '__custom__'
+}
 
-  try {
-    const res = await keysAPI.list(1, 50)
-    apiKeys.value = res.items || []
-    const requestedKeyId = typeof route.query.keyId === 'string' ? route.query.keyId : ''
-    const available = apiKeys.value.filter((k) => k.status === 'active' && hasPlaintextApiKey(k.key))
-    const firstActive = requestedKeyId ? available.find((k) => String(k.id) === requestedKeyId) : available[0]
-    selectedKeyId.value = firstActive ? String(firstActive.id) : '__custom__'
-  } catch {
-    selectedKeyId.value = '__custom__'
-  }
-
-  try {
-    const plaza = await getModelPlaza()
+onMounted(() => {
+  applyPreset(promptPresets.value[0])
+  void loadKeys()
+  void getModelPlaza().then((plaza) => {
+    if (disposed) return
     const names = (plaza.groups || [])
-      .flatMap((g) => g.models || [])
-      .map((m) => m.name)
-      .filter((n): n is string => typeof n === 'string' && n.length > 0)
-      .slice(0, 8)
-    if (names.length > 0) {
-      quickModels.value = Array.from(new Set(names))
-      if (!route.query.model) {
-        model.value = quickModels.value[0]
-      }
+      .flatMap((group) => group.models || [])
+      .map((item) => item.name)
+      .filter((name): name is string => typeof name === 'string' && name.length > 0)
+    if (names.length) {
+      quickModels.value = Array.from(new Set(names)).slice(0, 8)
+      if (!route.query.model && !customModel.value && model.value === defaultModel) model.value = quickModels.value[0]
     }
-  } catch {
-    // Keep fallback quick model suggestions
-  }
+  }).catch(() => {
+    quickModels.value = fallbackModels
+  })
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   abortController?.abort()
   billingController?.abort()
 })
 </script>
 
 <style scoped>
-.pg-progress-indeterminate {
-  animation: pg-slide 1.4s ease-in-out infinite;
+.pg-workbench { max-width: 88rem; margin-inline: auto; padding-block-end: 2rem; color: var(--atelier-ink); }
+.pg-row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.pg-page-header, .pg-panel-header, .pg-code-header { justify-content: space-between; }
+.pg-page-header { margin-block-end: 1rem; }
+.pg-page-header h1 { font-size: 1.5rem; font-weight: 650; overflow-wrap: anywhere; }
+.pg-page-header p { margin-block-start: 0.2rem; font-size: 0.875rem; color: var(--atelier-ink-secondary); }
+.pg-link { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; font-size: 0.8125rem; color: rgb(var(--text-accent)); }
+.pg-link:hover { text-decoration: underline; }
+.pg-mobile-nav { display: flex; margin-block-end: 0.75rem; }
+.pg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.pg-panel { min-width: 0; border: 1px solid var(--atelier-border); border-radius: var(--radius-card); background: var(--atelier-surface); }
+.pg-panel-header { padding: 0.7rem 1rem; border-bottom: 1px solid var(--atelier-border); }
+.pg-panel-header h2 { font-size: 0.9375rem; font-weight: 650; }
+.pg-grid[data-pane='request'] .pg-inspector,
+.pg-grid[data-pane='response'] .pg-request { display: none; }
+
+.pg-editor, .pg-settings { display: grid; min-width: 0; gap: 0.9rem; }
+.pg-editor { padding: 1rem; }
+.pg-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.pg-field { display: grid; min-width: 0; align-content: start; gap: 0.35rem; font-size: 0.8125rem; font-weight: 550; }
+.pg-field :is(input, textarea) { width: 100%; min-width: 0; font-size: 0.875rem; font-weight: 400; }
+.pg-prompt { resize: vertical; min-height: 3.25rem; line-height: 1.6; }
+.pg-send:not(:disabled) { background: rgb(var(--color-accent-600)); color: rgb(var(--color-accent-50)); }
+.pg-send:not(:disabled):hover { background: rgb(var(--color-accent-700)); }
+.pg-shortcut, .pg-billing-note { color: var(--atelier-ink-muted); font-size: 0.75rem; }
+.pg-billing-note { margin-inline-start: auto; }
+.pg-advanced { border-block-start: 1px solid var(--atelier-border); }
+.pg-advanced summary { cursor: pointer; padding: 0.75rem 0 0.1rem; font-size: 0.8125rem; font-weight: 550; }
+.pg-settings { padding-block-start: 0.9rem; }
+.pg-settings :deep(.atelier-segmented) { justify-self: start; }
+.pg-preset { padding: 0.3rem 0.5rem; border: 1px solid var(--atelier-border); border-radius: var(--radius-control); color: var(--atelier-ink-secondary); font-size: 0.75rem; }
+.pg-preset:hover { background: var(--atelier-hover); }
+.pg-preset[aria-pressed='true'] { border-color: var(--atelier-border-strong); color: rgb(var(--text-accent)); background: var(--atelier-subtle); }
+.pg-stream { justify-content: space-between; font-size: 0.8125rem; }
+.pg-billing, .pg-metrics { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; font-size: 0.75rem; color: var(--atelier-ink-secondary); }
+.pg-billing { padding-block-start: 0.75rem; border-block-start: 1px solid var(--atelier-border); }
+.pg-billing div, .pg-metrics div { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
+.pg-billing dd, .pg-metrics dd { margin: 0; font-weight: 600; color: var(--atelier-ink); }
+.pg-billing [data-peak='true'] { color: var(--atelier-warn); }
+.pg-mono, .pg-shortcut, .pg-billing dd, .pg-metrics dd, .pg-endpoint, .pg-code { font-family: var(--font-mono); }
+.pg-endpoint { font-size: 0.75rem; color: rgb(var(--text-accent)); overflow-wrap: anywhere; }
+
+.pg-inspector { display: flex; flex-direction: column; height: clamp(24rem, 66dvh, 45rem); background: var(--atelier-elevated); }
+.pg-inspector > .pg-panel-header { min-height: 3rem; }
+.pg-status { border-radius: var(--radius-control); padding: 0.15rem 0.45rem; font-size: 0.75rem; background: var(--atelier-info-bg); color: var(--atelier-info); }
+.pg-status[data-phase='complete'] { background: var(--atelier-ok-bg); color: var(--atelier-ok); }
+.pg-status[data-phase='failed'] { background: var(--atelier-err-bg); color: var(--atelier-err); }
+.pg-status[data-phase='stopped'] { background: var(--atelier-warn-bg); color: var(--atelier-warn); }
+.pg-metrics { padding: 0.6rem 1rem; border-block-end: 1px solid var(--atelier-border); }
+.pg-views { display: flex; flex: 1; min-height: 0; min-width: 0; flex-direction: column; }
+.pg-views :deep(.atelier-tabs-list) { flex: none; padding-inline: 1rem; }
+.pg-views :deep([role='tab'][data-state='active']) { color: rgb(var(--text-accent)); border-bottom-color: rgb(var(--text-accent)); }
+.pg-tab-panel { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--atelier-subtle); }
+.pg-tab-panel[hidden] { display: none; }
+.pg-result { display: flex; flex-direction: column; }
+.pg-empty { flex: 1; display: grid; align-content: center; justify-items: center; gap: 0.65rem; padding: 1rem; text-align: center; color: var(--atelier-ink-muted); font-size: 0.875rem; }
+.pg-output { padding: 0.5rem 1rem 1rem; font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-view-toolbar { display: flex; justify-content: flex-end; padding: 0.5rem 1rem 0; }
+.pg-error { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.75rem 1rem; padding: 0.65rem; border-radius: var(--radius-control); background: var(--atelier-err-bg); color: var(--atelier-err); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.pg-error svg { flex: none; }
+.pg-code-header { padding: 0.55rem 1rem; border-block: 1px solid var(--atelier-border); background: var(--atelier-elevated); }
+.pg-code-header:first-child { border-block-start: 0; }
+.pg-code-header h3 { font-weight: 600; font-size: 0.8125rem; }
+.pg-code { max-width: 100%; padding: 0.75rem 1rem; overflow-x: auto; font-size: 0.75rem; line-height: 1.6; }
+.pg-json-empty { padding: 0.75rem 1rem; font-size: 0.8125rem; color: var(--atelier-ink-muted); }
+.pg-workbench :deep(:focus-visible) { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+.pg-views :deep(:focus-visible) { outline-offset: -2px; }
+
+@media (min-width: 900px) {
+  .pg-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr); }
+  .pg-mobile-nav { display: none; }
+  .pg-grid[data-pane='request'] .pg-inspector { display: flex; }
+  .pg-grid[data-pane='response'] .pg-request { display: block; }
+  .pg-inspector { position: sticky; inset-block-start: calc(var(--shell-topbar-height) + 1rem); height: clamp(24rem, calc(100dvh - 11rem), 42rem); }
+  .pg-inspector[data-phase='idle'] { height: 26rem; }
 }
 
-@keyframes pg-slide {
-  0% { transform: translateX(-100%); }
-  50% { transform: translateX(120%); }
-  100% { transform: translateX(300%); }
+@media (max-width: 480px) {
+  .pg-fields { grid-template-columns: minmax(0, 1fr); }
+  .pg-field :is(input, textarea) { font-size: 1rem; }
+  .pg-shortcut { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-workbench :deep(*) { animation: none; transition: none; scroll-behavior: auto; }
 }
 </style>

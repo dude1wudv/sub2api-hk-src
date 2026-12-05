@@ -35,9 +35,9 @@ function handleTabChange(val: string) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1240px] space-y-6 pb-10">
+  <div class="mx-auto min-w-0 max-w-[1240px] space-y-5 pb-10">
     <header>
-      <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
+      <h1 class="break-words text-2xl font-semibold tracking-tight text-[var(--atelier-ink)] sm:text-3xl">
         {{ copy('兑换记录', 'Redemption history') }}
       </h1>
       <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
@@ -53,9 +53,9 @@ function handleTabChange(val: string) {
       @update:model-value="handleTabChange"
     />
 
-    <aside class="atelier-surface-subtle flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
-      <div class="max-w-2xl">
-        <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
+    <aside class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-3 sm:px-4">
+      <div class="min-w-0 max-w-2xl">
+        <h2 class="break-words text-sm font-semibold text-[var(--atelier-ink)]">
           {{ copy('发卡网订单', 'Card-shop orders') }}
         </h2>
         <p class="mt-1 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
@@ -66,13 +66,13 @@ function handleTabChange(val: string) {
         :href="PATRICK_CARD_ORDER_URL"
         target="_blank"
         rel="noopener noreferrer"
-        class="atelier-btn atelier-btn-secondary h-9 shrink-0 px-3.5 text-xs"
+        class="atelier-btn atelier-btn-secondary min-h-11 max-w-full whitespace-normal px-3.5 text-sm"
       >
         {{ copy('前往发卡网查询', 'Look up an order') }}
         <span aria-hidden="true">↗</span>
       </a>
     </aside>
 
-    <PortalRedeemHistory />
+    <PortalRedeemHistory class="min-w-0 [overflow-wrap:anywhere]" />
   </div>
 </template>

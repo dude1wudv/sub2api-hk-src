@@ -318,12 +318,12 @@ onUnmounted(() => {
 
 <template>
   <section class="mx-auto min-w-0 max-w-[1240px] space-y-4 pb-10 text-[var(--atelier-ink)] sm:space-y-5">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+    <header class="flex flex-wrap justify-between gap-3" :class="admin ? 'items-center' : 'items-end border-b border-[var(--atelier-border-strong)] pb-4'">
       <div class="min-w-0">
-        <h1 class="break-words text-2xl font-semibold tracking-[-0.02em]">
+        <h1 class="break-words text-2xl font-semibold tracking-tight" :class="{ 'sm:text-3xl': !admin }">
           {{ admin ? copy('工单管理', 'Support tickets') : copy('我的工单', 'My tickets') }}
         </h1>
-        <p v-if="count !== undefined && count > 0" aria-live="polite" class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
+        <p v-if="count !== undefined && count > 0" aria-live="polite" class="mt-1 text-sm text-[var(--atelier-ink-secondary)]" :class="{ 'font-medium tabular-nums': !admin }">
           {{ copy(`${count} 个工单有新动态`, `${count} unread ${count === 1 ? 'ticket' : 'tickets'}`) }}
         </p>
       </div>
@@ -338,10 +338,10 @@ onUnmounted(() => {
     <div class="grid items-start gap-4 lg:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]">
       <section
         ref="listPanel" tabindex="-1" :aria-label="copy('工单列表', 'Ticket list')"
-        class="atelier-surface min-w-0 scroll-mt-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
-        :class="{ 'hidden lg:block': creating || selected }"
+        class="min-w-0 scroll-mt-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
+        :class="[admin ? 'atelier-surface' : 'border-y border-[var(--atelier-border)] bg-[var(--atelier-surface)]', { 'hidden lg:block': creating || selected }]"
       >
-        <div class="px-3">
+        <div class="min-w-0 px-3" :class="{ 'bg-[var(--atelier-subtle)]': !admin }">
           <UiTabs
             :model-value="status || 'all'" :tabs="tabs" :aria-label="copy('工单状态', 'Ticket status')"
             class="[&_[role=tab]]:min-h-11 [&_[role=tab]]:min-w-11 [&_[role=tab]]:justify-center [&_[role=tab]:focus-visible]:outline [&_[role=tab]:focus-visible]:outline-2 [&_[role=tab]:focus-visible]:-outline-offset-2 [&_[role=tab]:focus-visible]:outline-[var(--atelier-focus)]"
@@ -386,7 +386,8 @@ onUnmounted(() => {
       <section
         v-if="creating || selected" ref="conversationPanel" tabindex="-1"
         :aria-label="creating ? copy('新建工单', 'New ticket') : copy('工单对话', 'Ticket conversation')"
-        class="atelier-surface min-w-0 scroll-mt-20 space-y-5 p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] sm:p-5"
+        class="min-w-0 scroll-mt-20 p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] sm:p-5"
+        :class="admin ? 'atelier-surface space-y-5' : 'space-y-4 border-y border-[var(--atelier-border)] bg-[var(--atelier-surface)]'"
       >
         <div v-if="selected" class="flex flex-wrap gap-2">
           <UiButton size="lg" variant="secondary" :disabled="!!saving" @click="openTicket()">
@@ -433,10 +434,13 @@ onUnmounted(() => {
           <ol :key="detail.ticket.id" class="space-y-3">
             <li
               v-for="message in detail.messages" :key="message.id"
-              class="min-w-0" :class="message.kind === 'message' ? 'atelier-surface-subtle p-3 sm:p-4' : 'border-y border-[var(--atelier-border)] px-1 py-2'"
+              class="min-w-0"
+              :class="message.kind === 'message'
+                ? (admin ? 'atelier-surface-subtle p-3 sm:p-4' : 'border-l-2 border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-3 py-2.5 sm:px-4')
+                : 'border-y border-[var(--atelier-border)] px-1 py-2'"
             >
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span class="text-sm font-semibold">{{ labelAuthor(message) }}</span>
+                <span class="min-w-0 break-words text-sm font-semibold">{{ labelAuthor(message) }}</span>
                 <time class="text-xs text-[var(--atelier-ink-secondary)]" :datetime="message.created_at">{{ formatTime(message.created_at) }}</time>
               </div>
               <p v-if="message.kind !== 'message'" class="mt-2 text-sm text-[var(--atelier-ink-secondary)]">
@@ -461,7 +465,7 @@ onUnmounted(() => {
           <UiButton size="lg" variant="secondary" @click="refresh">{{ copy('重试', 'Retry') }}</UiButton>
         </div>
       </section>
-      <div v-else class="atelier-surface hidden p-5 text-sm text-[var(--atelier-ink-secondary)] lg:block">
+      <div v-else class="hidden min-w-0 text-sm text-[var(--atelier-ink-secondary)] lg:block" :class="admin ? 'atelier-surface p-5' : 'border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-4'">
         {{ copy('从列表选择一张工单，查看或回复。', 'Select a ticket to read or reply.') }}
       </div>
     </div>

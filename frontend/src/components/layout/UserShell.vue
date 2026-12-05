@@ -24,12 +24,11 @@
       @touchmove.prevent
     />
 
-    <!-- Unified 232px Warm-Ivory Sidebar (ZERO numeric count badges) -->
     <aside
       v-show="desktop || railViewport || mobileOpen"
       id="user-workspace-navigation"
       ref="sidebarRef"
-      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-canvas)] transition-[width,transform] duration-200"
+      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-surface)] transition-[width,transform] duration-200"
       :class="[
         overlayOpen ? 'w-[248px] shadow-[var(--atelier-shadow-md)]' : sidebarCollapsed ? 'w-[64px]' : 'w-[232px]'
       ]"
@@ -88,7 +87,7 @@
         <RouterLink
           v-if="!authStore.isSimpleMode"
           to="/billing"
-          class="block rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-2 text-xs hover:bg-[var(--atelier-hover)]"
+          class="block rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-2 text-xs hover:border-[var(--atelier-border-strong)]"
         >
           <span class="flex items-center justify-between gap-2">
             <span class="text-[var(--atelier-ink-secondary)]">{{ zh ? '余额' : 'Balance' }}</span>
@@ -101,7 +100,7 @@
         </RouterLink>
       </div>
       <nav ref="navigationRef" class="user-navigation flex-1 overflow-y-auto px-2.5 py-3" :aria-label="zh ? '主要导航' : 'Main navigation'">
-        <div class="mb-4 space-y-0.5">
+        <div class="mb-3 space-y-0.5 border-b border-[var(--atelier-border)] pb-3">
           <RouterLink
             v-for="item in primaryItems"
             :key="item.path"
@@ -133,15 +132,30 @@
           </RouterLink>
         </div>
 
-        <div v-if="secondarySections.length || docUrl" class="space-y-4">
+        <div v-if="secondarySections.length || docUrl" class="space-y-3">
           <section v-for="section in secondarySections" :key="section.id" :aria-label="section.label">
             <h2
               v-if="!sidebarCollapsed"
-              class="user-nav-heading mb-1 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--atelier-ink-muted)]"
+              class="user-nav-heading mb-1 px-2.5 text-xs font-semibold text-[var(--atelier-ink-muted)]"
             >
-              {{ section.label }}
+              <button
+                v-if="section.id === 'apps'"
+                type="button"
+                class="flex min-h-8 w-full items-center justify-between gap-2 rounded text-left hover:text-[var(--atelier-ink)]"
+                :aria-expanded="appsExpanded"
+                aria-controls="user-navigation-apps"
+                @click="showApps = !appsExpanded"
+              >
+                {{ section.label }}
+                <Icon :name="appsExpanded ? 'chevronDown' : 'chevronRight'" size="xs" aria-hidden="true" />
+              </button>
+              <template v-else>{{ section.label }}</template>
             </h2>
-            <div class="space-y-0.5">
+            <div
+              v-show="section.id !== 'apps' || sidebarCollapsed || appsExpanded"
+              :id="`user-navigation-${section.id}`"
+              class="space-y-0.5"
+            >
               <component
                 :is="item.action ? 'button' : item.href ? 'a' : RouterLink"
                 v-for="item in section.items"
@@ -301,7 +315,7 @@
 
     <!-- Main Workspace Area -->
     <div
-      class="user-workspace flex min-w-0 flex-1 flex-col bg-[var(--atelier-surface)] transition-[padding-left] duration-200"
+      class="user-workspace flex min-w-0 flex-1 flex-col bg-[var(--atelier-canvas)] transition-[padding-left] duration-200"
       :class="[
         desktop ? (sidebarCollapsed ? 'pl-[64px]' : 'pl-[232px]') : railViewport ? 'pl-[64px]' : 'pl-0'
       ]"
@@ -552,7 +566,12 @@ const { isDark, toggleMode } = useColorMode()
 const reducedMotion = useReducedMotion()
 const quickKeys = ref<ApiKey[]>([])
 
-const mobileBottomItems = computed(() => primaryItems.value.slice(0, 4))
+const showApps = ref<boolean | null>(null)
+const appsExpanded = computed(() => showApps.value ?? navigationItems.value.some(item => item.group === 'apps' && isActive(item)))
+watch(() => route.path, () => { showApps.value = null })
+
+const mobileBottomItems = computed(() => ['/dashboard', '/keys', '/usage', '/playground']
+  .flatMap(path => primaryItems.value.filter(item => item.path === path)))
 
 const commands = computed<WorkspaceCommand[]>(() => {
   const entries: WorkspaceCommand[] = navigationItems.value.map((item) => ({

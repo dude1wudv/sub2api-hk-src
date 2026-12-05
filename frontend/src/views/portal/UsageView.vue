@@ -30,7 +30,7 @@ import TrafficPanel from '@/components/usage/TrafficPanel.vue'
 import { formatDateLocalInput } from '@/utils/format'
 import { useUsageRecords, useUsageRecordsResume } from '@/composables/useUsageRecords'
 import { parseUsageRoute, usageFiltersQuery, usageDrilldownQuery, validUsageDate, type UsageDrilldown } from './usageRoute'
-import { UiButton, UiCheckbox, UiSegmented, UiSelect, UiStatusDot, UiTabs, type UiSelectOption } from '@/ui'
+import { UiButton, UiCheckbox, UiSegmented, UiSelect, UiTabs, type UiSelectOption } from '@/ui'
 
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
@@ -463,30 +463,37 @@ watch(() => route.query.tab, (tab) => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1440px] space-y-6 pb-10">
+  <div class="mx-auto min-w-0 max-w-[1440px] space-y-6 pb-10">
     <TeamWorkspaceLink />
-    <!-- Editorial Page Header -->
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="atelier-serif text-2xl font-semibold text-[var(--atelier-ink)]">
-          {{ copy('用量与流量中心', 'Usage & traffic') }}
-        </h1>
-        <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
-          {{ copy('按时间、模型与 API Key 追踪 Token 消耗、费用构成与应用流量。', 'Track token consumption, billing cost, and application traffic by date, model, and API key.') }}
-        </p>
-      </div>
+    <header class="space-y-4">
+      <h1 class="break-words text-2xl font-semibold tracking-tight text-[var(--atelier-ink)] sm:text-3xl">
+        {{ copy('用量与流量中心', 'Usage & traffic') }}
+      </h1>
+      <p class="max-w-3xl text-sm text-[var(--atelier-ink-secondary)]">
+        {{ copy('按时间、模型与 API Key 追踪 Token 消耗、费用构成与应用流量。', 'Track token consumption, billing cost, and application traffic by date, model, and API key.') }}
+      </p>
 
-      <div class="flex items-center gap-3 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3.5 py-2 text-sm">
-        <span class="text-xs text-[var(--atelier-ink-muted)]">{{ copy('当前余额', 'Balance') }}</span>
-        <strong class="font-mono text-sm font-semibold tabular-nums text-[var(--atelier-ink)]">
-          {{ auth.user ? formatUsageMoney(auth.user.balance, 2) : '—' }}
-        </strong>
+      <div class="grid gap-3 border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-4">
+        <dl class="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
+          <div class="min-w-0">
+            <dt class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ copy('当前余额', 'Balance') }}</dt>
+            <dd class="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)] sm:text-3xl">
+              {{ auth.user ? formatUsageMoney(auth.user.balance, 2) : '—' }}
+            </dd>
+          </div>
+          <div v-if="sectionTab === 'usage'" class="min-w-0 border-l border-[var(--atelier-border)] pl-4 sm:pl-6">
+            <dt class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ copy('本月消费', 'Month-to-date spend') }}</dt>
+            <dd class="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)] sm:text-3xl">
+              {{ overviewLoading ? '—' : monthStats ? formatUsageMoney(monthStats.total_actual_cost, 2) : '—' }}
+            </dd>
+          </div>
+        </dl>
         <RouterLink
           v-if="!auth.isSimpleMode"
           to="/purchase"
-          class="border-l border-[var(--atelier-border)] pl-3 text-xs font-medium text-[var(--atelier-ink)] hover:underline"
+          class="atelier-btn atelier-btn-secondary min-h-11 justify-self-start px-3.5 text-sm"
         >
-          {{ copy('充值', 'Recharge') }} ↗
+          {{ copy('充值', 'Recharge') }}
         </RouterLink>
       </div>
     </header>
@@ -514,17 +521,15 @@ watch(() => route.query.tab, (tab) => {
 
       <section
         id="usage-records"
-        class="atelier-surface scroll-mt-6 p-5 sm:p-6"
+        class="min-w-0 scroll-mt-6 border-t border-[var(--atelier-border-strong)] pt-5"
         aria-labelledby="usage-records-title"
       >
-        <div class="flex flex-wrap items-center justify-between gap-4 pb-4">
-          <div>
-            <h2 id="usage-records-title" class="atelier-serif text-lg font-semibold text-[var(--atelier-ink)]">
-              {{ copy('请求明细', 'Request details') }}
-            </h2>
-          </div>
+        <div class="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <h2 id="usage-records-title" class="break-words text-lg font-semibold text-[var(--atelier-ink)]">
+            {{ copy('请求明细', 'Request details') }}
+          </h2>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
             <UiSegmented
               v-if="errorsEnabled"
               v-model="activeTab"
@@ -542,14 +547,36 @@ watch(() => route.query.tab, (tab) => {
           </div>
         </div>
 
+        <div class="mb-3 flex min-w-0 flex-wrap items-center gap-2">
+          <UiButton
+            :variant="showFilters ? 'secondary' : 'ghost'"
+            size="sm"
+            class="min-h-10"
+            :aria-expanded="showFilters"
+            :aria-controls="showFilters ? 'usage-filters' : undefined"
+            @click="showFilters = !showFilters"
+          >
+            <Icon name="filter" size="sm" />
+            {{ copy('筛选', 'Filters') }}
+          </UiButton>
+          <UiButton variant="secondary" size="sm" class="min-h-10" @click="showColumns = true">
+            <Icon name="grid" size="sm" />
+            {{ copy('显示列', 'Columns') }}
+          </UiButton>
+          <UiButton variant="primary" size="sm" class="min-h-10" :disabled="exporting" :loading="exporting" @click="exportCsv">
+            <Icon v-if="!exporting" name="download" size="sm" />
+            {{ exporting ? copy('导出中…', 'Exporting…') : copy('导出 CSV', 'Export CSV') }}
+          </UiButton>
+        </div>
+
         <!-- Filters Form -->
         <form
           v-if="showFilters"
           id="usage-filters"
-          class="mb-4 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)]/55 p-4"
+          class="mb-4 min-w-0 border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4"
           @submit.prevent="applyFilters"
         >
-          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0 [&_input]:min-w-0">
             <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
               <span>{{ copy('开始日期', 'Start date') }}</span>
               <input v-model="draft.start" type="date" :max="draft.end || dates.end" required class="atelier-input" />
@@ -668,11 +695,11 @@ watch(() => route.query.tab, (tab) => {
           <p v-if="filterError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert">{{ filterError }}</p>
 
           <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-3.5">
-            <span class="text-xs text-[var(--atelier-ink-muted)]">
+            <span class="min-w-0 break-words text-xs text-[var(--atelier-ink-secondary)]">
               {{ activeTab === 'usage' ? copy('筛选同时应用于上方统计和明细', 'Filters apply to statistics and details') : copy('错误分类和状态码仅应用于错误明细', 'Error category and status apply to error details only') }}
-              · {{ timezoneLabel(timezone) }}
+              <span class="block">{{ timezoneLabel(timezone) }}</span>
             </span>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <UiButton variant="secondary" size="sm" type="button" @click="resetFilters">
                 {{ copy('重置', 'Reset') }}
               </UiButton>
@@ -683,29 +710,28 @@ watch(() => route.query.tab, (tab) => {
           </div>
         </form>
 
-        <!-- Action Toolbar -->
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--atelier-ink-secondary)]">
+        <div class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-border)] pb-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--atelier-ink-secondary)]">
             <span class="font-mono tabular-nums">{{ applied.start }} — {{ applied.end }}</span>
             <span
               v-if="applied.model"
-              class="inline-flex items-center rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-xs text-[var(--atelier-ink)]"
+              class="min-w-0 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]"
             >
               {{ applied.model }}
             </span>
             <span
               v-if="applied.key"
-              class="inline-flex items-center rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 text-xs text-[var(--atelier-ink)]"
+              class="min-w-0 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]"
             >
               {{ keys.find(key => String(key.id) === applied.key)?.name || `Key #${applied.key}` }}
             </span>
             <button
               v-if="filtersActive"
               type="button"
-              class="text-xs font-medium text-[var(--atelier-ink-secondary)] underline hover:text-[var(--atelier-ink)]"
+              class="text-xs font-medium text-[var(--atelier-ink-secondary)] underline hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
               @click="resetFilters"
             >
-              {{ copy('清除条件', 'Clear filters') }} ×
+              {{ copy('清除条件', 'Clear filters') }}
             </button>
           </div>
 
@@ -716,31 +742,14 @@ watch(() => route.query.tab, (tab) => {
             <UiButton
               variant="secondary"
               size="sm"
+              class="min-h-10"
               :disabled="rowsLoading || rowsRefreshing"
               :aria-busy="rowsRefreshing"
               :aria-label="copy('刷新明细', 'Refresh details')"
               @click="loadRows()"
             >
               <Icon name="refresh" size="sm" :class="{ 'motion-safe:animate-spin': rowsRefreshing }" />
-            </UiButton>
-            <UiButton
-              variant="secondary"
-              size="sm"
-              :aria-expanded="showFilters"
-              aria-controls="usage-filters"
-              @click="showFilters = !showFilters"
-            >
-              <Icon name="filter" size="sm" />
-              {{ copy('筛选', 'Filters') }}
-              <UiStatusDot v-if="filtersActive" tone="info" />
-            </UiButton>
-            <UiButton variant="secondary" size="sm" @click="showColumns = true">
-              <Icon name="grid" size="sm" />
-              {{ copy('显示列', 'Columns') }}
-            </UiButton>
-            <UiButton variant="primary" size="sm" :disabled="exporting" :loading="exporting" @click="exportCsv">
-              <Icon v-if="!exporting" name="download" size="sm" />
-              {{ exporting ? copy('导出中…', 'Exporting…') : copy('导出 CSV', 'Export CSV') }}
+              {{ copy('刷新', 'Refresh') }}
             </UiButton>
           </div>
         </div>
@@ -851,19 +860,13 @@ watch(() => route.query.tab, (tab) => {
       </section>
 
       <!-- Last 12 months spending -->
-      <details class="atelier-surface px-5 py-4 sm:px-6">
-        <summary class="cursor-pointer select-none text-sm font-medium text-[var(--atelier-ink-secondary)] hover:text-[var(--atelier-ink)]">
+      <details class="min-w-0 border-y border-[var(--atelier-border)] py-4">
+        <summary class="cursor-pointer select-none text-sm font-medium text-[var(--atelier-ink-secondary)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]">
           {{ copy('查看过去 12 个月的消费', 'View spending over the last 12 months') }}
         </summary>
-        <div class="mt-4 flex flex-wrap items-baseline gap-3 border-t border-[var(--atelier-border)] pt-4">
-          <span class="text-xs text-[var(--atelier-ink-muted)]">{{ copy('本月消费', 'This month') }}</span>
-          <strong class="font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)]">
-            {{ overviewLoading ? '—' : monthStats ? formatUsageMoney(monthStats.total_actual_cost, 2) : '—' }}
-          </strong>
-          <small v-if="monthStats && !overviewLoading" class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-            {{ formatUsageNumber(monthStats.total_requests) }} {{ copy('次请求', 'requests') }}
-          </small>
-        </div>
+        <p v-if="monthStats && !overviewLoading" class="mt-4 text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
+          {{ copy('本月请求：', 'Requests this month:') }} {{ formatUsageNumber(monthStats.total_requests) }}
+        </p>
         <p v-if="monthError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert">
           {{ monthError }}
           <button type="button" class="ml-2 underline" @click="loadOverview">{{ copy('重新加载', 'Reload') }}</button>

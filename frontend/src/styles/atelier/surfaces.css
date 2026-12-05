@@ -24,6 +24,18 @@ body {
   background-color: var(--atelier-surface);
 }
 
+.user-sidebar .user-nav-item[aria-current='page'],
+.admin-sidebar .admin-nav-item[aria-current='page'] {
+  background-color: var(--atelier-nav-current-bg);
+  color: var(--atelier-nav-current);
+  box-shadow: inset 2px 0 var(--atelier-focus);
+}
+
+:is(.user-sidebar, .admin-sidebar) :is(a, button, input):focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+}
+
 @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
   .atelier-nav-surface {
     background-color: rgb(var(--surface) / 0.97);

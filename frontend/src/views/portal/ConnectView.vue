@@ -1,41 +1,43 @@
 <template>
-  <div class="mx-auto w-full max-w-5xl space-y-5 pb-8">
+  <div class="portal-connect mx-auto w-full min-w-0 max-w-5xl space-y-4 pb-8">
     <PortalPageHeader :title="text('客户端接入', 'Connect clients')" />
-    <nav class="atelier-tabs-list flex-wrap gap-x-5 gap-y-0" :aria-label="text('客户端', 'Clients')">
+    <nav class="atelier-tabs-list flex-wrap gap-x-4 gap-y-0" :aria-label="text('客户端', 'Clients')">
       <RouterLink
         v-for="client in clients"
         :key="client.id"
         :to="`/connect/${client.id}`"
-        class="atelier-tab-trigger min-h-11 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
+        class="atelier-tab-trigger min-h-11 rounded-sm px-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
         :data-active="active.id === client.id"
+        :aria-current="active.id === client.id ? 'page' : undefined"
       >
         {{ client.label }}
       </RouterLink>
     </nav>
 
-    <div v-if="active.id === 'magpie'" class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <section class="atelier-surface min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="magpie-connect-title">
+    <div v-if="active.id === 'magpie'" class="atelier-surface divide-y divide-[var(--atelier-border)]">
+      <section class="min-w-0 space-y-4 p-4 sm:px-6" aria-labelledby="magpie-connect-title">
         <header class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 flex-1 space-y-1">
-            <h2 id="magpie-connect-title" class="text-lg font-semibold">{{ text('连接 Magpie', 'Connect Magpie') }}</h2>
+            <h2 id="magpie-connect-title" class="text-lg font-semibold">{{ text('导入 API 密钥', 'Import an API key') }}</h2>
             <p class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
               {{ text('选择要在 Magpie 里使用的 HK 密钥。', 'Choose the HK key you want to use in Magpie.') }}
             </p>
           </div>
-          <a :href="MAGPIE_DOWNLOAD_URL" target="_blank" rel="noopener noreferrer" class="atelier-btn atelier-btn-secondary h-9 px-3">
+          <a :href="MAGPIE_DOWNLOAD_URL" target="_blank" rel="noopener noreferrer" class="atelier-btn atelier-btn-secondary min-h-11 px-3">
             {{ text('下载 Magpie', 'Download Magpie') }}
           </a>
         </header>
-        <div class="space-y-2">
+        <div class="max-w-lg space-y-2">
           <p v-if="loading" role="status" class="text-sm text-[var(--atelier-ink-secondary)]">{{ text('正在读取密钥…', 'Loading API keys…') }}</p>
           <div v-else-if="loadFailed" class="flex flex-wrap items-center gap-3">
             <p role="alert" class="text-sm">{{ text('读取密钥失败。', 'Could not load API keys.') }}</p>
-            <UiButton variant="secondary" size="sm" @click="loadKeys">{{ text('重试', 'Retry') }}</UiButton>
+            <UiButton variant="secondary" size="sm" class="min-h-11" @click="loadKeys">{{ text('重试', 'Retry') }}</UiButton>
           </div>
           <template v-else-if="keyOptions.length">
             <label for="connect-api-key" class="block text-sm font-medium">{{ text('个人 API 密钥', 'Personal API key') }}</label>
             <Select
               id="connect-api-key"
+              class="connect-key-select"
               :aria-label="text('个人 API 密钥', 'Personal API key')"
               :model-value="selectedId"
               :options="keyOptions"
@@ -66,12 +68,12 @@
             {{ text('创建一把已分组的密钥，即可在这里选择并导入。', 'Create a key assigned to a group to select and import it here.') }}
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="connect-actions flex flex-wrap items-center gap-2">
           <MagpieImportButton v-if="selected && hasPlaintextApiKey(selected.key)" :api-key="selected" :secret="selected.key" primary />
           <RouterLink
             v-else-if="selected?.has_sealed_secret"
             :to="{ path: '/keys', query: { revealKey: selected.id } }"
-            class="atelier-btn atelier-btn-primary h-10 px-4"
+            class="atelier-btn atelier-btn-primary min-h-11 px-4"
           >
             {{ text('解锁密钥并导入', 'Unlock key to import') }}
           </RouterLink>
@@ -80,11 +82,11 @@
             :href="magpieSetupUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="atelier-btn atelier-btn-primary h-10 px-4"
+            class="atelier-btn atelier-btn-primary min-h-11 px-4"
           >
             {{ text('打开 Magpie 手动配置', 'Open Magpie to configure') }}
           </a>
-          <RouterLink to="/keys" class="atelier-btn h-10 px-4" :class="selected || loading || loadFailed ? 'atelier-btn-secondary' : 'atelier-btn-primary'">
+          <RouterLink to="/keys" class="atelier-btn min-h-11 px-4" :class="selected || loading || loadFailed ? 'atelier-btn-secondary' : 'atelier-btn-primary'">
             {{ text('管理密钥', 'Manage API keys') }}
           </RouterLink>
           <a
@@ -92,53 +94,58 @@
             :href="magpieSetupUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="atelier-btn atelier-btn-ghost h-10 px-3"
+            class="atelier-btn atelier-btn-ghost min-h-11 px-3"
           >
             {{ text('手动配置', 'Configure manually') }}
           </a>
         </div>
       </section>
 
-      <section class="atelier-surface min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="magpie-quota-title">
-        <header class="space-y-1">
-          <h2 id="magpie-quota-title" class="text-lg font-semibold">{{ text('额度插件', 'Quota plugin') }}</h2>
-          <p class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
-            {{ text('在 Magpie 查看 HK 的余额、套餐与额度重置时间。', 'See HK balance, plans, and quota reset times in Magpie.') }}
-          </p>
-        </header>
-        <a href="/assets/magpie-sub2api-hk.mjs" download class="atelier-btn atelier-btn-secondary h-10 px-4">
-          {{ text('下载 HK 额度插件', 'Download the HK quota plugin') }}
-        </a>
-        <details class="group border-t border-[var(--atelier-border)] pt-2 text-sm">
-          <summary class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2 font-medium hover:bg-[var(--atelier-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] [&::-webkit-details-marker]:hidden">
+      <section class="min-w-0 space-y-3 p-4 sm:px-6" aria-labelledby="magpie-quota-title">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <header class="space-y-1">
+            <h2 id="magpie-quota-title" class="text-lg font-semibold">{{ text('额度插件', 'Quota plugin') }}</h2>
+            <p class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+              {{ text('在 Magpie 查看 HK 的余额、套餐与额度重置时间。', 'See HK balance, plans, and quota reset times in Magpie.') }}
+            </p>
+          </header>
+          <a href="/assets/magpie-sub2api-hk.mjs" download class="atelier-btn atelier-btn-secondary min-h-11 px-4">
+            {{ text('下载 HK 额度插件', 'Download the HK quota plugin') }}
+          </a>
+        </div>
+        <details class="group border-t border-[var(--atelier-border-subtle)] pt-1 text-sm">
+          <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2 font-medium hover:bg-[var(--atelier-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] [&::-webkit-details-marker]:hidden">
             {{ text('安装和查询命令', 'Install and check quota') }}
             <Icon name="chevronDown" size="sm" class="shrink-0 text-[var(--atelier-ink-secondary)] group-open:rotate-180" />
           </summary>
           <p class="my-3 text-[var(--atelier-ink-secondary)]">{{ text('在下载目录执行，按提示输入同一把 API 密钥。', 'Run in the download folder and enter the same API key when prompted.') }}</p>
-          <pre class="mb-2 overflow-x-auto rounded-lg bg-[var(--atelier-subtle)] p-3 text-xs leading-relaxed"><code>{{ pluginCommands }}</code></pre>
-          <UiButton variant="secondary" size="sm" @click="copy(pluginCommands)">{{ text('复制命令', 'Copy commands') }}</UiButton>
+          <pre class="mb-2 overflow-x-auto rounded-md bg-[var(--atelier-subtle)] p-3 text-xs leading-relaxed" tabindex="0"><code>{{ pluginCommands }}</code></pre>
+          <UiButton variant="secondary" size="sm" class="min-h-11" @click="copy(pluginCommands)">{{ text('复制命令', 'Copy commands') }}</UiButton>
         </details>
       </section>
     </div>
 
-    <section v-else class="atelier-surface min-w-0 space-y-4 p-4 sm:p-6">
-      <div class="flex flex-wrap items-start justify-between gap-3">
+    <section v-else class="atelier-surface min-w-0 space-y-4 p-4 sm:px-6" aria-labelledby="connect-client-title">
+      <header class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0 space-y-1">
-          <h2 class="text-lg font-semibold">{{ active.label }}</h2>
+          <h2 id="connect-client-title" class="text-lg font-semibold">{{ active.label }}</h2>
           <p class="max-w-prose text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">{{ instructions }}</p>
         </div>
-        <a v-if="active.docs" :href="active.docs" target="_blank" rel="noopener noreferrer" class="atelier-btn atelier-btn-secondary h-9 px-3">
+        <a v-if="active.docs" :href="active.docs" target="_blank" rel="noopener noreferrer" class="atelier-btn atelier-btn-ghost min-h-11 px-3">
           {{ text('官方安装文档', 'Official setup guide') }}
         </a>
-      </div>
-      <div v-if="active.id !== 'cc-switch'" class="rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-3">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-medium">{{ text('配置示例', 'Configuration example') }}</h3>
-          <UiButton variant="secondary" size="sm" @click="copy(example)">{{ text('复制示例', 'Copy example') }}</UiButton>
+      </header>
+      <div v-if="active.id !== 'cc-switch'">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-medium">{{ active.id === 'deepseek-harness' ? 'OpenAI Base URL' : text('配置示例', 'Configuration example') }}</h3>
+          <UiButton variant="ghost" size="sm" class="min-h-11" @click="copy(example)">
+            <Icon name="copy" size="xs" aria-hidden="true" />
+            {{ active.id === 'deepseek-harness' ? text('复制地址', 'Copy URL') : text('复制示例', 'Copy example') }}
+          </UiButton>
         </div>
-        <pre class="overflow-x-auto text-xs leading-relaxed"><code>{{ example }}</code></pre>
+        <pre class="overflow-x-auto rounded-md bg-[var(--atelier-subtle)] p-3 text-xs leading-relaxed" tabindex="0"><code>{{ example }}</code></pre>
       </div>
-      <RouterLink :to="active.id === 'cc-switch' ? '/keys' : '/keys?quickstart=1'" class="atelier-btn atelier-btn-primary h-10 px-4">
+      <RouterLink :to="setupTarget" class="atelier-btn atelier-btn-primary min-h-11 px-4">
         {{ active.id === 'cc-switch' ? text('选择密钥导入', 'Choose a key to import') : text('打开密钥配置', 'Open API key setup') }}
       </RouterLink>
     </section>
@@ -179,6 +186,13 @@ const clients = [
   { id: 'pi', label: 'Pi', docs: 'https://docs.pi.dev/latest/models-configuration' }
 ]
 const active = computed(() => clients.find(client => client.id === route.params.client) || clients[0])
+const setupTarget = computed(() => ({
+  path: '/keys',
+  query: active.value.id === 'cc-switch' ? undefined : {
+    quickstart: '1',
+    client: active.value.id === 'codex' ? 'codex' : undefined
+  }
+}))
 const keys = ref<ApiKey[]>([])
 const selectedId = ref(0)
 const loading = ref(false)
@@ -255,3 +269,15 @@ function copy(value: string) {
   return copyToClipboard(value, text('已复制', 'Copied'))
 }
 </script>
+
+<style scoped>
+.connect-key-select :deep(.select-trigger),
+.connect-actions button {
+  min-height: 2.75rem;
+}
+
+.portal-connect pre:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: 2px;
+}
+</style>

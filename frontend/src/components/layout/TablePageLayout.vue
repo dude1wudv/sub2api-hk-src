@@ -46,10 +46,10 @@ const isMobile = useMediaQuery(MOBILE_CONTENT_QUERY)
 <style scoped>
 /* 桌面端：Flexbox 布局 */
 .table-page-layout {
-  @apply flex flex-col gap-6;
+  @apply flex flex-col gap-4;
   min-width: 0;
   max-width: 100%;
-  height: calc(100vh - 64px - 4rem); /* 减去 header + lg:p-8 的上下padding */
+  height: max(30rem, calc(100dvh - var(--shell-topbar-height) - 3rem));
 }
 
 .layout-section-fixed {
@@ -83,7 +83,7 @@ const isMobile = useMediaQuery(MOBILE_CONTENT_QUERY)
 /* page-scroll 模式：整页滚动，卡片区完整展开，表格保留横向滚动 */
 .table-page-layout.page-scroll-mode {
   height: auto;
-  min-height: calc(100vh - 64px - 4rem);
+  min-height: calc(100dvh - var(--shell-topbar-height) - 3rem);
 }
 
 .table-page-layout.page-scroll-mode .layout-section-scrollable {

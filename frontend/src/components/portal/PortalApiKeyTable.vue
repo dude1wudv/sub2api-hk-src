@@ -1,17 +1,17 @@
 <template>
   <!-- Mobile Card View -->
-  <div v-if="mobile" class="grid grid-cols-1 gap-3">
+  <div v-if="mobile" class="portal-api-cards grid grid-cols-[minmax(0,1fr)] gap-3">
     <article
       v-for="apiKey in keys"
       :key="apiKey.id"
-      class="atelier-surface space-y-3 p-4 transition-colors"
+      class="atelier-surface min-w-0 space-y-3 p-4 transition-colors"
       :class="selectable && selectedIds.includes(apiKey.id) ? 'border-[var(--atelier-ink)] bg-[var(--atelier-selected-row)]' : ''"
       :data-key-id="apiKey.id"
       :data-selected="selectable && selectedIds.includes(apiKey.id)"
       data-test="api-key-card"
     >
       <header class="flex items-center gap-2.5">
-        <label v-if="selectable" class="inline-flex items-center">
+        <label v-if="selectable" class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
             class="h-4 w-4 accent-[var(--atelier-ink)]"
@@ -22,7 +22,7 @@
             @change="emit('select', apiKey.id, ($event.target as HTMLInputElement).checked)"
           />
         </label>
-        <strong class="portal-api-card-name atelier-serif min-w-0 flex-1 [overflow-wrap:anywhere] text-base font-semibold text-[var(--atelier-ink)]">
+        <strong class="portal-api-card-name min-w-0 flex-1 [overflow-wrap:anywhere] text-base font-semibold text-[var(--atelier-ink)]">
           {{ apiKey.name }}
         </strong>
         <span
@@ -35,7 +35,7 @@
         </span>
       </header>
 
-      <div class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-1.5">
+      <div class="flex min-h-11 items-center justify-between gap-2 rounded-lg bg-[var(--atelier-subtle)] pl-3 pr-1">
         <code class="min-w-0 flex-1 truncate font-mono text-xs text-[var(--atelier-ink)]">{{ displayKey(apiKey) }}</code>
         <div class="flex shrink-0 items-center gap-1">
           <button
@@ -61,7 +61,7 @@
 
       <button
         type="button"
-        class="flex w-full flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-2 text-left text-xs transition-colors hover:border-[var(--atelier-border-strong)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
+        class="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-2 text-left text-xs transition-colors hover:border-[var(--atelier-border-strong)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
         :disabled="busyIds.has(apiKey.id)"
         :title="text('点击修改分组', 'Click to change group')"
         :aria-label="groupLabel(apiKey)"
@@ -89,7 +89,7 @@
       </button>
       <GroupChangeIndicator :group="groupFor(apiKey)" />
 
-      <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+      <dl class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-x-4 gap-y-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs [overflow-wrap:anywhere]">
         <div>
           <dt class="text-[var(--atelier-ink-muted)]">{{ text('今日', 'Today') }}</dt>
           <dd class="mt-0.5 font-mono font-medium tabular-nums text-[var(--atelier-ink)]">
@@ -172,7 +172,7 @@
 
   <div
     v-else
-    class="max-h-[min(64dvh,42rem)] min-w-0 overflow-auto overscroll-x-contain rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)]"
+    class="portal-api-table-region max-h-[min(64dvh,42rem)] min-w-0 overflow-auto overscroll-x-contain rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)]"
     role="region"
     :aria-label="text('密钥列表', 'Key list')"
     tabindex="0"
@@ -352,7 +352,7 @@
           </td>
 
           <!-- Row Actions -->
-          <td class="min-w-36 whitespace-nowrap text-right">
+          <td class="portal-api-actions-cell whitespace-nowrap text-right">
             <slot v-if="$slots.actions" name="actions" :api-key="apiKey" :mobile="false" />
             <div v-else class="inline-flex max-w-48 flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
               <button
@@ -634,11 +634,23 @@ function money(value: number) {
   border-spacing: 0;
 }
 
+.portal-api-cards button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.portal-api-table-region:focus-visible,
+.portal-api-cards button:focus-visible,
+.portal-api-table button:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+}
+
 .portal-api-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 0.25rem 0.625rem;
+  padding: 0.4375rem 0.75rem;
   background: var(--atelier-subtle);
   border-bottom-color: var(--atelier-border-strong);
   color: var(--atelier-ink-secondary);
@@ -647,7 +659,7 @@ function money(value: number) {
 }
 
 .portal-api-table tbody td {
-  padding: 0.375rem 0.625rem;
+  padding: 0.625rem 0.75rem;
   border-bottom-color: var(--atelier-border);
 }
 
@@ -655,8 +667,14 @@ function money(value: number) {
   vertical-align: top;
 }
 
-.portal-api-table .portal-api-actions-heading {
+.portal-api-table .portal-api-actions-heading,
+.portal-api-table .portal-api-actions-cell {
   text-align: right;
+}
+
+.portal-api-table .portal-api-actions-cell {
+  width: 1%;
+  vertical-align: middle;
 }
 
 .portal-api-table tbody tr:last-child td {

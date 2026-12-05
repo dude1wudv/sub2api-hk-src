@@ -17,13 +17,15 @@ vi.mock('@/stores', () => ({
   useAppStore: () => appStore,
   useAuthStore: () => ({ isAuthenticated: false }),
 }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => appStore }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isAuthenticated: false }) }))
 vi.mock('vue-router', async () => ({
   ...await vi.importActual<typeof import('vue-router')>('vue-router'),
   useRoute: () => route,
 }))
 vi.mock('vue-i18n', async () => ({
   ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'),
-  useI18n: () => ({ locale: { value: 'en-US' } }),
+  useI18n: () => ({ locale: { value: 'en-US' }, t: (key: string) => key }),
 }))
 
 describe('ModelsView', () => {
@@ -75,7 +77,7 @@ describe('ModelsView', () => {
     })
   })
 
-  it('selects the group matching the bookmarked model after async catalog load', async () => {
+  it('filters the catalogue using the model from a bookmarked URL', async () => {
     const wrapper = mount(ModelsView, { global: { stubs: {
       RouterLink: RouterLinkStub,
       Icon: true,
@@ -84,9 +86,10 @@ describe('ModelsView', () => {
 
     await flushPromises()
 
-    const selectedGroup = wrapper.find('button[aria-pressed="true"]')
-    expect(selectedGroup.exists()).toBe(true)
-    expect(selectedGroup.text()).toContain('Vision models')
+    const catalogue = wrapper.get('.plaza-workbench')
+    expect(catalogue.text()).toContain('vision-pro')
+    expect(catalogue.text()).toContain('Vision models')
+    expect(catalogue.text()).not.toContain('chat-main')
     wrapper.unmount()
   })
 })

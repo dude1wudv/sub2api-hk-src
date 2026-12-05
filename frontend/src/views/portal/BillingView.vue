@@ -61,15 +61,15 @@ onBeforeUnmount(() => { subscriptionRequest++ })
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1240px] space-y-5 pb-8">
+  <div class="mx-auto min-w-0 max-w-[1240px] space-y-6 pb-8">
     <header>
-      <h1 class="atelier-serif text-2xl font-semibold text-[var(--atelier-ink)]">
+      <h1 class="text-2xl font-semibold tracking-tight text-[var(--atelier-ink)] sm:text-3xl">
         {{ text('账单概览', 'Billing overview') }}
       </h1>
     </header>
 
-    <div class="grid items-start gap-4" :class="{ 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]': subscriptionEnabled }">
-      <section class="atelier-surface-subtle min-w-0 p-4 sm:p-5" aria-labelledby="billing-balance-title">
+    <div class="grid min-w-0 divide-y divide-[var(--atelier-border)] border-y border-[var(--atelier-border-strong)] lg:divide-x lg:divide-y-0" :class="{ 'lg:grid-cols-2': subscriptionEnabled }">
+      <section class="min-w-0 bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4" aria-labelledby="billing-balance-title">
         <h2 id="billing-balance-title" class="text-sm font-medium text-[var(--atelier-ink-secondary)]">
           {{ text('可用余额', 'Available balance') }}
         </h2>
@@ -90,7 +90,7 @@ onBeforeUnmount(() => { subscriptionRequest++ })
         </div>
         <nav
           v-if="!auth.isSimpleMode"
-          class="mt-5 grid grid-cols-2 gap-2 border-t border-[var(--atelier-border)] pt-4 sm:flex sm:flex-wrap"
+          class="mt-4 flex flex-wrap gap-2"
           :aria-label="text('余额操作', 'Balance actions')"
         >
           <RouterLink to="/purchase" class="atelier-btn atelier-btn-primary billing-link">
@@ -99,17 +99,17 @@ onBeforeUnmount(() => { subscriptionRequest++ })
           <RouterLink to="/redeem" class="atelier-btn atelier-btn-secondary billing-link">
             {{ text('使用兑换码', 'Redeem a code') }}
           </RouterLink>
-          <RouterLink to="/orders" class="atelier-btn atelier-btn-ghost billing-link col-span-2">
+          <RouterLink to="/orders" class="atelier-btn atelier-btn-ghost billing-link">
             {{ text('订单与兑换记录', 'Orders & redemptions') }}
           </RouterLink>
         </nav>
       </section>
 
-      <section v-if="subscriptionEnabled" class="atelier-surface min-w-0 space-y-3 p-4 sm:p-5" aria-labelledby="billing-subscriptions-title">
+      <section v-if="subscriptionEnabled" class="min-w-0 space-y-3 px-3 py-4 sm:px-4" aria-labelledby="billing-subscriptions-title">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="billing-subscriptions-title" class="text-base font-semibold text-[var(--atelier-ink)]">
             {{ text('活跃订阅', 'Active subscriptions') }}
-            <span v-if="summary" class="ml-1 text-sm font-medium tabular-nums text-[var(--atelier-ink-secondary)]" data-test="billing-active-subscriptions">{{ summary.active_count }}</span>
+            <span v-if="summary" class="ml-1 text-xl font-semibold tabular-nums text-[var(--atelier-ink)]" data-test="billing-active-subscriptions">{{ summary.active_count }}</span>
           </h2>
           <RouterLink to="/subscriptions" class="atelier-btn atelier-btn-secondary billing-link">
             {{ text('订阅详情', 'Subscription details') }}
@@ -137,7 +137,7 @@ onBeforeUnmount(() => { subscriptionRequest++ })
       </section>
     </div>
 
-    <PortalRedeemHistory v-if="!auth.isSimpleMode" compact />
+    <PortalRedeemHistory v-if="!auth.isSimpleMode" class="min-w-0 [overflow-wrap:anywhere]" compact />
   </div>
 </template>
 
@@ -153,10 +153,12 @@ h1, h2 {
 .billing-link {
   min-height: 2.75rem;
   min-width: 0;
+  max-width: 100%;
   padding: 0.5rem 0.75rem;
   line-height: 1.25;
   text-align: center;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .billing-plan-name {

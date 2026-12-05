@@ -37,6 +37,7 @@
           <MdButton
             variant="tonal"
             size="sm"
+            class="qs-button"
             :loading="testing"
             :disabled="!selectedKeySecret"
             @click="testConnectivity"
@@ -46,6 +47,7 @@
           </MdButton>
           <MdSwitch
             v-model="revealSecret"
+            class="min-h-11"
             :label="zh ? '填入明文密钥' : 'Include real key'"
           />
         </div>
@@ -62,13 +64,13 @@
         </MdBadge>
       </div>
 
-      <MdTabs v-model="clientTab" :items="clientTabs" variant="secondary" />
+      <MdTabs v-model="clientTab" :items="clientTabs" variant="secondary" class="qs-tabs" />
 
-      <div class="qs-code-card">
+      <section class="qs-code" :aria-label="activeClientTitle">
         <div class="qs-code-head">
           <span>{{ activeClientTitle }}</span>
           <div class="qs-code-actions">
-            <MdButton variant="text" size="sm" @click="copyConfig">
+            <MdButton variant="text" size="sm" class="qs-button" @click="copyConfig">
               <template #icon><Icon name="copy" size="xs" /></template>
               {{ zh ? '复制配置' : 'Copy' }}
             </MdButton>
@@ -76,6 +78,7 @@
               v-if="selectedKeyId"
               variant="text"
               size="sm"
+              class="qs-button"
               @click="openInPlayground"
             >
               <template #icon><Icon name="play" size="xs" /></template>
@@ -83,15 +86,15 @@
             </MdButton>
           </div>
         </div>
-        <pre class="qs-pre">{{ activeConfigCode }}</pre>
-      </div>
+        <pre class="qs-pre" tabindex="0"><code>{{ activeConfigCode }}</code></pre>
+      </section>
     </div>
 
     <template #footer>
-      <MdButton variant="text" @click="emit('close')">
+      <MdButton variant="text" class="qs-button" @click="emit('close')">
         {{ zh ? '关闭' : 'Close' }}
       </MdButton>
-      <MdButton variant="filled" @click="copyConfig">
+      <MdButton variant="filled" class="qs-button" @click="copyConfig">
         {{ zh ? '复制当前配置' : 'Copy config' }}
       </MdButton>
     </template>
@@ -116,6 +119,7 @@ const props = defineProps<{
   keys: ApiKey[]
   baseUrl: string
   initialKeyId?: number | null
+  initialClient?: 'codex'
 }>()
 
 const emit = defineEmits<{
@@ -125,7 +129,7 @@ const emit = defineEmits<{
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
 const keySelectId = useId()
-const keySelectLabel = computed(() => zh.value ? '步骤 1：选择 API 密钥' : 'Step 1: Choose API key')
+const keySelectLabel = computed(() => zh.value ? '选择 API 密钥' : 'Choose API key')
 const router = useRouter()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
@@ -143,6 +147,14 @@ const pingStatus = ref<{
 } | null>(null)
 
 const activeKeys = computed(() => props.keys.filter((k) => k.status === 'active' && Boolean(k.key)))
+
+watch(
+  () => props.initialClient,
+  (client) => {
+    if (client) clientTab.value = client
+  },
+  { immediate: true }
+)
 
 const activeKeyOptions = computed(() =>
   activeKeys.value.map((k) => ({
@@ -293,6 +305,8 @@ function openInPlayground() {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--atelier-border);
 }
 
 .qs-key-picker {
@@ -303,7 +317,21 @@ function openInPlayground() {
 .qs-no-key {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--atelier-ink-secondary);
+}
+
+.qs-key-picker :deep(.select-trigger) {
+  min-height: 2.75rem;
+}
+
+.qs-button.md-btn-host {
+  --md-filled-button-container-height: 44px;
+  --md-filled-tonal-button-container-height: 44px;
+  --md-text-button-container-height: 44px;
+}
+
+.qs-tabs :deep(md-secondary-tab) {
+  min-height: 2.75rem;
 }
 
 .qs-ping-box {
@@ -334,24 +362,16 @@ function openInPlayground() {
   color: var(--md-sys-color-on-error-container);
 }
 
-.qs-code-card {
-  border-radius: 14px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--md-sys-color-surface-container-low);
-  overflow: hidden;
-}
-
 .qs-code-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  padding-bottom: 4px;
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--atelier-ink-secondary);
 }
 
 .qs-code-actions {
@@ -366,9 +386,16 @@ function openInPlayground() {
   padding: 14px 16px;
   overflow: auto;
   max-height: 280px;
+  border-radius: 8px;
+  background: var(--atelier-subtle);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.55;
-  color: var(--md-sys-color-on-surface);
+  color: var(--atelier-ink);
+}
+
+.qs-pre:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
 }
 </style>

@@ -24,7 +24,7 @@ type UserNavigationIcon =
   | 'link'
   | 'mcp'
 
-type UserNavigationGroup = 'primary' | 'models' | 'billing' | 'connect' | 'help'
+type UserNavigationGroup = 'primary' | 'models' | 'apps' | 'billing' | 'connect' | 'help'
 
 export interface UserNavigationItem {
   path: string
@@ -87,8 +87,14 @@ export function useUserNavigation() {
     const enabled = (flag: keyof typeof FeatureFlags) => resolveFeatureFlag(settings.value, FeatureFlags[flag])
     const entries: UserNavigationItem[] = [
       // Domain 1: Core Workspace & API
-      { path: '/dashboard', label: zh.value ? '工作台' : 'Overview', icon: 'home', group: 'primary' },
-      { path: '/keys', label: zh.value ? 'API 密钥' : 'API keys', icon: 'key', group: 'primary' },
+      {
+        path: '/purchase',
+        activePaths: ['/purchase', '/redeem', '/orders'],
+        label: purchaseLabel.value,
+        icon: 'creditCard',
+        group: 'primary',
+        hideInSimpleMode: true
+      },
       {
         path: '/usage',
         activePaths: ['/usage', '/traffic'],
@@ -97,6 +103,8 @@ export function useUserNavigation() {
         group: 'primary',
         hideInSimpleMode: true
       },
+      { path: '/dashboard', label: zh.value ? '工作台' : 'Overview', icon: 'home', group: 'primary' },
+      { path: '/keys', label: zh.value ? 'API 密钥' : 'API keys', icon: 'key', group: 'primary' },
       {
         path: '/playground',
         label: zh.value ? 'API 调试台' : 'Playground',
@@ -134,14 +142,6 @@ export function useUserNavigation() {
         hideInSimpleMode: true
       },
       {
-        path: '/purchase',
-        activePaths: ['/purchase', '/redeem', '/orders'],
-        label: purchaseLabel.value,
-        icon: 'creditCard',
-        group: 'billing',
-        hideInSimpleMode: true
-      },
-      {
         path: '/subscriptions',
         label: subscriptionLabel.value,
         icon: 'document',
@@ -160,15 +160,15 @@ export function useUserNavigation() {
       { path: '/profile', label: zh.value ? '账户与安全' : 'Account', icon: 'user', group: 'billing' },
 
       // Domain 4: AI Apps & Integrations
-      { path: '/chat', href: '/chat', newTab: true, label: zh.value ? '站内对话' : 'Chat', icon: 'chat', group: 'models' },
-      { path: '/chat-models', label: zh.value ? '聊天模型' : 'Chat models', icon: 'cube', group: 'models' },
-      { path: '/image2', href: '/image2/', label: t('nav.image2'), icon: 'sparkles', group: 'models', hideInSimpleMode: true },
-      { path: '/helios', action: 'helios', label: t('nav.infiniteCanvas'), icon: 'cube', group: 'models', hideInSimpleMode: true },
+      { path: '/chat', href: '/chat', newTab: true, label: zh.value ? '站内对话' : 'Chat', icon: 'chat', group: 'apps' },
+      { path: '/chat-models', label: zh.value ? '聊天模型' : 'Chat models', icon: 'cube', group: 'apps' },
+      { path: '/image2', href: '/image2/', label: t('nav.image2'), icon: 'sparkles', group: 'apps', hideInSimpleMode: true },
+      { path: '/helios', action: 'helios', label: t('nav.infiniteCanvas'), icon: 'cube', group: 'apps', hideInSimpleMode: true },
       {
         path: '/batch-image',
         label: t('nav.batchImage'),
         icon: 'sparkles',
-        group: 'models',
+        group: 'apps',
         hideInSimpleMode: true,
         enabled: canUseBatchImage.value
       },
@@ -196,8 +196,9 @@ export function useUserNavigation() {
   const primaryItems = computed(() => items.value.filter((item) => item.group === 'primary'))
   const secondarySections = computed(() => {
     const groups: { id: UserNavigationGroup; label: string }[] = [
-      { id: 'models', label: zh.value ? '模型与工具' : 'Models & tools' },
       { id: 'connect', label: zh.value ? '接入' : 'Connect' },
+      { id: 'models', label: zh.value ? '模型与状态' : 'Models & status' },
+      { id: 'apps', label: zh.value ? '应用工具' : 'AI apps' },
       { id: 'billing', label: zh.value ? '账单与账户' : 'Billing & account' },
       { id: 'help', label: zh.value ? '帮助' : 'Help' }
     ]

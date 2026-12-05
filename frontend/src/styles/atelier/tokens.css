@@ -10,16 +10,16 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Core Atelier Surfaces (Light) */
-  --atelier-canvas: #f8f8f4;
+  --atelier-canvas: #f5f6f9;
   --atelier-surface: #ffffff;
-  --atelier-subtle: #f2f2ec;
+  --atelier-subtle: #eef0f5;
   --atelier-elevated: #ffffff;
   --atelier-hover: rgba(20, 23, 31, 0.045);
   --atelier-active: rgba(20, 23, 31, 0.07);
   --atelier-selected-row: #f7f7f8;
 
   /* Borders */
-  --atelier-border: rgba(20, 23, 31, 0.08);
+  --atelier-border: rgba(29, 38, 62, 0.12);
   --atelier-border-strong: rgba(20, 23, 31, 0.16);
   --atelier-border-subtle: rgba(20, 23, 31, 0.05);
 
@@ -30,7 +30,9 @@
   --atelier-ink-inverse: #ffffff;
 
   /* Focus & Anchors (strictly restrained) */
-  --atelier-focus: #2563eb;
+  --atelier-focus: #4e50b9;
+  --atelier-nav-current: #37368f;
+  --atelier-nav-current-bg: #eeedfc;
   --atelier-showcase: #2c0d42;
   --atelier-showcase-ink: #faf7fc;
 
@@ -68,14 +70,14 @@
   --shell-sidebar-collapsed: 64px;
 
   /* Tailwind varPalette RGB Triplets — Neutral Charcoal Ink Primary (ZERO loud blue/green flood) */
-  --canvas: 248 248 244;
+  --canvas: 245 246 249;
   --surface: 255 255 255;
-  --surface-2: 242 242 236;
+  --surface-2: 238 240 245;
   --surface-elevated: 255 255 255;
-  --surface-sidebar: 248 248 244;
+  --surface-sidebar: 255 255 255;
   --surface-header: 255 255 255;
-  --line: 232 232 227;
-  --line-strong: 209 210 205;
+  --line: 222 226 235;
+  --line-strong: 195 202 216;
   --ink: 20 23 31;
   --ink-2: 75 81 96;
   --ink-3: 98 104 118;
@@ -85,7 +87,7 @@
   --status-warn-bg: 255 251 235;
   --status-err-bg: 254 242 242;
   --status-link-bg: 239 246 255;
-  --focus-ring: 37 99 235;
+  --focus-ring: 78 80 185;
 
   --color-primary-50: 246 246 247;
   --color-primary-100: 235 236 239;
@@ -235,7 +237,9 @@
   --atelier-ink-muted: #8b929e;
   --atelier-ink-inverse: #0e0f11;
 
-  --atelier-focus: #60a5fa;
+  --atelier-focus: #a5a7fb;
+  --atelier-nav-current: #d7d8ff;
+  --atelier-nav-current-bg: #2a2b50;
   --atelier-showcase: #201031;
   --atelier-showcase-ink: #f5f2f9;
 
@@ -260,7 +264,7 @@
   --surface: 21 23 26;
   --surface-2: 29 32 36;
   --surface-elevated: 26 28 32;
-  --surface-sidebar: 14 15 17;
+  --surface-sidebar: 21 23 26;
   --surface-header: 21 23 26;
   --line: 38 41 47;
   --line-strong: 58 62 71;
@@ -273,7 +277,7 @@
   --status-warn-bg: 38 28 12;
   --status-err-bg: 42 18 20;
   --status-link-bg: 18 28 46;
-  --focus-ring: 96 165 250;
+  --focus-ring: 165 167 251;
 
   --color-primary-50: 32 35 40;
   --color-primary-100: 42 46 53;
