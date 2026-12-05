@@ -277,7 +277,7 @@
                   class="inline-flex items-center rounded bg-violet-50 px-1.5 py-0.5 text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30"
                   :title="t('usage.outputTpsFormula')"
                 >
-                  {{ t('usage.outputTpsShort') }} {{ formatOutputTps(row) }}
+                  {{ t('usage.outputTpsShort') }} {{ formatUsageRate(usageOutputStageRate(row)) }}
                 </span>
               </div>
             </div>
@@ -377,7 +377,7 @@
               <div>
                 <div class="flex items-center justify-between gap-4">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('usage.outputPhaseTps') }}</span>
-                  <span class="font-semibold text-violet-600">{{ formatOutputTps(row) }}</span>
+                  <span class="font-semibold text-violet-600">{{ formatUsageRate(usageOutputStageRate(row)) }}</span>
                 </div>
                 <div class="mt-0.5 text-[10px] leading-snug text-gray-500">{{ t('usage.outputTpsFormula') }}</div>
               </div>
@@ -642,7 +642,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usageEstimates, usageEstimationReasonKey, usageCacheRate, formatUsagePercent } from '@/utils/portalUsage'
+import { usageEstimates, usageEstimationReasonKey, usageCacheRate, usageOutputStageRate, formatUsagePercent, formatUsageRate } from '@/utils/portalUsage'
 import { useAppStore } from '@/stores/app'
 import { formatDateTime, formatReasoningEffort, reasoningEffortValuesEqual } from '@/utils/format'
 import { formatCacheTokens, formatMultiplier } from '@/utils/formatters'
@@ -896,27 +896,6 @@ const formatDuration = (ms: number | null | undefined): string => {
 
 const formatCacheReadRate = (row: AdminUsageLog): string => {
   return formatUsagePercent(usageCacheRate(row))
-}
-
-const MIN_OUTPUT_TOKENS_FOR_RATE = 20
-const MIN_GENERATION_WINDOW_MS_FOR_RATE = 500
-
-const formatOutputTps = (row: AdminUsageLog): string => {
-  if (row.duration_ms == null || row.first_token_ms == null) return '—'
-  const tokens = Number(row.output_tokens)
-  const firstToken = Number(row.first_token_ms)
-  const duration = Number(row.duration_ms)
-  const outputDuration = duration - firstToken
-  if (
-    !Number.isFinite(tokens) || tokens < MIN_OUTPUT_TOKENS_FOR_RATE
-    || !Number.isFinite(firstToken) || firstToken < 0
-    || !Number.isFinite(duration) || duration <= 0
-    || !Number.isFinite(outputDuration) || outputDuration < MIN_GENERATION_WINDOW_MS_FOR_RATE
-    || formatDuration(firstToken) === formatDuration(duration)
-  ) return '—'
-  const rate = (tokens * 1000) / outputDuration
-  if (rate > tokens) return '—'
-  return `${rate.toFixed(1)} tok/s`
 }
 
 </script>

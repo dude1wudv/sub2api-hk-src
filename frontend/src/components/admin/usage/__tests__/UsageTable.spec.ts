@@ -201,6 +201,24 @@ async function openUsageDetails(wrapper: VueWrapper, testId: string) {
 }
 
 describe('admin UsageTable TPS metrics', () => {
+  it.each([
+    { tokens: 120, first: 1597, duration: 1997, stage: '300.0 tok/s', overall: '60.1 tok/s' },
+    { tokens: 51, first: 1913, duration: 2073, stage: '318.8 tok/s', overall: '24.6 tok/s' },
+  ])('shows output-stage TPS for $tokens tokens in a short generation window', ({ tokens, first, duration, stage, overall }) => {
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [{ ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: tokens, duration_ms: duration, first_token_ms: first }],
+        loading: false,
+        columns: [],
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+
+    expect(wrapper.text()).toContain(`Output ${stage}`)
+    expect(wrapper.get('[data-testid="output-tps"]').text()).toBe(overall)
+    wrapper.unmount()
+  })
+
   it('shows total-duration output TPS alongside first-token and total latency', () => {
     const wrapper = mount(UsageTable, {
       props: {
@@ -264,6 +282,7 @@ describe('admin UsageTable TPS metrics', () => {
 
     const text = wrapper.text()
     expect(wrapper.get('[data-testid="output-tps"]').text()).toBe('50.0 tok/s')
+    expect(text).toContain('Output —')
     expect(text).not.toContain('Overall')
   })
 })

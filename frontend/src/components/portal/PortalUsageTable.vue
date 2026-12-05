@@ -13,7 +13,7 @@ import {
   formatUsageMoney, formatUsageDuration, formatUsageRate, usageOutputRate, usageRowRequestLabel,
 } from '@/utils/portalUsage'
 const props = defineProps<{ rows: UsageLog[]; columns: PortalUsageColumnKey[]; sortBy: string; sortOrder: 'asc' | 'desc' }>()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
 const copy = (cn: string, en: string) => zh.value ? cn : en
 const emit = defineEmits<{ sort: [key: string]; detail: [row: UsageLog] }>()
@@ -65,7 +65,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
       <div v-if="shown('latency')" class="usage-card-latency" :style="{ '--latency-first': latencyColor(row.first_token_ms, true) }">
         <span>{{ copy('首字', 'First token') }} <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b></span>
         <span>{{ copy('总耗时', 'Duration') }} <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b></span>
-        <span v-if="isTokenUsage(row)" :title="copy('输出 TPS = 输出 Token / (总耗时 - 首字延迟)', 'Output TPS = output tokens / (duration - TTFT)')">{{ copy('输出 TPS', 'Output TPS') }} <b>{{ formatUsageRate(usageOutputRate(row)) }}</b></span>
+        <span v-if="isTokenUsage(row)" :title="t('usage.outputTpsHint')">{{ copy('输出 TPS', 'Output TPS') }} <b>{{ formatUsageRate(usageOutputRate(row)) }}</b></span>
       </div>
       <dl v-if="extras.length" class="usage-card-extra">
         <div v-for="column in extras" :key="column.key">
@@ -137,7 +137,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
               <span>{{ copy('总耗时', 'Duration') }}</span>
               <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b>
               <template v-if="isTokenUsage(row)">
-                <span :title="copy('输出 TPS = 输出 Token / (总耗时 - 首字延迟)', 'Output TPS = output tokens / (duration - TTFT)')">{{ copy('输出 TPS', 'Output TPS') }}</span>
+                <span :title="t('usage.outputTpsHint')">{{ copy('输出 TPS', 'Output TPS') }}</span>
                 <b>{{ formatUsageRate(usageOutputRate(row)) }}</b>
               </template>
             </div>
