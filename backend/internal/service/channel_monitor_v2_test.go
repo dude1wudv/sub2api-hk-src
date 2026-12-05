@@ -10,13 +10,15 @@ import (
 )
 
 type channelMonitorV2RepoStub struct {
-	config serviceChannelMonitorV2ConfigAlias
-	users  *ChannelMonitorV2List[ChannelMonitorV2UserRow]
-	matrix *ChannelMonitorV2Matrix
-	errors *ChannelMonitorV2List[ChannelMonitorV2ErrorRow]
-	snap   *ChannelMonitorV2Snapshot
-	group  ChannelMonitorV2GroupBy
-	admin  bool
+	config     serviceChannelMonitorV2ConfigAlias
+	users      *ChannelMonitorV2List[ChannelMonitorV2UserRow]
+	matrix     *ChannelMonitorV2Matrix
+	errors     *ChannelMonitorV2List[ChannelMonitorV2ErrorRow]
+	snap       *ChannelMonitorV2Snapshot
+	dims       *ChannelMonitorV2Dimensions
+	dimsConfig ChannelMonitorV2Config
+	group      ChannelMonitorV2GroupBy
+	admin      bool
 }
 
 // Alias keeps composite literals readable without introducing another package.
@@ -29,8 +31,9 @@ func (s *channelMonitorV2RepoStub) GetConfig(context.Context) (*ChannelMonitorV2
 func (s *channelMonitorV2RepoStub) UpdateConfig(context.Context, ChannelMonitorV2Config, int) (*ChannelMonitorV2Config, error) {
 	return nil, nil
 }
-func (s *channelMonitorV2RepoStub) GetDimensions(context.Context, ChannelMonitorV2Filter, ChannelMonitorV2Config) (*ChannelMonitorV2Dimensions, error) {
-	return nil, nil
+func (s *channelMonitorV2RepoStub) GetDimensions(_ context.Context, _ ChannelMonitorV2Filter, cfg ChannelMonitorV2Config) (*ChannelMonitorV2Dimensions, error) {
+	s.dimsConfig = cfg
+	return s.dims, nil
 }
 func (s *channelMonitorV2RepoStub) GetSnapshot(_ context.Context, _ ChannelMonitorV2Filter, _ ChannelMonitorV2Config, admin bool) (*ChannelMonitorV2Snapshot, error) {
 	s.admin = admin
@@ -81,6 +84,32 @@ func (s *channelMonitorV2RepoStub) RecomputeRange(context.Context, time.Time, ti
 }
 func (s *channelMonitorV2RepoStub) GetAggregationWatermark(context.Context) (*ChannelMonitorV2AggregationWatermark, error) {
 	return &ChannelMonitorV2AggregationWatermark{}, nil
+}
+
+func TestChannelMonitorV2ManifestUsesUncollapsedModelNames(t *testing.T) {
+	repo := &channelMonitorV2RepoStub{
+		config: ChannelMonitorV2Config{
+			Enabled:  true,
+			GroupIDs: []int64{42},
+			Platforms: []ChannelMonitorV2PlatformConfig{
+				{Platform: "openai", Enabled: true, Models: []string{"configured-model"}},
+				{Platform: "gemini", Enabled: false},
+			},
+		},
+		dims: &ChannelMonitorV2Dimensions{Models: []ChannelMonitorV2Dimension{
+			{Platform: "openai", Value: "observed-model", RequestCount: 3},
+			{Platform: "openai", Value: "configured-model"},
+		}},
+	}
+	monitor := &ChannelMonitorV2Service{repo: repo}
+	result, err := monitor.ModelManifest(context.Background(), ChannelMonitorV2Filter{})
+	require.NoError(t, err)
+	require.Len(t, result.Platforms, 1)
+	require.Equal(t, []string{"configured-model"}, result.Platforms[0].Models)
+	require.Len(t, repo.dimsConfig.Platforms, 1)
+	require.Empty(t, repo.dimsConfig.Platforms[0].Models)
+	require.Equal(t, []int64{42}, repo.dimsConfig.GroupIDs)
+	require.Equal(t, []ChannelMonitorV2Dimension{{Platform: "openai", Value: "observed-model", RequestCount: 3}}, result.Observed)
 }
 
 func TestChannelMonitorV2BootstrapProgress(t *testing.T) {

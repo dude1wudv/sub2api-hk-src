@@ -13,7 +13,7 @@ import type { AlertRule, MetricType, Operator } from '../types'
 import type { OpsSeverity } from '@/api/admin/ops'
 import { formatDateTime } from '../utils/opsFormatters'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
@@ -205,6 +205,14 @@ const metricDefinitions = computed(() => {
       group: 'account',
       label: t('admin.ops.alertRules.metrics.accountRateLimitedCount'),
       description: t('admin.ops.alertRules.metricDescriptions.accountRateLimitedCount'),
+      recommendedOperator: '>',
+      recommendedThreshold: 0
+    },
+    {
+      type: 'account_quota_exceeded_count',
+      group: 'account',
+      label: locale.value.startsWith('zh') ? '配额耗尽账号数' : 'Quota-exhausted accounts',
+      description: locale.value.startsWith('zh') ? '达到 HK 本地配额上限的账号数。' : 'Accounts that reached their local HK quota.',
       recommendedOperator: '>',
       recommendedThreshold: 0
     },

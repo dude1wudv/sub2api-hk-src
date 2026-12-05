@@ -300,12 +300,21 @@ func (s *OpsAlertEvaluatorService) evaluateOnce(interval time.Duration) {
 		}
 
 		// Not breached: resolve active event if present.
-		if activeEvent != nil {
+		if !breachedNow && activeEvent != nil {
 			resolvedAt := now
 			if err := s.opsRepo.UpdateAlertEventStatus(ctx, activeEvent.ID, OpsAlertStatusResolved, &resolvedAt); err != nil {
 				logger.LegacyPrintf("service.ops_alert_evaluator", "[OpsAlertEvaluator] resolve event failed (event=%d): %v", activeEvent.ID, err)
 			} else {
 				eventsResolved++
+				if isAccountRecoveryAlertMetric(rule.MetricType) {
+					activeEvent.Status = OpsAlertStatusResolved
+					activeEvent.ResolvedAt = &resolvedAt
+					activeEvent.MetricValue = float64Ptr(metricValue)
+					activeEvent.Description = buildOpsAlertDescription(rule, metricValue, windowMinutes, scopePlatform, scopeGroupID)
+					if s.maybeSendAlertEmail(ctx, runtimeCfg, rule, activeEvent) {
+						emailsSent++
+					}
+				}
 			}
 		}
 	}
@@ -498,6 +507,17 @@ func (s *OpsAlertEvaluatorService) computeRuleMetric(
 		return float64(countAccountsByCondition(availability.Accounts, func(acc *AccountAvailability) bool {
 			return acc.IsRateLimited
 		})), true
+	case "account_quota_exceeded_count":
+		if s == nil || s.opsService == nil {
+			return 0, false
+		}
+		availability, err := s.opsService.GetAccountAvailability(ctx, platform, groupID)
+		if err != nil || availability == nil {
+			return 0, false
+		}
+		return float64(countAccountsByCondition(availability.Accounts, func(acc *AccountAvailability) bool {
+			return acc.IsQuotaExceeded
+		})), true
 	case "account_error_count":
 		if s == nil || s.opsService == nil {
 			return 0, false
@@ -675,11 +695,23 @@ func buildOpsAlertDescription(rule *OpsAlertRule, value float64, windowMinutes i
 	)
 }
 
+func isAccountRecoveryAlertMetric(metric string) bool {
+	switch metric {
+	case "account_quota_exceeded_count", "account_error_count", "account_error_ratio",
+		"account_rate_limited_count", "account_temp_unscheduled_count", "overload_account_count",
+		"group_available_accounts", "group_available_ratio", "group_rate_limit_ratio":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *OpsAlertEvaluatorService) maybeSendAlertEmail(ctx context.Context, runtimeCfg *OpsAlertRuntimeSettings, rule *OpsAlertRule, event *OpsAlertEvent) bool {
 	if s == nil || s.emailService == nil || s.opsService == nil || event == nil || rule == nil {
 		return false
 	}
-	if event.EmailSent {
+	recovered := event.Status == OpsAlertStatusResolved
+	if event.EmailSent && !recovered {
 		return false
 	}
 	if !rule.NotifyEmail {
@@ -688,6 +720,9 @@ func (s *OpsAlertEvaluatorService) maybeSendAlertEmail(ctx context.Context, runt
 
 	emailCfg, err := s.opsService.GetEmailNotificationConfig(ctx)
 	if err != nil || emailCfg == nil || !emailCfg.Alert.Enabled {
+		return false
+	}
+	if recovered && !emailCfg.Alert.IncludeResolvedAlerts {
 		return false
 	}
 
@@ -708,6 +743,11 @@ func (s *OpsAlertEvaluatorService) maybeSendAlertEmail(ctx context.Context, runt
 	s.emailLimiter.SetLimit(emailCfg.Alert.RateLimitPerHour)
 
 	subject := fmt.Sprintf("[Ops Alert][%s] %s", strings.TrimSpace(rule.Severity), strings.TrimSpace(rule.Name))
+	sourceID := fmt.Sprintf("%d", event.ID)
+	if recovered {
+		subject = fmt.Sprintf("[Ops Recovery] %s", strings.TrimSpace(rule.Name))
+		sourceID += "-resolved"
+	}
 	body := buildOpsAlertEmailBody(rule, event)
 
 	anySent := false
@@ -725,7 +765,7 @@ func (s *OpsAlertEvaluatorService) maybeSendAlertEmail(ctx context.Context, runt
 				RecipientEmail: addr,
 				RecipientName:  emailRecipientName(addr),
 				SourceType:     "ops_alert",
-				SourceID:       fmt.Sprintf("%d", event.ID),
+				SourceID:       sourceID,
 				Variables:      opsAlertEmailVariables(rule, event),
 			}); err == nil {
 				anySent = true
@@ -741,7 +781,7 @@ func (s *OpsAlertEvaluatorService) maybeSendAlertEmail(ctx context.Context, runt
 		anySent = true
 	}
 
-	if anySent {
+	if anySent && !recovered {
 		_ = s.opsRepo.UpdateAlertEventEmailSent(context.Background(), event.ID, true)
 	}
 	return anySent

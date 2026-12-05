@@ -230,12 +230,22 @@
     </section>
 
     <!-- Pulse Matrix or Trend Chart -->
-    <div class="relative min-h-[320px]">
+    <div class="relative" :class="{ 'min-h-[320px]': trendView !== 'cards' }">
       <MonitorTrendChart
         v-if="trendView === 'line'"
         :trend="snapshot?.trend || []"
         :coverage="snapshot?.coverage || null"
         :loading="loading && !snapshot"
+      />
+      <ProviderMonitorCards
+        v-else-if="matrix && trendView === 'cards'"
+        :rows="matrixRows"
+        :coverage="matrix.coverage"
+        :can-watch="Boolean(authStore.user)"
+        :watched-group-ids="watchedGroupIds"
+        :watch-busy-group-ids="watchBusyGroupIds"
+        @toggle-watch="handleToggleGroupWatch"
+        @drill="drillProvider"
       />
       <RelayPulseMatrix
         v-else-if="matrix"
@@ -267,7 +277,7 @@
     />
 
     <!-- Detail Tabs: Models / Errors / Users -->
-    <section class="atelier-surface flex min-h-0 flex-col overflow-hidden">
+    <section ref="detailsSection" tabindex="-1" class="atelier-surface flex min-h-0 scroll-mt-5 flex-col overflow-hidden">
       <div class="px-5 pt-2 sm:px-6">
         <UiTabs
           :model-value="activeTab"
@@ -581,6 +591,7 @@ import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.v
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
+import ProviderMonitorCards from '@/features/channel-monitor-v2/ProviderMonitorCards.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
 import VendorStatusBanner from '@/components/monitor/VendorStatusBanner.vue'
 import VendorStatusDrawer from '@/components/monitor/VendorStatusDrawer.vue'
@@ -599,6 +610,7 @@ import type {
   MonitorHealth,
   MonitorMatrixGroupBy,
   MonitorMatrixResponse,
+  MonitorMatrixRow,
   MonitorModelRow,
   MonitorRange,
   MonitorSnapshot,
@@ -619,7 +631,7 @@ import {
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
-type TrendView = 'pulse' | 'line'
+type TrendView = 'cards' | 'pulse' | 'line'
 
 const route = useRoute()
 const router = useRouter()
@@ -661,6 +673,7 @@ const healthModeOptions = computed(() => [
   { value: 'cache' as HealthMode, label: t('channelMonitorV2.healthMode.cache') },
 ])
 const trendViewOptions = computed(() => [
+  { value: 'cards' as TrendView, label: locale.value.startsWith('zh') ? '卡片' : 'Cards' },
   { value: 'pulse' as TrendView, label: t('channelMonitorV2.trendView.pulse') },
   { value: 'line' as TrendView, label: t('channelMonitorV2.trendView.line') },
 ])
@@ -678,6 +691,7 @@ const filter = ref<MonitorFilter>({
   models: csv(route.query.model),
 })
 const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
+const detailsSection = ref<HTMLElement | null>(null)
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
 const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
@@ -819,7 +833,7 @@ function parseHealthMode(value: unknown): HealthMode {
   return allowed.includes(value as HealthMode) ? (value as HealthMode) : 'overall'
 }
 function parseTrendView(value: unknown): TrendView {
-  return value === 'line' ? 'line' : 'pulse'
+  return value === 'line' || value === 'pulse' ? value : 'cards'
 }
 function syncQuery() {
   void router.replace({
@@ -830,7 +844,7 @@ function syncQuery() {
       model: filter.value.models.join(',') || undefined,
       group_by: matrixGroupBy.value,
       health_mode: healthMode.value,
-      trend_view: trendView.value === 'line' ? 'line' : undefined,
+      trend_view: trendView.value === 'cards' ? undefined : trendView.value,
       tab: activeTab.value,
     },
   })
@@ -909,23 +923,29 @@ async function reloadMetricsOnly(silent = true) {
   }
 }
 async function loadTab(signal?: AbortSignal, id = sequence) {
+  const tab = activeTab.value
+  const selected = filter.value
+  const isCurrent = () => id === sequence && tab === activeTab.value
   tabLoading.value = true
   try {
-    if (activeTab.value === 'models') {
-      modelRows.value = (await api.getModels(filter.value, isAdmin.value, signal)).items || []
-    } else if (activeTab.value === 'errors') {
-      errorRows.value = (await api.getErrors(filter.value, isAdmin.value, signal)).items || []
+    if (tab === 'models') {
+      const result = await api.getModels(selected, isAdmin.value, signal)
+      if (isCurrent()) modelRows.value = result.items || []
+    } else if (tab === 'errors') {
+      const result = await api.getErrors(selected, isAdmin.value, signal)
+      if (isCurrent()) errorRows.value = result.items || []
     } else if (showUserRanking.value) {
-      userRows.value = (await api.getUsers(filter.value, isAdmin.value, signal)).items || []
+      const result = await api.getUsers(selected, isAdmin.value, signal)
+      if (isCurrent() && showUserRanking.value) userRows.value = result.items || []
     } else {
       userRows.value = []
     }
   } catch (error) {
     const e = error as { name?: string; code?: string }
-    if (e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
+    if (!isCurrent() || e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
     appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.detailLoadFailed')))
   } finally {
-    if (id === sequence) tabLoading.value = false
+    if (isCurrent()) tabLoading.value = false
   }
 }
 function setRange(value: MonitorRange) {
@@ -958,6 +978,17 @@ function scheduleAutoRefresh() {
 function drillModel(row: MonitorModelRow) {
   filter.value.platforms = [row.platform]
   filter.value.models = [row.model]
+}
+function drillProvider(row: MonitorMatrixRow) {
+  filter.value = {
+    range: filter.value.range,
+    platforms: [row.platform],
+    groupIds: row.group_id ? [row.group_id] : filter.value.groupIds,
+    models: row.model ? [row.model] : filter.value.models,
+  }
+  activeTab.value = 'models'
+  detailsSection.value?.focus()
+  detailsSection.value?.scrollIntoView({ block: 'nearest' })
 }
 function formatRate(value: number) {
   return formatMonitorThroughput(value)
