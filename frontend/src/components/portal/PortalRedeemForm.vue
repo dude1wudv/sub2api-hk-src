@@ -8,6 +8,7 @@ import { UiButton } from '@/ui'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatPortalBalance, maskPortalRedeemCode } from '@/utils/portalPurchase'
 
+defineProps<{ embedded?: boolean }>()
 const emit = defineEmits<{ redeemed: [] }>()
 const { locale } = useI18n()
 const auth = useAuthStore()
@@ -88,8 +89,12 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
 </script>
 
 <template>
-  <section class="atelier-surface min-w-0 p-4 sm:p-6" aria-labelledby="portal-redeem-title">
-    <h2 id="portal-redeem-title" class="text-base font-semibold text-[var(--atelier-ink)]">
+  <section
+    class="min-w-0"
+    :class="embedded ? 'bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4' : 'atelier-surface p-4 sm:p-6'"
+    aria-labelledby="portal-redeem-title"
+  >
+    <h2 id="portal-redeem-title" class="break-words font-semibold text-[var(--atelier-ink)]" :class="embedded ? 'text-lg' : 'text-base'">
       {{ copy('使用兑换码', 'Redeem your code') }}
     </h2>
     <p class="mt-3 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">

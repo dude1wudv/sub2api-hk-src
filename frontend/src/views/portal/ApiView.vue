@@ -1,10 +1,10 @@
 <template>
-  <div class="min-w-0 space-y-4">
+  <div class="mx-auto w-full min-w-0 max-w-[88rem] space-y-4">
     <TeamWorkspaceLink />
     <!-- Minimal Page Header -->
-    <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex items-center gap-2.5">
-        <h1 class="atelier-serif text-2xl font-semibold text-[var(--atelier-ink)]">
+    <header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <h1 class="text-2xl font-semibold text-[var(--atelier-ink)]">
           {{ text('API 密钥', 'API keys') }}
         </h1>
         <span class="portal-api-count inline-flex h-6 min-w-[26px] items-center justify-center rounded-full border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-2 font-mono text-xs font-medium tabular-nums text-[var(--atelier-ink-secondary)]">
@@ -15,6 +15,7 @@
         <UiButton
           variant="ghost"
           size="sm"
+          class="min-h-11"
           :disabled="keysLoading || groupsLoading || retryRemaining > 0"
           :aria-label="text('刷新', 'Refresh')"
           data-test="refresh-keys"
@@ -26,6 +27,7 @@
         <UiButton
           variant="secondary"
           size="sm"
+          class="min-h-11"
           :aria-pressed="bulkMode"
           data-test="bulk-mode-toggle"
           @click="toggleBulkMode"
@@ -35,6 +37,7 @@
         <UiButton
           variant="primary"
           size="sm"
+          class="min-h-11"
           data-tour="keys-create-btn"
           :disabled="creationDisabled"
           :aria-describedby="creationDisabled ? 'key-creation-state' : undefined"
@@ -47,9 +50,9 @@
     </header>
 
     <!-- Compact Quickstart + Endpoint Bar -->
-    <div id="api-quick-start" class="atelier-surface flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-      <div class="portal-api-endpoint grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <span class="col-span-2 justify-self-start rounded-md bg-[var(--atelier-subtle)] px-2 py-0.5 font-medium text-[var(--atelier-ink-secondary)] sm:col-span-1">
+    <div id="api-quick-start" class="flex flex-wrap items-center justify-between gap-x-5 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-1">
+      <div class="portal-api-endpoint grid min-w-0 flex-[1_1_20rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <span class="col-span-2 pt-1 font-medium text-[var(--atelier-ink-secondary)] sm:col-span-1 sm:pt-0">
           {{ text('OpenAI 兼容 Base URL', 'OpenAI Base URL') }}
         </span>
         <code class="min-w-0 truncate font-mono text-[13px] text-[var(--atelier-ink)]" :title="apiBaseUrl">
@@ -57,7 +60,7 @@
         </code>
         <button
           type="button"
-          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] disabled:opacity-40"
+          class="atelier-btn atelier-btn-ghost h-11 w-11 shrink-0 p-0"
           :disabled="!apiBaseUrl"
           :aria-label="text('复制 API 端点', 'Copy API endpoint')"
           data-test="copy-endpoint"
@@ -66,16 +69,16 @@
           <Icon name="copy" size="xs" aria-hidden="true" />
         </button>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <UiButton variant="secondary" size="sm" @click="quickstartOpen = true">
+      <div class="flex flex-wrap items-center gap-1">
+        <UiButton variant="ghost" size="sm" class="min-h-11" @click="quickstartOpen = true">
           <Icon name="bolt" size="xs" aria-hidden="true" />
           {{ text('一键接入配置', 'Quickstart hub') }}
         </UiButton>
-        <RouterLink to="/playground" class="atelier-btn atelier-btn-ghost h-8 px-3 text-xs">
+        <RouterLink to="/playground" class="atelier-btn atelier-btn-ghost min-h-11 px-3 text-xs">
           <Icon name="play" size="xs" aria-hidden="true" />
           {{ text('在线调试', 'Playground') }}
         </RouterLink>
-        <RouterLink to="/connect" class="atelier-btn atelier-btn-ghost h-8 px-3 text-xs">
+        <RouterLink to="/connect" class="atelier-btn atelier-btn-ghost min-h-11 px-3 text-xs">
           <Icon name="book" size="xs" aria-hidden="true" />
           {{ text('接入指南', 'Guide') }}
         </RouterLink>
@@ -93,7 +96,7 @@
       role="alert"
     >
       <span>{{ groupsError }}</span>
-      <UiButton variant="ghost" size="sm" :disabled="retryRemaining > 0" @click="loadGroups">
+      <UiButton variant="ghost" size="sm" class="min-h-11" :disabled="retryRemaining > 0" @click="loadGroups">
         {{ retryRemaining > 0 ? `${retryRemaining}s` : text('重试分组加载', 'Retry groups') }}
       </UiButton>
     </div>
@@ -103,11 +106,11 @@
       class="flex items-center justify-between gap-2 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-4 py-2.5 text-xs text-[var(--atelier-ink-secondary)]"
     >
       <span>{{ text('当前账户没有可绑定分组，暂时无法创建 API Key。', 'Your account has no available group for creating an API key.') }}</span>
-      <UiButton variant="ghost" size="sm" @click="loadGroups">{{ text('刷新分组', 'Refresh groups') }}</UiButton>
+      <UiButton variant="ghost" size="sm" class="min-h-11" @click="loadGroups">{{ text('刷新分组', 'Refresh groups') }}</UiButton>
     </div>
 
     <!-- Main Key List Section -->
-    <section id="portal-api-keys" class="space-y-4" aria-labelledby="portal-api-keys-title">
+    <section id="portal-api-keys" class="space-y-3" aria-labelledby="portal-api-keys-title">
       <h2 id="portal-api-keys-title" class="sr-only">{{ text('密钥列表', 'Key list') }}</h2>
 
       <!-- Newly Created Key Notice Banner -->
@@ -121,17 +124,17 @@
           <span>{{ text('密钥已创建：', 'Key created: ') }}<strong class="font-semibold">{{ lastCreated.name }}</strong></span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UiButton variant="secondary" size="sm" @click="copyKey(lastCreated)">
+          <UiButton variant="secondary" size="sm" class="min-h-11" @click="copyKey(lastCreated)">
             <Icon name="copy" size="xs" aria-hidden="true" />
             {{ text('复制密钥', 'Copy key') }}
           </UiButton>
-          <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" @click="importToCcs(lastCreated)">
+          <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" class="min-h-11" @click="importToCcs(lastCreated)">
             {{ t('keys.importToCcSwitch') }}
           </UiButton>
-          <MagpieImportButton v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" />
+          <MagpieImportButton v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" class="min-h-11" />
           <button
             type="button"
-            class="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0"
             :aria-label="text('关闭创建提示', 'Dismiss creation message')"
             @click="lastCreated = null"
           >
@@ -143,25 +146,24 @@
       <!-- Filters Bar -->
       <form
         v-if="keysKnown && (keyTotal > 0 || hasKeyFilters)"
-        class="sticky top-[52px] z-10 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2"
+        class="portal-api-filters relative z-10 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-2 sm:sticky sm:top-[52px]"
         :aria-label="text('密钥筛选与排序', 'Key filters and sorting')"
         @submit.prevent="applyKeyFilters"
       >
-        <div class="relative w-full sm:min-w-40 sm:flex-1">
-          <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
-          <input
-            v-model="keySearch"
-            type="search"
-            class="atelier-input !min-h-[36px] !pl-8 !pr-16 text-xs"
-            :aria-label="text('搜索 API Key', 'Search API keys')"
-            :placeholder="text('搜索名称或密钥', 'Search name or key')"
-          />
-          <button
-            type="submit"
-            class="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
-          >
+        <div class="flex w-full min-w-0 items-center gap-1 lg:w-auto lg:min-w-56 lg:flex-1">
+          <div class="relative min-w-0 flex-1">
+            <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
+            <input
+              v-model="keySearch"
+              type="search"
+              class="atelier-input !min-h-11 !pl-8 text-base sm:text-sm"
+              :aria-label="text('搜索 API Key', 'Search API keys')"
+              :placeholder="text('搜索名称或密钥', 'Search name or key')"
+            />
+          </div>
+          <UiButton type="submit" variant="secondary" size="sm" class="min-h-11">
             {{ text('搜索', 'Search') }}
-          </button>
+          </UiButton>
         </div>
         <div class="min-w-28 flex-1 sm:flex-none">
           <UiSelect
@@ -213,11 +215,11 @@
           ref="columnSettings"
           @keydown.esc.stop="closeColumnSettings(true)"
         >
-          <summary class="atelier-btn atelier-btn-secondary h-8 cursor-pointer list-none px-3 text-xs">
+          <summary class="atelier-btn atelier-btn-secondary min-h-11 cursor-pointer list-none px-3 text-xs [&::-webkit-details-marker]:hidden">
             {{ text('显示列', 'Columns') }}
           </summary>
           <div class="absolute right-2 top-full mt-1 w-44 max-w-[calc(100%-1rem)] space-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
-            <label v-for="column in keyColumns" :key="column.id" class="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
+            <label v-for="column in keyColumns" :key="column.id" class="flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
               <input
                 type="checkbox"
                 class="h-4 w-4 accent-[var(--atelier-ink)]"
@@ -247,7 +249,7 @@
         role="alert"
       >
         <span>{{ keysError }}</span>
-        <UiButton variant="ghost" size="sm" :disabled="retryRemaining > 0" @click="loadKeys">
+        <UiButton variant="ghost" size="sm" class="min-h-11" :disabled="retryRemaining > 0" @click="loadKeys">
           {{ retryRemaining > 0 ? `${retryRemaining}s` : text('重试', 'Retry') }}
         </UiButton>
       </div>
@@ -263,10 +265,10 @@
             {{ hasKeyFilters ? text('没有符合筛选条件的密钥。', 'No keys match these filters.') : text('还没有 API Key。创建一个密钥，开始接入你的应用。', 'No API keys yet. Create one to connect your application.') }}
           </p>
           <div>
-            <UiButton v-if="hasKeyFilters" variant="secondary" size="sm" @click="resetKeyFilters">
+            <UiButton v-if="hasKeyFilters" variant="secondary" size="sm" class="min-h-11" @click="resetKeyFilters">
               {{ text('清除筛选', 'Clear filters') }}
             </UiButton>
-            <UiButton v-else variant="primary" size="sm" :disabled="creationDisabled" :aria-describedby="creationDisabled ? 'key-creation-state' : undefined" @click="openCreate()">
+            <UiButton v-else variant="primary" size="sm" class="min-h-11" :disabled="creationDisabled" :aria-describedby="creationDisabled ? 'key-creation-state' : undefined" @click="openCreate()">
               <Icon name="plus" size="xs" aria-hidden="true" />
               {{ text('创建密钥', 'Create key') }}
             </UiButton>
@@ -321,33 +323,33 @@
         <template #actions="{ apiKey, mobile: card }">
           <div
             data-test="key-row-actions"
-            :class="card ? 'grid grid-cols-2 gap-2' : 'inline-grid grid-flow-col auto-cols-max items-center gap-1'"
+            :class="card ? 'grid grid-cols-2 gap-2' : 'inline-flex items-center gap-1'"
             @click.stop
           >
             <UiButton
-              size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="use-key"
+              size="sm" class="min-h-11" data-test="use-key"
               :disabled="busyKeyIds.has(apiKey.id)" @click="openUseKey(apiKey)"
             >
               <Icon name="terminal" size="xs" aria-hidden="true" />
               {{ text('接入', 'Connect') }}
             </UiButton>
             <UiButton
-              variant="secondary" size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="magpie-key"
+              variant="secondary" size="sm" class="min-h-11" data-test="key-usage"
+              :title="text('用量详情', 'Usage details')" @click="usageKey = apiKey"
+            >
+              {{ text('用量', 'Usage') }}
+            </UiButton>
+            <UiButton
+              variant="ghost" size="sm" class="min-h-11" data-test="magpie-key"
               :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name"
               :disabled="busyKeyIds.has(apiKey.id)" @click="openMagpie(apiKey.id)"
             >
               Magpie
             </UiButton>
-            <UiButton
-              variant="secondary" size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="key-usage"
-              :title="text('用量详情', 'Usage details')" @click="usageKey = apiKey"
-            >
-              {{ text('用量', 'Usage') }}
-            </UiButton>
             <DropdownMenuRoot :modal="false">
               <DropdownMenuTrigger as-child>
                 <UiButton
-                  variant="secondary" size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="key-more"
+                  variant="ghost" size="sm" class="min-h-11" data-test="key-more"
                   :title="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   :aria-label="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   @pointerdown.stop
@@ -384,7 +386,7 @@
         class="sticky bottom-4 z-20 mx-auto flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] px-4 py-2.5 shadow-[var(--atelier-shadow-md)]"
       >
         <div class="flex items-center gap-3 text-xs">
-          <label class="inline-flex cursor-pointer items-center gap-2 font-medium text-[var(--atelier-ink)]">
+          <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 font-medium text-[var(--atelier-ink)]">
             <input
               type="checkbox"
               class="h-4 w-4 accent-[var(--atelier-ink)]"
@@ -401,12 +403,13 @@
           </span>
         </div>
         <div class="flex items-center gap-2">
-          <UiButton variant="ghost" size="sm" :disabled="!selectedKeys.length" @click="clearSelection">
+          <UiButton variant="ghost" size="sm" class="min-h-11" :disabled="!selectedKeys.length" @click="clearSelection">
             {{ text('清空选择', 'Clear') }}
           </UiButton>
           <UiButton
             variant="primary"
             size="sm"
+            class="min-h-11"
             :disabled="!selectedKeys.length || keysLoading || !!keysError || busyKeyIds.size > 0"
             data-test="bulk-edit-keys"
             @click="bulkFormOpen = true"
@@ -419,7 +422,7 @@
       <!-- Pagination -->
       <nav
         v-if="keyTotal > 0 && !keysError"
-        class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[var(--atelier-ink-secondary)]"
+        class="portal-api-pagination flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-1.5 text-xs text-[var(--atelier-ink-secondary)]"
         :aria-label="text('密钥分页', 'API key pages')"
       >
         <div class="flex flex-wrap items-center gap-3 font-mono tabular-nums">
@@ -443,7 +446,7 @@
         <div class="flex min-w-0 flex-wrap items-center gap-1">
           <button
             type="button"
-            class="atelier-btn atelier-btn-secondary h-8 w-8 p-0 font-mono text-xs"
+            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs"
             :disabled="keysLoading || keyPage <= 1"
             :aria-label="text('上一页', 'Previous')"
             @click="goToPage(keyPage - 1)"
@@ -454,8 +457,8 @@
             <span v-if="pageSeparated(index)" class="px-1 text-[var(--atelier-ink-muted)]">…</span>
             <button
               type="button"
-              class="atelier-btn h-8 min-w-[32px] px-2 font-mono text-xs tabular-nums"
-              :class="page === keyPage ? 'atelier-btn-primary' : 'atelier-btn-secondary'"
+              class="atelier-btn h-11 min-w-11 px-2 font-mono text-xs tabular-nums"
+              :class="page === keyPage ? 'atelier-btn-primary' : 'atelier-btn-ghost'"
               :disabled="keysLoading"
               :aria-current="page === keyPage ? 'page' : undefined"
               @click="goToPage(page)"
@@ -463,7 +466,7 @@
           </template>
           <button
             type="button"
-            class="atelier-btn atelier-btn-secondary h-8 w-8 p-0 font-mono text-xs"
+            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs"
             :disabled="keysLoading || keyPage >= keyPages"
             :aria-label="text('下一页', 'Next')"
             @click="goToPage(keyPage + 1)"
@@ -479,13 +482,13 @@
       <RouterLink
         v-if="plazaEnabled"
         to="/model-plaza?embedded=1"
-        class="atelier-btn atelier-btn-secondary h-8 px-3 text-xs"
+        class="atelier-btn atelier-btn-secondary min-h-11 px-3 text-xs"
       >
         <Icon name="grid" size="xs" aria-hidden="true" />
         {{ text('模型与价格', 'Models & pricing') }}
         <Icon name="arrowRight" size="xs" aria-hidden="true" />
       </RouterLink>
-      <UiButton variant="secondary" size="sm" :aria-expanded="examplesOpen" @click="examplesOpen = !examplesOpen">
+      <UiButton variant="secondary" size="sm" class="min-h-11" :aria-expanded="examplesOpen" @click="examplesOpen = !examplesOpen">
         <Icon name="terminal" size="xs" aria-hidden="true" />
         {{ text('调用示例', 'Request examples') }}
         <Icon name="chevronDown" size="xs" aria-hidden="true" />
@@ -495,13 +498,13 @@
         :href="docUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="atelier-btn atelier-btn-secondary h-8 px-3 text-xs"
+        class="atelier-btn atelier-btn-secondary min-h-11 px-3 text-xs"
       >
         <Icon name="book" size="xs" aria-hidden="true" />
         {{ text('接入文档', 'Documentation') }}
         <Icon name="externalLink" size="xs" aria-hidden="true" />
       </a>
-      <UiButton v-else variant="secondary" size="sm" @click="docsOpen = true">
+      <UiButton v-else variant="secondary" size="sm" class="min-h-11" @click="docsOpen = true">
         <Icon name="book" size="xs" aria-hidden="true" />
         {{ text('接入指南', 'Quick start') }}
         <Icon name="arrowRight" size="xs" aria-hidden="true" />
@@ -678,6 +681,7 @@
       :keys="keys"
       :base-url="apiRoot || apiBaseUrl"
       :initial-key-id="lastCreated?.id || null"
+      :initial-client="route.query.client === 'codex' ? 'codex' : undefined"
       @close="quickstartOpen = false"
     />
 
@@ -1366,3 +1370,20 @@ onBeforeUnmount(() => {
   keyController?.abort()
 })
 </script>
+
+<style scoped>
+.portal-api-filters :deep([role='combobox']),
+.portal-api-pagination :deep([role='combobox']) {
+  min-height: 2.75rem;
+}
+
+.portal-api-filters :deep([role='combobox']) {
+  background: var(--atelier-surface);
+}
+
+.portal-api-filters button,
+.portal-api-pagination button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+</style>

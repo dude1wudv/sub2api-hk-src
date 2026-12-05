@@ -130,21 +130,26 @@ describe('personal workspace navigation', () => {
     expect(toggle.attributes('aria-pressed')).toBe('true')
     expect(toggle.attributes('aria-label')).toBe('切换至浅色')
   })
-  it('shows every personal feature and only sorted user custom menus without disclosure', async () => {
+  it('prioritises common routes and lets users expand the AI apps', async () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
-      '/dashboard', '/keys', '/usage', '/playground',
-      '/model-plaza', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
-      '/connect', '/billing', '/purchase', '/subscriptions', '/affiliate', '/profile',
+      '/purchase', '/usage', '/dashboard', '/keys', '/playground',
+      '/connect', '/model-plaza', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
+      '/billing', '/subscriptions', '/affiliate', '/profile',
       '/custom/first', '/custom/later',
     ])
     expect(wrapper.get('[data-nav-path="/image2"]').attributes('href')).toBe('/image2/')
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
+    const apps = wrapper.get('[aria-controls="user-navigation-apps"]')
+    await apps.trigger('click')
+    expect(apps.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
     expect(wrapper.get('[data-nav-path="/model-plaza"]').attributes('href')).toBe('/model-plaza?embedded=1')
     expect(wrapper.get('[data-nav-path="/keys"]').attributes('data-tour')).toBe('sidebar-my-keys')
     expect(wrapper.find('[aria-label="切换语言"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="announcements"]').exists()).toBe(true)
     expect(wrapper.find('.user-more-toggle').exists()).toBe(false)
-    expect(wrapper.findAll('.user-nav-heading').map(heading => heading.text())).toEqual(['模型与工具', '接入', '账单与账户', '帮助'])
+    expect(wrapper.findAll('.user-nav-heading').map(heading => heading.text())).toEqual(['接入', '模型与状态', '应用工具', '账单与账户', '帮助'])
     expect(wrapper.get('.user-doc-link').isVisible()).toBe(true)
 
     await wrapper.get('[data-nav-path="/model-plaza"]').trigger('click')
@@ -217,7 +222,7 @@ describe('personal workspace navigation', () => {
   it('keeps simple-mode limits without hiding the remaining personal entries', async () => {
     authStore.isSimpleMode = true
     const { wrapper } = await mountShell()
-    expect(navPaths(wrapper)).toEqual(['/dashboard', '/keys', '/playground', '/model-plaza', '/monitor', '/chat', '/chat-models', '/connect', '/profile', '/custom/first', '/custom/later'])
+    expect(navPaths(wrapper)).toEqual(['/dashboard', '/keys', '/playground', '/connect', '/model-plaza', '/monitor', '/chat', '/chat-models', '/profile', '/custom/first', '/custom/later'])
     expect(wrapper.find('.user-balance-pill').exists()).toBe(false)
     expect(navPaths(wrapper)).not.toContain('/purchase')
     expect(navPaths(wrapper)).not.toContain('/redeem')
@@ -299,8 +304,9 @@ describe('personal workspace navigation at narrow widths', () => {
     expect(wrapper.get('.user-sidebar').attributes('aria-modal')).toBe('true')
     expect(wrapper.get('.user-drawer-scrim').exists()).toBe(true)
     expect(navPaths(wrapper)).toHaveLength(19)
-    expect(wrapper.findAll('[data-nav-path]').every(item => item.isVisible())).toBe(true)
-    expect(wrapper.findAll('.user-nav-heading')).toHaveLength(4)
+    expect(wrapper.get('[data-nav-path="/keys"]').isVisible()).toBe(true)
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
+    expect(wrapper.findAll('.user-nav-heading')).toHaveLength(5)
     expect(wrapper.get('.user-doc-link').isVisible()).toBe(true)
     expect(wrapper.find('.user-more-toggle').exists()).toBe(false)
     expect(document.activeElement).toBe(wrapper.get('.user-sidebar [aria-label="关闭导航"]').element)
@@ -355,6 +361,6 @@ describe('personal workspace navigation at rail widths (768–1199px)', () => {
     expect(wrapper.get('.user-portal').attributes('data-nav-open')).toBe('true')
     expect(wrapper.get('.user-sidebar').attributes('role')).toBe('dialog')
     expect(navPaths(wrapper)).toEqual(railPaths)
-    expect(wrapper.findAll('.user-nav-heading')).toHaveLength(4)
+    expect(wrapper.findAll('.user-nav-heading')).toHaveLength(5)
   })
 })

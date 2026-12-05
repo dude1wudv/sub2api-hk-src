@@ -1,5 +1,8 @@
 <template>
-  <div class="space-y-6" data-admin-page="dashboard">
+  <div class="min-w-0 space-y-5" data-admin-page="dashboard">
+    <h1 class="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] sm:text-[28px]">
+      {{ t('nav.dashboard') }}
+    </h1>
     <!-- Loading State -->
     <div v-if="loading" class="flex items-center justify-center py-16">
       <LoadingSpinner />
@@ -42,7 +45,7 @@
       </UiMetricRibbon>
 
       <!-- Asymmetric Operational Ledger (7 / 5 split) -->
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <!-- Left: Fleet, Keys, Users & Consumption Ledger -->
         <section class="atelier-surface flex flex-col justify-between p-5 lg:col-span-7">
           <div>

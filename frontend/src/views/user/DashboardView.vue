@@ -1,10 +1,10 @@
 <template>
-  <div class="space-y-6">
+  <div class="min-w-0 space-y-5">
     <!-- Minimal Page Header -->
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2.5">
-          <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
+          <h1 class="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] sm:text-[28px]">
             {{ zh ? '工作台概览' : 'Workspace Overview' }}
           </h1>
           <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
@@ -105,7 +105,7 @@
       />
 
       <!-- Middle: Asymmetric 7:5 Two-Column Layout -->
-      <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <!-- Left (7 cols): Usage Trend Chart -->
         <section class="atelier-surface flex min-w-0 flex-col p-5 lg:col-span-7">
           <div class="flex flex-wrap items-start justify-between gap-3">

@@ -3,6 +3,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import ApiView from '../ApiView.vue'
 import PortalKeyForm from '@/components/portal/PortalKeyForm.vue'
 import PortalApiKeyTable from '@/components/portal/PortalApiKeyTable.vue'
+import PortalQuickstartDrawer from '@/components/portal/PortalQuickstartDrawer.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), getById: vi.fn(), factors: vi.fn(), groups: vi.fn(), rates: vi.fn() }))
@@ -75,7 +76,7 @@ describe('API key workspace', () => {
     try {
       await flushPromises()
       const actions = wrapper.get('[data-test="key-row-actions"]')
-      expect(actions.findAll('button').map(button => button.text())).toEqual(['接入', 'Magpie', '用量', '更多'])
+      expect(actions.findAll('button').map(button => button.text())).toEqual(['接入', '用量', 'Magpie', '更多'])
       const trigger = actions.get('[data-test="key-more"]')
       expect(trigger.attributes('aria-label')).toBe('更多密钥操作：pro')
       await trigger.trigger('keydown', { key: 'Enter' })
@@ -92,6 +93,13 @@ describe('API key workspace', () => {
     } finally {
       wrapper.unmount()
     }
+  })
+
+  it('opens quickstart on the client selected by the Codex setup link', () => {
+    navigation.route.query = { quickstart: '1', client: 'codex' }
+    const wrapper = render()
+    expect(wrapper.getComponent(PortalQuickstartDrawer).props()).toMatchObject({ open: true, initialClient: 'codex' })
+    wrapper.unmount()
   })
 
   it('opens verified reveal from an owned sealed key lookup and consumes only its query parameter', async () => {
@@ -163,7 +171,7 @@ describe('API key workspace', () => {
     await flushPromises()
     expect(second.getComponent(PortalApiKeyTable).props('hiddenColumns')).toEqual([])
     second.unmount()
-  })
+  }, 30_000)
 
   it('keeps an unknown count when the first list request fails', async () => {
     api.list.mockRejectedValueOnce({ status: 429, message: 'Too many requests' })

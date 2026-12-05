@@ -6,9 +6,8 @@ import { BrandMark, UiButton, UiTabs, type UnderlineTab } from '@/ui'
 import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore, useAppStore } from '@/stores'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
-import { matchesCatalogModel } from '@/utils/modelCatalog'
 import { useColorMode } from '@/composables/useColorMode'
-import PortalApiModels from '@/components/portal/PortalApiModels.vue'
+import ModelPlazaContent from '@/components/modelPlaza/ModelPlazaContent.vue'
 import ModelCostCalculator from '@/components/portal/ModelCostCalculator.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -30,8 +29,7 @@ const channelsEnabled = computed(() => auth.isAuthenticated && resolveFeatureFla
 const data = ref<ModelPlazaResponse | null>(null)
 const loading = ref(false)
 const error = ref('')
-const groupId = ref<number | null>(null)
-const search = ref(typeof route.query.model === 'string' ? route.query.model : '')
+const modelQuery = computed(() => typeof route.query.model === 'string' ? route.query.model : undefined)
 const activeTab = ref(
   route.query.tab === 'channels' && channelsEnabled.value
     ? 'channels'
@@ -98,20 +96,13 @@ async function load() {
   }
 }
 
-watch(() => route.query.model, (value) => { search.value = typeof value === 'string' ? value : '' })
 watch(() => route.query.tab, (value) => {
   if (value === 'calculator') estimatorOpen.value = true
   else if (value === 'channels' && channelsEnabled.value) activeTab.value = 'channels'
   else if (value === 'chat' && auth.isAuthenticated) activeTab.value = 'chat'
 })
-watch([search, data], () => {
-  const query = search.value.trim().toLowerCase()
-  if (!query) return
-  const matching = (data.value?.groups || []).filter((group) => group.models.some((model) => matchesCatalogModel(model, query)))
-  if (matching.length && !matching.some((group) => group.id === groupId.value)) groupId.value = matching[0].id
-})
-
 onMounted(load)
+watch([() => auth.isAuthenticated, () => auth.user?.id], load)
 onBeforeUnmount(() => request?.abort())
 </script>
 
@@ -144,15 +135,15 @@ onBeforeUnmount(() => request?.abort())
       </div>
     </header>
 
-    <div :class="embedded ? 'space-y-6' : 'mx-auto max-w-6xl space-y-6 px-4 py-7 sm:px-6'">
+    <div :role="embedded ? undefined : 'main'" :class="embedded ? 'min-w-0 space-y-4' : 'mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8'">
       <!-- Page Header -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
+          <h1 class="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] sm:text-[28px]">
             {{ text('模型与价格', 'Models & pricing') }}
           </h1>
           <p class="mt-0.5 text-sm text-[var(--atelier-ink-secondary)]">
-            {{ text('浏览所有接入分组的模型单价、能力矩阵，并随时打开费用估算抽屉横向对比。', 'Explore per-group token pricing, capabilities, and interactive cost estimation.') }}
+            {{ text('按模型查找可用分组和实付价格。', 'Find models, available groups, and sale prices.') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -177,22 +168,23 @@ onBeforeUnmount(() => request?.abort())
 
       <!-- Primary In-Page Underline Tabs (UiTabs — NO 3-layer pill stacking) -->
       <UiTabs
+        v-if="tabs.length > 1"
         v-model="activeTab"
         :tabs="tabs"
         :aria-label="text('模型广场视图', 'Model plaza views')"
       />
 
       <!-- Tab Content -->
-      <PortalApiModels
-        v-if="activeTab === 'catalog'"
-        v-model:selected-group-id="groupId"
-        v-model:search="search"
-        :groups="data?.groups || []"
-        :description="data?.description || ''"
-        :pricing-enabled="enabled"
+      <p v-if="activeTab === 'catalog' && !enabled" class="atelier-surface p-6 text-sm text-[var(--atelier-ink-secondary)]">
+        {{ text('模型价格目录暂未开放。', 'The pricing catalogue is unavailable.') }}
+      </p>
+      <ModelPlazaContent
+        v-else-if="activeTab === 'catalog'"
+        hide-heading
+        :response="data"
+        :model-query="modelQuery"
         :loading="loading"
-        :error="error"
-        :server-utc-offset="app.cachedPublicSettings?.server_utc_offset"
+        :error="Boolean(error)"
         :compared-keys="comparedKeys"
         @retry="load"
         @toggle-compare="toggleCompare"

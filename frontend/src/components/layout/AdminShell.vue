@@ -28,7 +28,7 @@
       v-show="desktop || rail || navOpen"
       id="admin-navigation"
       ref="sidebar"
-      class="admin-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-canvas)] transition-[width,transform] duration-200"
+      class="admin-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-surface)] transition-[width,transform] duration-200"
       :class="[
         overlayOpen ? 'w-[248px] shadow-[var(--atelier-shadow-md)]' : collapsed ? 'w-[64px]' : 'w-[232px]'
       ]"
@@ -95,14 +95,25 @@
 
       <!-- Navigation List (ZERO numeric badges, unified soft neutral active pill) -->
       <nav ref="navigation" class="flex-1 overflow-y-auto px-2.5 py-3" @scroll="rememberScroll">
-        <section v-for="section in sections" :key="section.id" class="mb-4 last:mb-0">
+        <section v-for="section in sections" :key="section.id" class="mb-3 last:mb-0">
           <h2
             v-if="!collapsed"
-            class="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--atelier-ink-muted)]"
+            class="mb-1 px-2.5 text-xs font-semibold text-[var(--atelier-ink-muted)]"
           >
-            {{ section.label }}
+            <button
+              v-if="!query.trim() && foldableSections.has(section.id)"
+              type="button"
+              class="flex min-h-8 w-full items-center justify-between gap-2 rounded text-left hover:text-[var(--atelier-ink)]"
+              :aria-expanded="isSectionOpen(section)"
+              :aria-controls="`admin-navigation-${section.id}`"
+              @click="sectionOverrides[section.id] = !isSectionOpen(section)"
+            >
+              {{ section.label }}
+              <Icon :name="isSectionOpen(section) ? 'chevronDown' : 'chevronRight'" size="xs" aria-hidden="true" />
+            </button>
+            <template v-else>{{ section.label }}</template>
           </h2>
-          <div class="space-y-0.5">
+          <div v-show="collapsed || isSectionOpen(section)" :id="`admin-navigation-${section.id}`" class="space-y-0.5">
             <RouterLink
               v-for="item in section.items"
               :key="item.path"
@@ -445,6 +456,15 @@ const sections = computed(() => {
     }))
     .filter((group) => group.items.length)
 })
+
+const foldableSections = new Set(['billing', 'security'])
+const sectionOverrides = ref<Record<string, boolean>>({})
+watch(() => route.path, () => { sectionOverrides.value = {} })
+
+function isSectionOpen(section: { id: string; items: { path: string }[] }) {
+  return !foldableSections.has(section.id) || Boolean(query.value.trim()) ||
+    (sectionOverrides.value[section.id] ?? section.items.some(item => item.path === route.path))
+}
 
 const { openAIBase } = usePatrickApiBase()
 const { copyToClipboard } = useClipboard()
