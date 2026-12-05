@@ -1,5 +1,6 @@
 <template>
   <SelectRoot
+    v-model:open="open"
     :model-value="internalValue"
     :disabled="disabled"
     @update:model-value="handleSelect"
@@ -38,7 +39,8 @@
       <SelectContent
         position="popper"
         :side-offset="4"
-        class="z-[120] max-h-72 min-w-[var(--reka-select-trigger-width)] overflow-hidden rounded-xl border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] p-1 shadow-[var(--atelier-shadow-md)]"
+        class="z-[120] max-h-72 min-w-[var(--reka-select-trigger-width)] max-w-[var(--reka-select-content-available-width)] overflow-hidden rounded-xl border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] p-1 shadow-[var(--atelier-shadow-md)]"
+        @escape-key-down.prevent="open = false"
       >
         <SelectViewport class="max-h-64 overflow-y-auto">
           <SelectItem
@@ -48,7 +50,7 @@
             :disabled="opt.disabled"
             class="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm text-[var(--atelier-ink)] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-[var(--atelier-hover)] data-[state=checked]:font-medium"
           >
-            <SelectItemText class="truncate">
+            <SelectItemText class="min-w-0 [overflow-wrap:anywhere]">
               {{ opt.label }}
             </SelectItemText>
             <SelectItemIndicator class="ml-2 shrink-0 text-[var(--atelier-ink)]">
@@ -64,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, ref } from 'vue'
 import {
   SelectContent,
   SelectIcon,
@@ -116,6 +118,7 @@ const emit = defineEmits<{
 
 const overlayHost = inject(overlayHostKey, null)
 const portalTarget = computed(() => overlayHost?.value || 'body')
+const open = ref(false)
 
 function encodeValue(val: string | number | boolean | null | undefined): string {
   if (val === null || val === undefined) return NULL_SENTINEL
