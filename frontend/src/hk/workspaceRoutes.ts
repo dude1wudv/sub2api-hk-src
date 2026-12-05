@@ -95,6 +95,19 @@ const extraRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, appLayout: true, titleKey: 'nav.diagnostics' },
   },
   {
+    path: '/tickets',
+    name: 'SupportTickets',
+    component: () => import('@/views/portal/TicketsView.vue'),
+    meta: { requiresAuth: true, requiresSupportTickets: true, appLayout: true, titleKey: 'nav.tickets' },
+  },
+  {
+    path: '/admin/tickets',
+    name: 'AdminSupportTickets',
+    component: () => import('@/views/portal/TicketsView.vue'),
+    props: { admin: true },
+    meta: { requiresAuth: true, requiresAdmin: true, requiresSupportTickets: true, appLayout: true, titleKey: 'nav.tickets' },
+  },
+  {
     path: '/teams', name: 'Teams',
     component: () => import('@/views/portal/TeamsView.vue'),
     meta: { requiresTeams: true, appLayout: true, titleKey: 'teams.title' },

@@ -76,6 +76,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '382_api_key_secrets.sql': 'ec1c8bd00ea3cf3f5b1a2b4edd27bd98bb9531cf2902bba2d5e2655925d532a6',
     '383_api_key_secret_auth_factor.sql': 'c064ff25b3804dcced9939b4a002bedf1deacfc463f2d021df987028060bfb19',
     '384_user_security_preferences.sql': 'e664b31ea4215e36e98fc12348abbf9437fbb8816d3deeec51b7d3540c400f4f',
+    '385_support_tickets.sql': '6039d63073a475a302adf919a86cc3966a35af86524638050cc4accf58fb6d95',
 }
 
 
