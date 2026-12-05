@@ -2,6 +2,7 @@ import type { TrendDataPoint, UsageLog, UserErrorRequest, UsageRequestType } fro
 import { getDisplayBillingMode, isImageUsage } from '@/utils/billingMode'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
 import { numericRequestTypeKind } from '@/utils/errorBadges'
+import { getUsageOutputRate } from '@/utils/latencyHealth'
 
 export function finiteNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
@@ -122,29 +123,14 @@ export function usageEstimationReasonKey(row: UsageLog): string | null {
   return reasons[row.usage_estimation_reason || ''] || null
 }
 
-const MIN_OUTPUT_TOKENS_FOR_RATE = 20
-const MIN_GENERATION_WINDOW_MS_FOR_RATE = 500
-
 export function usageOutputStageRate(row: UsageLog): number | null {
-  if (!isTokenUsage(row) || row.duration_ms == null || row.first_token_ms == null) return null
-  const tokens = finiteNumber(row.output_tokens)
-  const firstToken = Number(row.first_token_ms)
-  const duration = Number(row.duration_ms)
-  const generationDuration = duration - firstToken
-  if (
-    !Number.isFinite(tokens) || tokens < MIN_OUTPUT_TOKENS_FOR_RATE
-    || !Number.isFinite(firstToken) || firstToken < 0
-    || !Number.isFinite(duration) || duration <= 0
-    || !Number.isFinite(generationDuration) || generationDuration < MIN_GENERATION_WINDOW_MS_FOR_RATE
-    || formatUsageDuration(firstToken) === formatUsageDuration(duration)
-  ) return null
-  const rate = (tokens * 1000) / generationDuration
-  if (rate > tokens) return null
-  return rate
+  const { duration_ms: duration, first_token_ms: firstToken } = row
+  if (duration == null || firstToken == null || !Number.isFinite(firstToken) || firstToken < 0 || firstToken >= duration) return null
+  return usageOutputRate({ ...row, duration_ms: duration - firstToken })
 }
 
 export function usageOutputRate(row: UsageLog): number | null {
-  return usageOutputStageRate(row)
+  return isTokenUsage(row) ? getUsageOutputRate(row) : null
 }
 
 export function formatUsageRate(value: number | null): string { return value == null ? '—' : `${value.toFixed(1)} tok/s` }
