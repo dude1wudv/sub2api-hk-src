@@ -284,9 +284,9 @@ const officialRows = computed(() => {
 .detail-header h2 { margin: 0.375rem 0 0; font-size: 1.125rem; font-weight: 650; line-height: 1.35; }
 .detail-platform { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--atelier-ink-muted); }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
-.detail-actions > * { min-height: 2.25rem; }
+.detail-actions > * { min-height: 2.25rem; padding-inline: 0.625rem; }
 .close-button { width: 2.75rem; height: 2.75rem; padding: 0; }
-.detail-body { display: grid; gap: 0.875rem; }
+.detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
 .group-label { display: block; margin-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
 .group-picker p, .price-note { margin-top: 0.375rem; font-size: 0.75rem; color: var(--atelier-ink-secondary); }
 .group-picker .rate-note { display: flex; flex-wrap: wrap; gap: 0.25rem 0.625rem; }
