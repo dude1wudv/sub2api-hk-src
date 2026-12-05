@@ -14,6 +14,25 @@ spec.loader.exec_module(release)
 
 
 class ChatReleaseTests(unittest.TestCase):
+    def test_runtime_guard_allows_only_support_ticket_enablement_with_migration(self):
+        def container(*env, memory=1024):
+            return {'Config': {'Env': ['BASE=value', *env]}, 'HostConfig': {'Memory': memory},
+                    'Mounts': [], 'NetworkSettings': {'Networks': {}}}
+
+        migrations = {release.SUPPORT_TICKET_MIGRATION: release.APPROVED_AUXILIARY_MIGRATIONS[release.SUPPORT_TICKET_MIGRATION]}
+        flag = release.SUPPORT_TICKET_FLAG + 'true'
+        for before in (container(), container(release.SUPPORT_TICKET_FLAG + 'false')):
+            release.verify_runtime_configuration(before, container(flag), migrations)
+        for before, after, allowed in (
+            (container(), container(flag), {}),
+            (container(flag), container(), migrations),
+            (container(), container(flag, flag), migrations),
+            (container(), container(flag, 'OTHER=value'), migrations),
+            (container(), container(flag, memory=2048), migrations),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'Application runtime/resource configuration changed'):
+                release.verify_runtime_configuration(before, after, allowed)
+
     def test_credential_migration_allowlist_matches_sql_sources(self):
         source = Path(__file__).resolve().parents[2] / 'backend/migrations'
         candidate = {path.name: release.migration_checksum(path.read_bytes())

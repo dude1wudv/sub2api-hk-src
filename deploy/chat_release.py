@@ -38,6 +38,8 @@ ATREST_MIGRATION = '379_add_atrest_cipher_columns.sql'
 API_KEY_HASH_MIGRATION = '380_' 'credential_hashes' '.sql'
 REDEEM_HASH_MIGRATION = '381_redeem_code_hash_storage.sql'
 SEALED_KEY_MIGRATION = '382_api_key_secrets.sql'
+SUPPORT_TICKET_MIGRATION = '385_support_tickets.sql'
+SUPPORT_TICKET_FLAG = 'SUPPORT_TICKETS_ENABLED='
 CREDENTIAL_MIGRATIONS = {ATREST_MIGRATION, API_KEY_HASH_MIGRATION, REDEEM_HASH_MIGRATION, SEALED_KEY_MIGRATION}
 APPROVED_AUXILIARY_MIGRATIONS = {
     '344_chat_auxiliary.sql': '9c05163ca0ff988bf29c021773f29e1215e778bb544785988597aa47c2113ffd',
@@ -76,7 +78,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '382_api_key_secrets.sql': 'ec1c8bd00ea3cf3f5b1a2b4edd27bd98bb9531cf2902bba2d5e2655925d532a6',
     '383_api_key_secret_auth_factor.sql': 'c064ff25b3804dcced9939b4a002bedf1deacfc463f2d021df987028060bfb19',
     '384_user_security_preferences.sql': 'e664b31ea4215e36e98fc12348abbf9437fbb8816d3deeec51b7d3540c400f4f',
-    '385_support_tickets.sql': '6039d63073a475a302adf919a86cc3966a35af86524638050cc4accf58fb6d95',
+    SUPPORT_TICKET_MIGRATION: '6039d63073a475a302adf919a86cc3966a35af86524638050cc4accf58fb6d95',
 }
 
 
@@ -198,13 +200,27 @@ def replace_application_image(text, image):
     return ''.join(lines)
 
 
-def runtime_fingerprint(container):
+def runtime_fingerprint(container, *, ignore_env_prefix=None):
     config = container['HostConfig']
-    return {'env': digest(json.dumps(sorted(container['Config']['Env'])).encode()),
+    env = sorted(value for value in container['Config']['Env']
+                 if ignore_env_prefix is None or not value.startswith(ignore_env_prefix))
+    return {'env': digest(json.dumps(env).encode()),
             'mounts': container['Mounts'], 'networks': sorted(container['NetworkSettings']['Networks']),
             'host': {key: config.get(key) for key in ('PortBindings', 'Memory', 'MemorySwap', 'NanoCpus',
                      'CpuQuota', 'CpuPeriod', 'CpusetCpus', 'PidsLimit', 'RestartPolicy', 'SecurityOpt',
                      'CapDrop', 'CapAdd', 'ReadonlyRootfs', 'Ulimits', 'LogConfig')}}
+
+
+def verify_runtime_configuration(before, after, migrations):
+    ignore_env_prefix = None
+    if SUPPORT_TICKET_MIGRATION in migrations:
+        before_flag = [value for value in before['Config']['Env'] if value.startswith(SUPPORT_TICKET_FLAG)]
+        after_flag = [value for value in after['Config']['Env'] if value.startswith(SUPPORT_TICKET_FLAG)]
+        if before_flag in ([], [SUPPORT_TICKET_FLAG + 'false']) and after_flag == [SUPPORT_TICKET_FLAG + 'true']:
+            ignore_env_prefix = SUPPORT_TICKET_FLAG
+    require(runtime_fingerprint(before, ignore_env_prefix=ignore_env_prefix) ==
+            runtime_fingerprint(after, ignore_env_prefix=ignore_env_prefix),
+            'Application runtime/resource configuration changed')
 
 
 def verify_other_containers(before, after):
@@ -596,7 +612,7 @@ class Release:
         before = json.loads((self.audit / 'containers.before.json').read_text())
         after = self.containers()
         verify_other_containers(before, after)
-        require(runtime_fingerprint(before['sub2api']) == runtime_fingerprint(app), 'Application runtime/resource configuration changed')
+        verify_runtime_configuration(before['sub2api'], app, self.manifest['migration_allowlist'])
         require(self.retention(app) == self.manifest['retention_days'], 'Usage retention policy changed')
         migration_before = json.loads((self.audit / 'migrations.before.json').read_text())
         migrations = self.migrations()
