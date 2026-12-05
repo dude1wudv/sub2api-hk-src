@@ -15,18 +15,13 @@ const DefaultBalancePreauthorizationInputTokens = 500
 // sizing must not turn every gateway request into an aggregate database query.
 type BalancePreauthorizationTokenEstimate struct {
 	InputTokens  int
+	InputSource  string
 	OutputTokens int
 }
 
 // EstimateBalancePreauthorizationTokens follows the request-local pre-consume
-// model used by mature API gateways: estimate prompt tokens before forwarding,
-// include an explicit client output limit when present, and reconcile the
-// reserve against authoritative provider usage after the request completes.
-//
-// Protocol-specific estimators already used by the count_tokens endpoints are
-// preferred. If a request shape cannot be estimated, raw bytes remain the
-// conservative upper bound. The minimum protects small requests without any
-// database lookup; it is a reserve only and is never written as actual usage.
+// model: size a small output reserve and estimate prompt tokens from the
+// request. Neither estimate is written as actual provider usage.
 func EstimateBalancePreauthorizationTokens(body []byte) BalancePreauthorizationTokenEstimate {
 	isStream := gjson.GetBytes(body, "stream").Bool()
 	return EstimateBalancePreauthorizationTokensForStream(body, isStream)
@@ -44,14 +39,13 @@ func EstimateBalancePreauthorizationTokensForContext(ctx context.Context, body [
 }
 
 // EstimateBalancePreauthorizationTokensForStream estimates prompt and initial
-// output reserve tokens with an explicit streaming flag. Streaming requests can
-// safely use the smaller 256-token initial window because ObserveStreamingOutput
-// tops up the hold mid-stream and aborts on exhaustion; non-streaming requests
-// without an explicit output limit use the conservative 4096-token window.
+// output reserve tokens with an explicit streaming flag. A client-supplied
+// output limit can lower the reserve, but never raises it above the window.
 func EstimateBalancePreauthorizationTokensForStream(body []byte, isStream bool) BalancePreauthorizationTokenEstimate {
-	inputTokens := estimateBalancePreauthorizationInputTokens(body)
+	inputTokens, inputSource := estimateBalancePreauthorizationInputTokens(body)
 	if inputTokens < DefaultBalancePreauthorizationInputTokens {
 		inputTokens = DefaultBalancePreauthorizationInputTokens
+		inputSource = "minimum"
 	}
 
 	defaultWindow := DefaultBalancePreauthorizationNonStreamOutputWindow
@@ -59,12 +53,13 @@ func EstimateBalancePreauthorizationTokensForStream(body []byte, isStream bool) 
 		defaultWindow = DefaultBalancePreauthorizationOutputWindow
 	}
 	outputTokens := requestedBalancePreauthorizationOutputTokens(body, defaultWindow)
-	if outputTokens <= 0 {
+	if outputTokens <= 0 || outputTokens > defaultWindow {
 		outputTokens = defaultWindow
 	}
 
 	return BalancePreauthorizationTokenEstimate{
 		InputTokens:  inputTokens,
+		InputSource:  inputSource,
 		OutputTokens: outputTokens,
 	}
 }
@@ -108,18 +103,15 @@ func HasExplicitBalancePreauthorizationOutputLimit(body []byte) bool {
 	}
 }
 
-func estimateBalancePreauthorizationInputTokens(body []byte) int {
-	if len(body) == 0 {
-		return 0
-	}
-	// Keep a raw, non-folding upper bound for hold sizing (do not fold base64 payloads).
+func estimateBalancePreauthorizationInputTokens(body []byte) (int, string) {
 	if estimated := estimateRequestInputTokensRaw(body); estimated > 0 {
-		return estimated
+		return estimated, "protocol"
 	}
+	return balancePreauthorizationTokensFromBytes(len(body)), "bytes_div_4"
+}
 
-	// One token cannot encode fewer than one source byte, so this fallback is
-	// conservative even for an unfamiliar or newly introduced request shape.
-	return len(body)
+func balancePreauthorizationTokensFromBytes(byteCount int) int {
+	return byteCount/4 + boolToInt(byteCount%4 != 0)
 }
 
 func estimateRequestInputTokensRaw(body []byte) int {

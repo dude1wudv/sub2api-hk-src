@@ -76,6 +76,7 @@ func preauthorizeTextGatewayRequest(
 		BillingType:               billingType,
 		BillableInputBytes:        len(body),
 		EstimatedInputTokens:      tokenEstimate.InputTokens,
+		InputEstimateSource:       tokenEstimate.InputSource,
 		InitialOutputWindowTokens: tokenEstimate.OutputTokens,
 		CostInput:                 pricing.BalancePreauthorizationCostInput(ctx, apiKey, billingModel, pricingAt, serviceTier),
 	})
