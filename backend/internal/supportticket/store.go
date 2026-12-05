@@ -97,7 +97,7 @@ func (s *Store) List(ctx context.Context, actor Actor, status string, page int) 
 	if err != nil {
 		return Page{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := make([]Ticket, 0, pageSize+1)
 	for rows.Next() {
 		ticket, err := scanTicket(rows)
@@ -129,7 +129,7 @@ func (s *Store) Get(ctx context.Context, actor Actor, ticketID, before int64) (D
 	if err != nil {
 		return Detail{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	ticket, err := scanTicket(tx.QueryRowContext(ctx, `SELECT `+ticketColumns+readableTickets+
 		` AND t.id = $3`, actor.ID, actor.Admin, ticketID))
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *Store) Get(ctx context.Context, actor Actor, ticketID, before int64) (D
 	if err != nil {
 		return Detail{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	detail := Detail{Ticket: ticket, Messages: make([]Message, 0, messagePageSize+1)}
 	for rows.Next() {
 		var message Message
@@ -186,7 +186,7 @@ func (s *Store) Create(ctx context.Context, actor Actor, userID int64, subject, 
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var ticketID int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO support_tickets (user_id, subject)
 		SELECT id, $2 FROM users WHERE id = $1 AND deleted_at IS NULL
@@ -219,7 +219,7 @@ func (s *Store) addEvent(ctx context.Context, actor Actor, ticketID int64, body,
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var current string
 	err = tx.QueryRowContext(ctx, `SELECT status FROM support_tickets
 		WHERE id = $1 AND ($2 OR user_id = $3) FOR UPDATE`, ticketID, actor.Admin, actor.ID).Scan(&current)

@@ -56,7 +56,11 @@ func (h *TicketHandler) Scope(admin bool) gin.HandlerFunc {
 }
 
 func ticketActor(c *gin.Context) supportticket.Actor {
-	return c.MustGet(ticketActorContext).(supportticket.Actor)
+	actor, ok := c.MustGet(ticketActorContext).(supportticket.Actor)
+	if !ok {
+		panic("invalid support ticket actor context")
+	}
+	return actor
 }
 
 func ticketNumber(c *gin.Context, raw string) (int64, bool) {

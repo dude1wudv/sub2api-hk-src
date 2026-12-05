@@ -19,7 +19,8 @@ import (
 func TestSupportTicketImage(t *testing.T) {
 	var raw bytes.Buffer
 	require.NoError(t, png.Encode(&raw, image.NewRGBA(image.Rect(0, 0, 1, 1))))
-	raw.WriteString("trailing-private-metadata")
+	_, err := raw.WriteString("trailing-private-metadata")
+	require.NoError(t, err)
 	cleaned, err := ReadImage(&raw)
 	require.NoError(t, err)
 	require.Equal(t, "image/png", cleaned.ContentType)
@@ -44,7 +45,7 @@ func TestSupportTicketPostgresLifecycle(t *testing.T) {
 	ctx := t.Context()
 	base, err := sql.Open("postgres", dsn)
 	require.NoError(t, err)
-	defer base.Close()
+	defer func() { require.NoError(t, base.Close()) }()
 	schema := pq.QuoteIdentifier("support_ticket_test_" + uuid.NewString())
 	_, err = base.ExecContext(ctx, "CREATE SCHEMA "+schema)
 	require.NoError(t, err)
@@ -57,7 +58,7 @@ func TestSupportTicketPostgresLifecycle(t *testing.T) {
 	target.RawQuery = params.Encode()
 	db, err := sql.Open("postgres", target.String())
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { require.NoError(t, db.Close()) }()
 	_, err = db.ExecContext(ctx, `CREATE TABLE users (id BIGINT PRIMARY KEY, deleted_at TIMESTAMPTZ);
 		INSERT INTO users (id) VALUES (1), (2), (3), (4);`)
 	require.NoError(t, err)
