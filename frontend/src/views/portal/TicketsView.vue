@@ -25,6 +25,8 @@ const tabs = computed(() => [
   { value: 'closed', label: copy('已关闭', 'Closed') },
 ])
 const creating = ref(false)
+const listPanel = ref<HTMLElement>()
+const conversationPanel = ref<HTMLElement>()
 const rows = ref<SupportTicket[]>([])
 const more = ref(false)
 const count = ref<number>()
@@ -91,6 +93,12 @@ function errorText(error: unknown) {
 
 function labelStatus(value: TicketStatus) {
   return value === 'open' ? copy('处理中', 'Open') : copy('已关闭', 'Closed')
+}
+
+function statusTone(value: TicketStatus) {
+  return value === 'open'
+    ? 'bg-[var(--atelier-ok-bg)] text-[var(--atelier-ok)]'
+    : 'bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]'
 }
 
 function labelAuthor(message: TicketMessage) {
@@ -281,6 +289,18 @@ watch(() => props.admin, () => {
   void refreshCount()
 })
 
+watch([selected, creating], ([id, newTicket], [previousId]) => {
+  const panel = id || newTicket ? conversationPanel.value : listPanel.value
+  const previousRow = !id && !newTicket && previousId
+    ? panel?.querySelector<HTMLElement>(`[data-ticket-id="${previousId}"]`)
+    : undefined
+  const target = previousRow || panel
+  target?.focus({ preventScroll: true })
+  if (window.matchMedia?.('(max-width: 1023px)').matches) {
+    target?.scrollIntoView?.({ block: 'nearest' })
+  }
+}, { flush: 'post' })
+
 onMounted(() => {
   void refreshCount()
   document.addEventListener('visibilitychange', checkUnread)
@@ -297,83 +317,109 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="mx-auto max-w-[1240px] space-y-5 pb-10 text-[var(--atelier-ink)]">
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="text-[22px] font-semibold tracking-[-0.02em]">
+  <section class="mx-auto min-w-0 max-w-[1240px] space-y-4 pb-10 text-[var(--atelier-ink)] sm:space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="break-words text-2xl font-semibold tracking-[-0.02em]">
           {{ admin ? copy('工单管理', 'Support tickets') : copy('我的工单', 'My tickets') }}
         </h1>
         <p v-if="count !== undefined && count > 0" aria-live="polite" class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
           {{ copy(`${count} 个工单有新动态`, `${count} unread ${count === 1 ? 'ticket' : 'tickets'}`) }}
         </p>
       </div>
-      <div class="flex gap-2">
-        <UiButton variant="secondary" :disabled="!!saving" @click="refresh(); checkUnread()">{{ copy('刷新', 'Refresh') }}</UiButton>
-        <UiButton :disabled="!!saving" @click="toggleNew">
-          {{ creating ? copy('取消新建', 'Cancel new ticket') : copy('新建工单', 'New ticket') }}
+      <div class="flex flex-wrap gap-2" :class="{ 'hidden lg:flex': creating || selected }">
+        <UiButton v-if="!selected && !creating" size="lg" variant="secondary" :disabled="!!saving || listLoading" @click="refresh(); checkUnread()">{{ copy('刷新', 'Refresh') }}</UiButton>
+        <UiButton v-if="!creating" size="lg" :disabled="!!saving" @click="toggleNew">
+          {{ copy('新建工单', 'New ticket') }}
         </UiButton>
       </div>
     </header>
 
     <div class="grid items-start gap-4 lg:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]">
-      <div class="atelier-surface min-w-0 overflow-hidden" :class="{ 'hidden lg:block': creating || selected }">
-        <div class="border-b border-[var(--atelier-border)] p-3">
-          <UiTabs :model-value="status || 'all'" :tabs="tabs" :aria-label="copy('工单状态', 'Ticket status')" @update:model-value="changeFilter" />
+      <section
+        ref="listPanel" tabindex="-1" :aria-label="copy('工单列表', 'Ticket list')"
+        class="atelier-surface min-w-0 scroll-mt-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
+        :class="{ 'hidden lg:block': creating || selected }"
+      >
+        <div class="px-3">
+          <UiTabs
+            :model-value="status || 'all'" :tabs="tabs" :aria-label="copy('工单状态', 'Ticket status')"
+            class="[&_[role=tab]]:min-h-11 [&_[role=tab]]:min-w-11 [&_[role=tab]]:justify-center [&_[role=tab]:focus-visible]:outline [&_[role=tab]:focus-visible]:outline-2 [&_[role=tab]:focus-visible]:-outline-offset-2 [&_[role=tab]:focus-visible]:outline-[var(--atelier-focus)]"
+            @update:model-value="changeFilter"
+          />
         </div>
         <p v-if="listLoading" role="status" class="p-4 text-sm text-[var(--atelier-ink-secondary)]">{{ copy('正在加载工单…', 'Loading tickets…') }}</p>
         <div v-else-if="listError" class="space-y-2 p-4 text-sm">
           <p role="alert">{{ listError }}</p>
-          <UiButton size="sm" variant="secondary" @click="refresh">{{ copy('重试', 'Retry') }}</UiButton>
+          <UiButton size="lg" variant="secondary" @click="refresh">{{ copy('重试', 'Retry') }}</UiButton>
         </div>
         <p v-else-if="!rows.length" class="p-4 text-sm text-[var(--atelier-ink-secondary)]">{{ copy('这里还没有工单。', 'There are no tickets here yet.') }}</p>
         <ul v-else class="divide-y divide-[var(--atelier-border)]">
           <li v-for="ticket in rows" :key="ticket.id">
-            <button
-              type="button" :aria-current="selected === ticket.id ? 'true' : undefined" :disabled="!!saving"
-              class="block w-full px-4 py-3 text-left hover:bg-[var(--atelier-hover)] focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-[var(--atelier-focus)]"
-              :class="{ 'bg-[var(--atelier-hover)]': selected === ticket.id }" @click="openTicket(ticket.id)"
+            <UiButton
+              size="lg" variant="ghost" block :data-ticket-id="ticket.id" :aria-current="selected === ticket.id ? 'true' : undefined"
+              :disabled="!!saving"
+              class="!h-auto min-h-16 scroll-mt-20 !justify-start !rounded-none !whitespace-normal px-4 py-3 text-left focus-visible:!-outline-offset-2"
+              :class="{ '!bg-[var(--atelier-hover)]': selected === ticket.id }" @click="openTicket(ticket.id)"
             >
-              <span class="flex items-start justify-between gap-3">
-                <span class="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{{ ticket.subject }}</span>
-                <span v-if="ticket.unread" class="shrink-0 text-xs font-semibold text-[var(--atelier-ink)]">{{ copy('未读', 'Unread') }}</span>
+              <span class="grid w-full min-w-0 gap-1.5">
+                <span class="flex items-start justify-between gap-2">
+                  <span class="min-w-0 text-base font-medium leading-snug text-[var(--atelier-ink)] [overflow-wrap:anywhere]">{{ ticket.subject }}</span>
+                  <span v-if="ticket.unread" class="shrink-0 rounded-[var(--radius-control)] bg-[var(--atelier-info-bg)] px-2 py-1 text-xs font-medium text-[var(--atelier-info)]">{{ copy('未读', 'Unread') }}</span>
+                </span>
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed text-[var(--atelier-ink-secondary)]">
+                  <span class="rounded-[var(--radius-control)] px-2 py-0.5 font-medium" :class="statusTone(ticket.status)">{{ labelStatus(ticket.status) }}</span>
+                  <span>#{{ ticket.id }}</span>
+                  <span v-if="admin">{{ copy('用户', 'User') }} #{{ ticket.user_id }}</span>
+                  <time :datetime="ticket.updated_at">{{ formatTime(ticket.updated_at) }}</time>
+                </span>
               </span>
-              <span class="mt-1 flex flex-wrap gap-x-2 text-xs text-[var(--atelier-ink-secondary)]">
-                <span>#{{ ticket.id }}</span><span>{{ labelStatus(ticket.status) }}</span>
-                <span v-if="admin">{{ copy('用户', 'User') }} #{{ ticket.user_id }}</span>
-                <time :datetime="ticket.updated_at">{{ formatTime(ticket.updated_at) }}</time>
-              </span>
-            </button>
+            </UiButton>
           </li>
         </ul>
         <div v-if="!listLoading && (page > 1 || more)" class="flex items-center justify-between gap-2 border-t border-[var(--atelier-border)] p-3">
-          <UiButton size="sm" variant="secondary" :disabled="page <= 1 || !!saving" @click="changePage(page - 1)">{{ copy('上一页', 'Previous') }}</UiButton>
-          <UiButton size="sm" variant="secondary" :disabled="!more || !!saving" @click="changePage(page + 1)">{{ copy('下一页', 'Next') }}</UiButton>
+          <UiButton size="lg" variant="secondary" :disabled="page <= 1 || !!saving" @click="changePage(page - 1)">{{ copy('上一页', 'Previous') }}</UiButton>
+          <UiButton size="lg" variant="secondary" :disabled="!more || !!saving" @click="changePage(page + 1)">{{ copy('下一页', 'Next') }}</UiButton>
         </div>
-      </div>
+      </section>
 
-      <div v-if="creating || selected" class="atelier-surface min-w-0 space-y-5 p-4 sm:p-5">
-        <UiButton v-if="selected" size="sm" variant="ghost" class="lg:hidden" :disabled="!!saving" @click="openTicket()">
-          {{ copy('返回工单列表', 'Back to tickets') }}
-        </UiButton>
+      <section
+        v-if="creating || selected" ref="conversationPanel" tabindex="-1"
+        :aria-label="creating ? copy('新建工单', 'New ticket') : copy('工单对话', 'Ticket conversation')"
+        class="atelier-surface min-w-0 scroll-mt-20 space-y-5 p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] sm:p-5"
+      >
+        <div v-if="selected" class="flex flex-wrap gap-2">
+          <UiButton size="lg" variant="secondary" :disabled="!!saving" @click="openTicket()">
+            {{ copy('返回工单列表', 'Back to tickets') }}
+          </UiButton>
+          <UiButton v-if="detail" size="lg" variant="ghost" :disabled="!!saving || detailLoading" @click="refresh(); checkUnread()">
+            {{ copy('刷新', 'Refresh') }}
+          </UiButton>
+        </div>
         <template v-if="creating">
-          <h2 class="text-lg font-semibold">{{ copy('新建工单', 'New ticket') }}</h2>
-          <p v-if="actionError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ actionError }}</p>
+          <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border)] pb-4">
+            <h2 class="text-xl font-semibold">{{ copy('新建工单', 'New ticket') }}</h2>
+            <UiButton size="lg" variant="secondary" :disabled="!!saving" @click="toggleNew">{{ copy('取消新建', 'Cancel new ticket') }}</UiButton>
+          </header>
+          <p v-if="actionError" role="alert" class="text-sm text-[var(--atelier-err)]">{{ actionError }}</p>
           <TicketComposer :admin="admin" create :busy="!!saving" @submit="send" />
         </template>
         <p v-else-if="detailLoading && !detail" role="status" class="text-sm text-[var(--atelier-ink-secondary)]">
           {{ copy('正在加载对话…', 'Loading conversation…') }}
         </p>
         <template v-else-if="detail">
-          <header class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--atelier-border)] pb-4">
+          <header class="flex flex-col gap-3 border-b border-[var(--atelier-border)] pb-4 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0">
-              <h2 class="text-lg font-semibold [overflow-wrap:anywhere]">{{ detail.ticket.subject }}</h2>
-              <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
-                #{{ detail.ticket.id }} · {{ labelStatus(detail.ticket.status) }}
-                <template v-if="admin"> · {{ copy('用户', 'User') }} #{{ detail.ticket.user_id }}</template>
+              <h2 class="text-xl font-semibold leading-snug [overflow-wrap:anywhere]">{{ detail.ticket.subject }}</h2>
+              <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--atelier-ink-secondary)]">
+                <span class="rounded-[var(--radius-control)] px-2 py-0.5 text-xs font-medium" :class="statusTone(detail.ticket.status)">{{ labelStatus(detail.ticket.status) }}</span>
+                <span>#{{ detail.ticket.id }}</span>
+                <span v-if="admin">{{ copy('用户', 'User') }} #{{ detail.ticket.user_id }}</span>
               </p>
             </div>
             <UiButton
-              variant="secondary" :loading="saving === 'status'" :disabled="!!saving || detailLoading || !!detailError"
+              size="lg" :variant="detail.ticket.status === 'open' ? 'secondary' : 'primary'"
+              class="self-start" :loading="saving === 'status'" :disabled="!!saving || detailLoading || !!detailError"
               @click="changeStatus"
             >
               {{ detail.ticket.status === 'open' ? copy('关闭工单', 'Close ticket') : copy('重新打开', 'Reopen') }}
@@ -382,33 +428,39 @@ onUnmounted(() => {
           <p v-if="readError" role="status" class="text-sm text-[var(--atelier-ink-secondary)]">
             {{ copy('暂时没能标记已读，可刷新重试。', 'Could not mark as read. Refresh to retry.') }}
           </p>
-          <UiButton v-if="detail.next_before" variant="secondary" size="sm" :loading="historyLoading" @click="loadHistory">{{ copy('加载更早消息', 'Load earlier messages') }}</UiButton>
+          <UiButton v-if="detail.next_before" variant="secondary" size="lg" :loading="historyLoading" @click="loadHistory">{{ copy('加载更早消息', 'Load earlier messages') }}</UiButton>
           <p v-if="historyError" role="alert" class="text-sm">{{ historyError }}</p>
           <ol :key="detail.ticket.id" class="space-y-3">
-            <li v-for="message in detail.messages" :key="message.id" class="atelier-surface-subtle p-3 sm:p-4">
-              <div class="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                <span class="font-medium">{{ labelAuthor(message) }}</span>
-                <time class="text-[var(--atelier-ink-secondary)]" :datetime="message.created_at">{{ formatTime(message.created_at) }}</time>
+            <li
+              v-for="message in detail.messages" :key="message.id"
+              class="min-w-0" :class="message.kind === 'message' ? 'atelier-surface-subtle p-3 sm:p-4' : 'border-y border-[var(--atelier-border)] px-1 py-2'"
+            >
+              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span class="text-sm font-semibold">{{ labelAuthor(message) }}</span>
+                <time class="text-xs text-[var(--atelier-ink-secondary)]" :datetime="message.created_at">{{ formatTime(message.created_at) }}</time>
               </div>
               <p v-if="message.kind !== 'message'" class="mt-2 text-sm text-[var(--atelier-ink-secondary)]">
                 {{ message.kind === 'closed' ? copy('关闭了工单', 'Closed the ticket') : copy('重新打开了工单', 'Reopened the ticket') }}
               </p>
-              <p v-else-if="message.body" class="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{{ message.body }}</p>
+              <p v-else-if="message.body" class="mt-2 whitespace-pre-wrap text-base leading-relaxed [overflow-wrap:anywhere]">{{ message.body }}</p>
               <TicketImage v-if="message.has_image" :admin="admin" :ticket-id="detail.ticket.id" :message-id="message.id" />
             </li>
           </ol>
-          <p v-if="actionError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ actionError }}</p>
+          <p v-if="actionError" role="alert" class="text-sm text-[var(--atelier-err)]">{{ actionError }}</p>
           <TicketComposer
-            v-if="detail.ticket.status === 'open'"
+            v-show="detail.ticket.status === 'open'"
             :key="`${admin}/${detail.ticket.id}/${composerVersion}`"
-            :busy="!!saving || detailLoading || !!detailError" @submit="send"
+            :busy="detail.ticket.status !== 'open' || !!saving || detailLoading || !!detailError" @submit="send"
           />
+          <p v-if="detail.ticket.status === 'closed'" class="border-t border-[var(--atelier-border)] pt-4 text-sm text-[var(--atelier-ink-secondary)]">
+            {{ copy('工单已关闭。重新打开后可以继续回复。', 'This ticket is closed. Reopen it to continue replying.') }}
+          </p>
         </template>
         <div v-if="detailError" class="space-y-2 text-sm">
           <p role="alert">{{ detailError }}</p>
-          <UiButton size="sm" variant="secondary" @click="refresh">{{ copy('重试', 'Retry') }}</UiButton>
+          <UiButton size="lg" variant="secondary" @click="refresh">{{ copy('重试', 'Retry') }}</UiButton>
         </div>
-      </div>
+      </section>
       <div v-else class="atelier-surface hidden p-5 text-sm text-[var(--atelier-ink-secondary)] lg:block">
         {{ copy('从列表选择一张工单，查看或回复。', 'Select a ticket to read or reply.') }}
       </div>

@@ -34,12 +34,12 @@ vi.mock('vue-i18n', async importOriginal => ({
   useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key })
 }))
 
-function render() {
-  return mount(ApiView, { global: { stubs: {
-    RouterLink: RouterLinkStub, Icon: true, PortalKeyForm: true, PortalApiKeyTable: true,
+function render(withTable = false) {
+  return mount(ApiView, { attachTo: withTable ? document.body : undefined, global: { stubs: {
+    RouterLink: RouterLinkStub, Icon: true, PortalKeyForm: true, PortalApiKeyTable: !withTable,
     UseKeyModal: true, PortalApiBulkForm: true, KeyFactorVerification: true, MagpieImportButton: true,
     PortalDialog: { props: ['open', 'title'], template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
-    PortalApiExamples: true,
+    PortalApiExamples: true, PortalQuickstartDrawer: true,
   } } })
 }
 
@@ -67,6 +67,31 @@ describe('API key workspace', () => {
     expect(navigation.push.mock.calls).toEqual([[{ path: '/connect/magpie', query: { keyId: '3' } }]])
     expect(wrapper.findAllComponents(RouterLinkStub).some(link => link.props('to') === '/connect')).toBe(true)
     wrapper.unmount()
+  })
+
+  it('keeps four row actions visible and moves management actions into the keyboard menu', async () => {
+    api.list.mockResolvedValue({ items: [{ id: 3, name: 'pro', key_prefix: 'sk-qa', status: 'active', quota: 0 }], total: 1 })
+    const wrapper = render(true)
+    try {
+      await flushPromises()
+      const actions = wrapper.get('[data-test="key-row-actions"]')
+      expect(actions.findAll('button').map(button => button.text())).toEqual(['接入', 'Magpie', '用量', '更多'])
+      const trigger = actions.get('[data-test="key-more"]')
+      expect(trigger.attributes('aria-label')).toBe('更多密钥操作：pro')
+      await trigger.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      const menu = document.body.querySelector('[role="menu"]')
+      expect(menu?.querySelectorAll('[role="menuitem"]')).toHaveLength(4)
+      expect(menu?.querySelector('[data-test="toggle-key"]')?.textContent).toBe('禁用密钥')
+      expect(menu?.querySelector('[data-test="import-ccs"]')).toBeNull()
+      const edit = menu?.querySelector<HTMLElement>('[data-test="edit-key"]')
+      expect(edit).toBeTruthy()
+      edit?.click()
+      await flushPromises()
+      expect(wrapper.getComponent(PortalKeyForm).props('editing')).toMatchObject({ id: 3 })
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('opens verified reveal from an owned sealed key lookup and consumes only its query parameter', async () => {

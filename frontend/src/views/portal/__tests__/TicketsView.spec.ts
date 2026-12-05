@@ -55,7 +55,10 @@ describe('support tickets', () => {
     mocks.client.markRead.mockResolvedValue(undefined)
   })
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
 
   it('marks only the rendered conversation event read and displays replies as text', async () => {
     const { view } = await render('/tickets?ticket=7')
@@ -78,6 +81,67 @@ describe('support tickets', () => {
     expect(view.get('[role="alert"]').text()).toContain('exceeds the size limit')
     expect(view.get('textarea').element.value).toBe('Please have another look')
     view.unmount()
+  })
+
+  it.each([false, true])('keeps list navigation and the reply draft through close and reopen (admin=%s)', async (admin) => {
+    let status = 'open'
+    const initialDetail = await mocks.client.detail()
+    mocks.client.detail.mockImplementation(async () => ({ ...initialDetail, ticket: { ...ticket, status } }))
+    mocks.client.setStatus.mockImplementation(async (_id, next) => { status = next })
+    const { view, router } = await render(admin ? '/admin/tickets' : '/tickets', admin)
+    const button = (label: string) => view.findAll('button').find(item => item.text() === label)!
+    await view.get('button[data-ticket-id="7"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.ticket).toBe('7')
+    await view.get('textarea').setValue('Draft to keep')
+    await button('Close ticket').trigger('click')
+    await flushPromises()
+    expect(mocks.client.setStatus).toHaveBeenCalledWith(7, 'closed')
+    expect(view.get<HTMLFormElement>('form').element.style.display).toBe('none')
+    expect(view.text()).toContain('This ticket is closed.')
+    await button('Reopen').trigger('click')
+    await flushPromises()
+    expect(mocks.client.setStatus).toHaveBeenCalledWith(7, 'open')
+    expect(view.get<HTMLFormElement>('form').element.style.display).not.toBe('none')
+    expect(view.get('textarea').element.value).toBe('Draft to keep')
+    await button('Back to tickets').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.ticket).toBeUndefined()
+    expect(view.get('button[data-ticket-id="7"]').attributes('aria-current')).toBeUndefined()
+    view.unmount()
+  })
+
+  it('shows a chosen draft attachment and lets it be removed before sending', async () => {
+    const createUrl = vi.fn(() => 'blob:preview')
+    const revokeUrl = vi.fn()
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: createUrl, revokeObjectURL: revokeUrl }))
+    const { view } = await render('/tickets?ticket=7')
+    const input = view.get<HTMLInputElement>('input[type=file]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['synthetic'], 'screen.png', { type: 'image/png' })] })
+    await input.trigger('change')
+    expect(view.get('img[alt="Image to upload"]').attributes('src')).toBe('blob:preview')
+    expect(view.text()).toContain('screen.png')
+    await view.findAll('button').find(button => button.text() === 'Remove image')!.trigger('click')
+    expect(view.find('img[alt="Image to upload"]').exists()).toBe(false)
+    expect(createUrl).toHaveBeenCalledOnce()
+    expect(revokeUrl).toHaveBeenCalledWith('blob:preview')
+    view.unmount()
+  })
+
+  it('loads a protected attachment with the admin client and exposes the original', async () => {
+    const revoker = vi.fn()
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+      createObjectURL: () => 'blob:attachment', revokeObjectURL: revoker,
+    }))
+    mocks.client.image.mockResolvedValue(new Blob(['synthetic'], { type: 'image/png' }))
+    const { view } = await render('/admin/tickets?ticket=7', true)
+    await view.findAll('button').find(button => button.text() === 'View image')!.trigger('click')
+    await flushPromises()
+    expect(mocks.client.image).toHaveBeenCalledWith(7, 19, expect.any(AbortSignal))
+    expect(view.get('a[aria-label="Open original image in a new tab"]').attributes('href')).toBe('blob:attachment')
+    expect(view.get('img[alt="Ticket image attachment"]').attributes('src')).toBe('blob:attachment')
+    view.unmount()
+    expect(revoker).toHaveBeenCalledWith('blob:attachment')
   })
 
   it('starts admin tickets for an explicit user and opens the resulting conversation', async () => {

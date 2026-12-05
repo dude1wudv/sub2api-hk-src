@@ -158,6 +158,7 @@ interface Props {
   id?: string
   ariaLabel?: string
   ariaDescribedby?: string
+  matchTriggerWidth?: boolean
   /** 远程搜索模式：输入不在本地过滤 options，而是防抖后 emit('search', query)，由父组件请求数据更新 options */
   remote?: boolean
   /** 远程搜索模式下的加载态：options 为空时下拉显示 loading 文案 */
@@ -222,7 +223,8 @@ const dropdownStyle = computed(() => {
   const rect = triggerRect.value, view = viewport.value
   const leftEdge = view.left + dropdownViewportPadding, rightEdge = view.right - dropdownViewportPadding
   const topEdge = view.top + dropdownViewportPadding, bottomEdge = view.bottom - dropdownViewportPadding
-  const minWidth = Math.min(Math.max(dropdownMinimumWidth, rect.width), Math.max(0, view.width - 24))
+  const preferredWidth = props.matchTriggerWidth ? rect.width : Math.max(dropdownMinimumWidth, rect.width)
+  const minWidth = Math.min(preferredWidth, Math.max(0, view.width - 2 * dropdownViewportPadding))
   const left = Math.max(leftEdge, Math.min(rect.left, rightEdge - minWidth))
   const above = Math.max(0, rect.top - topEdge - 4), below = Math.max(0, bottomEdge - rect.bottom - 4)
   const available = Math.min(Math.max(0, view.height - 24), dropdownPosition.value === 'top' ? above : below)
@@ -230,6 +232,7 @@ const dropdownStyle = computed(() => {
   const desiredTop = dropdownPosition.value === 'top' ? rect.top - 4 - height : rect.bottom + 4
   return {
     position: 'fixed' as const, left: `${left}px`, top: `${Math.max(topEdge, Math.min(desiredTop, bottomEdge - height))}px`,
+    width: props.matchTriggerWidth ? `${minWidth}px` : undefined,
     minWidth: `${minWidth}px`, maxWidth: `${Math.max(0, rightEdge - left)}px`, maxHeight: `${available}px`, zIndex: '100000020',
   }
 })

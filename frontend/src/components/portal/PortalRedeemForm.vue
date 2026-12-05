@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { redeemAPI } from '@/api/redeem'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscriptions'
+import { UiButton } from '@/ui'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatPortalBalance, maskPortalRedeemCode } from '@/utils/portalPurchase'
 
@@ -87,49 +88,63 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
 </script>
 
 <template>
-  <section class="portal-panel redeem-entry" aria-labelledby="portal-redeem-title">
-    <div class="redeem-entry-heading"><span aria-hidden="true">02</span><h2 id="portal-redeem-title">{{ copy('使用兑换码', 'Redeem your code') }}</h2></div>
-    <p class="portal-muted">{{ copy('购买后，将发卡网提供的兑换码粘贴到这里。', 'After purchase, paste the code provided by the card shop here.') }}</p>
-    <form class="redeem-form" @submit.prevent="submit">
-      <label class="portal-field" for="portal-redeem-code">
-        {{ copy('兑换码', 'Redemption code') }}
-        <input id="portal-redeem-code" v-model="code" :type="codeVisible ? 'text' : 'password'" autocomplete="off" autocapitalize="off" :spellcheck="false" :disabled="submitting || refreshing" :placeholder="copy('请输入或粘贴兑换码', 'Enter or paste your code')" :aria-invalid="Boolean(error)" :aria-describedby="error ? 'portal-redeem-error' : undefined" />
-      </label>
-      <button type="button" class="portal-inline-button" :aria-pressed="codeVisible" aria-controls="portal-redeem-code" @click="codeVisible = !codeVisible">{{ codeVisible ? copy('隐藏兑换码', 'Hide code') : copy('显示兑换码', 'Show code') }}</button>
-      <p v-if="error" id="portal-redeem-error" class="portal-error" role="alert">{{ error }}</p>
-      <button type="submit" class="portal-button" :disabled="submitting || refreshing || !code.trim()">
-        {{ submitting ? copy('正在兑换…', 'Redeeming…') : copy('确认兑换', 'Redeem code') }}
-      </button>
-    </form>
-    <div v-if="completed" class="redeem-success" role="status" aria-live="polite">
-      <strong>{{ copy('兑换成功', 'Redemption successful') }}</strong>
-      <p>{{ successDescription }}</p>
-      <p v-if="refreshing" class="portal-muted">{{ copy('正在更新账户信息…', 'Updating account details…') }}</p>
-      <div v-else-if="refreshProblems.length" class="redeem-refresh-warning">
-        <p>{{ refreshWarning }}</p>
-        <button type="button" class="portal-button secondary" :disabled="refreshing" @click="refreshAccount">{{ copy('刷新账户信息', 'Refresh account details') }}</button>
+  <section class="atelier-surface min-w-0 p-4 sm:p-6" aria-labelledby="portal-redeem-title">
+    <h2 id="portal-redeem-title" class="text-base font-semibold text-[var(--atelier-ink)]">
+      {{ copy('使用兑换码', 'Redeem your code') }}
+    </h2>
+    <p class="mt-3 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+      {{ copy('购买后，将发卡网提供的兑换码粘贴到这里。', 'After purchase, paste the code provided by the card shop here.') }}
+    </p>
+    <form class="mt-5 space-y-4" :aria-busy="submitting || refreshing" @submit.prevent="submit">
+      <div class="space-y-2">
+        <label class="block text-sm font-medium text-[var(--atelier-ink)]" for="portal-redeem-code">
+          {{ copy('兑换码', 'Redemption code') }}
+        </label>
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-stretch gap-2">
+          <input
+            id="portal-redeem-code"
+            v-model="code"
+            class="atelier-input min-w-0 font-mono disabled:cursor-not-allowed disabled:opacity-60"
+            :type="codeVisible ? 'text' : 'password'"
+            autocomplete="off"
+            autocapitalize="off"
+            :spellcheck="false"
+            :disabled="submitting || refreshing"
+            :placeholder="copy('请输入或粘贴兑换码', 'Enter or paste your code')"
+            :aria-invalid="Boolean(error)"
+            :aria-describedby="error ? 'portal-redeem-error' : undefined"
+          />
+          <UiButton
+            type="button"
+            variant="secondary"
+            class="min-h-11 min-w-[6rem] whitespace-nowrap"
+            :aria-pressed="codeVisible"
+            aria-controls="portal-redeem-code"
+            :disabled="submitting || refreshing"
+            @click="codeVisible = !codeVisible"
+          >
+            {{ codeVisible ? copy('隐藏兑换码', 'Hide code') : copy('显示兑换码', 'Show code') }}
+          </UiButton>
+        </div>
+        <p v-if="error" id="portal-redeem-error" class="break-words text-sm text-[var(--atelier-err)]" role="alert">{{ error }}</p>
       </div>
-      <RouterLink to="/orders" class="redeem-history-link">{{ copy('查看兑换记录', 'View redemption history') }} <span aria-hidden="true">→</span></RouterLink>
+      <UiButton type="submit" class="min-h-11" :loading="submitting" :disabled="refreshing || !code.trim()">
+        {{ submitting ? copy('正在兑换…', 'Redeeming…') : copy('确认兑换', 'Redeem code') }}
+      </UiButton>
+    </form>
+    <div v-if="completed" class="mt-5 space-y-2 border-t border-[var(--atelier-border)] pt-4 text-sm text-[var(--atelier-ink)]" role="status" aria-live="polite">
+      <strong class="block text-[var(--atelier-ok)]">{{ copy('兑换成功', 'Redemption successful') }}</strong>
+      <p>{{ successDescription }}</p>
+      <p v-if="refreshing" class="text-[var(--atelier-ink-secondary)]">{{ copy('正在更新账户信息…', 'Updating account details…') }}</p>
+      <div v-else-if="refreshProblems.length" class="redeem-refresh-warning space-y-2 text-[var(--atelier-err)]">
+        <p>{{ refreshWarning }}</p>
+        <UiButton type="button" size="sm" variant="secondary" :disabled="refreshing" @click="refreshAccount">
+          {{ copy('刷新账户信息', 'Refresh account details') }}
+        </UiButton>
+      </div>
+      <RouterLink to="/orders" class="atelier-btn atelier-btn-ghost min-h-10 px-2.5 text-sm">
+        {{ copy('查看兑换记录', 'View redemption history') }}
+      </RouterLink>
     </div>
   </section>
 </template>
-
-<style scoped>
-.redeem-entry { padding: 26px; }
-.redeem-entry-heading { display: flex; align-items: center; gap: 11px; margin-bottom: 12px; }
-.redeem-entry-heading > span { display: grid; place-items: center; width: 28px; height: 28px; background: rgb(var(--brand-moss) / .12); color: rgb(var(--brand-moss)); border: 1px solid rgb(var(--brand-moss) / .24); border-radius: 8px; font-family: var(--font-mono); font-size: 12.5px; font-weight: 650; }
-.redeem-entry-heading h2 { margin: 0; font-size: 17.5px; font-weight: 650; letter-spacing: -0.015em; }
-.redeem-entry > p { margin: 0; font-size: 13.5px; line-height: 1.7; }
-.redeem-form { display: grid; gap: 16px; margin-top: 22px; }
-.redeem-form .portal-button { justify-self: start; }
-.redeem-form input { background: rgb(var(--surface)); font-family: var(--font-mono); }
-.redeem-form input:disabled { opacity: .55; }
-.redeem-form .portal-error { margin: 0; font-size: 13px; }
-.redeem-success { margin-top: 22px; padding: 16px; border-radius: 12px; border: 1px solid rgb(var(--text-ok) / .24); background: rgb(var(--status-ok-bg)); }
-.redeem-success > strong { display: block; color: rgb(var(--text-ok)); font-weight: 650; }
-.redeem-success p { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: rgb(var(--ink)); }
-.redeem-history-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: rgb(var(--brand-moss)); font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.redeem-refresh-warning { margin-top: 12px; color: rgb(var(--text-err)); }
-.redeem-refresh-warning .portal-button { margin-top: 12px; font-size: 13px; }
-@media (max-width: 767px) { .redeem-entry { padding: 20px; } }
-</style>

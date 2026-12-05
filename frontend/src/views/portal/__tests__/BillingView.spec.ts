@@ -28,6 +28,7 @@ function destinations(wrapper: ReturnType<typeof render>) {
 describe('billing overview', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    auth.isSimpleMode = false
     app.cachedPublicSettings.payment_enabled = true
     app.cachedPublicSettings.subscription_enabled = true
     auth.refreshUser.mockResolvedValue(auth.user)
@@ -46,6 +47,23 @@ describe('billing overview', () => {
     expect(wrapper.text()).toContain('Pro')
     expect(wrapper.getComponent(PortalRedeemHistory).props('compact')).toBe(true)
     expect(destinations(wrapper)).toEqual(['/purchase', '/redeem', '/orders', '/subscriptions'])
+    const balance = wrapper.get('section[aria-labelledby="billing-balance-title"]')
+    expect(balance.findAllComponents(RouterLinkStub).map(link => link.text())).toEqual([
+      'Buy a code', 'Redeem a code', 'Orders & redemptions'
+    ])
+    const subscriptions = wrapper.get('section[aria-labelledby="billing-subscriptions-title"]')
+    expect(subscriptions.getComponent(RouterLinkStub).text()).toBe('Subscription details')
+    expect(subscriptions.get('li time').attributes('datetime')).toBe('2027-02-08T12:00:00Z')
+    wrapper.unmount()
+  })
+
+  it('keeps subscription details available in simple mode and omits balance actions', async () => {
+    auth.isSimpleMode = true
+    const wrapper = render()
+    await flushPromises()
+    expect(destinations(wrapper)).toEqual(['/subscriptions'])
+    expect(wrapper.find('nav').exists()).toBe(false)
+    expect(wrapper.findComponent(PortalRedeemHistory).exists()).toBe(false)
     wrapper.unmount()
   })
 

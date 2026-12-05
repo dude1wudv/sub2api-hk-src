@@ -1,82 +1,146 @@
 <template>
-  <div class="mx-auto w-full max-w-5xl space-y-5">
+  <div class="mx-auto w-full max-w-5xl space-y-5 pb-8">
     <PortalPageHeader :title="text('客户端接入', 'Connect clients')" />
-    <nav class="flex flex-wrap gap-1 border-b border-[var(--atelier-border)] pb-2" :aria-label="text('客户端', 'Clients')">
+    <nav class="atelier-tabs-list flex-wrap gap-x-5 gap-y-0" :aria-label="text('客户端', 'Clients')">
       <RouterLink
         v-for="client in clients"
         :key="client.id"
         :to="`/connect/${client.id}`"
-        class="atelier-btn atelier-btn-ghost min-w-0 px-3 text-sm"
-        active-class="!bg-[var(--atelier-subtle)] !font-semibold"
+        class="atelier-tab-trigger min-h-11 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
+        :data-active="active.id === client.id"
       >
         {{ client.label }}
       </RouterLink>
     </nav>
 
-    <section v-if="active.id === 'magpie'" class="space-y-5 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-4 sm:p-6">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="space-y-1">
-          <h2 class="text-lg font-semibold">Magpie</h2>
-          <p class="text-sm text-[var(--atelier-ink-secondary)]">
-            {{ text('把 HK 的模型加到 Magpie，再给每个 Agent 选模型。', 'Add HK models to Magpie and choose a model for each agent.') }}
+    <div v-if="active.id === 'magpie'" class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <section class="atelier-surface min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="magpie-connect-title">
+        <header class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0 flex-1 space-y-1">
+            <h2 id="magpie-connect-title" class="text-lg font-semibold">{{ text('连接 Magpie', 'Connect Magpie') }}</h2>
+            <p class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+              {{ text('选择要在 Magpie 里使用的 HK 密钥。', 'Choose the HK key you want to use in Magpie.') }}
+            </p>
+          </div>
+          <a :href="MAGPIE_DOWNLOAD_URL" target="_blank" rel="noopener noreferrer" class="atelier-btn atelier-btn-secondary h-9 px-3">
+            {{ text('下载 Magpie', 'Download Magpie') }}
+          </a>
+        </header>
+        <div class="space-y-2">
+          <p v-if="loading" role="status" class="text-sm text-[var(--atelier-ink-secondary)]">{{ text('正在读取密钥…', 'Loading API keys…') }}</p>
+          <div v-else-if="loadFailed" class="flex flex-wrap items-center gap-3">
+            <p role="alert" class="text-sm">{{ text('读取密钥失败。', 'Could not load API keys.') }}</p>
+            <UiButton variant="secondary" size="sm" @click="loadKeys">{{ text('重试', 'Retry') }}</UiButton>
+          </div>
+          <template v-else-if="keyOptions.length">
+            <label for="connect-api-key" class="block text-sm font-medium">{{ text('个人 API 密钥', 'Personal API key') }}</label>
+            <Select
+              id="connect-api-key"
+              :aria-label="text('个人 API 密钥', 'Personal API key')"
+              :model-value="selectedId"
+              :options="keyOptions"
+              :search-placeholder="text('搜索密钥或分组', 'Search keys or groups')"
+              searchable
+              match-trigger-width
+              @update:model-value="selectedId = Number($event)"
+            >
+              <template #selected="{ option }">
+                <span v-if="option" class="block truncate font-medium" :title="String(option.label)">{{ option.name }}</span>
+              </template>
+              <template #option="{ option, selected: isSelected }">
+                <span class="min-w-0 flex-1 space-y-0.5">
+                  <span class="block truncate font-medium" :title="String(option.name)">{{ option.name }}</span>
+                  <span v-if="option.groupName" class="block truncate text-xs text-[var(--atelier-ink-secondary)]" :title="String(option.groupName)">{{ option.groupName }}</span>
+                </span>
+                <Icon v-if="isSelected" name="check" size="sm" class="shrink-0" />
+              </template>
+            </Select>
+            <p v-if="selected?.group?.name" class="truncate text-xs text-[var(--atelier-ink-secondary)]" :title="selected.group.name">
+              {{ text('所属分组', 'Group') }} {{ selected.group.name }}
+            </p>
+            <p v-if="selected && !hasPlaintextApiKey(selected.key) && !selected.has_sealed_secret" class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+              {{ text('打开 Magpie 后，把已保存的完整密钥粘贴进去。', 'Open Magpie and paste the full key you saved earlier.') }}
+            </p>
+          </template>
+          <p v-else class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+            {{ text('创建一把已分组的密钥，即可在这里选择并导入。', 'Create a key assigned to a group to select and import it here.') }}
           </p>
         </div>
-        <MdButton :href="MAGPIE_DOWNLOAD_URL" target="_blank" variant="outlined" size="sm">{{ text('下载 Magpie', 'Download Magpie') }}</MdButton>
-      </div>
-      <div class="max-w-lg">
-        <p v-if="loading" role="status" class="text-sm">{{ text('正在读取密钥…', 'Loading API keys…') }}</p>
-        <p v-else-if="loadFailed" role="alert" class="text-sm">
-          {{ text('读取密钥失败。', 'Could not load API keys.') }}
-          <button type="button" class="underline" @click="loadKeys">{{ text('重试', 'Retry') }}</button>
-        </p>
-        <MdSelect
-          v-else-if="keyOptions.length"
-          :model-value="selectedId"
-          :options="keyOptions"
-          :label="text('选择已启用的个人密钥', 'Select an active personal API key')"
-          block
-          @update:model-value="selectedId = Number($event)"
-        />
-        <p v-else class="text-sm text-[var(--atelier-ink-secondary)]">{{ text('先创建一把已分组的密钥，或在 Magpie 里填写配置。', 'Create a key assigned to a group, or fill in the configuration in Magpie.') }}</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <MagpieImportButton v-if="selected && hasPlaintextApiKey(selected.key)" :api-key="selected" :secret="selected.key" />
-        <RouterLink
-          v-else-if="selected?.has_sealed_secret"
-          :to="{ path: '/keys', query: { revealKey: selected.id } }"
-          class="atelier-btn atelier-btn-primary"
-        >
-          {{ text('解锁密钥并导入', 'Unlock key to import') }}
-        </RouterLink>
-        <RouterLink v-else to="/keys" class="atelier-btn atelier-btn-primary">{{ text('管理密钥', 'Manage API keys') }}</RouterLink>
-        <MdButton :href="magpieSetupUrl" target="_blank" variant="text" size="sm">{{ text('在 Magpie 里手动填密钥', 'Paste a key in Magpie') }}</MdButton>
-      </div>
-      <details class="border-t border-[var(--atelier-border)] pt-4 text-sm text-[var(--atelier-ink-secondary)]">
-        <summary class="cursor-pointer font-medium text-[var(--atelier-ink)]">{{ text('余额、套餐与额度', 'Balance, plans, and quota') }}</summary>
-        <p class="mt-3">{{ text('下载 HK 额度插件并保存到固定位置。把命令中的文件名换成下载路径，运行后按提示输入同一把 API 密钥。', 'Download the HK quota plugin to a permanent location. Replace the filename in the command with the saved path, then enter the same API key when prompted.') }}</p>
-        <pre class="mt-2 overflow-x-auto rounded-lg bg-[var(--atelier-subtle)] p-3 text-xs"><code>{{ pluginCommands }}</code></pre>
-        <div class="mt-2 flex flex-wrap gap-2">
-          <a href="/assets/magpie-sub2api-hk.mjs" download class="atelier-btn atelier-btn-secondary">{{ text('下载 HK 额度插件', 'Download the HK quota plugin') }}</a>
-          <MdButton variant="text" size="sm" @click="copy(pluginCommands)">{{ text('复制命令', 'Copy commands') }}</MdButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <MagpieImportButton v-if="selected && hasPlaintextApiKey(selected.key)" :api-key="selected" :secret="selected.key" primary />
+          <RouterLink
+            v-else-if="selected?.has_sealed_secret"
+            :to="{ path: '/keys', query: { revealKey: selected.id } }"
+            class="atelier-btn atelier-btn-primary h-10 px-4"
+          >
+            {{ text('解锁密钥并导入', 'Unlock key to import') }}
+          </RouterLink>
+          <a
+            v-else-if="selected"
+            :href="magpieSetupUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="atelier-btn atelier-btn-primary h-10 px-4"
+          >
+            {{ text('打开 Magpie 手动配置', 'Open Magpie to configure') }}
+          </a>
+          <RouterLink to="/keys" class="atelier-btn h-10 px-4" :class="selected || loading || loadFailed ? 'atelier-btn-secondary' : 'atelier-btn-primary'">
+            {{ text('管理密钥', 'Manage API keys') }}
+          </RouterLink>
+          <a
+            v-if="selected && (hasPlaintextApiKey(selected.key) || selected.has_sealed_secret)"
+            :href="magpieSetupUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="atelier-btn atelier-btn-ghost h-10 px-3"
+          >
+            {{ text('手动配置', 'Configure manually') }}
+          </a>
         </div>
-      </details>
-    </section>
+      </section>
 
-    <section v-else class="space-y-4 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-4 sm:p-6">
+      <section class="atelier-surface min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="magpie-quota-title">
+        <header class="space-y-1">
+          <h2 id="magpie-quota-title" class="text-lg font-semibold">{{ text('额度插件', 'Quota plugin') }}</h2>
+          <p class="text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+            {{ text('在 Magpie 查看 HK 的余额、套餐与额度重置时间。', 'See HK balance, plans, and quota reset times in Magpie.') }}
+          </p>
+        </header>
+        <a href="/assets/magpie-sub2api-hk.mjs" download class="atelier-btn atelier-btn-secondary h-10 px-4">
+          {{ text('下载 HK 额度插件', 'Download the HK quota plugin') }}
+        </a>
+        <details class="group border-t border-[var(--atelier-border)] pt-2 text-sm">
+          <summary class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2 font-medium hover:bg-[var(--atelier-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] [&::-webkit-details-marker]:hidden">
+            {{ text('安装和查询命令', 'Install and check quota') }}
+            <Icon name="chevronDown" size="sm" class="shrink-0 text-[var(--atelier-ink-secondary)] group-open:rotate-180" />
+          </summary>
+          <p class="my-3 text-[var(--atelier-ink-secondary)]">{{ text('在下载目录执行，按提示输入同一把 API 密钥。', 'Run in the download folder and enter the same API key when prompted.') }}</p>
+          <pre class="mb-2 overflow-x-auto rounded-lg bg-[var(--atelier-subtle)] p-3 text-xs leading-relaxed"><code>{{ pluginCommands }}</code></pre>
+          <UiButton variant="secondary" size="sm" @click="copy(pluginCommands)">{{ text('复制命令', 'Copy commands') }}</UiButton>
+        </details>
+      </section>
+    </div>
+
+    <section v-else class="atelier-surface min-w-0 space-y-4 p-4 sm:p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <h2 class="text-lg font-semibold">{{ active.label }}</h2>
-        <MdButton v-if="active.docs" :href="active.docs" target="_blank" variant="outlined" size="sm">{{ text('官方安装文档', 'Official setup guide') }}</MdButton>
+        <div class="min-w-0 space-y-1">
+          <h2 class="text-lg font-semibold">{{ active.label }}</h2>
+          <p class="max-w-prose text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">{{ instructions }}</p>
+        </div>
+        <a v-if="active.docs" :href="active.docs" target="_blank" rel="noopener noreferrer" class="atelier-btn atelier-btn-secondary h-9 px-3">
+          {{ text('官方安装文档', 'Official setup guide') }}
+        </a>
       </div>
-      <p class="text-sm text-[var(--atelier-ink-secondary)]">{{ instructions }}</p>
       <div v-if="active.id !== 'cc-switch'" class="rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-3">
-        <code class="block whitespace-pre-wrap break-all text-xs">{{ example }}</code>
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-medium">{{ text('配置示例', 'Configuration example') }}</h3>
+          <UiButton variant="secondary" size="sm" @click="copy(example)">{{ text('复制示例', 'Copy example') }}</UiButton>
+        </div>
+        <pre class="overflow-x-auto text-xs leading-relaxed"><code>{{ example }}</code></pre>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <RouterLink :to="active.id === 'cc-switch' ? '/keys' : '/keys?quickstart=1'" class="atelier-btn atelier-btn-primary">
-          {{ active.id === 'cc-switch' ? text('选择密钥导入', 'Choose a key to import') : text('打开密钥配置', 'Open API key setup') }}
-        </RouterLink>
-        <MdButton v-if="active.id !== 'cc-switch'" variant="text" size="sm" @click="copy(example)">{{ text('复制示例', 'Copy example') }}</MdButton>
-      </div>
+      <RouterLink :to="active.id === 'cc-switch' ? '/keys' : '/keys?quickstart=1'" class="atelier-btn atelier-btn-primary h-10 px-4">
+        {{ active.id === 'cc-switch' ? text('选择密钥导入', 'Choose a key to import') : text('打开密钥配置', 'Open API key setup') }}
+      </RouterLink>
     </section>
   </div>
 </template>
@@ -86,13 +150,15 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { keysAPI } from '@/api'
+import Select from '@/components/common/Select.vue'
+import Icon from '@/components/icons/Icon.vue'
 import MagpieImportButton from '@/components/keys/MagpieImportButton.vue'
-import { MdButton, MdSelect } from '@/components/md'
 import PortalPageHeader from '@/components/portal/PortalPageHeader.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useAppStore } from '@/stores/app'
 import type { ApiKey } from '@/types'
+import { UiButton } from '@/ui'
 import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 import { MAGPIE_DOWNLOAD_URL, magpieImportParams } from '@/utils/magpieImport'
 
@@ -118,7 +184,12 @@ const selectedId = ref(0)
 const loading = ref(false)
 const loadFailed = ref(false)
 const selected = computed(() => keys.value.find(key => key.id === selectedId.value))
-const keyOptions = computed(() => keys.value.map(key => ({ label: key.name, value: key.id, supportingText: key.group?.name })))
+const keyOptions = computed(() => keys.value.map(key => ({
+  label: key.group?.name ? `${key.name} (${key.group.name})` : key.name,
+  name: key.name,
+  groupName: key.group?.name,
+  value: key.id,
+})))
 const magpieSetupUrl = computed(() => {
   const params = magpieImportParams(apiRoot.value, app.siteName || 'Sub2API', selected.value?.group?.platform || 'openai')
   return `https://usemagpie.ai/import#${params.toString()}`

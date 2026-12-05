@@ -706,6 +706,8 @@ class Release:
                    '--connect-timeout', '8', '--max-time', '25',
                    '--retry', '2', '--retry-connrefused', '--retry-max-time', '30',
                    '--request', method]
+        if method in ('GET', 'HEAD'):
+            command.append('--retry-all-errors')
         if resolve:
             command += ['--resolve', resolve]
         header = self.audit / 'http.headers'

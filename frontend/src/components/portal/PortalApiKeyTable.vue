@@ -129,7 +129,10 @@
 
       <PortalKeyUsageLimits :api-key="apiKey" />
 
-      <div class="grid grid-cols-3 gap-2 border-t border-[var(--atelier-border-subtle)] pt-3">
+      <div v-if="$slots.actions" class="border-t border-[var(--atelier-border-subtle)] pt-3">
+        <slot name="actions" :api-key="apiKey" :mobile="true" />
+      </div>
+      <div v-else class="grid grid-cols-3 gap-2 border-t border-[var(--atelier-border-subtle)] pt-3">
         <button type="button" data-test="key-usage" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" @click="emit('usage', apiKey)">
           {{ text('用量详情', 'Usage') }}
         </button>
@@ -231,9 +234,9 @@
           </td>
 
           <!-- Name + Masked Secret Quick-Copy -->
-          <td class="min-w-36">
-            <div class="flex flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
-              <span class="max-w-44 break-words text-sm font-semibold">{{ apiKey.name }}</span>
+          <td class="min-w-36 align-top">
+            <div class="flex min-h-6 flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
+              <span class="max-w-44 break-words text-sm font-semibold leading-6">{{ apiKey.name }}</span>
               <span
                 v-if="apiKey.downstream_enabled"
                 class="inline-flex items-center rounded-md border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--atelier-ink-secondary)]"
@@ -267,10 +270,10 @@
           </td>
 
           <!-- Group with Full-Color BrandPlatformIcon -->
-          <td v-if="!hiddenColumns.includes('group')" class="min-w-32">
+          <td v-if="!hiddenColumns.includes('group')" class="min-w-32 align-top">
             <button
               type="button"
-              class="group inline-flex max-w-[260px] flex-wrap items-center gap-2 rounded-lg border border-transparent px-2 py-1 -mx-2 text-left transition-colors hover:border-[var(--atelier-border)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
+              class="group -mx-2 inline-flex min-h-6 max-w-[260px] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-transparent px-2 text-left transition-colors hover:border-[var(--atelier-border)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
               :disabled="busyIds.has(apiKey.id)"
               :title="text('点击修改分组', 'Click to change group')"
               :aria-label="groupLabel(apiKey)"
@@ -279,14 +282,14 @@
             >
               <template v-if="groupFor(apiKey)">
                 <BrandPlatformIcon :platform="groupFor(apiKey)?.platform" size="sm" />
-                <span class="max-w-40 break-words text-xs font-medium text-[var(--atelier-ink)]">
+                <span class="max-w-40 break-words text-xs font-medium leading-6 text-[var(--atelier-ink)]">
                   {{ groupFor(apiKey)?.name }}
                 </span>
                 <span class="rounded bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--atelier-ink-secondary)]">
                   {{ effectiveRateText(groupFor(apiKey)!) }}
                 </span>
               </template>
-              <span v-else class="text-xs text-[var(--atelier-ink-muted)]">{{ text('未绑定分组', 'No group') }}</span>
+              <span v-else class="text-xs leading-6 text-[var(--atelier-ink-muted)]">{{ text('未绑定分组', 'No group') }}</span>
               <span
                 v-if="routingCount(apiKey)"
                 class="portal-api-routing w-full font-mono text-[11px] font-medium text-[var(--atelier-ink-secondary)]"
@@ -298,14 +301,14 @@
           </td>
 
           <!-- Usage & 4px Quota Progress -->
-          <td v-if="!hiddenColumns.includes('usage')" class="min-w-28">
-            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_max-content] gap-x-2 gap-y-0.5 text-xs tabular-nums">
+          <td v-if="!hiddenColumns.includes('usage')" class="min-w-28 align-top">
+            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_max-content] gap-x-2 gap-y-0.5 text-xs leading-6 tabular-nums">
               <dt class="text-[var(--atelier-ink-secondary)]">{{ text('今日', 'Today') }}</dt>
               <dd class="text-right font-semibold text-[var(--atelier-ink)]">{{ money(usageFor(apiKey.id)?.today_actual_cost ?? 0) }}</dd>
               <dt class="text-[var(--atelier-ink-secondary)]">{{ text('累计', 'Total') }}</dt>
               <dd class="text-right text-[var(--atelier-ink-secondary)]">{{ money(usageFor(apiKey.id)?.total_actual_cost ?? 0) }}</dd>
             </dl>
-            <span v-else class="text-xs text-[var(--atelier-ink-muted)]">{{ text('暂无用量数据', 'No usage data') }}</span>
+            <span v-else class="text-xs leading-6 text-[var(--atelier-ink-muted)]">{{ text('暂无用量数据', 'No usage data') }}</span>
             <PortalKeyUsageLimits :api-key="apiKey" />
           </td>
 
@@ -350,7 +353,8 @@
 
           <!-- Row Actions -->
           <td class="min-w-36 whitespace-nowrap text-right">
-            <div class="inline-flex max-w-48 flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
+            <slot v-if="$slots.actions" name="actions" :api-key="apiKey" :mobile="false" />
+            <div v-else class="inline-flex max-w-48 flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
               <button
                 type="button"
                 data-test="use-key"
@@ -645,6 +649,10 @@ function money(value: number) {
 .portal-api-table tbody td {
   padding: 0.375rem 0.625rem;
   border-bottom-color: var(--atelier-border);
+}
+
+.portal-api-table tbody td.align-top {
+  vertical-align: top;
 }
 
 .portal-api-table .portal-api-actions-heading {

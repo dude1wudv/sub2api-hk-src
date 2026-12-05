@@ -1,7 +1,10 @@
 <template>
   <Teleport to="body">
     <dialog ref="dialog" class="portal-dialog" :style="viewportStyle" :class="{ wide }" :aria-labelledby="titleId" tabindex="-1" @cancel.prevent="close" @close="onNativeClose" @keydown.esc.stop @click="onBackdrop">
-      <header class="portal-dialog-header"><h2 :id="titleId">{{ title }}</h2><button type="button" class="portal-inline-button" :aria-label="zh ? '关闭' : 'Close'" @click="close">✕</button></header>
+      <header class="portal-dialog-header">
+        <h2 :id="titleId" :tabindex="focusHeading ? -1 : undefined" :autofocus="focusHeading || undefined">{{ title }}</h2>
+        <button type="button" class="portal-inline-button" :aria-label="zh ? '关闭' : 'Close'" @click="close">✕</button>
+      </header>
       <div class="portal-dialog-body"><slot /></div>
       <footer v-if="$slots.footer" class="portal-dialog-footer"><slot name="footer" /></footer>
     </dialog>
@@ -13,7 +16,7 @@ import { useI18n } from 'vue-i18n'
 import { useScrollLock } from '@/composables/useScrollLock'
 import { useVisualViewport } from '@/composables/useVisualViewport'
 import { overlayHostKey } from '@/composables/overlayHost'
-const props = defineProps<{ open: boolean; title: string; wide?: boolean }>()
+const props = defineProps<{ open: boolean; title: string; wide?: boolean; focusHeading?: boolean; width?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
@@ -25,7 +28,8 @@ useScrollLock(modalOpen)
 const viewport = useVisualViewport(() => props.open)
 const viewportStyle = computed(() => {
   const rect = viewport.value
-  return rect.width > 0 ? { top: `${rect.top}px`, left: `${rect.left}px`, right: `calc(100% - ${rect.right}px)`, bottom: `calc(100% - ${rect.bottom}px)`, '--visual-height': `${rect.height}px`, '--visual-width': `${rect.width}px` } : undefined
+  const width = { '--dialog-width': props.width }
+  return rect.width > 0 ? { ...width, top: `${rect.top}px`, left: `${rect.left}px`, right: `calc(100% - ${rect.right}px)`, bottom: `calc(100% - ${rect.bottom}px)`, '--visual-height': `${rect.height}px`, '--visual-width': `${rect.width}px` } : width
 })
 let previousFocus: HTMLElement | null = null
 function restoreFocus() {
@@ -70,7 +74,7 @@ dialog.portal-dialog {
   --dialog-gutter: 24px;
   --dialog-padding: 16px;
   box-sizing: border-box;
-  width: 32rem;
+  width: var(--dialog-width, 32rem);
   max-width: calc(var(--visual-width, 100vw) - 48px);
   height: fit-content;
   max-height: calc(var(--visual-height, 100dvh) - 48px);
@@ -119,6 +123,7 @@ dialog.portal-dialog[open]::backdrop { opacity: 1; }
   overflow-wrap: anywhere;
   font: 600 1.125rem/1.4 var(--font-sans);
 }
+.portal-dialog-header h2[autofocus]:focus { outline: none; }
 .portal-dialog-header > button {
   flex-shrink: 0;
   display: grid;

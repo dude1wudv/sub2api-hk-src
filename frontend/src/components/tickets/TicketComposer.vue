@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TICKET_MAX_IMAGE_BYTES, type TicketDraft } from '@/api/tickets'
 import { UiButton } from '@/ui'
@@ -14,6 +14,14 @@ const body = ref('')
 const image = ref<File>()
 const imageInput = ref<HTMLInputElement>()
 const imageError = ref('')
+const preview = ref('')
+const imageHelpId = useId()
+
+watch(image, (file, _previous, onCleanup) => {
+  preview.value = file ? URL.createObjectURL(file) : ''
+  const url = preview.value
+  if (url) onCleanup(() => URL.revokeObjectURL(url))
+})
 
 const valid = computed(() => (body.value.trim() || image.value) &&
   (!props.create || (subject.value.trim() && (!props.admin || /^[1-9]\d{0,18}$/.test(userId.value)))))
@@ -53,7 +61,7 @@ function submit() {
 </script>
 
 <template>
-  <form class="space-y-4" @submit.prevent="submit">
+  <form class="min-w-0 space-y-4" @submit.prevent="submit">
     <label v-if="create && admin" class="block space-y-1.5">
       <span class="text-sm font-medium">{{ copy('用户 ID', 'User ID') }}</span>
       <input v-model.trim="userId" inputmode="numeric" maxlength="19" required :disabled="busy" class="atelier-input w-full">
@@ -66,21 +74,33 @@ function submit() {
       <span class="text-sm font-medium">{{ create ? copy('问题描述', 'Description') : copy('回复', 'Reply') }}</span>
       <textarea v-model="body" rows="4" maxlength="4000" :disabled="busy" class="atelier-input w-full resize-y py-2" />
     </label>
-    <div class="space-y-1.5">
-      <label class="block space-y-1.5">
-        <span class="text-sm font-medium">{{ copy('图片附件（选填，PNG 或 JPEG，最多 3 MB）', 'Image attachment (optional, PNG or JPEG, up to 3 MB)') }}</span>
-        <input
-          ref="imageInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" :disabled="busy"
-          class="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-[var(--atelier-border)] file:bg-[var(--atelier-surface)] file:px-3 file:py-1.5 file:text-[var(--atelier-ink)]"
-          @change="chooseImage"
+    <div class="space-y-2">
+      <p :id="imageHelpId" class="text-sm text-[var(--atelier-ink-secondary)]">
+        {{ copy('选填。支持 PNG 或 JPEG，最多 3 MB。', 'Optional. PNG or JPEG, up to 3 MB.') }}
+      </p>
+      <input
+        ref="imageInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" :disabled="busy"
+        class="hidden" @change="chooseImage"
+      >
+      <div class="flex flex-wrap gap-2">
+        <UiButton variant="secondary" size="lg" :disabled="busy" :aria-describedby="imageHelpId" @click="imageInput?.click()">
+          {{ image ? copy('更换图片', 'Change image') : copy('添加图片', 'Attach image') }}
+        </UiButton>
+        <UiButton v-if="image" variant="ghost" size="lg" :disabled="busy" @click="removeImage">
+          {{ copy('移除图片', 'Remove image') }}
+        </UiButton>
+      </div>
+      <figure v-if="image" class="min-w-0 space-y-1.5">
+        <img
+          v-if="preview" :src="preview" :alt="copy('待上传图片预览', 'Image to upload')"
+          class="block max-h-48 max-w-full rounded-[var(--radius-control)] object-contain"
+          @error="preview = ''"
         >
-      </label>
-      <UiButton v-if="image" variant="ghost" size="sm" :disabled="busy" @click="removeImage">
-        {{ copy('移除图片', 'Remove image') }}
-      </UiButton>
-      <p v-if="imageError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ imageError }}</p>
+        <figcaption class="text-sm text-[var(--atelier-ink-secondary)] [overflow-wrap:anywhere]">{{ image.name }}</figcaption>
+      </figure>
+      <p v-if="imageError" role="alert" class="text-sm text-[var(--atelier-err)]">{{ imageError }}</p>
     </div>
-    <UiButton type="submit" :disabled="!valid" :loading="busy">
+    <UiButton size="lg" type="submit" class="w-full sm:w-auto" :disabled="!valid" :loading="busy">
       {{ create ? copy('提交工单', 'Submit ticket') : copy('发送回复', 'Send reply') }}
     </UiButton>
   </form>
