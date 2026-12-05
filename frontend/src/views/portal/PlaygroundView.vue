@@ -490,7 +490,7 @@ async function runRequest() {
       const events: unknown[] = []
       let buffer = ''
 
-      function readLine(line: string) {
+      const readLine = (line: string) => {
         if (!line.startsWith('data:')) return
         const chunk = parseSseDataLine(options.protocol, line.slice(5))
         if (chunk.rawEvent && events.length < 40) events.push(chunk.rawEvent)
