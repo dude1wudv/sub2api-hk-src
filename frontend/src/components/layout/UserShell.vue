@@ -165,6 +165,10 @@
                 <span v-if="item.iconSvg" class="h-4 w-4 shrink-0" aria-hidden="true" v-html="sanitizeSvg(item.iconSvg)" />
                 <Icon v-else :name="item.icon" size="sm" class="shrink-0" aria-hidden="true" />
                 <span v-if="!sidebarCollapsed" class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+                <span
+                  v-if="item.path === '/tickets' && ticketUnread && !sidebarCollapsed"
+                  class="rounded-full bg-[var(--atelier-subtle)] px-1.5 text-xs tabular-nums"
+                >{{ Math.min(ticketUnread, 99) }}{{ ticketUnread > 99 ? '+' : '' }}</span>
                 <Icon v-if="!sidebarCollapsed && (item.href || item.action)" name="externalLink" size="xs" class="shrink-0 opacity-60" aria-hidden="true" />
               </component>
             </div>
@@ -512,6 +516,7 @@ import { launchHeliosWorkbench } from '@/utils/heliosLaunch'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
 import { useBalanceSyncIndicator } from '@/composables/useBalanceSyncIndicator'
+import { useTicketUnreadCount } from '@/composables/useTicketUnreadCount'
 
 const { t, locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
@@ -537,6 +542,7 @@ watch([() => authStore.user?.id, () => appStore.cachedPublicSettings?.teams_enab
 }, { immediate: true })
 const onboardingStore = useOnboardingStore()
 const { items: navigationItems, primaryItems, secondarySections, refreshBatchImageAccess } = useUserNavigation()
+const ticketUnread = useTicketUnreadCount(() => appStore.cachedPublicSettings?.support_tickets_enabled ? authStore.user?.id : undefined)
 const navigationRef = ref<HTMLElement | null>(null)
 const sidebarSearchRef = ref<HTMLElement | null>(null)
 const todayCost = ref<number | null>(null)

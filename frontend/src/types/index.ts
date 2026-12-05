@@ -294,6 +294,7 @@ export interface PublicSettings {
   /** True when the deployment configures MCP_PUBLIC_URL; MCP is disabled otherwise. */
   mcp_enabled?: boolean
   teams_enabled?: boolean
+  support_tickets_enabled?: boolean
 }
 
 export interface AuthResponse {

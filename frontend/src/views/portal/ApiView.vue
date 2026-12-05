@@ -37,7 +37,7 @@
           size="sm"
           data-tour="keys-create-btn"
           :disabled="creationDisabled"
-          aria-describedby="key-creation-state"
+          :aria-describedby="creationDisabled ? 'key-creation-state' : undefined"
           @click="openCreate()"
         >
           <Icon name="plus" size="xs" aria-hidden="true" />
@@ -48,11 +48,11 @@
 
     <!-- Compact Quickstart + Endpoint Bar -->
     <div id="api-quick-start" class="atelier-surface flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-      <div class="portal-api-endpoint flex min-w-0 flex-wrap items-center gap-2 text-xs">
-        <span class="rounded-md bg-[var(--atelier-subtle)] px-2 py-0.5 font-medium text-[var(--atelier-ink-secondary)]">
+      <div class="portal-api-endpoint grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <span class="col-span-2 justify-self-start rounded-md bg-[var(--atelier-subtle)] px-2 py-0.5 font-medium text-[var(--atelier-ink-secondary)] sm:col-span-1">
           {{ text('OpenAI 兼容 Base URL', 'OpenAI Base URL') }}
         </span>
-        <code class="truncate font-mono text-[13px] text-[var(--atelier-ink)]" :title="apiBaseUrl">
+        <code class="min-w-0 truncate font-mono text-[13px] text-[var(--atelier-ink)]" :title="apiBaseUrl">
           {{ apiBaseUrl || '—' }}
         </code>
         <button
@@ -190,7 +190,7 @@
             @update:model-value="(val) => { keyScopeFilter = String(val ?? ''); applyKeyFilters() }"
           />
         </div>
-        <div class="flex min-w-0 items-center gap-1">
+        <div class="flex w-full min-w-0 items-center gap-1 sm:w-auto">
           <UiSelect
             :model-value="keySortBy"
             :options="keySortOptions"
@@ -211,13 +211,12 @@
         <details
           v-if="!mobile"
           ref="columnSettings"
-          class="relative"
           @keydown.esc.stop="closeColumnSettings(true)"
         >
           <summary class="atelier-btn atelier-btn-secondary h-8 cursor-pointer list-none px-3 text-xs">
             {{ text('显示列', 'Columns') }}
           </summary>
-          <div class="absolute right-0 top-full mt-1 w-44 space-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
+          <div class="absolute right-2 top-full mt-1 w-44 max-w-[calc(100%-1rem)] space-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
             <label v-for="column in keyColumns" :key="column.id" class="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
               <input
                 type="checkbox"
@@ -267,7 +266,7 @@
             <UiButton v-if="hasKeyFilters" variant="secondary" size="sm" @click="resetKeyFilters">
               {{ text('清除筛选', 'Clear filters') }}
             </UiButton>
-            <UiButton v-else variant="primary" size="sm" :disabled="creationDisabled" aria-describedby="key-creation-state" @click="openCreate()">
+            <UiButton v-else variant="primary" size="sm" :disabled="creationDisabled" :aria-describedby="creationDisabled ? 'key-creation-state' : undefined" @click="openCreate()">
               <Icon name="plus" size="xs" aria-hidden="true" />
               {{ text('创建密钥', 'Create key') }}
             </UiButton>
@@ -318,7 +317,66 @@
         @edit="openEdit"
         @toggle="toggleKey"
         @delete="confirmDelete"
-      />
+      >
+        <template #actions="{ apiKey, mobile: card }">
+          <div
+            data-test="key-row-actions"
+            :class="card ? 'grid grid-cols-2 gap-2' : 'inline-grid grid-flow-col auto-cols-max items-center gap-1'"
+            @click.stop
+          >
+            <UiButton
+              size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="use-key"
+              :disabled="busyKeyIds.has(apiKey.id)" @click="openUseKey(apiKey)"
+            >
+              <Icon name="terminal" size="xs" aria-hidden="true" />
+              {{ text('接入', 'Connect') }}
+            </UiButton>
+            <UiButton
+              variant="secondary" size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="magpie-key"
+              :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name"
+              :disabled="busyKeyIds.has(apiKey.id)" @click="openMagpie(apiKey.id)"
+            >
+              Magpie
+            </UiButton>
+            <UiButton
+              variant="secondary" size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="key-usage"
+              :title="text('用量详情', 'Usage details')" @click="usageKey = apiKey"
+            >
+              {{ text('用量', 'Usage') }}
+            </UiButton>
+            <DropdownMenuRoot :modal="false">
+              <DropdownMenuTrigger as-child>
+                <UiButton
+                  variant="secondary" size="sm" :class="card ? 'min-h-11' : 'min-h-9'" data-test="key-more"
+                  :title="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
+                  :aria-label="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
+                  @pointerdown.stop
+                >
+                  {{ text('更多', 'More') }}
+                  <Icon name="chevronDown" size="xs" aria-hidden="true" />
+                </UiButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuPortal :to="overlayHost ?? 'body'">
+                <DropdownMenuContent
+                  align="end" :side-offset="5" :collision-padding="12"
+                  class="z-[250] max-h-[var(--reka-dropdown-menu-content-available-height)] max-w-[var(--reka-dropdown-menu-content-available-width)] overflow-auto rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] p-1.5 text-[var(--atelier-ink)] shadow-[var(--atelier-shadow-md)]"
+                  @click.stop
+                >
+                  <DropdownMenuItem
+                    v-for="action in keyMenuItems(apiKey)" :key="action.id" :data-test="action.id"
+                    :disabled="action.disabled"
+                    :class="{ 'text-[var(--atelier-err)]': action.id === 'delete-key' }"
+                    class="flex min-h-11 cursor-pointer select-none items-center rounded-md px-3 text-sm outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-[var(--atelier-hover)]"
+                    @select="action.run"
+                  >
+                    {{ action.label }}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenuPortal>
+            </DropdownMenuRoot>
+          </div>
+        </template>
+      </PortalApiKeyTable>
 
       <!-- Floating Bulk Action Bar (cleanly appears when bulkMode or selected) -->
       <div
@@ -382,7 +440,7 @@
             </div>
           </div>
         </div>
-        <div class="flex items-center gap-1">
+        <div class="flex min-w-0 flex-wrap items-center gap-1">
           <button
             type="button"
             class="atelier-btn atelier-btn-secondary h-8 w-8 p-0 font-mono text-xs"
@@ -651,10 +709,11 @@
 
 <script setup lang="ts">
 import TeamWorkspaceLink from '@/components/portal/teams/TeamWorkspaceLink.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { UiButton, UiSelect, UiStatusDot, DotMatrixBackdrop } from '@/ui'
 import Icon from '@/components/icons/Icon.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
@@ -676,6 +735,7 @@ import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
+import { overlayHostKey } from '@/composables/overlayHost'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import PortalDataState from '@/components/portal/PortalDataState.vue'
 import PortalKeyUsageDialog from '@/components/portal/PortalKeyUsageDialog.vue'
@@ -693,6 +753,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const overlayHost = inject(overlayHostKey, ref(null))
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
 const { copyToClipboard } = useClipboard()
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
@@ -1004,6 +1065,21 @@ function sortKeyColumn(field: string) {
 }
 function openMagpie(id: number) {
   if (Number.isSafeInteger(id) && id > 0) void router.push({ path: '/connect/magpie', query: { keyId: String(id) } })
+}
+function keyMenuItems(key: ApiKey) {
+  const disabled = busyKeyIds.value.has(key.id)
+  return [
+    { id: 'downstream-key', label: text('下游对接设置', 'Downstream settings'), disabled, run: () => openDownstream(key) },
+    ...(key.downstream_enabled && key.downstream_slug ? [
+      { id: 'copy-downstream', label: text('复制下游链接', 'Copy downstream link'), disabled: false, run: () => void copyDownstreamUrl(key) }
+    ] : []),
+    ...(!hideCcsImport.value && hasPlaintextApiKey(key.key) ? [
+      { id: 'import-ccs', label: text('导入到 CCS', 'Import to CCS'), disabled, run: () => importToCcs(key) }
+    ] : []),
+    { id: 'toggle-key', label: key.status === 'active' ? text('禁用密钥', 'Disable key') : text('启用密钥', 'Enable key'), disabled, run: () => void toggleKey(key) },
+    { id: 'edit-key', label: text('编辑密钥', 'Edit key'), disabled, run: () => openEdit(key) },
+    { id: 'delete-key', label: text('删除密钥', 'Delete key'), disabled, run: () => confirmDelete(key) }
+  ]
 }
 function resetKeyFilters() {
   keySearch.value = ''

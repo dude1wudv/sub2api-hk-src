@@ -8,7 +8,7 @@ import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { formatPortalBalance, PATRICK_CARD_ORDER_URL, PATRICK_CARD_SHOP_URL } from '@/utils/portalPurchase'
 import PortalRedeemForm from '@/components/portal/PortalRedeemForm.vue'
 import PortalRedeemHistory from '@/components/portal/PortalRedeemHistory.vue'
-import { UiMetricRibbon, UiTabs } from '@/ui'
+import { UiTabs } from '@/ui'
 
 const { locale } = useI18n()
 const router = useRouter()
@@ -57,34 +57,31 @@ function handleTabChange(val: string) {
       @update:model-value="handleTabChange"
     />
 
-    <!-- Balance Ribbon -->
-    <UiMetricRibbon
-      :primary-label="copy('当前余额', 'Current balance')"
-      :primary-value="balance"
-      :primary-meta="copy('可用于按量计费的模型调用', 'Available for pay-as-you-go model requests')"
-      :show-dots="true"
+    <section
+      class="atelier-surface-subtle flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:p-6"
+      aria-labelledby="purchase-balance-title"
     >
-      <template #primaryAction>
-        <RouterLink to="/usage" class="atelier-btn atelier-btn-secondary h-9 px-3.5 text-xs">
-          {{ copy('查看用量', 'View usage') }}
-        </RouterLink>
-      </template>
-    </UiMetricRibbon>
+      <div class="min-w-0 space-y-1">
+        <h2 id="purchase-balance-title" class="text-sm font-medium text-[var(--atelier-ink-secondary)]">
+          {{ copy('当前余额', 'Current balance') }}
+        </h2>
+        <p class="break-words font-mono text-3xl font-semibold leading-tight tabular-nums text-[var(--atelier-ink)]">
+          {{ balance }}
+        </p>
+        <p class="text-sm text-[var(--atelier-ink-secondary)]">
+          {{ copy('可用于按量计费的模型调用', 'Available for pay-as-you-go model requests') }}
+        </p>
+      </div>
+      <RouterLink to="/usage" class="atelier-btn atelier-btn-secondary min-h-11 shrink-0 px-3.5 text-sm">
+        {{ copy('查看用量', 'View usage') }}
+      </RouterLink>
+    </section>
 
-    <!-- Two-Column Purchase & Redeem Grid -->
-    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-      <section class="atelier-surface p-6" aria-labelledby="purchase-shop-title">
-        <div class="flex items-center gap-3">
-          <span
-            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] font-mono text-xs font-semibold text-[var(--atelier-ink)]"
-            aria-hidden="true"
-          >
-            01
-          </span>
-          <h2 id="purchase-shop-title" class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-            {{ copy('购买兑换码', 'Purchase a code') }}
-          </h2>
-        </div>
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <section class="atelier-surface min-w-0 p-4 sm:p-6" aria-labelledby="purchase-shop-title">
+        <h2 id="purchase-shop-title" class="text-base font-semibold text-[var(--atelier-ink)]">
+          {{ copy('购买兑换码', 'Purchase a code') }}
+        </h2>
 
         <p class="mt-3 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
           {{ copy('在发卡网 patrickapi 店铺购买兑换码，完成后返回本站兑换。', 'Buy a code from the patrickapi card shop, then return here to redeem it.') }}
@@ -106,7 +103,7 @@ function handleTabChange(val: string) {
             :href="PATRICK_CARD_SHOP_URL"
             target="_blank"
             rel="noopener noreferrer"
-            class="atelier-btn atelier-btn-primary h-10 px-4 text-sm"
+            class="atelier-btn atelier-btn-primary min-h-11 px-4 text-sm"
           >
             {{ copy('前往发卡网购买', 'Visit card shop') }}
             <span aria-hidden="true">↗</span>

@@ -93,21 +93,17 @@
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label class="block space-y-1">
-            <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
+          <div class="min-w-0 space-y-1">
+            <label for="security-penalty-policy" class="block text-xs font-medium text-gray-700 dark:text-gray-300">
               {{ zh ? '处罚策略' : 'Policy Mode' }}
-            </span>
-            <select
-              v-model="config.policy"
-              class="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-dark-600 dark:bg-dark-900 dark:text-white"
-            >
-              <option value="session_block">{{ zh ? '仅拦截当前会话 (session_block)' : 'Session block (session_block)' }}</option>
-              <option value="user_block">{{ zh ? '拦截用户 API 调用 (user_block)' : 'User API block (user_block)' }}</option>
-              <option value="session_route_then_block">
-                {{ zh ? '先限制到目标分组再拦截 (session_route_then_block)' : 'Route to group then block' }}
-              </option>
-            </select>
-          </label>
+            </label>
+            <UiSelect
+              id="security-penalty-policy"
+              :model-value="config.policy"
+              :options="policyOptions"
+              @update:model-value="selectPolicy"
+            />
+          </div>
 
           <label class="block space-y-1">
             <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
@@ -316,6 +312,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { UiSelect } from '@/ui'
 import {
   adminPenaltyEvents,
   getPenaltyConfig,
@@ -327,6 +324,11 @@ import {
 
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
+const policyOptions = computed(() => [
+  { value: 'session_block', label: zh.value ? '仅拦截当前会话' : 'Block current session' },
+  { value: 'user_block', label: zh.value ? '拦截用户 API 调用' : 'Block user API calls' },
+  { value: 'session_route_then_block', label: zh.value ? '先限制到目标分组再拦截' : 'Route to group then block' },
+])
 
 const activeTab = ref<'policy' | 'events'>('policy')
 const loadingConfig = ref(true)
@@ -360,6 +362,10 @@ const page = ref(1)
 const filterUserIdText = ref('')
 const releaseUserIdText = ref('')
 const releaseReason = ref('')
+
+function selectPolicy(value: unknown) {
+  if (value === 'session_block' || value === 'user_block' || value === 'session_route_then_block') config.value.policy = value
+}
 
 function parseIdList(input: string): number[] {
   return input

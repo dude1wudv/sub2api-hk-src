@@ -1,19 +1,33 @@
 <template>
-  <MdDialog
+  <PortalDialog
     :open="open"
-    :headline="zh ? '一站式 API 接入中心' : 'API Quickstart Hub'"
-    max-width="760px"
-    @update:open="(val) => { if (!val) emit('close') }"
+    :title="zh ? '一站式 API 接入中心' : 'API Quickstart Hub'"
+    width="760px"
+    focus-heading
+    @close="emit('close')"
   >
-    <div class="qs-body">
+    <div v-if="open" class="qs-body">
       <div class="qs-step-row">
         <div class="qs-key-picker">
-          <MdSelect
-            v-if="activeKeyOptions.length"
-            v-model="selectedKeyId"
-            :label="zh ? '步骤 1：选择 API 密钥' : 'Step 1: Choose API key'"
-            :options="activeKeyOptions"
-          />
+          <template v-if="activeKeyOptions.length">
+            <label :for="keySelectId" class="mb-1.5 block text-sm font-medium">{{ keySelectLabel }}</label>
+            <Select
+              :id="keySelectId"
+              :model-value="selectedKeyId"
+              :aria-label="keySelectLabel"
+              :options="activeKeyOptions"
+              match-trigger-width
+              @update:model-value="selectedKeyId = String($event ?? '')"
+            >
+              <template #option="{ option, selected }">
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate" :title="String(option.label)">{{ option.label }}</span>
+                  <span class="block truncate text-xs text-[var(--atelier-ink-secondary)]">{{ option.supportingText }}</span>
+                </span>
+                <Icon v-if="selected" name="check" size="sm" class="shrink-0" />
+              </template>
+            </Select>
+          </template>
           <p v-else class="qs-no-key">
             {{ zh ? '还没有可用密钥，可先关闭弹窗创建一把 API Key，下方将以占位符生成示例配置。' : 'No active key yet. Sample configs below use a placeholder key.' }}
           </p>
@@ -73,7 +87,7 @@
       </div>
     </div>
 
-    <template #actions>
+    <template #footer>
       <MdButton variant="text" @click="emit('close')">
         {{ zh ? '关闭' : 'Close' }}
       </MdButton>
@@ -81,15 +95,17 @@
         {{ zh ? '复制当前配置' : 'Copy config' }}
       </MdButton>
     </template>
-  </MdDialog>
+  </PortalDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { MdBadge, MdButton, MdDialog, MdSelect, MdSwitch, MdTabs, type MdSelectOption } from '@/components/md'
+import { MdBadge, MdButton, MdSwitch, MdTabs } from '@/components/md'
+import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import PortalDialog from '@/components/portal/PortalDialog.vue'
 import { formatMultiplier, getKeyBillingInfo, isPeakRateActive } from '@/api/keyBilling'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
@@ -108,6 +124,8 @@ const emit = defineEmits<{
 
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
+const keySelectId = useId()
+const keySelectLabel = computed(() => zh.value ? '步骤 1：选择 API 密钥' : 'Step 1: Choose API key')
 const router = useRouter()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
@@ -126,7 +144,7 @@ const pingStatus = ref<{
 
 const activeKeys = computed(() => props.keys.filter((k) => k.status === 'active' && Boolean(k.key)))
 
-const activeKeyOptions = computed<MdSelectOption[]>(() =>
+const activeKeyOptions = computed(() =>
   activeKeys.value.map((k) => ({
     value: String(k.id),
     label: `${k.name}${k.group?.name ? ` (${k.group.name})` : ''}`,
@@ -265,6 +283,7 @@ function openInPlayground() {
 .qs-body {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 14px;
 }
 
@@ -277,6 +296,7 @@ function openInPlayground() {
 }
 
 .qs-key-picker {
+  min-width: 0;
   flex: 1 1 260px;
 }
 
@@ -336,6 +356,7 @@ function openInPlayground() {
 
 .qs-code-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }

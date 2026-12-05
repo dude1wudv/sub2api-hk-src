@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import PurchaseView from '../PurchaseView.vue'
 import OrdersView from '../OrdersView.vue'
-import { UiMetricRibbon, UiTabs } from '@/ui'
+import { UiTabs } from '@/ui'
 import { PATRICK_CARD_ORDER_URL, PATRICK_CARD_SHOP_URL } from '@/utils/portalPurchase'
 
 const { authState, routerPush } = vi.hoisted(() => ({
@@ -44,7 +44,11 @@ describe('portal purchase and order links', () => {
     const orders = wrapper.findAll('a').find(link => link.text().includes('Find your card-shop order'))!
     expect(shop.attributes()).toMatchObject({ href: PATRICK_CARD_SHOP_URL, target: '_blank', rel: 'noopener noreferrer' })
     expect(orders.attributes()).toMatchObject({ href: PATRICK_CARD_ORDER_URL, target: '_blank', rel: 'noopener noreferrer' })
-    expect(wrapper.getComponent(UiMetricRibbon).props('primaryValue')).toContain('USD 12.50')
+    const balance = wrapper.get('section[aria-labelledby="purchase-balance-title"]')
+    expect(balance.text()).toContain('USD 12.50')
+    const usage = balance.getComponent(RouterLinkStub)
+    expect(usage.props('to')).toBe('/usage')
+    expect(usage.text()).toBe('View usage')
     expect(wrapper.get('.mock-history').attributes('data-compact')).toBe('')
 
     await wrapper.get('.mock-redeem-success').trigger('click')

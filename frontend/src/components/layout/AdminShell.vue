@@ -125,7 +125,10 @@
             >
               <span v-if="item.iconSvg" class="h-4 w-4 shrink-0" v-html="sanitizeSvg(item.iconSvg)" />
               <Icon v-else :name="item.icon" size="sm" class="shrink-0" />
-              <span v-if="!collapsed" class="truncate">{{ item.label }}</span>
+              <span v-if="!collapsed" class="min-w-0 truncate">{{ item.label }}</span>
+              <span v-if="item.path === '/admin/tickets' && ticketUnread && !collapsed" class="ml-auto rounded-full bg-[var(--atelier-subtle)] px-1.5 text-xs tabular-nums">
+                {{ Math.min(ticketUnread, 99) }}{{ ticketUnread > 99 ? '+' : '' }}
+              </span>
             </RouterLink>
           </div>
         </section>
@@ -343,6 +346,7 @@ import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useClipboard } from '@/composables/useClipboard'
 import type { WorkspaceCommand } from '@/utils/workspaceCommands'
 import { adminNavigation, visibleAdminNavigation, type AdminIcon } from '@/utils/adminNavigation'
+import { useTicketUnreadCount } from '@/composables/useTicketUnreadCount'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
@@ -395,13 +399,17 @@ onClickOutside(accountMenu, () => {
   accountOpen.value = false
 })
 
+const ticketsEnabled = computed(() => auth.isAdmin && app.cachedPublicSettings?.support_tickets_enabled === true)
+const ticketUnread = useTicketUnreadCount(() => ticketsEnabled.value ? auth.user?.id : undefined, true)
 const navigationSections = computed(() => {
   const groups = visibleAdminNavigation(auth.isSimpleMode, (flag) =>
     flag === 'ops'
       ? settings.opsMonitoringEnabled !== false
       : flag === 'adminPayment'
         ? settings.paymentEnabled !== false
-        : isFeatureFlagEnabled(FeatureFlags[flag])
+        : flag === 'supportTickets'
+          ? ticketsEnabled.value
+          : isFeatureFlagEnabled(FeatureFlags[flag])
   ).map((group) => ({
     id: group.id,
     label: zh.value ? group.zh : group.en,

@@ -7,7 +7,7 @@ export interface AdminNavEntry {
   key: string
   icon: AdminIcon
   standardOnly?: boolean
-  flag?: RegisteredFeatureFlag | 'ops' | 'adminPayment'
+  flag?: RegisteredFeatureFlag | 'ops' | 'adminPayment' | 'supportTickets'
 }
 export interface AdminNavGroup {
   id: string
@@ -53,6 +53,7 @@ export const adminNavigation: AdminNavGroup[] = [
     { path: '/admin/audit-logs', key: 'nav.auditLogs', icon: 'clipboard', standardOnly: true }
   ] },
   { id: 'system', zh: '支持与系统', en: 'Support & system', items: [
+    { path: '/admin/tickets', key: 'nav.tickets', icon: 'chat', flag: 'supportTickets' },
     { path: '/admin/announcements', key: 'nav.announcements', icon: 'bell' },
     { path: '/admin/plugins', key: 'nav.plugins', icon: 'cube', flag: 'pluginManagement' },
     { path: '/admin/settings', key: 'nav.settings', icon: 'cog' }

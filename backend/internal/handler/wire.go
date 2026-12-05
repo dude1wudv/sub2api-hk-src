@@ -252,6 +252,7 @@ func ProvideHandlers(
 	chatHandler *ChatHandler,
 	charityHandler *CharityHandler,
 	downstreamHandler *DownstreamHandler,
+	ticketHandler *TicketHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -292,11 +293,13 @@ func ProvideHandlers(
 		BatchImage:        batchImageHandler,
 		Charity:           charityHandler,
 		Downstream:        downstreamHandler,
+		Ticket:            ticketHandler,
 	}
 }
 
 // ProviderSet is the Wire provider set for all handlers
 var ProviderSet = wire.NewSet(
+	NewTicketHandler,
 	NewTeamHandler,
 	NewTeamAPIKeyHandler,
 	admin.NewTeamHandler,

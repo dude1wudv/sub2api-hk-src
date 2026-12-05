@@ -174,6 +174,7 @@ export function useUserNavigation() {
       },
       { path: '/connect', label: t('nav.clientConnect'), icon: 'link', group: 'connect' },
       { path: '/settings/mcp', label: t('mcp.title'), icon: 'mcp', group: 'connect', enabled: enabled('mcp') },
+      { path: '/tickets', label: t('nav.tickets'), icon: 'chat', group: 'help', enabled: settings.value?.support_tickets_enabled === true },
 
       // Custom user menu items (preserve card-shop deduplication filter)
       ...(settings.value?.custom_menu_items ?? [])

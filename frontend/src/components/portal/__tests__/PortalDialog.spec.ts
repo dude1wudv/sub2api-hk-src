@@ -22,8 +22,8 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 const i18n = () => createI18n({ legacy: false, locale: 'en', messages: { en: {} } })
-function portal(open = true) {
-  const wrapper = mount(PortalDialog, { attachTo: document.body, props: { open, title: 'Details' }, slots: { default: '<input aria-label="Name" />' }, global: { plugins: [i18n()] } })
+function portal(open = true, options: { focusHeading?: boolean; width?: string } = {}) {
+  const wrapper = mount(PortalDialog, { attachTo: document.body, props: { open, title: 'Details', ...options }, slots: { default: '<input aria-label="Name" />' }, global: { plugins: [i18n()] } })
   wrappers.push(wrapper)
   return wrapper
 }
@@ -38,6 +38,7 @@ describe('native portal dialog', () => {
     const dialog = document.querySelector('dialog')!
     expect(dialog.open).toBe(true)
     expect(dialog.getAttribute('aria-labelledby')).toBe(dialog.querySelector('h2')!.id)
+    expect(dialog.querySelector('h2')?.hasAttribute('autofocus')).toBe(false)
     expect(document.body.style.overflow).toBe('hidden')
     ;(dialog.querySelector('input') as HTMLInputElement).focus()
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
@@ -46,6 +47,17 @@ describe('native portal dialog', () => {
     expect(dialog.open).toBe(false)
     expect(document.activeElement).toBe(opener)
     expect(document.body.classList.contains('modal-open')).toBe(false)
+  })
+
+  it('opts into focusing the title without adding it to the tab order', async () => {
+    portal(true, { focusHeading: true, width: '760px' })
+    await flushPromises()
+    const dialog = document.querySelector('dialog')!
+    const title = dialog.querySelector('h2')!
+    expect(title.hasAttribute('autofocus')).toBe(true)
+    expect(title.tabIndex).toBe(-1)
+    expect(dialog.style.getPropertyValue('--dialog-width')).toBe('760px')
+    expect(dialog.querySelector('header button')?.tabIndex).toBe(0)
   })
 
   it('keeps a BaseDialog lock when the native dialog closes', async () => {

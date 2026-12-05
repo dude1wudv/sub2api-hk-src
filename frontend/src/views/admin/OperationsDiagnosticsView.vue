@@ -3,7 +3,7 @@
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border)] pb-4">
       <h1 class="text-xl font-semibold">{{ text('运营诊断', 'Operations diagnostics') }}</h1>
       <div class="flex flex-wrap items-center gap-2">
-        <UiSegmented v-model="range" :options="rangeOptions" size="sm" :aria-label="text('观测时段', 'Observation range')" />
+        <UiSegmented v-if="monitorMode === 'v2'" v-model="range" :options="rangeOptions" size="sm" :aria-label="text('观测时段', 'Observation range')" />
         <UiButton type="button" size="sm" variant="secondary" :disabled="loading" @click="refresh">
           {{ loading ? t('common.loading') : t('common.refresh') }}
         </UiButton>
@@ -14,14 +14,33 @@
       <header class="flex flex-wrap items-center justify-between gap-2">
         <h2 id="diagnostics-upstream" class="font-semibold">{{ text('上游健康', 'Upstream health') }}</h2>
         <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <RouterLink class="diagnostics-link" :to="{ path: '/monitor', query: { range } }">{{ text('渠道监控', 'Channel monitor') }}</RouterLink>
+          <RouterLink class="diagnostics-link" :to="monitorMode === 'v1' ? '/monitor' : { path: '/monitor', query: { range } }">{{ text('渠道监控', 'Channel monitor') }}</RouterLink>
           <RouterLink class="diagnostics-link" :to="{ path: '/admin/ops', query: { open_error_details: '1', error_type: 'upstream' } }">
             {{ text('上游错误记录', 'Upstream error records') }}
           </RouterLink>
         </div>
       </header>
-      <p v-if="health.error" class="diagnostics-notice" role="status">{{ text('V2 监控数据读取失败，请检查渠道监控模式和权限。', 'V2 monitor data could not be loaded. Check the monitor mode and permissions.') }}</p>
-      <template v-if="health.data">
+      <template v-if="monitorMode === 'v1'">
+        <p class="diagnostics-note">{{ text('当前使用主动探针，下方显示最近一次探测结果。', 'Active probes are in use. These are their latest results.') }}</p>
+        <p v-if="probes.error" class="diagnostics-notice" role="status">{{ text('主动探针读取失败。', 'Active probes could not be loaded.') }}</p>
+        <div v-if="probes.data?.items.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <article v-for="probe in probes.data.items" :key="probe.id" class="min-w-0 rounded-xl border border-[var(--atelier-border)] p-3 [overflow-wrap:anywhere]">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="break-words font-medium">{{ probe.name }}</h3>
+              <span class="text-xs">{{ statusLabel(probe.primary_status) }}</span>
+            </div>
+            <p class="diagnostics-note mt-1 break-words">{{ providerLabel(probe.provider) }} · {{ probe.primary_model }}</p>
+            <dl class="mt-2 grid grid-cols-3 gap-2 text-xs">
+              <div><dt class="diagnostics-note">{{ text('探测延迟', 'Probe latency') }}</dt><dd>{{ formatMonitorMs(probe.primary_latency_ms) }}</dd></div>
+              <div><dt class="diagnostics-note">{{ text('近 7 天可用率', '7-day availability') }}</dt><dd>{{ formatAvailability(probe) }}</dd></div>
+              <div><dt class="diagnostics-note">{{ text('最近探测', 'Last probe') }}</dt><dd>{{ date(probe.last_checked_at) }}</dd></div>
+            </dl>
+          </article>
+        </div>
+        <p v-else-if="probes.data" class="diagnostics-note">{{ text('暂无已启用的主动探针。', 'No active probes are configured.') }}</p>
+      </template>
+      <p v-else-if="health.error" class="diagnostics-notice" role="status">{{ text('V2 监控数据读取失败，请检查渠道监控模式和权限。', 'V2 monitor data could not be loaded. Check the monitor mode and permissions.') }}</p>
+      <template v-else-if="health.data">
         <p class="diagnostics-note">
           {{ text('数据截至', 'Data through') }} {{ date(health.data.coverage.data_through) }}
           <span v-if="!health.data.coverage.coverage_complete"> · {{ text('所选时段覆盖不完整', 'Partial coverage for this range') }}</span>
@@ -149,7 +168,8 @@
         <h2 id="diagnostics-manifest" class="font-semibold">{{ text('观测模型与监控配置', 'Observed and configured models') }}</h2>
         <RouterLink class="diagnostics-link text-sm" to="/admin/channels/monitor">{{ text('渠道监控设置', 'Channel monitor settings') }}</RouterLink>
       </header>
-      <p class="diagnostics-note">{{ text('比较所选时段内 HK 记录的模型与 V2 监控清单。', 'Compares models observed by HK in the selected range with the V2 monitor list.') }}</p>
+      <p v-if="monitorMode === 'v1'" class="diagnostics-note">{{ text('保留主动探针。切换到 V2 被动监控后，这里会显示实际流量中的模型与监控清单的差异。', 'Active probes stay in use. Switch to V2 passive monitoring to compare models observed in traffic with the monitor list.') }}</p>
+      <p v-else class="diagnostics-note">{{ text('比较所选时段内 HK 记录的模型与 V2 监控清单。', 'Compares models observed by HK in the selected range with the V2 monitor list.') }}</p>
       <p v-if="health.data && !health.data.coverage.coverage_complete" class="diagnostics-note">
         {{ text('所选时段覆盖不完整，观测结果以已汇总的数据为准。', 'This range has partial coverage. Observations reflect the data collected so far.') }}
       </p>
@@ -182,21 +202,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, shallowRef, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { list as listActiveProbes } from '@/api/admin/channelMonitor'
 import type { MetricType } from '@/api/admin/ops'
 import type { HealthState, MonitorRange } from '@/api/channelMonitorV2'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { formatMonitorMs } from '@/features/channel-monitor-v2/monitorFormat'
 import { UiButton, UiSegmented } from '@/ui'
+import { getChannelMonitorMode } from '@/utils/featureFlags'
 import { accountAlertLabels, loadAccountAlerts, loadAccountDiagnostics, loadConnectorEvidence, loadModelManifest, loadUpstreamHealth } from '@/features/operations-diagnostics/diagnostics'
 
 const { t, locale } = useI18n()
-const { providerLabel } = useChannelMonitorFormat()
+const { providerLabel, statusLabel, formatAvailability } = useChannelMonitorFormat()
+const monitorMode = computed(getChannelMonitorMode)
 const range = ref<MonitorRange>('24h')
 const rangeOptions = computed(() => (['90m', '24h', '7d', '30d'] as const).map((value) => ({
   value, label: t(`channelMonitorV2.ranges.${value}`),
 })))
 const loading = ref(false)
 const health = requestState<Awaited<ReturnType<typeof loadUpstreamHealth>>>()
+const probes = requestState<Awaited<ReturnType<typeof listActiveProbes>>>()
 const accounts = requestState<Awaited<ReturnType<typeof loadAccountDiagnostics>>>()
 const alerts = requestState<Awaited<ReturnType<typeof loadAccountAlerts>>>()
 const connectors = requestState<Awaited<ReturnType<typeof loadConnectorEvidence>>>()
@@ -231,10 +255,18 @@ async function load<Result>(
   }
 }
 
-async function refreshMonitor() {
+async function refreshMonitor(refreshProbes = false) {
+  if (monitorMode.value === 'v1' && !refreshProbes) return
   monitorRequest?.abort()
   const request = new AbortController()
   monitorRequest = request
+  if (monitorMode.value === 'v1') {
+    health.value = {}
+    manifest.value = {}
+    await load(probes, () => listActiveProbes({ enabled: true, page_size: 50 }, { signal: request.signal }), request.signal)
+    return
+  }
+  probes.value = {}
   const selected = range.value
   await Promise.all([
     load(health, () => loadUpstreamHealth(selected, request.signal), request.signal),
@@ -248,7 +280,7 @@ async function refresh() {
   refreshRequest = request
   loading.value = true
   await Promise.all([
-    refreshMonitor(),
+    refreshMonitor(true),
     load(accounts, loadAccountDiagnostics, request.signal),
     load(alerts, loadAccountAlerts, request.signal),
     load(connectors, loadConnectorEvidence, request.signal),
@@ -326,7 +358,8 @@ function manifestSummary(platform: NonNullable<typeof manifest.value.data>[numbe
 }
 
 onMounted(refresh)
-watch(range, refreshMonitor)
+watch(range, () => { void refreshMonitor() })
+watch(monitorMode, () => { void refreshMonitor(true) })
 onBeforeUnmount(() => {
   monitorRequest?.abort()
   refreshRequest?.abort()

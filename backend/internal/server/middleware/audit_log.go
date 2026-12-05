@@ -213,6 +213,8 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 		var bodyRedacted string
 		if strings.HasPrefix(c.FullPath(), "/api/v1/chat/") {
 			bodyRedacted = "<private chat body omitted>"
+		} else if ticketAuditRoute(c.FullPath()) {
+			bodyRedacted = "<private support ticket body omitted>"
 		} else if _, omit := auditBodyOmittedRoutes[routeKey]; omit {
 			bodyRedacted = "<credential-bearing body omitted>"
 		} else if c.Request.Body != nil && c.Request.Method != "GET" {
@@ -317,6 +319,15 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 
 		auditService.Record(entry)
 	})
+}
+
+func ticketAuditRoute(path string) bool {
+	for _, root := range [...]string{"/api/v1/tickets", "/api/v1/admin/tickets"} {
+		if path == root || strings.HasPrefix(path, root+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // restoredBody 把审计中间件按上限读出的前缀与未读完的原始 body 拼接回填，
