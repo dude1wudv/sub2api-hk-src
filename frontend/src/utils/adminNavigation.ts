@@ -18,17 +18,14 @@ export interface AdminNavGroup {
 
 // Keep feature/simple-mode predicates identical to the established administration menu.
 export const adminNavigation: AdminNavGroup[] = [
-  { id: 'overview', zh: '总览', en: 'Overview', items: [
-    { path: '/admin/dashboard', key: 'nav.dashboard', icon: 'chart' },
-    { path: '/admin/ops', key: 'nav.ops', icon: 'bolt', flag: 'ops' }
+  { id: 'overview', zh: '运营概览', en: 'Overview', items: [
+    { path: '/admin/dashboard', key: 'nav.dashboard', icon: 'chart' }
   ] },
-  { id: 'resources', zh: '资源', en: 'Resources', items: [
+  { id: 'resources', zh: '上游与渠道', en: 'Upstreams & channels', items: [
     { path: '/admin/accounts', key: 'nav.accounts', icon: 'server' },
     { path: '/admin/groups', key: 'nav.groups', icon: 'grid' },
     { path: '/admin/charity', key: 'nav.charityPool', icon: 'gift' },
     { path: '/admin/channels/pricing', key: 'nav.channelPricing', icon: 'dollar', standardOnly: true },
-    { path: '/admin/channels/monitor', key: 'nav.channelMonitor', icon: 'bolt', standardOnly: true, flag: 'channelMonitor' },
-    { path: '/admin/group-cache-tests', key: 'nav.groupCacheTests', icon: 'bolt' },
     { path: '/admin/proxies', key: 'nav.proxies', icon: 'globe' }
   ] },
   { id: 'billing', zh: '用户与计费', en: 'Users & billing', items: [
@@ -43,7 +40,10 @@ export const adminNavigation: AdminNavGroup[] = [
     { path: '/admin/affiliates/rebates', key: 'nav.affiliateRebateRecords', icon: 'dollar', standardOnly: true, flag: 'affiliate' },
     { path: '/admin/affiliates/transfers', key: 'nav.affiliateTransferRecords', icon: 'swap', standardOnly: true, flag: 'affiliate' }
   ] },
-  { id: 'security', zh: '安全与审计', en: 'Security & audit', items: [
+  { id: 'security', zh: '监控与诊断', en: 'Monitoring & diagnostics', items: [
+    { path: '/admin/ops', key: 'nav.ops', icon: 'bolt', flag: 'ops' },
+    { path: '/admin/channels/monitor', key: 'nav.channelMonitor', icon: 'bolt', standardOnly: true, flag: 'channelMonitor' },
+    { path: '/admin/group-cache-tests', key: 'nav.groupCacheTests', icon: 'bolt' },
     { path: '/admin/risk-control', key: 'nav.contentModeration', icon: 'shield', flag: 'riskControl' },
     { path: '/admin/prompt-audit', key: 'nav.promptAudit', icon: 'document', flag: 'riskControl' },
     { path: '/admin/security-penalties', key: 'nav.securityPenalties', icon: 'shield', flag: 'riskControl' },
@@ -51,7 +51,7 @@ export const adminNavigation: AdminNavGroup[] = [
     { path: '/admin/usage', key: 'nav.usage', icon: 'chartBar' },
     { path: '/admin/audit-logs', key: 'nav.auditLogs', icon: 'clipboard', standardOnly: true }
   ] },
-  { id: 'system', zh: '系统', en: 'System', items: [
+  { id: 'system', zh: '支持与系统', en: 'Support & system', items: [
     { path: '/admin/announcements', key: 'nav.announcements', icon: 'bell' },
     { path: '/admin/plugins', key: 'nav.plugins', icon: 'cube', flag: 'pluginManagement' },
     { path: '/admin/settings', key: 'nav.settings', icon: 'cog' }

@@ -128,4 +128,22 @@ describe('PortalApiKeyTable groups and mobile cards', () => {
     expect(wrapper.get('[data-test="edit-group"]').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
+
+  it('applies desktop column visibility and exposes the active server sort', async () => {
+    const wrapper = render(key(), { hiddenColumns: ['usage', 'concurrency'], sortBy: 'group', sortOrder: 'asc' })
+    expect(wrapper.find('.portal-api-concurrency').exists()).toBe(false)
+    expect(wrapper.get('th[aria-sort="ascending"]').text()).toBe('分组与路由')
+    await wrapper.get('[data-test="sort-key-name"]').trigger('click')
+    expect(wrapper.emitted('sort')).toEqual([['name']])
+    wrapper.unmount()
+  })
+
+  it.each([false, true])('keeps Magpie on both layouts and emits only the ID (mobile=%s)', async (isMobile) => {
+    mobile.value = isMobile
+    const wrapper = render(key(), { hiddenColumns: ['concurrency'] })
+    await wrapper.get('[data-test="magpie-key"]').trigger('click')
+    expect(wrapper.emitted('magpie')).toEqual([[3]])
+    expect(wrapper.find('.portal-api-concurrency').exists()).toBe(isMobile)
+    wrapper.unmount()
+  })
 })

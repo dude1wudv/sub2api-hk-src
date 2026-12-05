@@ -556,6 +556,7 @@
     <!-- Drawer Footer -->
     <template #footer>
       <template v-if="createdKey">
+        <slot name="created-actions" />
         <UiButton variant="primary" size="md" @click="handleClose">
           {{ text('完成', 'Done') }}
         </UiButton>

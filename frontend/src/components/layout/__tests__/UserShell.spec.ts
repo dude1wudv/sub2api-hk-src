@@ -61,6 +61,7 @@ vi.mock('@/components/common/LocaleSwitcher.vue', () => ({ default: { template: 
 vi.mock('@/components/common/AnnouncementBell.vue', () => ({ default: { template: '<button aria-label="announcements">公告</button>' } }))
 vi.mock('@/components/common/SubscriptionProgressMini.vue', () => ({ default: { template: '<span data-testid="subscriptions" />' } }))
 vi.mock('@/api/keys', () => ({ keysAPI: { list: vi.fn().mockResolvedValue({ items: [] }) } }))
+vi.mock('@/api/usage', () => ({ getDashboardStats: vi.fn().mockResolvedValue({ today_actual_cost: 1.25 }) }))
 vi.mock('@/api/inflight', () => ({ getInflight: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 3, runtime_known: true }) }))
 
 const wrappers: VueWrapper[] = []
@@ -69,7 +70,7 @@ async function mountShell() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['/home', '/dashboard', '/keys', '/usage', '/playground', '/profile', '/login', '/purchase', '/model-plaza', '/admin/dashboard'].map(path => ({
+      ...['/home', '/dashboard', '/keys', '/usage', '/playground', '/profile', '/login', '/purchase', '/billing', '/connect', '/model-plaza', '/admin/dashboard'].map(path => ({
         path,
         component: { template: '<div />' },
         meta: { title: 'Workspace' },
@@ -133,9 +134,8 @@ describe('personal workspace navigation', () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
       '/dashboard', '/keys', '/usage', '/playground',
-      '/model-plaza', '/monitor',
-      '/purchase', '/subscriptions', '/affiliate', '/profile',
-      '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
+      '/model-plaza', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
+      '/connect', '/billing', '/purchase', '/subscriptions', '/affiliate', '/profile',
       '/custom/first', '/custom/later',
     ])
     expect(wrapper.get('[data-nav-path="/image2"]').attributes('href')).toBe('/image2/')
@@ -144,7 +144,7 @@ describe('personal workspace navigation', () => {
     expect(wrapper.find('[aria-label="切换语言"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="announcements"]').exists()).toBe(true)
     expect(wrapper.find('.user-more-toggle').exists()).toBe(false)
-    expect(wrapper.findAll('.user-nav-heading').map(heading => heading.text())).toEqual(['模型与观测', '账单与账户', 'AI 应用与工具', '资源'])
+    expect(wrapper.findAll('.user-nav-heading').map(heading => heading.text())).toEqual(['模型与工具', '接入', '账单与账户', '帮助'])
     expect(wrapper.get('.user-doc-link').isVisible()).toBe(true)
 
     await wrapper.get('[data-nav-path="/model-plaza"]').trigger('click')
@@ -217,7 +217,7 @@ describe('personal workspace navigation', () => {
   it('keeps simple-mode limits without hiding the remaining personal entries', async () => {
     authStore.isSimpleMode = true
     const { wrapper } = await mountShell()
-    expect(navPaths(wrapper)).toEqual(['/dashboard', '/keys', '/playground', '/model-plaza', '/monitor', '/profile', '/chat', '/chat-models', '/custom/first', '/custom/later'])
+    expect(navPaths(wrapper)).toEqual(['/dashboard', '/keys', '/playground', '/model-plaza', '/monitor', '/chat', '/chat-models', '/connect', '/profile', '/custom/first', '/custom/later'])
     expect(wrapper.find('.user-balance-pill').exists()).toBe(false)
     expect(navPaths(wrapper)).not.toContain('/purchase')
     expect(navPaths(wrapper)).not.toContain('/redeem')
@@ -298,7 +298,7 @@ describe('personal workspace navigation at narrow widths', () => {
     expect(wrapper.get('.user-sidebar').attributes('role')).toBe('dialog')
     expect(wrapper.get('.user-sidebar').attributes('aria-modal')).toBe('true')
     expect(wrapper.get('.user-drawer-scrim').exists()).toBe(true)
-    expect(navPaths(wrapper)).toHaveLength(17)
+    expect(navPaths(wrapper)).toHaveLength(19)
     expect(wrapper.findAll('[data-nav-path]').every(item => item.isVisible())).toBe(true)
     expect(wrapper.findAll('.user-nav-heading')).toHaveLength(4)
     expect(wrapper.get('.user-doc-link').isVisible()).toBe(true)
@@ -340,7 +340,7 @@ describe('personal workspace navigation at rail widths (768–1199px)', () => {
     expect(wrapper.get('.user-sidebar').attributes('aria-modal')).toBeUndefined()
     expect(wrapper.get('.user-workspace').attributes('inert')).toBeUndefined()
     const railPaths = navPaths(wrapper)
-    expect(railPaths).toHaveLength(17)
+    expect(railPaths).toHaveLength(19)
     wrapper.findAll('[data-nav-path]').forEach(item => {
       expect(item.isVisible()).toBe(true)
       expect(item.attributes('aria-label')).toBeTruthy()

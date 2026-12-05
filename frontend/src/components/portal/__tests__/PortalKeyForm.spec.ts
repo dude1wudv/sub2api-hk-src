@@ -173,7 +173,7 @@ describe('PortalKeyForm', () => {
     await wrapper.get('input[type="password"]').setValue('my_private_key_123')
     await wrapper.get('form').trigger('submit'); await wrapper.get('form').trigger('submit')
     expect(create).toHaveBeenCalledTimes(1)
-    expect(create).toHaveBeenCalledWith('New key', 3, 'my_private_key_123', [], [], 12, 30, { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 }, [], 0, 'inherit')
+    expect(create).toHaveBeenCalledWith('New key', 3, 'my_private_key_123', [], [], 12, 30, { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 }, [], 0, 'inherit', undefined)
     resolveCreate({ id: 43 }); await flushPromises()
     expect(wrapper.emitted('saved')).toHaveLength(1)
     wrapper.unmount()

@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6">
+  <div class="min-w-0 space-y-4">
     <TeamWorkspaceLink />
     <!-- Minimal Page Header -->
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -75,10 +75,10 @@
           <Icon name="play" size="xs" aria-hidden="true" />
           {{ text('在线调试', 'Playground') }}
         </RouterLink>
-        <UiButton variant="ghost" size="sm" @click="docsOpen = true">
+        <RouterLink to="/connect" class="atelier-btn atelier-btn-ghost h-8 px-3 text-xs">
           <Icon name="book" size="xs" aria-hidden="true" />
           {{ text('接入指南', 'Guide') }}
-        </UiButton>
+        </RouterLink>
       </div>
     </div>
 
@@ -120,7 +120,7 @@
           <UiStatusDot tone="ok" />
           <span>{{ text('密钥已创建：', 'Key created: ') }}<strong class="font-semibold">{{ lastCreated.name }}</strong></span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <UiButton variant="secondary" size="sm" @click="copyKey(lastCreated)">
             <Icon name="copy" size="xs" aria-hidden="true" />
             {{ text('复制密钥', 'Copy key') }}
@@ -128,6 +128,7 @@
           <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" @click="importToCcs(lastCreated)">
             {{ t('keys.importToCcSwitch') }}
           </UiButton>
+          <MagpieImportButton v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" />
           <button
             type="button"
             class="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
@@ -142,10 +143,11 @@
       <!-- Filters Bar -->
       <form
         v-if="keysKnown && (keyTotal > 0 || hasKeyFilters)"
-        class="flex flex-wrap items-center gap-2.5"
+        class="sticky top-[52px] z-10 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2"
+        :aria-label="text('密钥筛选与排序', 'Key filters and sorting')"
         @submit.prevent="applyKeyFilters"
       >
-        <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+        <div class="relative w-full sm:min-w-40 sm:flex-1">
           <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
           <input
             v-model="keySearch"
@@ -161,7 +163,7 @@
             {{ text('搜索', 'Search') }}
           </button>
         </div>
-        <div class="w-36">
+        <div class="min-w-28 flex-1 sm:flex-none">
           <UiSelect
             :model-value="keyStatusFilter"
             :options="statusFilterOptions"
@@ -170,7 +172,7 @@
             @update:model-value="(val) => { keyStatusFilter = String(val ?? ''); applyKeyFilters() }"
           />
         </div>
-        <div v-if="groups.length > 1" class="w-48">
+        <div v-if="groups.length > 1" class="min-w-28 flex-1 sm:max-w-40 sm:flex-none">
           <UiSelect
             :model-value="keyGroupFilter"
             :options="groupFilterOptions"
@@ -179,7 +181,7 @@
             @update:model-value="(val) => { keyGroupFilter = String(val ?? ''); applyKeyFilters() }"
           />
         </div>
-        <div class="w-36">
+        <div class="min-w-28 flex-1 sm:flex-none">
           <UiSelect
             :model-value="keyScopeFilter"
             :options="scopeFilterOptions"
@@ -188,6 +190,46 @@
             @update:model-value="(val) => { keyScopeFilter = String(val ?? ''); applyKeyFilters() }"
           />
         </div>
+        <div class="flex min-w-0 items-center gap-1">
+          <UiSelect
+            :model-value="keySortBy"
+            :options="keySortOptions"
+            size="sm"
+            :aria-label="text('排序字段', 'Sort by')"
+            @update:model-value="(value) => setKeySort(String(value))"
+          />
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :aria-label="keySortOrder === 'asc' ? text('当前升序，切换到降序', 'Ascending, switch to descending') : text('当前降序，切换到升序', 'Descending, switch to ascending')"
+            data-test="key-sort-direction"
+            @click="setKeySort(keySortBy, keySortOrder === 'asc' ? 'desc' : 'asc')"
+          >
+            <Icon :name="keySortOrder === 'asc' ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
+          </UiButton>
+        </div>
+        <details
+          v-if="!mobile"
+          ref="columnSettings"
+          class="relative"
+          @keydown.esc.stop="closeColumnSettings(true)"
+        >
+          <summary class="atelier-btn atelier-btn-secondary h-8 cursor-pointer list-none px-3 text-xs">
+            {{ text('显示列', 'Columns') }}
+          </summary>
+          <div class="absolute right-0 top-full mt-1 w-44 space-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
+            <label v-for="column in keyColumns" :key="column.id" class="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
+              <input
+                type="checkbox"
+                class="h-4 w-4 accent-[var(--atelier-ink)]"
+                :checked="!hiddenKeyColumns.includes(column.id)"
+                :data-test="`key-column-${column.id}`"
+                @change="setKeyColumnVisible(column.id, ($event.target as HTMLInputElement).checked)"
+              />
+              {{ column.label }}
+            </label>
+          </div>
+        </details>
         <UiButton v-if="hasKeyFilters" variant="ghost" size="sm" @click="resetKeyFilters">
           {{ text('清除筛选', 'Reset') }}
         </UiButton>
@@ -247,7 +289,6 @@
         {{ text('正在刷新密钥用量…', 'Refreshing key usage…') }}
       </p>
 
-      <!-- Borderless Full-Width Editorial Table -->
       <PortalApiKeyTable
         v-if="keys.length"
         :queue-counts="queueCounts"
@@ -260,6 +301,9 @@
         :selectable="bulkMode"
         :selected-ids="selectedKeyIds"
         :hide-ccs="hideCcsImport"
+        :hidden-columns="hiddenKeyColumns"
+        :sort-by="keySortBy"
+        :sort-order="keySortOrder"
         @select="selectKey"
         @select-all="selectPageKeys"
         @copy="copyKey"
@@ -269,6 +313,8 @@
         @downstream="openDownstream"
         @copy-downstream="copyDownstreamUrl"
         @import-ccs="importToCcs"
+        @magpie="openMagpie"
+        @sort="sortKeyColumn"
         @edit="openEdit"
         @toggle="toggleKey"
         @delete="confirmDelete"
@@ -343,7 +389,9 @@
             :disabled="keysLoading || keyPage <= 1"
             :aria-label="text('上一页', 'Previous')"
             @click="goToPage(keyPage - 1)"
-          >‹</button>
+          >
+            <Icon name="chevronLeft" size="xs" aria-hidden="true" />
+          </button>
           <template v-for="(page, index) in pageList" :key="page">
             <span v-if="pageSeparated(index)" class="px-1 text-[var(--atelier-ink-muted)]">…</span>
             <button
@@ -361,7 +409,9 @@
             :disabled="keysLoading || keyPage >= keyPages"
             :aria-label="text('下一页', 'Next')"
             @click="goToPage(keyPage + 1)"
-          >›</button>
+          >
+            <Icon name="chevronRight" size="xs" aria-hidden="true" />
+          </button>
         </div>
       </nav>
     </section>
@@ -412,7 +462,11 @@
       @close="closeKeyForm"
       @saved="onKeySaved"
       @sealed="loadKeys"
-    />
+    >
+      <template #created-actions>
+        <MagpieImportButton v-if="lastCreated && hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" />
+      </template>
+    </PortalKeyForm>
 
     <!-- Reveal Browser-Sealed API Key Dialog -->
     <PortalDialog
@@ -431,9 +485,12 @@
             {{ text('复制', 'Copy') }}
           </UiButton>
         </div>
-        <UiButton v-if="!hideCcsImport && revealTarget" variant="secondary" size="sm" @click="importToCcs({ ...revealTarget, key: revealPlaintext })">
-          {{ t('keys.importToCcSwitch') }}
-        </UiButton>
+        <div v-if="revealTarget" class="flex flex-wrap items-center gap-2">
+          <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" @click="importToCcs({ ...revealTarget, key: revealPlaintext })">
+            {{ t('keys.importToCcSwitch') }}
+          </UiButton>
+          <MagpieImportButton :api-key="revealTarget" :secret="revealPlaintext" />
+        </div>
       </div>
 
       <div v-else class="space-y-3">
@@ -595,11 +652,13 @@
 <script setup lang="ts">
 import TeamWorkspaceLink from '@/components/portal/teams/TeamWorkspaceLink.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect, UiStatusDot, DotMatrixBackdrop } from '@/ui'
 import Icon from '@/components/icons/Icon.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
+import MagpieImportButton from '@/components/keys/MagpieImportButton.vue'
 import PortalApiKeyTable from '@/components/portal/PortalApiKeyTable.vue'
 import PortalApiExamples from '@/components/portal/PortalApiExamples.vue'
 import PortalApiBulkForm from '@/components/portal/PortalApiBulkForm.vue'
@@ -625,6 +684,7 @@ import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useRetryCooldown } from '@/composables/useRetryCooldown'
 import { userFacingError } from '@/utils/userFacingError'
 import { sanitizeUrl } from '@/utils/url'
+import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 import type { ApiKey, ApiKeyVerificationFactors, ApiKeyVerificationPayload, Group } from '@/types'
 
 const { locale, t } = useI18n()
@@ -633,6 +693,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
 const { copyToClipboard } = useClipboard()
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const plazaEnabled = computed(() => resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.modelPlaza))
@@ -680,6 +741,59 @@ const scopeFilterOptions = computed(() => [
 ])
 const keyPage = ref(1)
 const keyPageSize = ref(20)
+const keySortBy = ref('created_at')
+const keySortOrder = ref<'asc' | 'desc'>('desc')
+const keySortOptions = computed(() => [
+  { value: 'created_at', label: text('创建时间', 'Created') },
+  { value: 'name', label: text('密钥名称', 'Key name') },
+  { value: 'group', label: text('分组', 'Group') },
+  { value: 'status', label: text('状态', 'Status') },
+  { value: 'last_used_at', label: text('最近使用', 'Last used') },
+  { value: 'expires_at', label: text('过期时间', 'Expiry') },
+  { value: 'id', label: text('密钥 ID', 'Key ID') }
+])
+const keyColumns = computed(() => [
+  { id: 'group', label: text('分组与路由', 'Group & routing') },
+  { id: 'usage', label: text('用量与配额', 'Usage & quota') },
+  { id: 'concurrency', label: text('并发', 'Concurrency') },
+  { id: 'status', label: text('状态', 'Status') },
+  { id: 'dates', label: text('最近使用 / 过期', 'Last used / expiry') }
+])
+const columnSettings = ref<HTMLDetailsElement | null>(null)
+const columnStorageKey = computed(() => authStore.user?.id == null ? '' : `portal.keys.hidden-columns.${authStore.user.id}`)
+const hiddenKeyColumns = ref<string[]>([])
+watch(columnStorageKey, (key) => {
+  hiddenKeyColumns.value = []
+  if (!key) return
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    if (Array.isArray(saved)) {
+      hiddenKeyColumns.value = keyColumns.value.filter((column) => saved.includes(column.id)).map((column) => column.id)
+    }
+  } catch {
+    return
+  }
+}, { immediate: true })
+onClickOutside(columnSettings, () => closeColumnSettings())
+
+function closeColumnSettings(restoreFocus = false) {
+  if (!columnSettings.value?.open) return
+  columnSettings.value.open = false
+  if (restoreFocus) columnSettings.value.querySelector('summary')?.focus()
+}
+
+function setKeyColumnVisible(column: string, visible: boolean) {
+  hiddenKeyColumns.value = visible
+    ? hiddenKeyColumns.value.filter((id) => id !== column)
+    : [...hiddenKeyColumns.value, column]
+  if (!columnStorageKey.value) return
+  try {
+    localStorage.setItem(columnStorageKey.value, JSON.stringify(hiddenKeyColumns.value))
+  } catch {
+    return
+  }
+}
+
 const keyTotal = ref(0)
 const keysKnown = ref(false)
 const keyPages = computed(() => Math.max(1, Math.ceil(keyTotal.value / keyPageSize.value)))
@@ -772,8 +886,8 @@ async function loadKeys() {
         status: keyStatusFilter.value || undefined,
         group_id: keyGroupFilter.value || undefined,
         key_scope: (keyScopeFilter.value || undefined) as 'all' | 'downstream' | 'self' | undefined,
-        sort_by: 'created_at',
-        sort_order: 'desc'
+        sort_by: keySortBy.value,
+        sort_order: keySortOrder.value
       },
       { signal: controller.signal }
     )
@@ -875,6 +989,21 @@ function applyKeyFilters() {
   appliedKeySearch.value = keySearch.value.trim()
   keyPage.value = 1
   void loadKeys()
+}
+function setKeySort(field: string, direction: 'asc' | 'desc' = ['name', 'group', 'status'].includes(field) ? 'asc' : 'desc') {
+  if (!keySortOptions.value.some((option) => option.value === field)) return
+  if (field === keySortBy.value && direction === keySortOrder.value) return
+  keySortBy.value = field
+  keySortOrder.value = direction
+  clearSelection()
+  keyPage.value = 1
+  void loadKeys()
+}
+function sortKeyColumn(field: string) {
+  setKeySort(field, field === keySortBy.value ? (keySortOrder.value === 'asc' ? 'desc' : 'asc') : undefined)
+}
+function openMagpie(id: number) {
+  if (Number.isSafeInteger(id) && id > 0) void router.push({ path: '/connect/magpie', query: { keyId: String(id) } })
 }
 function resetKeyFilters() {
   keySearch.value = ''
@@ -1120,6 +1249,35 @@ watch(
     const query = { ...route.query }
     delete query.guide
     void router.replace({ path: route.path, query, hash: route.hash })
+  },
+  { immediate: true }
+)
+watch(
+  () => route.query.revealKey,
+  async (value) => {
+    if (value === undefined) return
+    const path = route.path
+    const id = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : 0
+    let key: ApiKey | undefined
+    if (Number.isSafeInteger(id) && id > 0) {
+      try {
+        key = await keysAPI.getById(id)
+      } catch {
+        key = undefined
+      }
+    } else {
+      await nextTick()
+    }
+    if (disposed || path !== route.path || value !== route.query.revealKey) return
+    const query = { ...route.query }
+    delete query.revealKey
+    await router.replace({ path, query, hash: route.hash })
+    if (disposed || path !== route.path || route.query.revealKey !== undefined) return
+    if (key?.id === id && key.status === 'active' && key.has_sealed_secret) {
+      void openReveal(key)
+    } else {
+      actionError.value = text('无法打开此密钥。请选择仍在使用且已封存的个人密钥。', 'Choose an active, sealed personal key to reveal.')
+    }
   },
   { immediate: true }
 )
