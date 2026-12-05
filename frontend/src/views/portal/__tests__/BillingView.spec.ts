@@ -49,12 +49,12 @@ describe('billing overview', () => {
     wrapper.unmount()
   })
 
-  it('keeps redemption available when payment and subscription routes are disabled', async () => {
+  it('keeps the HK card shop and redemption history available when direct payment is disabled', async () => {
     app.cachedPublicSettings.payment_enabled = false
     app.cachedPublicSettings.subscription_enabled = false
     const wrapper = render()
     await flushPromises()
-    expect(destinations(wrapper)).toEqual(['/redeem'])
+    expect(destinations(wrapper)).toEqual(['/purchase', '/redeem', '/orders'])
     expect(getSubscriptionSummary).not.toHaveBeenCalled()
     wrapper.unmount()
   })
