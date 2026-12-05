@@ -184,10 +184,8 @@ const group = computed(() => offer.value.group)
 const model = computed(() => offer.value.model)
 const compareKey = computed(() => `${group.value.id}::${model.value.platform}::${model.value.name}`)
 const canEstimate = computed(() => {
-  const { pricing, official_pricing: official } = model.value
-  return pricing
-    ? pricing.billing_mode === BILLING_MODE_TOKEN && (Number(pricing.input_price) > 0 || Number(pricing.output_price) > 0)
-    : Number(official?.input_cost_per_token) > 0 || Number(official?.output_cost_per_token) > 0
+  const prices = model.value.pricing ?? model.value.official_pricing
+  return token.value && (Number(prices?.input_price) > 0 || Number(prices?.output_price) > 0)
 })
 const rate = computed(() => saleRate(offer.value))
 const token = computed(() => billingMode(model.value) === BILLING_MODE_TOKEN)
