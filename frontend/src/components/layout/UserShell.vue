@@ -83,7 +83,23 @@
         </div>
       </div>
 
-      <!-- 4-Group Navigation (ZERO numeric badges, unified soft neutral active pill) -->
+      <div v-show="desktop && !sidebarCollapsed" class="space-y-2 px-3 pt-3">
+        <div ref="sidebarSearchRef" class="[&>button]:w-full [&>button>span]:flex-1 [&>button>span]:text-left"></div>
+        <RouterLink
+          v-if="!authStore.isSimpleMode"
+          to="/billing"
+          class="block rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-2 text-xs hover:bg-[var(--atelier-hover)]"
+        >
+          <span class="flex items-center justify-between gap-2">
+            <span class="text-[var(--atelier-ink-secondary)]">{{ zh ? '余额' : 'Balance' }}</span>
+            <span class="font-mono font-semibold tabular-nums">{{ formatMoney(availableBalance) }}</span>
+          </span>
+          <span class="mt-1 flex items-center justify-between gap-2 text-[var(--atelier-ink-secondary)]">
+            <span>{{ zh ? '今日已用' : 'Spent today' }}</span>
+            <span class="font-mono tabular-nums">{{ todayCost === null ? '—' : formatMoney(todayCost) }}</span>
+          </span>
+        </RouterLink>
+      </div>
       <nav ref="navigationRef" class="user-navigation flex-1 overflow-y-auto px-2.5 py-3" :aria-label="zh ? '主要导航' : 'Main navigation'">
         <div class="mb-4 space-y-0.5">
           <RouterLink
@@ -310,7 +326,9 @@
         </div>
 
         <div class="flex shrink-0 items-center gap-1.5">
-          <WorkspaceCommandPalette :items="commands" />
+          <Teleport :to="sidebarSearchRef || 'body'" :disabled="!sidebarSearchRef || !desktop || sidebarCollapsed">
+            <WorkspaceCommandPalette :items="commands" />
+          </Teleport>
           <button
             type="button"
             class="user-mode-toggle inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
@@ -474,6 +492,7 @@ import WorkspaceCommandPalette from '@/components/common/WorkspaceCommandPalette
 import MotionPreferenceToggle from '@/components/common/MotionPreferenceToggle.vue'
 import LiveActivityStrip from '@/components/portal/LiveActivityStrip.vue'
 import { keysAPI } from '@/api/keys'
+import { getDashboardStats } from '@/api/usage'
 import { useTeamsStore } from '@/stores/teams'
 import type { ApiKey } from '@/types'
 import { useClipboard } from '@/composables/useClipboard'
@@ -519,6 +538,8 @@ watch([() => authStore.user?.id, () => appStore.cachedPublicSettings?.teams_enab
 const onboardingStore = useOnboardingStore()
 const { items: navigationItems, primaryItems, secondarySections, refreshBatchImageAccess } = useUserNavigation()
 const navigationRef = ref<HTMLElement | null>(null)
+const sidebarSearchRef = ref<HTMLElement | null>(null)
+const todayCost = ref<number | null>(null)
 const { copyToClipboard } = useClipboard()
 const { openAIBase } = usePatrickApiBase()
 const { isDark, toggleMode } = useColorMode()
@@ -896,6 +917,23 @@ watch(
     void refreshBatchImageAccess(true)
     void loadQuickKeys()
   }
+)
+
+watch(
+  () => authStore.isSimpleMode ? undefined : authStore.user?.id,
+  async (userId, _, onCleanup) => {
+    todayCost.value = null
+    if (!userId) return
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
+    try {
+      const stats = await getDashboardStats()
+      if (!cancelled && Number.isFinite(stats.today_actual_cost)) todayCost.value = stats.today_actual_cost
+    } catch {
+      if (!cancelled) todayCost.value = null
+    }
+  },
+  { immediate: true }
 )
 
 onMounted(() => {

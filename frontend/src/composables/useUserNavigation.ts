@@ -24,7 +24,7 @@ type UserNavigationIcon =
   | 'link'
   | 'mcp'
 
-type UserNavigationGroup = 'primary' | 'models' | 'billing' | 'tools' | 'custom'
+type UserNavigationGroup = 'primary' | 'models' | 'billing' | 'connect' | 'help'
 
 export interface UserNavigationItem {
   path: string
@@ -127,6 +127,13 @@ export function useUserNavigation() {
       // Domain 3: Billing & Account
       // Card redemption, not a payment gateway. Self-serve checkout is retired.
       {
+        path: '/billing',
+        label: t('nav.billingOverview'),
+        icon: 'document',
+        group: 'billing',
+        hideInSimpleMode: true
+      },
+      {
         path: '/purchase',
         activePaths: ['/purchase', '/redeem', '/orders'],
         label: purchaseLabel.value,
@@ -153,19 +160,20 @@ export function useUserNavigation() {
       { path: '/profile', label: zh.value ? '账户与安全' : 'Account', icon: 'user', group: 'billing' },
 
       // Domain 4: AI Apps & Integrations
-      { path: '/chat', href: '/chat', newTab: true, label: zh.value ? '站内对话' : 'Chat', icon: 'chat', group: 'tools' },
-      { path: '/chat-models', label: zh.value ? '聊天模型' : 'Chat models', icon: 'cube', group: 'tools' },
-      { path: '/image2', href: '/image2/', label: t('nav.image2'), icon: 'sparkles', group: 'tools', hideInSimpleMode: true },
-      { path: '/helios', action: 'helios', label: t('nav.infiniteCanvas'), icon: 'cube', group: 'tools', hideInSimpleMode: true },
+      { path: '/chat', href: '/chat', newTab: true, label: zh.value ? '站内对话' : 'Chat', icon: 'chat', group: 'models' },
+      { path: '/chat-models', label: zh.value ? '聊天模型' : 'Chat models', icon: 'cube', group: 'models' },
+      { path: '/image2', href: '/image2/', label: t('nav.image2'), icon: 'sparkles', group: 'models', hideInSimpleMode: true },
+      { path: '/helios', action: 'helios', label: t('nav.infiniteCanvas'), icon: 'cube', group: 'models', hideInSimpleMode: true },
       {
         path: '/batch-image',
         label: t('nav.batchImage'),
         icon: 'sparkles',
-        group: 'tools',
+        group: 'models',
         hideInSimpleMode: true,
         enabled: canUseBatchImage.value
       },
-      { path: '/settings/mcp', label: t('mcp.title'), icon: 'mcp', group: 'tools', enabled: enabled('mcp') },
+      { path: '/connect', label: t('nav.clientConnect'), icon: 'link', group: 'connect' },
+      { path: '/settings/mcp', label: t('mcp.title'), icon: 'mcp', group: 'connect', enabled: enabled('mcp') },
 
       // Custom user menu items (preserve card-shop deduplication filter)
       ...(settings.value?.custom_menu_items ?? [])
@@ -177,7 +185,7 @@ export function useUserNavigation() {
             label: item.label,
             icon: 'link',
             iconSvg: item.icon_svg,
-            group: 'custom'
+            group: 'help'
           })
         )
     ]
@@ -187,10 +195,10 @@ export function useUserNavigation() {
   const primaryItems = computed(() => items.value.filter((item) => item.group === 'primary'))
   const secondarySections = computed(() => {
     const groups: { id: UserNavigationGroup; label: string }[] = [
-      { id: 'models', label: zh.value ? '模型与观测' : 'Models & health' },
+      { id: 'models', label: zh.value ? '模型与工具' : 'Models & tools' },
+      { id: 'connect', label: zh.value ? '接入' : 'Connect' },
       { id: 'billing', label: zh.value ? '账单与账户' : 'Billing & account' },
-      { id: 'tools', label: zh.value ? 'AI 应用与工具' : 'AI apps & tools' },
-      { id: 'custom', label: zh.value ? '资源' : 'Resources' }
+      { id: 'help', label: zh.value ? '帮助' : 'Help' }
     ]
     return groups
       .map((group) => ({ ...group, items: items.value.filter((item) => item.group === group.id) }))

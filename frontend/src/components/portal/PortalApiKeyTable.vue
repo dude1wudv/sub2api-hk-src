@@ -137,6 +137,9 @@
           <Icon name="terminal" size="xs" aria-hidden="true" />
           <span>{{ text('使用密钥', 'Use key') }}</span>
         </button>
+        <button type="button" data-test="magpie-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name" :disabled="busyIds.has(apiKey.id)" @click="emit('magpie', apiKey.id)">
+          Magpie
+        </button>
         <button type="button" data-test="downstream-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('downstream', apiKey)">
           <span>{{ text('下游对接', 'Downstream') }}</span>
         </button>
@@ -164,7 +167,13 @@
     </article>
   </div>
 
-  <div v-else class="min-w-0 overflow-x-auto overscroll-x-contain rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)]">
+  <div
+    v-else
+    class="max-h-[min(64dvh,42rem)] min-w-0 overflow-auto overscroll-x-contain rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)]"
+    role="region"
+    :aria-label="text('密钥列表', 'Key list')"
+    tabindex="0"
+  >
     <table class="atelier-table portal-api-table">
       <caption class="sr-only">{{ text('API 密钥', 'API keys') }}</caption>
       <thead>
@@ -181,12 +190,24 @@
               @change="emit('select-all', ($event.target as HTMLInputElement).checked)"
             />
           </th>
-          <th scope="col">{{ text('密钥名称', 'Key') }}</th>
-          <th scope="col">{{ text('分组与路由', 'Group') }}</th>
-          <th scope="col">{{ text('用量与配额', 'Usage & quota') }}</th>
-          <th scope="col">{{ text('并发', 'Concurrency') }}</th>
-          <th scope="col">{{ text('状态', 'Status') }}</th>
-          <th scope="col">{{ text('最近使用 / 过期', 'Last used / Expiry') }}</th>
+          <th
+            v-for="column in visibleColumns"
+            :key="column.id"
+            scope="col"
+            :aria-sort="column.sort && column.sort === sortBy ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined"
+          >
+            <button
+              v-if="column.sort"
+              type="button"
+              class="atelier-btn atelier-btn-ghost -mx-1.5 h-7 px-1.5 text-xs"
+              :data-test="`sort-key-${column.sort}`"
+              @click="emit('sort', column.sort)"
+            >
+              {{ column.label }}
+              <Icon v-if="column.sort === sortBy" :name="sortOrder === 'asc' ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
+            </button>
+            <template v-else>{{ column.label }}</template>
+          </th>
           <th scope="col" class="portal-api-actions-heading">{{ text('操作', 'Actions') }}</th>
         </tr>
       </thead>
@@ -210,14 +231,14 @@
           </td>
 
           <!-- Name + Masked Secret Quick-Copy -->
-          <td class="min-w-[200px]">
+          <td class="min-w-36">
             <div class="flex flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
-              <span class="atelier-serif max-w-[14rem] break-words text-base font-semibold">{{ apiKey.name }}</span>
+              <span class="max-w-44 break-words text-sm font-semibold">{{ apiKey.name }}</span>
               <span
                 v-if="apiKey.downstream_enabled"
-                class="inline-flex items-center rounded-md border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--atelier-ink-secondary)]"
+                class="inline-flex items-center rounded-md border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--atelier-ink-secondary)]"
               >
-                {{ text('下游', 'Downstream') }} · {{ apiKey.downstream_rate_multiplier || 1 }}x
+                {{ text('下游', 'Downstream') }} ({{ apiKey.downstream_rate_multiplier || 1 }}×)
               </span>
             </div>
             <div class="mt-1 inline-flex max-w-[240px] items-center gap-1 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5">
@@ -246,7 +267,7 @@
           </td>
 
           <!-- Group with Full-Color BrandPlatformIcon -->
-          <td class="min-w-[180px]">
+          <td v-if="!hiddenColumns.includes('group')" class="min-w-32">
             <button
               type="button"
               class="group inline-flex max-w-[260px] flex-wrap items-center gap-2 rounded-lg border border-transparent px-2 py-1 -mx-2 text-left transition-colors hover:border-[var(--atelier-border)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
@@ -258,7 +279,7 @@
             >
               <template v-if="groupFor(apiKey)">
                 <BrandPlatformIcon :platform="groupFor(apiKey)?.platform" size="sm" />
-                <span class="max-w-[14rem] break-words text-sm font-medium text-[var(--atelier-ink)]">
+                <span class="max-w-40 break-words text-xs font-medium text-[var(--atelier-ink)]">
                   {{ groupFor(apiKey)?.name }}
                 </span>
                 <span class="rounded bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--atelier-ink-secondary)]">
@@ -277,19 +298,19 @@
           </td>
 
           <!-- Usage & 4px Quota Progress -->
-          <td class="min-w-[180px]">
-            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_max-content] gap-x-3 gap-y-1 text-[13px] tabular-nums">
+          <td v-if="!hiddenColumns.includes('usage')" class="min-w-28">
+            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_max-content] gap-x-2 gap-y-0.5 text-xs tabular-nums">
               <dt class="text-[var(--atelier-ink-secondary)]">{{ text('今日', 'Today') }}</dt>
               <dd class="text-right font-semibold text-[var(--atelier-ink)]">{{ money(usageFor(apiKey.id)?.today_actual_cost ?? 0) }}</dd>
               <dt class="text-[var(--atelier-ink-secondary)]">{{ text('累计', 'Total') }}</dt>
               <dd class="text-right text-[var(--atelier-ink-secondary)]">{{ money(usageFor(apiKey.id)?.total_actual_cost ?? 0) }}</dd>
             </dl>
-            <span v-else class="font-mono text-xs text-[var(--atelier-ink-muted)]">—</span>
+            <span v-else class="text-xs text-[var(--atelier-ink-muted)]">{{ text('暂无用量数据', 'No usage data') }}</span>
             <PortalKeyUsageLimits :api-key="apiKey" />
           </td>
 
           <!-- Concurrency & Queue -->
-          <td class="whitespace-nowrap">
+          <td v-if="!hiddenColumns.includes('concurrency')" class="whitespace-nowrap">
             <span
               class="portal-api-concurrency inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs tabular-nums"
               :class="isConcurrencyFull(apiKey) ? 'border-[var(--atelier-warn)]/30 bg-[var(--atelier-warn-bg)] text-[var(--atelier-warn)]' : 'border-[var(--atelier-border)] bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]'"
@@ -303,7 +324,7 @@
           </td>
 
           <!-- Status -->
-          <td class="whitespace-nowrap">
+          <td v-if="!hiddenColumns.includes('status')" class="whitespace-nowrap">
             <span
               class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium"
               :class="statusBadgeClass(apiKey.status)"
@@ -315,7 +336,7 @@
           </td>
 
           <!-- Last Used & Expiry -->
-          <td class="whitespace-nowrap text-[13px] tabular-nums">
+          <td v-if="!hiddenColumns.includes('dates')" class="whitespace-nowrap text-xs tabular-nums">
             <div class="text-[var(--atelier-ink-secondary)]">
               {{ apiKey.last_used_at ? date(apiKey.last_used_at) : text('尚未使用', 'Never used') }}
             </div>
@@ -328,8 +349,8 @@
           </td>
 
           <!-- Row Actions -->
-          <td class="whitespace-nowrap text-right">
-            <div class="inline-flex items-center justify-end gap-1">
+          <td class="min-w-36 whitespace-nowrap text-right">
+            <div class="inline-flex max-w-48 flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
               <button
                 type="button"
                 data-test="use-key"
@@ -339,6 +360,16 @@
               >
                 <Icon name="terminal" size="xs" aria-hidden="true" />
                 <span>{{ text('接入', 'Connect') }}</span>
+              </button>
+              <button
+                type="button"
+                data-test="magpie-key"
+                class="atelier-btn atelier-btn-ghost h-7 px-2 text-xs"
+                :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name"
+                :disabled="busyIds.has(apiKey.id)"
+                @click="emit('magpie', apiKey.id)"
+              >
+                Magpie
               </button>
               <button
                 type="button"
@@ -448,12 +479,18 @@ const props = withDefaults(
     selectable?: boolean
     selectedIds: number[]
     hideCcs?: boolean
+    hiddenColumns?: string[]
+    sortBy?: string
+    sortOrder?: 'asc' | 'desc'
   }>(),
   {
     queueCounts: () => ({}),
     queueUnavailable: false,
     selectable: false,
-    hideCcs: false
+    hideCcs: false,
+    hiddenColumns: () => [],
+    sortBy: 'created_at',
+    sortOrder: 'desc'
   }
 )
 
@@ -467,6 +504,8 @@ const emit = defineEmits<{
   downstream: [key: ApiKey]
   'copy-downstream': [key: ApiKey]
   'import-ccs': [key: ApiKey]
+  magpie: [id: number]
+  sort: [field: string]
   edit: [key: ApiKey]
   toggle: [key: ApiKey]
   delete: [key: ApiKey]
@@ -475,6 +514,16 @@ const emit = defineEmits<{
 const { locale } = useI18n()
 const text = (zh: string, en: string) => (locale.value.startsWith('zh') ? zh : en)
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
+const visibleColumns = computed(() => [
+  { id: 'name', label: text('密钥名称', 'Key'), sort: 'name' },
+  { id: 'group', label: text('分组与路由', 'Group'), sort: 'group' },
+  { id: 'usage', label: text('用量与配额', 'Usage & quota') },
+  { id: 'concurrency', label: text('并发', 'Concurrency') },
+  { id: 'status', label: text('状态', 'Status'), sort: 'status' },
+  props.sortBy === 'expires_at'
+    ? { id: 'dates', label: text('过期 / 最近使用', 'Expiry / Last used'), sort: 'expires_at' }
+    : { id: 'dates', label: text('最近使用 / 过期', 'Last used / Expiry'), sort: 'last_used_at' }
+].filter((column) => column.id === 'name' || !props.hiddenColumns.includes(column.id)))
 const busy = computed(() => props.busyIds.size > 0)
 const selectedOnPage = computed(() => props.keys.filter((key) => props.selectedIds.includes(key.id)))
 const allSelected = computed(() => props.keys.length > 0 && selectedOnPage.value.length === props.keys.length)
@@ -575,7 +624,17 @@ function money(value: number) {
 </script>
 
 <style scoped>
-.portal-api-table th {
+/* Hallmark: use Atelier tokens and preserve the existing mobile cards. */
+.portal-api-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.portal-api-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.25rem 0.625rem;
   background: var(--atelier-subtle);
   border-bottom-color: var(--atelier-border-strong);
   color: var(--atelier-ink-secondary);
@@ -583,7 +642,8 @@ function money(value: number) {
   font-weight: 600;
 }
 
-.portal-api-table td {
+.portal-api-table tbody td {
+  padding: 0.375rem 0.625rem;
   border-bottom-color: var(--atelier-border);
 }
 
@@ -593,6 +653,10 @@ function money(value: number) {
 
 .portal-api-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+button:enabled:active {
+  background: var(--atelier-hover);
 }
 
 .portal-api-table tr:not([data-selected='true']):focus-within {

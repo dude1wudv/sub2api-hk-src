@@ -75,6 +75,19 @@ const conditionalLayout: Record<string, (route: RouteLocationNormalizedLoaded) =
 const cardShopPaths = new Set(['/purchase', '/orders'])
 
 const extraRoutes: RouteRecordRaw[] = [
+  { path: '/connect', redirect: '/connect/magpie' },
+  {
+    path: '/connect/:client',
+    name: 'ClientConnect',
+    component: () => import('@/views/portal/ConnectView.vue'),
+    meta: { requiresAuth: true, appLayout: true, titleKey: 'nav.clientConnect' },
+  },
+  {
+    path: '/billing',
+    name: 'BillingOverview',
+    component: () => import('@/views/portal/BillingView.vue'),
+    meta: { requiresAuth: true, appLayout: true, titleKey: 'nav.billingOverview' },
+  },
   {
     path: '/teams', name: 'Teams',
     component: () => import('@/views/portal/TeamsView.vue'),

@@ -59,6 +59,7 @@ COPY chat-demo/ /app/chat-demo/
 # Copy only that subtree to keep the build dependency minimal.
 COPY frontend/ ./
 COPY docs/legal/ /app/docs/legal/
+COPY integrations/magpie-sub2api/ /app/integrations/magpie-sub2api/
 RUN pnpm run build
 
 FROM scratch AS frontend-assets

@@ -5,9 +5,10 @@ import PortalKeyForm from '@/components/portal/PortalKeyForm.vue'
 import PortalApiKeyTable from '@/components/portal/PortalApiKeyTable.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 
-const api = vi.hoisted(() => ({ list: vi.fn(), groups: vi.fn(), rates: vi.fn() }))
+const api = vi.hoisted(() => ({ list: vi.fn(), getById: vi.fn(), factors: vi.fn(), groups: vi.fn(), rates: vi.fn() }))
 const usage = vi.hoisted(() => ({ batch: vi.fn() }))
-const navigation = vi.hoisted(() => ({ route: { path: '/keys', hash: '', query: {} as Record<string, string> }, replace: vi.fn() }))
+const navigation = vi.hoisted(() => ({ route: { path: '/keys', hash: '', query: {} as Record<string, string> }, replace: vi.fn(), push: vi.fn() }))
+const auth = vi.hoisted(() => ({ isSimpleMode: false, user: { id: 1 } }))
 const app = vi.hoisted(() => ({
   docUrl: '',
   siteName: 'sub2api',
@@ -20,14 +21,14 @@ const app = vi.hoisted(() => ({
   showSuccess: vi.fn(),
   showError: vi.fn(),
 }))
-vi.mock('@/api/keys', () => ({ keysAPI: { list: api.list } }))
+vi.mock('@/api/keys', () => ({ keysAPI: { list: api.list, getById: api.getById, getVerificationFactors: api.factors } }))
 vi.mock('@/api/usage', () => ({ usageAPI: { getDashboardApiKeysUsage: usage.batch } }))
 vi.mock('@/api/groups', () => ({ userGroupsAPI: { getAvailable: api.groups, getUserGroupRates: api.rates } }))
 vi.mock('@/api/channelMonitorV2', () => ({ getMatrix: vi.fn().mockResolvedValue({ items: [], coverage: { data_through: '', bucket_seconds: 60 } }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isSimpleMode: false }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn() }) }))
-vi.mock('vue-router', async () => ({ ...await vi.importActual('vue-router'), useRoute: () => navigation.route, useRouter: () => ({ replace: navigation.replace }) }))
+vi.mock('vue-router', async () => ({ ...await vi.importActual('vue-router'), useRoute: () => navigation.route, useRouter: () => ({ replace: navigation.replace, push: navigation.push }) }))
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key })
@@ -36,7 +37,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 function render() {
   return mount(ApiView, { global: { stubs: {
     RouterLink: RouterLinkStub, Icon: true, PortalKeyForm: true, PortalApiKeyTable: true,
-    UseKeyModal: true, PortalApiBulkForm: true,
+    UseKeyModal: true, PortalApiBulkForm: true, KeyFactorVerification: true, MagpieImportButton: true,
     PortalDialog: { props: ['open', 'title'], template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
     PortalApiExamples: true,
   } } })
@@ -45,13 +46,98 @@ function render() {
 describe('API key workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    auth.user.id = 1
     navigation.route.query = {}
+    navigation.route.hash = ''
+    navigation.replace.mockImplementation(async ({ query }) => { navigation.route.query = query })
     app.cachedPublicSettings.hide_ccs_import_button = false
     app.cachedPublicSettings.api_base_url = 'https://api.example.com'
     api.list.mockResolvedValue({ items: [], total: 0 })
     api.groups.mockResolvedValue([{ id: 7, name: 'OpenAI', rate_multiplier: 1 }])
     api.rates.mockResolvedValue({ 7: 0.7 })
     usage.batch.mockResolvedValue({ stats: {} })
+  })
+
+  it('hands Magpie a personal key ID and links to the connection center', async () => {
+    api.list.mockResolvedValue({ items: [{ id: 3, name: 'pro', key: 'sk-test-key-value' }], total: 1 })
+    const wrapper = render()
+    await flushPromises()
+    wrapper.getComponent(PortalApiKeyTable).vm.$emit('magpie', 3)
+    expect(navigation.push.mock.calls).toEqual([[{ path: '/connect/magpie', query: { keyId: '3' } }]])
+    expect(wrapper.findAllComponents(RouterLinkStub).some(link => link.props('to') === '/connect')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens verified reveal from an owned sealed key lookup and consumes only its query parameter', async () => {
+    navigation.route.query = { revealKey: '35', source: 'connect' }
+    navigation.route.hash = '#portal-api-keys'
+    api.getById.mockResolvedValue({ id: 35, key: 'sk-...', name: 'pro', status: 'active', has_sealed_secret: true })
+    api.factors.mockResolvedValue({})
+    const wrapper = render()
+    await flushPromises()
+    expect(api.getById.mock.calls).toEqual([[35]])
+    expect(navigation.replace.mock.calls).toEqual([[{
+      path: '/keys', hash: '#portal-api-keys', query: { source: 'connect' }
+    }]])
+    expect(api.factors).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain('完成身份验证后获取加密密文')
+    expect(wrapper.find('[data-test="reveal-key-plaintext"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['3e2', undefined],
+    ['9007199254740992', undefined],
+    ['52', { id: 52, status: 'inactive', has_sealed_secret: true }],
+    ['52', { id: 52, status: 'active', has_sealed_secret: false }]
+  ])('rejects an unusable reveal shortcut (%s)', async (id, key) => {
+    navigation.route.query = { revealKey: id }
+    api.getById.mockResolvedValue(key)
+    const wrapper = render()
+    await flushPromises()
+    expect(api.getById).toHaveBeenCalledTimes(key ? 1 : 0)
+    expect(api.factors).not.toHaveBeenCalled()
+    expect(navigation.route.query).toEqual({})
+    expect(wrapper.text()).toContain('请选择仍在使用且已封存的个人密钥')
+    wrapper.unmount()
+  })
+
+  it('sorts through the list API, preserving filter scope and resetting pagination', async () => {
+    api.list.mockResolvedValue({ items: [{ id: 3, name: 'pro' }], total: 45 })
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('input[type="search"]').setValue('pro')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[aria-label="下一页"]').trigger('click')
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(2, 20, expect.objectContaining({ search: 'pro' }), expect.anything())
+    wrapper.getComponent(PortalApiKeyTable).vm.$emit('sort', 'group')
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(1, 20, expect.objectContaining({ search: 'pro', sort_by: 'group', sort_order: 'asc' }), expect.anything())
+    await wrapper.get('[data-test="key-sort-direction"]').trigger('click')
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(1, 20, expect.objectContaining({ sort_by: 'group', sort_order: 'desc' }), expect.anything())
+    wrapper.unmount()
+  })
+
+  it('restores desktop columns per account', async () => {
+    api.list.mockResolvedValue({ items: [{ id: 3, name: 'pro' }], total: 1 })
+    const first = render()
+    await flushPromises()
+    await first.get('[data-test="key-column-usage"]').setValue(false)
+    expect(first.getComponent(PortalApiKeyTable).props('hiddenColumns')).toEqual(['usage'])
+    first.unmount()
+    const returning = render()
+    await flushPromises()
+    expect(returning.getComponent(PortalApiKeyTable).props('hiddenColumns')).toEqual(['usage'])
+    returning.unmount()
+    auth.user.id = 2
+    const second = render()
+    await flushPromises()
+    expect(second.getComponent(PortalApiKeyTable).props('hiddenColumns')).toEqual([])
+    second.unmount()
   })
 
   it('keeps an unknown count when the first list request fails', async () => {
