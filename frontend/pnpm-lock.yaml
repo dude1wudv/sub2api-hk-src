@@ -126,6 +126,9 @@ importers:
       jsdom:
         specifier: ^24.1.3
         version: 24.1.3
+      magpie-sub2api:
+        specifier: 0.2.2
+        version: 0.2.2
       postcss:
         specifier: '>=8.5.18'
         version: 8.5.23
@@ -3106,6 +3109,10 @@ packages:
 
   magicast@0.3.5:
     resolution: {integrity: sha512-L0WhttDl+2BOsybvEOLK7fW3UA0OQ0IQ2d6Zl2x/a6vVRs3bAY0ECOSHHeL5jD+SbOpOCUEi0y1DgHEn9Qn1AQ==}
+
+  magpie-sub2api@0.2.2:
+    resolution: {integrity: sha512-nUdJ4J96QqhGKx5XIj3foI37obe3aS8/U4gZYK5QBKWBsOjw8fFctQ4HFUCa+jHq+8V63AU87sHoDvUwnfqiPw==}
+    engines: {node: '>=20'}
 
   make-dir@4.0.0:
     resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
@@ -8016,6 +8023,8 @@ snapshots:
       '@babel/parser': 7.28.5
       '@babel/types': 7.28.5
       source-map-js: 1.2.2
+
+  magpie-sub2api@0.2.2: {}
 
   make-dir@4.0.0:
     dependencies:

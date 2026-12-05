@@ -43,6 +43,7 @@ RUN cd /app/charity-web && pnpm run build
 # Copy only that subtree to keep the build dependency minimal.
 COPY frontend/ ./
 COPY docs/legal/ /app/docs/legal/
+COPY integrations/magpie-sub2api/ /app/integrations/magpie-sub2api/
 RUN pnpm run build
 
 # -----------------------------------------------------------------------------

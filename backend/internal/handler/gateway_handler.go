@@ -1343,7 +1343,7 @@ func cloneAPIKeyWithGroup(apiKey *service.APIKey, group *service.Group) *service
 // GET /v1/usage
 //
 // Two modes:
-//   - quota_limited: API Key has quota or rate limits configured. Returns key-level limits/usage.
+//   - quota_limited: API Key has quota or rate limits configured. Also returns any subscription.
 //   - unrestricted:  No key-level limits. Returns subscription or wallet balance info.
 func (h *GatewayHandler) Usage(c *gin.Context) {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
@@ -1578,6 +1578,14 @@ func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, 
 		}
 	}
 
+	if !isTeamAPIKey(apiKey) && apiKey.Group != nil && apiKey.Group.IsSubscriptionType() {
+		subscription, _ := middleware2.GetSubscriptionFromContext(c)
+		resp["subscription"] = nil
+		if subscription != nil {
+			resp["subscription"], _ = h.subscriptionUsage(apiKey.Group, subscription, timezone.Now())
+		}
+	}
+
 	// 过期时间
 	if apiKey.ExpiresAt != nil {
 		resp["expires_at"] = apiKey.ExpiresAt
@@ -1651,25 +1659,10 @@ func (h *GatewayHandler) usageUnrestrictedWithWallet(c *gin.Context, ctx context
 			"unit":     "USD",
 		}
 
-		// 订阅信息可能不在 context 中（/v1/usage 路径跳过了中间件的计费检查）
-		subscription, ok := middleware2.GetSubscriptionFromContext(c)
-		if ok && subscription != nil {
-			now := timezone.Now()
-			effectiveSub := lazyResetSubscriptionUsageAt(apiKey.Group, subscription, now)
-			remaining := h.calculateSubscriptionRemainingFromEffective(apiKey.Group, &effectiveSub)
+		if subscription, _ := middleware2.GetSubscriptionFromContext(c); subscription != nil {
+			usage, remaining := h.subscriptionUsage(apiKey.Group, subscription, timezone.Now())
 			resp["remaining"] = remaining
-			resp["subscription"] = gin.H{
-				"daily_usage_usd":     effectiveSub.DailyUsageUSD,
-				"weekly_usage_usd":    effectiveSub.WeeklyUsageUSD,
-				"monthly_usage_usd":   effectiveSub.MonthlyUsageUSD,
-				"daily_limit_usd":     apiKey.Group.DailyLimitUSD,
-				"weekly_limit_usd":    apiKey.Group.WeeklyLimitUSD,
-				"monthly_limit_usd":   apiKey.Group.MonthlyLimitUSD,
-				"daily_window_start":  effectiveSub.DailyWindowStart,
-				"daily_reset_mode":    apiKey.Group.EffectiveDailyResetMode(),
-				"weekly_window_start": effectiveSub.WeeklyWindowStart,
-				"expires_at":          effectiveSub.ExpiresAt,
-			}
+			resp["subscription"] = usage
 		}
 
 		if usageData != nil {
@@ -1719,39 +1712,42 @@ func (h *GatewayHandler) usageUnrestrictedWithWallet(c *gin.Context, ctx context
 	c.JSON(http.StatusOK, resp)
 }
 
-// lazyResetSubscriptionUsageAt returns a shallow copy of sub whose rolled-over
-// daily (calendar or anchored_24h), weekly, and monthly counters are zeroed in
-// memory without mutating the caller's struct or writing to the database.
-func lazyResetSubscriptionUsageAt(group *service.Group, sub *service.UserSubscription, now time.Time) service.UserSubscription {
-	if sub == nil {
-		return service.UserSubscription{}
+func (h *GatewayHandler) subscriptionUsage(group *service.Group, sub *service.UserSubscription, now time.Time) (gin.H, float64) {
+	effective := sub.UsageSnapshotAt(group, now)
+	remaining := h.calculateSubscriptionRemainingFromEffective(group, &effective)
+	resetBeforeExpiry := func(reset *time.Time) *time.Time {
+		if reset == nil || !reset.After(now) || (!sub.ExpiresAt.IsZero() && !reset.Before(sub.ExpiresAt)) ||
+			sub.Status == service.SubscriptionStatusExpired || sub.Status == service.SubscriptionStatusRevoked ||
+			sub.Status == service.SubscriptionStatusSuspended || sub.DeletedAt != nil {
+			return nil
+		}
+		return reset
 	}
-	copySub := *sub
-	if (!copySub.ExpiresAt.IsZero() && !now.Before(copySub.ExpiresAt)) ||
-		copySub.Status == service.SubscriptionStatusExpired ||
-		copySub.Status == service.SubscriptionStatusRevoked ||
-		copySub.DeletedAt != nil {
-		return copySub
-	}
-	if copySub.NeedsDailyResetAtForGroup(group, now) {
-		copySub.DailyUsageUSD = 0
-	}
-	if reset := copySub.WeeklyResetTime(); reset != nil && !now.Before(*reset) &&
-		(copySub.ExpiresAt.IsZero() || reset.Before(copySub.ExpiresAt)) {
-		copySub.WeeklyUsageUSD = 0
-	}
-	if reset := copySub.MonthlyResetTime(); reset != nil && !now.Before(*reset) &&
-		(copySub.ExpiresAt.IsZero() || reset.Before(copySub.ExpiresAt)) {
-		copySub.MonthlyUsageUSD = 0
-	}
-	return copySub
+	return gin.H{
+		"plan_name":            group.Name,
+		"remaining":            remaining,
+		"daily_usage_usd":      effective.DailyUsageUSD,
+		"weekly_usage_usd":     effective.WeeklyUsageUSD,
+		"monthly_usage_usd":    effective.MonthlyUsageUSD,
+		"daily_limit_usd":      group.DailyLimitUSD,
+		"weekly_limit_usd":     group.WeeklyLimitUSD,
+		"monthly_limit_usd":    group.MonthlyLimitUSD,
+		"daily_window_start":   sub.DailyWindowStart,
+		"weekly_window_start":  sub.WeeklyWindowStart,
+		"monthly_window_start": sub.MonthlyWindowStart,
+		"daily_reset_mode":     group.EffectiveDailyResetMode(),
+		"daily_reset_at":       resetBeforeExpiry(effective.NextDailyResetAtForGroupAt(group, now)),
+		"weekly_reset_at":      resetBeforeExpiry(effective.WeeklyResetTime()),
+		"monthly_reset_at":     resetBeforeExpiry(effective.MonthlyResetTime()),
+		"expires_at":           sub.ExpiresAt,
+	}, remaining
 }
 
 func (h *GatewayHandler) calculateSubscriptionRemainingAt(group *service.Group, sub *service.UserSubscription, now time.Time) float64 {
 	if group == nil || sub == nil {
 		return -1
 	}
-	effective := lazyResetSubscriptionUsageAt(group, sub, now)
+	effective := sub.UsageSnapshotAt(group, now)
 	return h.calculateSubscriptionRemainingFromEffective(group, &effective)
 }
 

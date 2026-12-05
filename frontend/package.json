@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/build-chat.mjs --dev --serve",
     "check:i18n": "vitest run src/i18n/__tests__/localeKeyCompleteness.spec.ts",
-    "build": "pnpm run check:i18n && vue-tsc -b && vite build && node scripts/build-chat.mjs",
+    "build": "pnpm run check:i18n && vue-tsc -b && vite build && node scripts/build-magpie.mjs && node scripts/build-chat.mjs",
     "preview": "vite preview",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix",
     "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts",
@@ -54,6 +54,7 @@
     "eslint": "^8.57.0",
     "eslint-plugin-vue": "^9.25.0",
     "jsdom": "^24.1.3",
+    "magpie-sub2api": "0.2.2",
     "postcss": "^8.4.32",
     "tailwindcss": "^3.4.0",
     "typescript": "~5.6.0",

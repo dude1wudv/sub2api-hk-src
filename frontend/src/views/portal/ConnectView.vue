@@ -53,10 +53,11 @@
       </div>
       <details class="border-t border-[var(--atelier-border)] pt-4 text-sm text-[var(--atelier-ink-secondary)]">
         <summary class="cursor-pointer font-medium text-[var(--atelier-ink)]">{{ text('余额、套餐与额度', 'Balance, plans, and quota') }}</summary>
-        <p class="mt-3">{{ text('在 Magpie 的插件页打开 Sub2API 插件，安装后填写下方站点地址和同一把 API 密钥。', 'Open the Sub2API plugin in Magpie. After installation enter the site URL below and the same API key.') }}</p>
+        <p class="mt-3">{{ text('下载 HK 额度插件并保存到固定位置。把命令中的文件名换成下载路径，运行后按提示输入同一把 API 密钥。', 'Download the HK quota plugin to a permanent location. Replace the filename in the command with the saved path, then enter the same API key when prompted.') }}</p>
+        <pre class="mt-2 overflow-x-auto rounded-lg bg-[var(--atelier-subtle)] p-3 text-xs"><code>{{ pluginCommands }}</code></pre>
         <div class="mt-2 flex flex-wrap gap-2">
-          <MdButton href="magpie://plugin?name=magpie-sub2api" variant="outlined" size="sm">{{ text('打开 Sub2API 插件', 'Open the Sub2API plugin') }}</MdButton>
-          <MdButton variant="text" size="sm" @click="copy(apiRoot)">{{ text('复制站点地址', 'Copy site URL') }}</MdButton>
+          <a href="/assets/magpie-sub2api-hk.mjs" download class="atelier-btn atelier-btn-secondary">{{ text('下载 HK 额度插件', 'Download the HK quota plugin') }}</a>
+          <MdButton variant="text" size="sm" @click="copy(pluginCommands)">{{ text('复制命令', 'Copy commands') }}</MdButton>
         </div>
       </details>
     </section>
@@ -101,6 +102,7 @@ const app = useAppStore()
 const { apiRoot, openAIBase } = usePatrickApiBase()
 const { copyToClipboard } = useClipboard()
 const text = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
+const pluginCommands = 'magpie plugin add ./magpie-sub2api-hk.mjs\nmagpie plugin login sub2api-hk\nmagpie quota sub2api-hk'
 
 const clients = [
   { id: 'magpie', label: 'Magpie' },

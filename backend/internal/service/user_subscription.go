@@ -345,6 +345,30 @@ func (s *UserSubscription) MonthlyResetTime() *time.Time {
 	return &t
 }
 
+func (s *UserSubscription) UsageSnapshotAt(group *Group, now time.Time) UserSubscription {
+	if s == nil {
+		return UserSubscription{}
+	}
+	snapshot := *s
+	if (!s.ExpiresAt.IsZero() && !now.Before(s.ExpiresAt)) ||
+		s.Status == SubscriptionStatusExpired || s.Status == SubscriptionStatusRevoked || s.DeletedAt != nil {
+		return snapshot
+	}
+	if start, ok := s.automaticDailyWindowStartAtForGroup(group, now); ok {
+		snapshot.DailyWindowStart = &start
+		snapshot.DailyUsageUSD = 0
+	}
+	if start, ok := s.automaticWindowStartAt(s.WeeklyWindowStart, 7*24*time.Hour, now); ok {
+		snapshot.WeeklyWindowStart = &start
+		snapshot.WeeklyUsageUSD = 0
+	}
+	if start, ok := s.automaticWindowStartAt(s.MonthlyWindowStart, 30*24*time.Hour, now); ok {
+		snapshot.MonthlyWindowStart = &start
+		snapshot.MonthlyUsageUSD = 0
+	}
+	return snapshot
+}
+
 func (s *UserSubscription) CheckDailyLimit(group *Group, additionalCost float64) bool {
 	if !group.HasDailyLimit() {
 		return true
