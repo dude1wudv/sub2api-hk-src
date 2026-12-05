@@ -131,7 +131,9 @@ func TestGatewayUsageJSONCompatibility(t *testing.T) {
 		body := run(t, exhausted, sub)
 		require.Equal(t, false, body["isValid"])
 		require.Equal(t, 0.0, body["remaining"])
-		require.Equal(t, 14.0, body["subscription"].(map[string]any)["remaining"])
+		subscriptionUsage, ok := body["subscription"].(map[string]any)
+		require.True(t, ok)
+		require.Equal(t, 14.0, subscriptionUsage["remaining"])
 
 		mixed := key
 		mixed.Group = group
@@ -140,7 +142,9 @@ func TestGatewayUsageJSONCompatibility(t *testing.T) {
 		body = run(t, mixed, &fullSubscription)
 		require.Equal(t, true, body["isValid"])
 		require.Equal(t, 6.0, body["remaining"])
-		require.Equal(t, 0.0, body["subscription"].(map[string]any)["remaining"])
+		subscriptionUsage, ok = body["subscription"].(map[string]any)
+		require.True(t, ok)
+		require.Equal(t, 0.0, subscriptionUsage["remaining"])
 	})
 }
 
@@ -159,9 +163,12 @@ func TestGatewayUsageSubscriptionResetBoundaries(t *testing.T) {
 	fields, remaining := handler.subscriptionUsage(group, sub, now)
 	require.Equal(t, 20.0, remaining)
 	require.Equal(t, &legacyStart, fields["weekly_window_start"])
-	require.Equal(t, timezone.StartOfDay(now).AddDate(0, 0, 1), *fields["daily_reset_at"].(*time.Time))
-	require.Equal(t, start.Add(35*24*time.Hour), *fields["weekly_reset_at"].(*time.Time))
-	require.Equal(t, start.Add(60*24*time.Hour), *fields["monthly_reset_at"].(*time.Time))
+	dailyReset := timezone.StartOfDay(now).AddDate(0, 0, 1)
+	weeklyReset := start.Add(35 * 24 * time.Hour)
+	monthlyReset := start.Add(60 * 24 * time.Hour)
+	require.Equal(t, &dailyReset, fields["daily_reset_at"])
+	require.Equal(t, &weeklyReset, fields["weekly_reset_at"])
+	require.Equal(t, &monthlyReset, fields["monthly_reset_at"])
 	require.Equal(t, 20.0, sub.MonthlyUsageUSD)
 	require.Equal(t, &legacyStart, sub.MonthlyWindowStart)
 
