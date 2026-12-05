@@ -27,6 +27,7 @@ var validOpsAlertMetricTypes = []string{
 	"group_available_ratio",
 	"group_rate_limit_ratio",
 	"account_rate_limited_count",
+	"account_quota_exceeded_count",
 	"account_error_count",
 	"account_error_ratio",
 	"account_temp_unscheduled_count",

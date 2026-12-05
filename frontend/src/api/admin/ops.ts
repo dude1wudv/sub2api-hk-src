@@ -397,8 +397,10 @@ export interface AccountAvailability {
   rate_limit_reset_at?: string
   rate_limit_remaining_sec?: number
   is_overloaded: boolean
+  is_quota_exceeded?: boolean
   overload_until?: string
   overload_remaining_sec?: number
+  temp_unschedulable_until?: string
   has_error: boolean
   error_message?: string
 }
@@ -695,6 +697,7 @@ export type MetricType =
   | 'group_available_ratio'
   | 'group_rate_limit_ratio'
   | 'account_rate_limited_count'
+  | 'account_quota_exceeded_count'
   | 'account_error_count'
   | 'account_error_ratio'
   | 'account_temp_unscheduled_count'

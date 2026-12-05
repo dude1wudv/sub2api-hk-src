@@ -893,6 +893,7 @@ func registerChannelMonitorV2Routes(admin *gin.RouterGroup, h *handler.Handlers,
 			reads.GET("/dimensions", h.ChannelMonitorV2.Dimensions)
 			reads.GET("/snapshot", h.ChannelMonitorV2.AdminSnapshot)
 			reads.GET("/models", h.ChannelMonitorV2.AdminModels)
+			reads.GET("/model-manifest", h.ChannelMonitorV2.AdminModelManifest)
 			reads.GET("/matrix", h.ChannelMonitorV2.AdminMatrix)
 			reads.GET("/errors", h.ChannelMonitorV2.Errors)
 			reads.GET("/users", h.ChannelMonitorV2.AdminUsers)

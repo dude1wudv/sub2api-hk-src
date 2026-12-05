@@ -48,6 +48,7 @@ vi.mock('vue-i18n', async (importOriginal) => {
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import RelayPulseMatrix from '../RelayPulseMatrix.vue'
+import ProviderMonitorCards from '../ProviderMonitorCards.vue'
 import type { MonitorHealth, MonitorMetric } from '@/api/channelMonitorV2'
 
 enableAutoUnmount(afterEach)
@@ -83,6 +84,33 @@ function metrics(requestCount: number): MonitorMetric {
     upstream_attempt_count: 3,
   }
 }
+
+describe('ProviderMonitorCards', () => {
+  it('passes the selected group and model to detail drilldown and keeps Watch independent', async () => {
+    const row = { platform: 'openai', group_id: 7, group_name: 'Group', model: 'gpt-test', metrics: metrics(10), health, buckets: [] }
+    const wrapper = mount(ProviderMonitorCards, {
+      props: {
+        rows: [row],
+        coverage: { requested_start: '2026-08-01T00:00:00Z', requested_end: '2026-08-01T00:01:00Z', coverage_start: '2026-08-01T00:00:00Z', data_through: '2026-08-01T00:01:00Z', computed_at: '2026-08-01T00:01:00Z', aggregation_lag_seconds: 0, coverage_complete: true, bucket_seconds: 60 },
+        canWatch: true,
+        watchedGroupIds: [7],
+        watchBusyGroupIds: [],
+      },
+    })
+
+    const watch = wrapper.get('[data-testid="group-watch-bell"]')
+    expect(watch.attributes('aria-pressed')).toBe('true')
+    await watch.trigger('click')
+    expect(wrapper.emitted('toggle-watch')).toEqual([[7]])
+    expect(wrapper.emitted('drill')).toBeUndefined()
+
+    const details = wrapper.findAll('button').find((button) => button.text() === '查看明细')
+    expect(details).toBeDefined()
+    await details?.trigger('click')
+    expect(wrapper.emitted('drill')).toEqual([[row]])
+    expect(wrapper.emitted('toggle-watch')).toEqual([[7]])
+  })
+})
 
 describe('RelayPulseMatrix', () => {
   it.each([320, 360, 390, 1280])('bounds pinned matrix details at both edges of a %spx viewport', async (width) => {

@@ -165,7 +165,7 @@ func TestComputeRuleMetricNewIndicators(t *testing.T) {
 			2: {IsRateLimited: true},
 			3: {HasError: true},
 			4: {HasError: true, TempUnschedulableUntil: timePtr(time.Now().UTC().Add(2 * time.Minute))},
-			5: {HasError: false, IsRateLimited: false},
+			5: {HasError: false, IsRateLimited: false, IsQuotaExceeded: true},
 		},
 	}
 
@@ -210,6 +210,12 @@ func TestComputeRuleMetricNewIndicators(t *testing.T) {
 			metricType: "account_rate_limited_count",
 			groupID:    nil,
 			wantValue:  2,
+			wantOK:     true,
+		},
+		{
+			name:       "account_quota_exceeded_count",
+			metricType: "account_quota_exceeded_count",
+			wantValue:  1,
 			wantOK:     true,
 		},
 		{

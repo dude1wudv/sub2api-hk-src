@@ -41,6 +41,7 @@ export const adminNavigation: AdminNavGroup[] = [
     { path: '/admin/affiliates/transfers', key: 'nav.affiliateTransferRecords', icon: 'swap', standardOnly: true, flag: 'affiliate' }
   ] },
   { id: 'security', zh: '监控与诊断', en: 'Monitoring & diagnostics', items: [
+    { path: '/admin/diagnostics', key: 'nav.diagnostics', icon: 'chart', flag: 'ops' },
     { path: '/admin/ops', key: 'nav.ops', icon: 'bolt', flag: 'ops' },
     { path: '/admin/channels/monitor', key: 'nav.channelMonitor', icon: 'bolt', standardOnly: true, flag: 'channelMonitor' },
     { path: '/admin/group-cache-tests', key: 'nav.groupCacheTests', icon: 'bolt' },

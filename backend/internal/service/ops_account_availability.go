@@ -58,6 +58,7 @@ func (s *OpsService) GetAccountAvailabilityStats(ctx context.Context, platformFi
 		isRateLimited := acc.RateLimitResetAt != nil && now.Before(*acc.RateLimitResetAt)
 		isOverloaded := acc.OverloadUntil != nil && now.Before(*acc.OverloadUntil)
 		hasError := acc.Status == StatusError
+		isQuotaExceeded := acc.SupportsAccountQuota() && acc.IsQuotaExceeded()
 
 		// Normalize exclusive status flags so the UI doesn't show conflicting badges.
 		if hasError {
@@ -65,7 +66,7 @@ func (s *OpsService) GetAccountAvailabilityStats(ctx context.Context, platformFi
 			isOverloaded = false
 		}
 
-		isAvailable := acc.Status == StatusActive && acc.Schedulable && !isRateLimited && !isOverloaded && !isTempUnsched
+		isAvailable := acc.Status == StatusActive && acc.Schedulable && !isRateLimited && !isOverloaded && !isTempUnsched && !isQuotaExceeded
 
 		if acc.Platform != "" {
 			if _, ok := platform[acc.Platform]; !ok {
@@ -125,10 +126,11 @@ func (s *OpsService) GetAccountAvailabilityStats(ctx context.Context, platformFi
 			GroupName:   displayGroupName,
 			Status:      acc.Status,
 
-			IsAvailable:   isAvailable,
-			IsRateLimited: isRateLimited,
-			IsOverloaded:  isOverloaded,
-			HasError:      hasError,
+			IsAvailable:     isAvailable,
+			IsRateLimited:   isRateLimited,
+			IsOverloaded:    isOverloaded,
+			HasError:        hasError,
+			IsQuotaExceeded: isQuotaExceeded,
 
 			ErrorMessage: acc.ErrorMessage,
 		}
