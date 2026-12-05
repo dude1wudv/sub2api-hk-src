@@ -10,7 +10,9 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/shopspring/decimal"
+	"go.uber.org/zap"
 )
 
 const (
@@ -119,7 +121,7 @@ func NewBalancePreauthorizationService(
 type PreauthorizationEstimateKind uint8
 
 const (
-	PreauthorizationEstimateTokenUpperBound PreauthorizationEstimateKind = iota
+	PreauthorizationEstimateTokens PreauthorizationEstimateKind = iota
 	PreauthorizationEstimatePerRequest
 )
 
@@ -138,6 +140,7 @@ type BalancePreauthorizationRequest struct {
 	BillingType               int8
 	BillableInputBytes        int
 	EstimatedInputTokens      int
+	InputEstimateSource       string
 	InitialOutputWindowTokens int
 	CostInput                 CostInput
 	EstimateKind              PreauthorizationEstimateKind
@@ -177,7 +180,15 @@ func (s *BalancePreauthorizationService) balanceHoldRuntimeEnabled(ctx context.C
 func (s *BalancePreauthorizationService) Preauthorize(
 	ctx context.Context,
 	request BalancePreauthorizationRequest,
-) (*BalancePreauthorizationGuard, error) {
+) (_ *BalancePreauthorizationGuard, err error) {
+	stage := "validate_request"
+	var estimate balancePreauthorizationEstimate
+	var walletResult *LiveBalanceResult
+	defer func() {
+		if err != nil {
+			logBalancePreauthorizationFailure(stage, request, estimate, walletResult, err)
+		}
+	}()
 	if s == nil {
 		return nil, balancePreauthorizationUnavailable(errors.New("balance preauthorization service is nil"))
 	}
@@ -191,18 +202,20 @@ func (s *BalancePreauthorizationService) Preauthorize(
 		return nil, balancePreauthorizationUnavailable(err)
 	}
 	if request.TeamID != nil {
-		var err error
+		stage = "resolve_team_wallet"
 		s, err = s.forTeamPreauthorization(*request.TeamID)
 		if err != nil {
 			return nil, err
 		}
 	}
+	stage = "check_dependencies"
 	if s.costCalculator == nil || s.snapshotReader == nil || s.wallet == nil || s.watermarkWallet == nil || s.repo == nil {
 		return nil, balancePreauthorizationUnavailable(errors.New("balance preauthorization dependency is unavailable"))
 	}
 	ctx = nonNilContext(ctx)
 
-	estimate, err := s.estimateHold(ctx, request)
+	stage = "estimate_hold"
+	estimate, err = s.estimateHold(ctx, request)
 	if err != nil {
 		return nil, balancePreauthorizationUnavailable(err)
 	}
@@ -210,6 +223,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 	outputWindow := estimate.OutputWindow
 	requestID := strings.TrimSpace(request.RequestID)
 	fingerprint := strings.TrimSpace(request.AuthorizationFingerprint)
+	stage = "prepare_hold"
 	record, err := s.repo.PrepareBalancePreauthorization(ctx, &BalancePreauthorizationCommand{
 		RequestID:                requestID,
 		APIKeyID:                 request.APIKeyID,
@@ -229,11 +243,13 @@ func (s *BalancePreauthorizationService) Preauthorize(
 	}
 
 	attemptID := BalancePreauthorizationAttemptID(requestID, request.APIKeyID)
+	stage = "authorize_wallet"
 	authorized, err := s.authorizePreauthWallet(ctx, request.UserID, attemptID, record.HoldAmount)
 	if err != nil {
 		s.compensateAuthorizationFailure(requestID, request.APIKeyID, request.UserID)
 		return nil, balancePreauthorizationUnavailable(fmt.Errorf("authorize live balance: %w", err))
 	}
+	walletResult = &authorized
 	if authorized.Outcome == LiveBalanceOutcomeInsufficient {
 		s.compensateAuthorizationFailure(requestID, request.APIKeyID, request.UserID)
 		return nil, ErrBalanceWithholdingFailed
@@ -246,6 +262,7 @@ func (s *BalancePreauthorizationService) Preauthorize(
 			authorized.State,
 		))
 	}
+	stage = "mark_authorized"
 	if err := s.repo.MarkBalancePreauthorizationAuthorized(ctx, requestID, request.APIKeyID); err != nil {
 		s.compensateAuthorizationFailure(requestID, request.APIKeyID, request.UserID)
 		return nil, balancePreauthorizationUnavailable(err)
@@ -277,6 +294,55 @@ type balancePreauthorizationEstimate struct {
 	HoldAmount      float64
 	OutputWindow    int
 	OutputUnitPrice float64
+	InputTokens     int
+	InputSource     string
+}
+
+func logBalancePreauthorizationFailure(stage string, request BalancePreauthorizationRequest, estimate balancePreauthorizationEstimate, wallet *LiveBalanceResult, err error) {
+	mode := "cache_read_input"
+	if request.EstimateKind == PreauthorizationEstimatePerRequest {
+		mode = "per_request"
+	}
+	fields := []zap.Field{
+		zap.String("stage", stage),
+		zap.String("error_code", infraerrors.Reason(err)),
+		zap.String("hold_mode", mode),
+		zap.String("request_id", strings.TrimSpace(request.RequestID)),
+		zap.Int64("api_key_id", request.APIKeyID),
+		zap.Int64("user_id", request.UserID),
+		zap.String("model", request.CostInput.Model),
+		zap.String("service_tier", request.CostInput.ServiceTier),
+		zap.Int("request_bytes", request.BillableInputBytes),
+		zap.Int("estimated_input_tokens", estimate.InputTokens),
+		zap.String("input_estimate_source", estimate.InputSource),
+		zap.Int("reserved_output_tokens", estimate.OutputWindow),
+		zap.Float64("hold_amount_usd", estimate.HoldAmount),
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		fields = append(fields, zap.String("failure_reason", "canceled"))
+	case errors.Is(err, context.DeadlineExceeded):
+		fields = append(fields, zap.String("failure_reason", "timeout"))
+	case errors.Is(err, ErrModelPricingUnavailable):
+		fields = append(fields, zap.String("failure_reason", "missing_model_pricing"))
+	case errors.Is(err, ErrInvalidBillingPreauthorizationEstimate):
+		fields = append(fields, zap.String("failure_reason", "invalid_estimate"))
+	}
+	if request.TeamID != nil {
+		fields = append(fields, zap.Int64("team_id", *request.TeamID))
+	}
+	if wallet != nil {
+		fields = append(fields,
+			zap.Int64("wallet_outcome", int64(wallet.Outcome)),
+			zap.Int64("wallet_attempt_state", int64(wallet.State)),
+			zap.Float64("wallet_available_usd", wallet.AvailableBalance),
+			zap.Float64("wallet_reserved_usd", wallet.ReservedAmount),
+		)
+		if wallet.Outcome == LiveBalanceOutcomeInsufficient {
+			fields = append(fields, zap.Float64("shortfall_usd", QuantizeUsageBillingAmount(estimate.HoldAmount-wallet.AvailableBalance)))
+		}
+	}
+	logger.L().Warn("billing.balance_preauthorization_failed", fields...)
 }
 
 func (s *BalancePreauthorizationService) estimateHold(
@@ -287,11 +353,11 @@ func (s *BalancePreauthorizationService) estimateHold(
 	case PreauthorizationEstimatePerRequest:
 		return s.estimatePerRequestHold(ctx, request)
 	default:
-		return s.estimateTokenUpperBoundHold(ctx, request)
+		return s.estimateTokenHold(ctx, request)
 	}
 }
 
-func (s *BalancePreauthorizationService) estimateTokenUpperBoundHold(
+func (s *BalancePreauthorizationService) estimateTokenHold(
 	ctx context.Context,
 	request BalancePreauthorizationRequest,
 ) (balancePreauthorizationEstimate, error) {
@@ -303,60 +369,37 @@ func (s *BalancePreauthorizationService) estimateTokenUpperBoundHold(
 			outputWindow = DefaultBalancePreauthorizationOutputWindow
 		}
 	}
+	inputTokens := request.EstimatedInputTokens
+	inputSource := request.InputEstimateSource
+	if inputTokens <= 0 {
+		inputTokens = balancePreauthorizationTokensFromBytes(request.BillableInputBytes)
+		inputSource = "bytes_div_4"
+	} else if inputSource == "" {
+		inputSource = "provided"
+	}
+	estimate := balancePreauthorizationEstimate{
+		OutputWindow: outputWindow,
+		InputTokens:  inputTokens,
+		InputSource:  inputSource,
+	}
 	base, err := s.resolvedPricingCostInput(ctx, request.CostInput)
 	if err != nil {
-		return balancePreauthorizationEstimate{}, err
-	}
-	inputTokens := request.EstimatedInputTokens
-	if inputTokens <= 0 {
-		inputTokens = request.BillableInputBytes
+		return estimate, err
 	}
 	input := base
-	input.Tokens = UsageTokens{InputTokens: inputTokens, OutputTokens: outputWindow}
+	input.Tokens = UsageTokens{CacheReadTokens: inputTokens, CacheReadEstimated: true, OutputTokens: outputWindow}
 	breakdown, err := s.costCalculator.CalculateCostUnified(input)
 	if err != nil {
-		return balancePreauthorizationEstimate{}, err
+		return estimate, err
 	}
 	if breakdown == nil || invalidNonnegativeMoney(breakdown.ActualCost) {
-		return balancePreauthorizationEstimate{}, ErrInvalidBillingPreauthorizationEstimate
+		return estimate, ErrInvalidBillingPreauthorizationEstimate
 	}
-	outputUnitPrice, err := s.estimateOutputUnitPrice(base, inputTokens, outputWindow, breakdown)
-	if err != nil {
-		return balancePreauthorizationEstimate{}, err
+	estimate.HoldAmount = quantizeBillingHoldUpFromFloat(breakdown.ActualCost)
+	if breakdown.TotalCost > 0 && breakdown.OutputCost > 0 {
+		estimate.OutputUnitPrice = breakdown.ActualCost * (breakdown.OutputCost / breakdown.TotalCost) / float64(outputWindow)
 	}
-	return balancePreauthorizationEstimate{
-		HoldAmount:      quantizeBillingHoldUpFromFloat(breakdown.ActualCost),
-		OutputWindow:    outputWindow,
-		OutputUnitPrice: outputUnitPrice,
-	}, nil
-}
-
-func (s *BalancePreauthorizationService) estimateOutputUnitPrice(
-	base CostInput,
-	inputTokens int,
-	outputWindow int,
-	windowedBreakdown *CostBreakdown,
-) (float64, error) {
-	if outputWindow <= 0 {
-		return 0, nil
-	}
-	if windowedBreakdown == nil || invalidNonnegativeMoney(windowedBreakdown.ActualCost) {
-		return 0, ErrInvalidBillingPreauthorizationEstimate
-	}
-	baseline := base
-	baseline.Tokens = UsageTokens{InputTokens: inputTokens, OutputTokens: 0}
-	baselineCost, err := s.costCalculator.CalculateCostUnified(baseline)
-	if err != nil {
-		return 0, err
-	}
-	if baselineCost == nil || invalidNonnegativeMoney(baselineCost.ActualCost) {
-		return 0, ErrInvalidBillingPreauthorizationEstimate
-	}
-	delta := windowedBreakdown.ActualCost - baselineCost.ActualCost
-	if delta <= 0 {
-		return 0, nil
-	}
-	return delta / float64(outputWindow), nil
+	return estimate, nil
 }
 
 func (s *BalancePreauthorizationService) estimatePerRequestHold(
