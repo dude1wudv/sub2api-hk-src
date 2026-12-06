@@ -36,6 +36,7 @@
       v-if="qualityTarget"
       :group-id="qualityTarget.group_id!"
       :group-name="qualityTarget.name"
+      :initial-model="qualityTarget.primary_model"
       @close="qualityTarget = null"
     />
   </div>
@@ -152,7 +153,7 @@ function openDetail(row: UserMonitorView) {
 }
 
 function openQuality(row: UserMonitorView) {
-  if (row.group_id && [72, 237].includes(row.group_id)) qualityTarget.value = row
+  if (row.group_id && row.external_quality) qualityTarget.value = row
 }
 
 function closeDetail() {

@@ -66,7 +66,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { providerLabel } = useChannelMonitorFormat()
-const platformGroups = computed(() => [...new Set(props.items.map(item => item.provider))].map(provider => ({ provider, items: props.items.filter(item => item.provider === provider) })))
+const platformGroups = computed(() => [...new Set(props.items.map(item => item.provider))]
+  .sort((first, second) => Number(second === 'openai') - Number(first === 'openai'))
+  .map(provider => ({ provider, items: props.items.filter(item => item.provider === provider) })))
 
 function resolveAvailability(item: UserMonitorView): number | null {
   if (props.window === '7d') {

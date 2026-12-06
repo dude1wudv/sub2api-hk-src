@@ -78,10 +78,12 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 		(source,source_event_id,remote_group_id,group_id,model_id,status,started_at,finished_at,duration_ms,content_sha256,imported_by)
 		VALUES ('mdkj',$1,170,237,'gpt-6-astra','completed',$2,$2,0,'original',42)`, legacyID, originalTime)
 	require.NoError(t, err)
-	migration, err := migrations.FS.ReadFile("350_external_quality_gpt62_models.sql")
-	require.NoError(t, err)
-	_, err = db.ExecContext(ctx, string(migration))
-	require.NoError(t, err)
+	for _, name := range []string{"350_external_quality_gpt62_models.sql", "386_external_quality_gpt_groups.sql"} {
+		migration, err := migrations.FS.ReadFile(name)
+		require.NoError(t, err)
+		_, err = db.ExecContext(ctx, string(migration))
+		require.NoError(t, err)
+	}
 
 	var legacyRemoteID int64
 	var legacyTime time.Time
@@ -92,6 +94,18 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 	require.True(t, legacyTime.Equal(originalTime))
 	_, err = db.ExecContext(ctx, `UPDATE external_quality_history SET model_id='gpt-6.2-sol-preview'`)
 	require.ErrorContains(t, err, "external_quality_history_model")
+
+	for _, pair := range [][2]int64{{208, 151}, {252, 171}, {238, 205}} {
+		record := service.ExternalQualityRecord{
+			Source: "mdkj", SourceEventID: uuid.NewString(), GroupID: pair[0], RemoteGroupID: pair[1], ImportedBy: 42,
+			Event: service.ExternalQualityRemoteEvent{Model: "gpt-6.2-sol", Status: "completed", StartedAt: originalTime, FinishedAt: originalTime},
+		}
+		count, err := repo.ImportExternalQuality(ctx, []service.ExternalQualityRecord{record})
+		require.NoError(t, err)
+		require.Equal(t, 1, count)
+	}
+	_, err = db.ExecContext(ctx, `UPDATE external_quality_history SET remote_group_id=205 WHERE group_id=252`)
+	require.ErrorContains(t, err, "external_quality_history_binding")
 
 	models := []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"}
 	for _, model := range models {

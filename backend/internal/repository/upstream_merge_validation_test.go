@@ -23,13 +23,14 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 390
+	candidateMigrationCount         = 391
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
 var phaseTwoMigrations = []string{
+	"386_external_quality_gpt_groups.sql",
 	"385_support_tickets.sql",
 	"384_user_security_preferences.sql",
 	"383_api_key_secret_auth_factor.sql",

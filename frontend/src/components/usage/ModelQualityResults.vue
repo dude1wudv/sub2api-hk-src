@@ -3,20 +3,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { getExternalQuality, getExternalQualityArtwork, type ExternalQualityEvent, type ExternalQualityReport } from '@/api/externalQuality'
+import { EXTERNAL_QUALITY_MODELS as models } from '@/constants/channelMonitor'
 import { qualityArtifactPlayableDocument } from '@/utils/qualityArtifact'
-const props = defineProps<{ groupId: number; groupName: string }>()
+const props = defineProps<{ groupId: number; groupName: string; initialModel?: string }>()
 const emit = defineEmits<{ (event: 'close'): void }>()
 const { locale } = useI18n()
 const text = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
 const report = ref<ExternalQualityReport | null>(null)
-const loading = ref(false), failed = ref(false), artworkLoading = ref(false), artworkFailed = ref(false)
-const preferredModel = ref<string | null>(null), selectedId = ref<string | number | null>(null), rawArtwork = ref('')
+const loading = ref(false), failed = ref(false), forbidden = ref(false), artworkLoading = ref(false), artworkFailed = ref(false)
+const preferredModel = ref(props.initialModel && models.includes(props.initialModel) ? props.initialModel : null)
+const selectedId = ref<string | number | null>(null), rawArtwork = ref('')
 const preview = ref(true), showSource = ref(false), fit = ref(true)
 const playback = ref(0)
 let reportController: AbortController | undefined, artworkController: AbortController | undefined
 let timer: ReturnType<typeof setInterval> | undefined
 let alive = true
-const models = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol']
 const availableModels = computed(() => [...new Set([...models, ...(report.value?.events ?? []).map(event => event.model_id)])])
 const selectedModel = computed(() => preferredModel.value ?? report.value?.events[0]?.model_id ?? models[0])
 const events = computed(() => (report.value?.events ?? []).filter(event => event.model_id === selectedModel.value).slice(0, 10))
@@ -57,15 +58,21 @@ async function loadArtwork() {
   finally { if (alive && !controller.signal.aborted) artworkLoading.value = false }
 }
 async function refresh() {
-  if (!alive || document.hidden || loading.value || ![72, 237].includes(props.groupId)) return
+  if (!alive || document.hidden || loading.value) return
   reportController?.abort()
   const controller = new AbortController(); reportController = controller; loading.value = true; failed.value = false
   try {
     const result = await getExternalQuality(props.groupId, controller.signal)
     if (!alive || controller.signal.aborted) return
+    forbidden.value = false
     report.value = result
     if (!events.value.some(event => event.id === selectedId.value)) selectedId.value = null
-  } catch { if (alive && !controller.signal.aborted) failed.value = true }
+  } catch (error) {
+    if (!alive || controller.signal.aborted) return
+    forbidden.value = (error as { status?: number } | null)?.status === 403
+    if (forbidden.value) report.value = null
+    else failed.value = true
+  }
   finally { if (alive && !controller.signal.aborted) loading.value = false }
 }
 function close() { alive = false; clearInterval(timer); reportController?.abort(); clearArtwork(); emit('close') }
@@ -80,14 +87,15 @@ onBeforeUnmount(() => { alive = false; clearInterval(timer); reportController?.a
   <BaseDialog :show="true" :title="`${text('降智检测', 'Quality check')} · ${groupName}`" width="full" @close="close">
     <div class="quality-workspace">
       <div class="quality-intro"><div><strong>{{ text('鹈鹕测试', 'Pelican test') }}</strong><p>{{ text('每个模型保留最近 10 次生成结果，供人工对比。', 'The latest 10 outputs per model, for manual comparison.') }}</p></div><button type="button" class="quality-control" :disabled="loading" @click="refresh">{{ loading ? text('刷新中…', 'Refreshing…') : text('刷新结果', 'Refresh results') }}</button></div>
-      <p v-if="failed" class="quality-notice" role="status">{{ text('暂时无法更新，保留上次结果。', 'Refresh failed. Previous results are retained.') }}</p>
-      <div class="quality-model-tabs" role="group" :aria-label="text('切换模型', 'Choose model')">
+      <p v-if="forbidden" class="quality-notice" role="status">{{ text('你没有查看此分组检测结果的权限。', 'You do not have access to results for this group.') }}</p>
+      <p v-else-if="failed" class="quality-notice" role="status">{{ report ? text('暂时无法更新，保留上次结果。', 'Refresh failed. Previous results are retained.') : text('暂时无法加载检测结果，请重试。', 'Could not load results. Please retry.') }}</p>
+      <div v-if="!forbidden" class="quality-model-tabs" role="group" :aria-label="text('切换模型', 'Choose model')">
         <button v-for="model in availableModels" :key="model" type="button" :aria-pressed="selectedModel === model" @click="selectModel(model)">{{ model }}</button>
       </div>
-      <div class="quality-layout">
+      <div v-if="!forbidden" class="quality-layout">
         <aside class="quality-history" :aria-label="text('检测历史', 'Test history')">
           <button v-for="event in events" :key="event.id" type="button" class="quality-history-item" :aria-pressed="selected?.id === event.id" @click="selectEvent(event)"><strong>{{ date(event.created_at) }}</strong><span>{{ verdict(event) }}</span><small>{{ duration(event) }}</small></button>
-          <p v-if="!events.length" class="quality-empty">{{ loading ? text('正在加载…', 'Loading…') : text('暂无测试结果', 'No test results yet') }}</p>
+          <p v-if="!events.length && (!failed || report)" class="quality-empty" role="status">{{ loading ? text('正在加载…', 'Loading…') : text('暂无测试结果', 'No test results yet') }}</p>
         </aside>
         <main class="quality-stage">
           <p v-if="modelStale" class="quality-notice" role="status">{{ text('此模型超过 2 小时未收到新结果。', 'No new result for this model in the past 2 hours.') }}</p>

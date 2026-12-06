@@ -224,10 +224,11 @@ type ChannelMonitorV2Dimension struct {
 }
 
 type ChannelMonitorV2GroupDimension struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name"`
-	Platform     string `json:"platform,omitempty"`
-	RequestCount int64  `json:"request_count"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name"`
+	Platform        string `json:"platform,omitempty"`
+	RequestCount    int64  `json:"request_count"`
+	ExternalQuality bool   `json:"external_quality,omitempty"`
 }
 
 type ChannelMonitorV2Dimensions struct {
@@ -491,6 +492,11 @@ func (s *ChannelMonitorV2Service) Dimensions(ctx context.Context, filter Channel
 	dims, err := s.repo.GetDimensions(ctx, filter, *cfg)
 	if err != nil {
 		return nil, err
+	}
+	if dims != nil {
+		for index := range dims.Groups {
+			dims.Groups[index].ExternalQuality = ExternalQualityGroupEnabled(dims.Groups[index].ID)
+		}
 	}
 	// Dimension request_count is operational volume; strip for non-admin callers
 	// at the API edge. Dimensions is shared by user/admin routes — redaction is

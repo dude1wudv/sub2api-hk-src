@@ -90,7 +90,12 @@ type ExternalQualityRepository interface {
 	GetExternalQualityArtwork(context.Context, int64, int64) (string, error)
 }
 
-func ExternalQualityGroupEnabled(groupID int64) bool { return groupID == 72 || groupID == 237 }
+var externalQualityBindings = map[int64]int64{72: 62, 237: 142, 208: 151, 252: 171, 238: 205}
+
+func ExternalQualityGroupEnabled(groupID int64) bool {
+	_, enabled := externalQualityBindings[groupID]
+	return enabled
+}
 
 func externalQualityInvalid(message string) error {
 	return infraerrors.BadRequest("INVALID_EXTERNAL_QUALITY", message)
@@ -116,8 +121,8 @@ func (s *ChannelMonitorV2Service) ImportExternalQuality(ctx context.Context, inp
 }
 
 func normalizeExternalQualityImport(input ExternalQualityImport, userID int64, now time.Time) ([]ExternalQualityRecord, error) {
-	if userID <= 0 || input.Source != "mdkj" || !ExternalQualityGroupEnabled(input.GroupID) ||
-		(input.GroupID == 72 && input.RemoteGroupID != 62) || (input.GroupID == 237 && input.RemoteGroupID != 142) {
+	remoteID, enabled := externalQualityBindings[input.GroupID]
+	if userID <= 0 || input.Source != "mdkj" || !enabled || input.RemoteGroupID != remoteID {
 		return nil, externalQualityInvalid("Unsupported source or group mapping")
 	}
 	if input.Payload.Code == nil || *input.Payload.Code != 0 || len(input.Payload.Data) == 0 || len(input.Payload.Data) > 40 {

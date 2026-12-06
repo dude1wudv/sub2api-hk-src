@@ -54,6 +54,7 @@ func (h *ChannelMonitorUserHandler) quotaVisible(c *gin.Context) bool {
 type channelMonitorUserListItem struct {
 	ID                   int64                                `json:"id"`
 	GroupID              int64                                `json:"group_id"`
+	ExternalQuality      bool                                 `json:"external_quality,omitempty"`
 	CacheRate            *float64                             `json:"cache_rate"`
 	CacheRequestCount    int64                                `json:"cache_request_count"`
 	CacheWindowMinutes   int                                  `json:"cache_window_minutes"`
@@ -121,6 +122,7 @@ func userMonitorViewToItem(v *service.UserMonitorView, includeQuota bool) channe
 	item := channelMonitorUserListItem{
 		ID:                   v.ID,
 		GroupID:              v.GroupID,
+		ExternalQuality:      service.ExternalQualityGroupEnabled(v.GroupID),
 		CacheRate:            v.CacheRate,
 		CacheRequestCount:    v.CacheRequestCount,
 		CacheWindowMinutes:   v.CacheWindowMinutes,
