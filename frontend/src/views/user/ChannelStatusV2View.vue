@@ -36,11 +36,12 @@
 
         <div class="flex flex-wrap items-center gap-2">
           <UiButton
-            v-for="qg in qualityGroups"
+            v-for="qg in headerQualityGroups"
             :key="qg.id"
             variant="secondary"
             size="sm"
             type="button"
+            aria-haspopup="dialog"
             @click="qualityTarget = qg"
           >
             <Icon name="sparkles" size="xs" />
@@ -244,8 +245,10 @@
         :can-watch="Boolean(authStore.user)"
         :watched-group-ids="watchedGroupIds"
         :watch-busy-group-ids="watchBusyGroupIds"
+        :quality-group-ids="qualityGroupIds"
         @toggle-watch="handleToggleGroupWatch"
         @drill="drillProvider"
+        @quality="openQuality"
       />
       <RelayPulseMatrix
         v-else-if="matrix"
@@ -571,6 +574,7 @@
       v-if="qualityTarget"
       :group-id="qualityTarget.id"
       :group-name="qualityTarget.name"
+      :initial-model="qualityTarget.model"
       @close="qualityTarget = null"
     />
   </div>
@@ -705,12 +709,13 @@ const loading = ref(false)
 const tabLoading = ref(false)
 const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
-const qualityTarget = ref<{ id: number; name: string } | null>(null)
-const qualityGroups = computed(() =>
-  (dimensions.value.groups || [])
-    .filter((item) => [72, 237].includes(Number(item.id)))
-    .map((item) => ({ id: Number(item.id), name: item.name || `#${item.id}` }))
-)
+const qualityTarget = ref<{ id: number; name: string; model?: string } | null>(null)
+const qualityGroups = computed(() => new Map(dimensions.value.groups
+  .filter((group) => group.external_quality)
+  .map((group) => [group.id, { id: group.id, name: group.name }])))
+const qualityGroupIds = computed(() => [...qualityGroups.value.keys()])
+const headerQualityGroups = computed(() => trendView.value === 'cards' && matrixGroupBy.value.startsWith('platform_group')
+  ? [] : [...qualityGroups.value.values()])
 let controller: AbortController | null = null
 let sequence = 0
 let autoRefreshTimer: number | null = null
@@ -989,6 +994,10 @@ function drillProvider(row: MonitorMatrixRow) {
   activeTab.value = 'models'
   detailsSection.value?.focus()
   detailsSection.value?.scrollIntoView({ block: 'nearest' })
+}
+function openQuality(row: MonitorMatrixRow) {
+  const group = row.group_id == null ? undefined : qualityGroups.value.get(row.group_id)
+  if (group) qualityTarget.value = { ...group, model: row.model }
 }
 function formatRate(value: number) {
   return formatMonitorThroughput(value)

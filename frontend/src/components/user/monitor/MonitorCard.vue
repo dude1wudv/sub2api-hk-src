@@ -14,7 +14,7 @@
     </div>
     <p class="channel-metric-note">{{ text('缓存近 ', 'Cache: last ') }}{{ item.cache_window_minutes || 90 }}{{ text(' 分钟 · 可用率 ', ' min · Availability: ') }}{{ t(`channelStatus.windowTab.${window}`) }}</p>
     <MonitorQuotaView v-if="quotaVisible" :snapshot="item.latest_quota" class="mt-2" />
-    <div class="channel-card-actions"><button v-if="qualityEnabled" type="button" class="channel-quality-button" @click="emit('quality')">{{ text('降智检测', 'Quality check') }}</button></div>
+    <div class="channel-card-actions"><button v-if="item.external_quality" type="button" class="channel-quality-button focus-visible:ring-2 focus-visible:ring-primary-500" aria-haspopup="dialog" @click="emit('quality')">{{ text('降智检测', 'Quality check') }}</button></div>
     <MonitorTimeline :buckets="item.timeline" :countdown-seconds="countdownSeconds" />
   </article>
 </template>
@@ -34,7 +34,6 @@ const text = (zh: string, en: string) => String(locale?.value || 'zh').startsWit
 const { statusLabel, statusBadgeClass, providerLabel, providerBadgeClass, formatMonitorModel } = useChannelMonitorFormat()
 const providerTintClass = computed(() => props.item.provider === 'openai' ? 'text-emerald-600 dark:text-emerald-300' : 'text-primary-600 dark:text-primary-300')
 const quotaVisible = computed(() => isChannelMonitorQuotaVisible() && !!props.item.latest_quota)
-const qualityEnabled = computed(() => !!props.item.group_id && [72, 237].includes(props.item.group_id))
 const cacheRate = computed(() => props.item.cache_rate == null ? '—' : `${(props.item.cache_rate * 100).toFixed(2)}%`)
 const cacheHint = computed(() => `${text('本站真实请求：', 'Actual local requests: ')}${props.item.cache_request_count ?? 0}`)
 const availabilityLabel = computed(() => `${t('monitorCommon.availabilityPrefix')} · ${t(`channelStatus.windowTab.${props.window}`)}`)

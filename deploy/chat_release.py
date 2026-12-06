@@ -79,6 +79,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '383_api_key_secret_auth_factor.sql': 'c064ff25b3804dcced9939b4a002bedf1deacfc463f2d021df987028060bfb19',
     '384_user_security_preferences.sql': 'e664b31ea4215e36e98fc12348abbf9437fbb8816d3deeec51b7d3540c400f4f',
     SUPPORT_TICKET_MIGRATION: '6039d63073a475a302adf919a86cc3966a35af86524638050cc4accf58fb6d95',
+    '386_external_quality_gpt_groups.sql': 'c9e9f11c7e5ecf435dc2149ed043cde959a42397e8134856fb9fc6ebd0e349b5',
 }
 
 

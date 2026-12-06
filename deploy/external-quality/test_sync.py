@@ -107,28 +107,31 @@ class SyncTests(unittest.TestCase):
                              [f'{model}-{index}' for index in range(11, 1, -1)])
 
     def test_sync_refreshes_after_401_and_imports_only_fixed_group_bindings(self):
-        sync.ROOT = Path('/server-only')
+        model_sets = {
+            62: ('gpt-6.2-astra', 'gpt-6.2-sol'),
+            142: ('gpt-6.2-astra', 'gpt-6.2-sol'),
+            151: ('gpt-6.2-astra', 'gpt-6.2-sol'),
+            171: ('gpt-6-astra', 'gpt-6.1-sol'),
+            205: ('gpt-6-astra', 'gpt-6.1-sol'),
+        }
         events = {
             remote_id: [
                 {'id': f'{remote_id}-{model}', 'group_id': remote_id, 'status': 'completed',
                  'model': model, 'response_model': model, 'started_at': '2026-11-09T00:00:00+08:00',
                  'finished_at': '2026-11-09T00:01:00+08:00', 'html': '<p>artwork</p>'}
-                for model in ('gpt-6.2-astra', 'gpt-6.2-sol')
+                for model in models
             ]
-            for remote_id in (62, 142)
+            for remote_id, models in model_sets.items()
         }
         calls = []
 
         def fake_request(url, body=None, headers=None):
             calls.append((url, body, headers))
-            if url.startswith('https://mdkj.lol/api/v1/channel-monitor-v2/') and headers['Authorization'] == 'Bearer old-access':
-                raise urllib.error.HTTPError(url, 401, 'Unauthorized', {}, None)
-            if url == 'https://mdkj.lol/api/v1/auth/refresh':
-                return {'access_token': 'new-access'}
-            if '/quality/history/62?' in url:
-                return events[62]
-            if '/quality/history/142?' in url:
-                return events[142]
+            if url.startswith('https://mdkj.lol/api/v1/channel-monitor-v2/quality/history/'):
+                if headers['Authorization'] == 'Bearer old-access':
+                    raise urllib.error.HTTPError(url, 401, 'Unauthorized', {}, None)
+                remote_id = int(url.split('?', 1)[0].rsplit('/', 1)[-1])
+                return events[remote_id]
             return {'imported': len(body['payload']['data'])}
 
         with mock.patch.object(sync, 'access_token', side_effect=['old-access', 'new-access']) as token, \
@@ -137,16 +140,67 @@ class SyncTests(unittest.TestCase):
             result = sync.sync()
 
         self.assertEqual(token.call_args_list, [mock.call(), mock.call(force=True)])
-        self.assertEqual([(item[1]['group_id'], item[1]['remote_group_id'])
-                          for item in calls if item[1] and item[1].get('source') == 'mdkj'],
-                         [(72, 62), (237, 142)])
         self.assertFalse(any('/quality/history/170?' in item[0] for item in calls))
         imports = [item for item in calls if item[0].startswith('http://127.0.0.1')]
-        self.assertEqual(len(imports), 2)
+        self.assertEqual([(payload['group_id'], payload['remote_group_id']) for _, payload, _ in imports],
+                         [(72, 62), (237, 142), (208, 151), (252, 171), (238, 205)])
         self.assertTrue(all(item[2]['x-api-key'] == 'legacy-admin-secret' for item in imports))
         for _, payload, _ in imports:
+            self.assertEqual(payload['source'], 'mdkj')
             self.assertEqual(payload['payload']['data'], events[payload['remote_group_id']])
-        self.assertEqual([(item['group_id'], item['imported']) for item in result], [(72, 2), (237, 2)])
+        self.assertEqual([(item['group_id'], item['imported']) for item in result],
+                         [(72, 2), (237, 2), (208, 2), (252, 2), (238, 2)])
+
+    def test_new_upstream_404_keeps_other_imports_and_reports_partial_failure(self):
+        imported_groups = []
+
+        def fake_request(url, body=None, headers=None):
+            if body:
+                imported_groups.append(body['group_id'])
+                return {'imported': 1}
+            remote_id = int(url.split('?', 1)[0].rsplit('/', 1)[-1])
+            if remote_id == 151:
+                code = 401 if headers['Authorization'] == 'Bearer old-access' else 404
+                raise urllib.error.HTTPError(url, code, 'private response', {}, None)
+            return [{'group_id': remote_id, 'status': 'completed', 'model': 'gpt-6-astra',
+                     'started_at': '2026-11-09T00:00:00+08:00', 'finished_at': '2026-11-09T00:01:00+08:00'}]
+
+        with tempfile.TemporaryDirectory() as directory:
+            sync.ROOT = Path(directory)
+            stderr = io.StringIO()
+            with mock.patch.object(sync, 'access_token', side_effect=['old-access', 'new-access']) as token, \
+                    mock.patch.object(sync, 'admin_key', return_value='admin-secret'), \
+                    mock.patch.object(sync, 'request', side_effect=fake_request), \
+                    contextlib.redirect_stderr(stderr):
+                self.assertEqual(sync.main(), 1)
+            status = json.loads((sync.ROOT / 'status.json').read_text())
+
+        self.assertEqual(token.call_args_list, [mock.call(), mock.call(force=True)])
+        self.assertEqual(imported_groups, [72, 237, 252, 238])
+        self.assertFalse(status['ok'])
+        self.assertEqual(status['groups'][2], {'group_id': 208, 'error': 'HTTPError', 'http_status': 404})
+        self.assertEqual([group['group_id'] for group in status['groups'] if group.get('imported')],
+                         imported_groups)
+        self.assertEqual(json.loads(stderr.getvalue()), status)
+        for secret in ('private response', 'old-access', 'new-access', 'admin-secret'):
+            self.assertNotIn(secret, stderr.getvalue())
+
+    def test_other_http_errors_still_raise(self):
+        event = {'group_id': 151, 'status': 'completed', 'model': 'gpt-6-astra',
+                 'started_at': '2026-11-09T00:00:00+08:00'}
+        for bindings, responses, code in (
+                (((72, 62),), [], 404),
+                (((208, 151),), [], 403),
+                (((208, 151),), [[event]], 404)):
+            with self.subTest(bindings=bindings, responses=responses, code=code):
+                error = urllib.error.HTTPError('https://example.invalid', code, 'error', {}, None)
+                with mock.patch.object(sync, 'BINDINGS', bindings), \
+                        mock.patch.object(sync, 'access_token', return_value='access-secret'), \
+                        mock.patch.object(sync, 'admin_key', return_value='admin-secret'), \
+                        mock.patch.object(sync, 'request', side_effect=[*responses, error]):
+                    with self.assertRaises(urllib.error.HTTPError) as raised:
+                        sync.sync()
+                self.assertIs(raised.exception, error)
 
     def test_failure_log_and_status_do_not_include_tokens_or_artwork(self):
         with tempfile.TemporaryDirectory() as directory:

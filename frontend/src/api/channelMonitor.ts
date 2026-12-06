@@ -24,6 +24,7 @@ export interface MonitorTimelinePoint {
 export interface UserMonitorView {
   id: number
   group_id?: number
+  external_quality?: boolean
   cache_rate?: number | null
   cache_request_count?: number
   cache_window_minutes?: number

@@ -8,7 +8,7 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: ref('en'), t: (key: strin
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 const event = { id: 5, model_id: 'gpt-6-astra', status: 'completed', score: null, created_at: '2026-11-09T00:00:00Z', finished_at: '2026-11-09T00:02:00Z', duration_ms: 120000, has_artwork: true }
 const report = { group_id: 237, model: '', status: 'stale', last_success_at: event.finished_at, events: [event] }
-const mountView = () => mount(ModelQualityResults, { props: { groupId: 237, groupName: 'Plus group' }, global: { stubs: { BaseDialog: { name: 'BaseDialog', template: '<div><slot /></div>' } } } })
+const mountView = (groupId = 237, initialModel?: string) => mount(ModelQualityResults, { props: { groupId, groupName: 'GPT group', initialModel }, global: { stubs: { BaseDialog: { name: 'BaseDialog', template: '<div><slot /></div>' } } } })
 describe('ModelQualityResults dialog', () => {
   it('plays selected output in opaque frame and stops/remounts playback', async () => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
@@ -39,6 +39,23 @@ describe('ModelQualityResults dialog', () => {
     expect(wrapper.text()).toContain('No test results yet')
     expect(wrapper.text()).not.toContain('Passed')
     expect(wrapper.text()).not.toContain('Candy')
+    expect(getExternalQualityArtwork).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+  it('opens the exact model on a newly supported group without reusing another model’s results', async () => {
+    getExternalQuality.mockResolvedValue({ ...report, group_id: 252 })
+    const wrapper = mountView(252, 'gpt-6.2-sol'); await flushPromises()
+    expect(getExternalQuality).toHaveBeenCalledWith(252, expect.any(AbortSignal))
+    expect(wrapper.find('.quality-model-tabs [aria-pressed="true"]').text()).toBe('gpt-6.2-sol')
+    expect(wrapper.text()).toContain('No test results yet')
+    expect(getExternalQualityArtwork).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+  it('shows denied access separately from an empty history', async () => {
+    getExternalQuality.mockRejectedValue({ status: 403 })
+    const wrapper = mountView(208); await flushPromises()
+    expect(wrapper.text()).toContain('You do not have access to results for this group.')
+    expect(wrapper.text()).not.toContain('No test results yet')
     expect(getExternalQualityArtwork).not.toHaveBeenCalled()
     wrapper.unmount()
   })

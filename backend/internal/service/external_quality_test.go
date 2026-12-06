@@ -33,6 +33,9 @@ func TestExternalQualityImportMappingAndValidation(t *testing.T) {
 		{"new source on wrong local group", func(i *ExternalQualityImport) {
 			i.RemoteGroupID, i.Payload.Data[0].GroupID = 142, 142
 		}},
+		{"wrong Ultra Fast tier", func(i *ExternalQualityImport) {
+			i.GroupID, i.RemoteGroupID, i.Payload.Data[0].GroupID = 252, 205, 205
+		}},
 		{"unsupported source", func(i *ExternalQualityImport) { i.Source = "other" }},
 		{"fabricated verdict", func(i *ExternalQualityImport) { i.Payload.Data[0].Status = "success" }},
 		{"wrong model", func(i *ExternalQualityImport) { i.Payload.Data[0].Model = "deepseek-v4.1-flash" }},
@@ -51,7 +54,7 @@ func TestExternalQualityImportMappingAndValidation(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-	for _, pair := range [][2]int64{{72, 62}, {237, 142}} {
+	for _, pair := range [][2]int64{{72, 62}, {237, 142}, {208, 151}, {252, 171}, {238, 205}} {
 		for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"} {
 			input := externalQualityFixture(now)
 			input.GroupID, input.RemoteGroupID = pair[0], pair[1]
@@ -111,6 +114,9 @@ func TestExternalQualityReportUsesOriginalTestTimeAndNoVerdict(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "unavailable", report.Status)
 	require.NotNil(t, report.Events)
+	report, err = svc.ExternalQuality(context.Background(), 238)
+	require.NoError(t, err)
+	require.Equal(t, "unavailable", report.Status)
 	_, err = svc.ExternalQuality(context.Background(), 179)
 	require.ErrorIs(t, err, ErrExternalQualityNotFound)
 }

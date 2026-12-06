@@ -41,4 +41,6 @@ func TestUserMonitorViewIncludesUsageCacheAndGroupBinding(t *testing.T) {
 	require.Equal(t, int64(4), item.CacheRequestCount)
 	require.Equal(t, 90, item.CacheWindowMinutes)
 	require.Equal(t, 300, item.IntervalSeconds)
+	require.True(t, item.ExternalQuality)
+	require.False(t, userMonitorViewToItem(&service.UserMonitorView{GroupID: 242}, false).ExternalQuality)
 }

@@ -48,7 +48,17 @@
               <span class="h-2 w-2 rounded-full" :class="colors[entry.row.health.overall]" aria-hidden="true" />
               {{ healthLabel(entry.row.health.overall) }}
             </span>
-            <span>{{ text('所选时段', 'Selected range') }}</span>
+            <UiButton
+              v-if="entry.quality"
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-haspopup="dialog"
+              @click="emit('quality', entry.row)"
+            >
+              {{ text('降智检测', 'Quality check') }}
+            </UiButton>
+            <span v-else>{{ text('所选时段', 'Selected range') }}</span>
           </div>
           <div v-if="entry.pulse.length" class="flex gap-0.5" aria-hidden="true">
             <span
@@ -74,6 +84,7 @@ import { useI18n } from 'vue-i18n'
 import type { HealthState, MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import GroupWatchBellButton from '@/components/monitor/GroupWatchBellButton.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import { EXTERNAL_QUALITY_MODELS } from '@/constants/channelMonitor'
 import { UiButton } from '@/ui'
 import BrandPlatformIcon from '@/ui/icons/BrandPlatformIcon.vue'
 import { formatMonitorMs, formatMonitorPercent } from './monitorFormat'
@@ -84,15 +95,18 @@ const props = defineProps<{
   canWatch: boolean
   watchedGroupIds: number[]
   watchBusyGroupIds: number[]
+  qualityGroupIds?: number[]
 }>()
 const emit = defineEmits<{
   drill: [row: MonitorMatrixRow]
+  quality: [row: MonitorMatrixRow]
   'toggle-watch': [groupId: number]
 }>()
 const { locale, t } = useI18n()
 const { providerLabel } = useChannelMonitorFormat()
 const watchedSet = computed(() => new Set(props.watchedGroupIds))
 const busySet = computed(() => new Set(props.watchBusyGroupIds))
+const qualitySet = computed(() => new Set(props.qualityGroupIds))
 const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
 const colors: Record<HealthState, string> = {
   healthy: 'bg-emerald-500',
@@ -134,6 +148,8 @@ function cardEntry(row: MonitorMatrixRow) {
   const statuses = new Map(row.buckets.map((bucket) => [Date.parse(bucket.bucket_start), bucket.health.overall]))
   return {
     row,
+    quality: row.platform === 'openai' && row.group_id != null && qualitySet.value.has(row.group_id) &&
+      (!row.model || EXTERNAL_QUALITY_MODELS.includes(row.model)),
     metrics: [
       { label: t('channelMonitorV2.metrics.successRate'), value: samples ? formatMonitorPercent(1 - metrics.error_rate) : '—' },
       { label: t('channelMonitorV2.metrics.ttft'), value: formatMonitorMs(metrics.ttft.p50_ms) },
@@ -150,6 +166,8 @@ const sections = computed(() => {
     entries.push(cardEntry(row))
     grouped.set(row.platform, entries)
   }
-  return [...grouped].map(([platform, entries]) => ({ platform, entries }))
+  return [...grouped]
+    .sort(([first], [second]) => Number(second === 'openai') - Number(first === 'openai'))
+    .map(([platform, entries]) => ({ platform, entries }))
 })
 </script>

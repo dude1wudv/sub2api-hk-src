@@ -12,7 +12,8 @@ import urllib.request
 
 ROOT = Path('/opt/sub2api-external-quality')
 ORIGIN = 'https://mdkj.lol'
-BINDINGS = ((72, 62), (237, 142))
+REQUIRED_BINDINGS = ((72, 62), (237, 142))
+BINDINGS = REQUIRED_BINDINGS + ((208, 151), (252, 171), (238, 205))
 MODELS = {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol'}
 MAX_BYTES = 8 << 20
 
@@ -116,16 +117,24 @@ def sync():
     summaries = []
     for local_id, remote_id in BINDINGS:
         url = ORIGIN + f'/api/v1/channel-monitor-v2/quality/history/{remote_id}?include_status=1&timezone=Etc%2FGMT%2B7'
-        try:
-            data = request(url, headers={'Authorization': 'Bearer ' + token,
-                                        'Referer': ORIGIN + '/monitor/cards'})
-        except urllib.error.HTTPError as error:
-            if error.code != 401:
+        events = None
+        for attempt in range(2):
+            try:
+                data = request(url, headers={'Authorization': 'Bearer ' + token,
+                                            'Referer': ORIGIN + '/monitor/cards'})
+            except urllib.error.HTTPError as error:
+                if error.code == 401 and attempt == 0:
+                    token = access_token(force=True)
+                    continue
+                if error.code == 404 and (local_id, remote_id) not in REQUIRED_BINDINGS:
+                    summaries.append({'group_id': local_id, 'error': type(error).__name__,
+                                      'http_status': error.code})
+                    break
                 raise
-            token = access_token(force=True)
-            data = request(url, headers={'Authorization': 'Bearer ' + token,
-                                        'Referer': ORIGIN + '/monitor/cards'})
-        events = completed_events(data, remote_id)
+            events = completed_events(data, remote_id)
+            break
+        if events is None:
+            continue
         imported = 0
         # Each batch stays below the application's 4 MiB import limit.
         for offset in range(0, len(events), 10):
@@ -144,10 +153,12 @@ def main():
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         groups = sync()
-        state = {'ok': True, 'synced_at': dt.datetime.now(dt.timezone.utc).isoformat(), 'groups': groups}
+        ok = all('error' not in group for group in groups)
+        time_field = 'synced_at' if ok else 'attempted_at'
+        state = {'ok': ok, time_field: dt.datetime.now(dt.timezone.utc).isoformat(), 'groups': groups}
         atomic_json(ROOT / 'status.json', state)
-        print(json.dumps(state))
-        return 0
+        print(json.dumps(state), file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
     except Exception as error:
         # Exception bodies/URLs can contain credentials; log class/status only.
         state = {'ok': False, 'attempted_at': dt.datetime.now(dt.timezone.utc).isoformat(),
