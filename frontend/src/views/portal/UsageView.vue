@@ -473,16 +473,16 @@ watch(() => route.query.tab, (tab) => {
         {{ copy('按时间、模型与 API Key 追踪 Token 消耗、费用构成与应用流量。', 'Track token consumption, billing cost, and application traffic by date, model, and API key.') }}
       </p>
 
-      <div class="grid gap-3 border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-4">
+      <div class="atelier-surface grid gap-3 border-t-2 border-t-[var(--atelier-accent)] px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
         <dl class="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
           <div class="min-w-0">
-            <dt class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ copy('当前余额', 'Balance') }}</dt>
+            <dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ copy('当前余额', 'Balance') }}</dt>
             <dd class="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)] sm:text-3xl">
               {{ auth.user ? formatUsageMoney(auth.user.balance, 2) : '—' }}
             </dd>
           </div>
           <div v-if="sectionTab === 'usage'" class="min-w-0 border-l border-[var(--atelier-border)] pl-4 sm:pl-6">
-            <dt class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ copy('本月消费', 'Month-to-date spend') }}</dt>
+            <dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ copy('本月消费', 'Month-to-date spend') }}</dt>
             <dd class="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)] sm:text-3xl">
               {{ overviewLoading ? '—' : monthStats ? formatUsageMoney(monthStats.total_actual_cost, 2) : '—' }}
             </dd>
@@ -491,7 +491,7 @@ watch(() => route.query.tab, (tab) => {
         <RouterLink
           v-if="!auth.isSimpleMode"
           to="/purchase"
-          class="atelier-btn atelier-btn-secondary min-h-11 justify-self-start px-3.5 text-sm"
+          class="atelier-btn atelier-btn-secondary min-h-11 justify-self-start px-3.5 text-sm sm:min-h-9"
         >
           {{ copy('充值', 'Recharge') }}
         </RouterLink>

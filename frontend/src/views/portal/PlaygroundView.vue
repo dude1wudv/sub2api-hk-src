@@ -3,12 +3,17 @@
     <header class="pg-page-header pg-row">
       <div>
         <h1>{{ zh ? 'API 调试台' : 'API Playground' }}</h1>
-        <p>{{ zh ? '向网关发送请求，查看响应与用量。' : 'Send a gateway request and inspect the response and usage.' }}</p>
+        <p>{{ zh ? '左侧组装请求参数，右侧检视流式正文、原始 JSON、代码片段与真实用量。' : 'Compose requests on the left and inspect streamed output, raw JSON, snippets, and usage on the right.' }}</p>
       </div>
-      <RouterLink to="/keys" class="pg-link">
-        <Icon name="key" size="sm" aria-hidden="true" />
-        {{ zh ? '管理密钥' : 'Manage keys' }}
-      </RouterLink>
+      <div class="pg-row">
+        <RouterLink to="/model-plaza?embedded=1" class="atelier-btn atelier-btn-secondary h-8 px-3 text-xs">
+          {{ zh ? '查看模型报价' : 'Model pricing' }}
+        </RouterLink>
+        <RouterLink to="/keys" class="atelier-btn atelier-btn-ghost h-8 px-3 text-xs">
+          <Icon name="key" size="xs" aria-hidden="true" />
+          {{ zh ? '管理密钥' : 'Manage keys' }}
+        </RouterLink>
+      </div>
     </header>
 
     <UiSegmented v-model="mobilePane" :options="paneOptions" :aria-label="zh ? '调试工作区' : 'Playground workspace'"
@@ -17,19 +22,25 @@
     <div class="pg-grid" :data-pane="mobilePane">
       <section class="pg-panel pg-request" aria-labelledby="pg-request-title">
         <header class="pg-panel-header pg-row">
-          <h2 id="pg-request-title">{{ zh ? '请求' : 'Request' }}</h2>
-          <code class="pg-endpoint">POST {{ endpoint }}</code>
+          <div class="pg-row">
+            <h2 id="pg-request-title" class="pg-request-heading">{{ zh ? '请求编辑器' : 'Request editor' }}</h2>
+            <span class="pg-endpoint-badge">
+              <span class="pg-http-method">POST</span>
+              <code class="pg-endpoint">{{ endpoint }}</code>
+            </span>
+          </div>
+          <UiSegmented v-model="protocol" :options="protocolOptions" size="sm" :aria-label="zh ? '协议' : 'Protocol'" />
         </header>
 
         <form class="pg-editor" @submit.prevent="runRequest">
           <div class="pg-fields">
             <div class="pg-field">
-              <span>{{ zh ? 'API 密钥' : 'API key' }}</span>
+              <span class="atelier-section-kicker">{{ zh ? '1. API 密钥' : '1. API key' }}</span>
               <KeySelect v-model="selectedKeyId" :options="keyOptions" :searchable="keyOptions.length > 5"
                 :placeholder="zh ? '选择密钥' : 'Select a key'" :aria-label="zh ? '选择 API 密钥' : 'Select API key'" />
             </div>
             <div class="pg-field">
-              <label for="pg-model-choice">{{ zh ? '模型' : 'Model' }}</label>
+              <label for="pg-model-choice" class="atelier-section-kicker">{{ zh ? '2. 模型' : '2. Model' }}</label>
               <UiSelect id="pg-model-choice" :model-value="customModel ? null : model" :options="modelOptions"
                 @update:model-value="chooseModel" />
             </div>
@@ -46,32 +57,30 @@
               :placeholder="zh ? '粘贴密钥（仅保留在当前页面）' : 'Paste a key (kept in this page only)'" />
           </label>
 
-          <label class="pg-field">
-            <span>{{ zh ? '提示词' : 'Prompt' }}</span>
-            <textarea v-model="userPrompt" rows="5" class="atelier-input pg-prompt"
-              :placeholder="zh ? '输入要测试的问题或指令…' : 'Enter a prompt to test…'"
-              @keydown.ctrl.enter.prevent="runRequest" @keydown.meta.enter.prevent="runRequest" />
-          </label>
+          <dl v-if="billingInfo" class="atelier-callout pg-billing">
+            <div :data-peak="peakActive">
+              <dt>{{ zh ? '生效倍率' : 'Effective rate' }}</dt>
+              <dd>{{ formatMultiplier(billingInfo.effective_rate_multiplier) }}</dd>
+              <span v-if="peakActive" class="pg-peak-pill">{{ zh ? '高峰期' : 'Peak' }}</span>
+            </div>
+            <div>
+              <dt>{{ zh ? '分组' : 'Group' }}</dt>
+              <dd>{{ formatMultiplier(billingInfo.group_rate_multiplier) }}</dd>
+            </div>
+            <div v-if="billingInfo.user_rate_multiplier != null">
+              <dt>{{ zh ? '个人覆盖' : 'Personal' }}</dt>
+              <dd>{{ formatMultiplier(billingInfo.user_rate_multiplier) }}</dd>
+            </div>
+            <div v-if="billingInfo.peak_rate_enabled && billingInfo.peak_start && billingInfo.peak_end">
+              <dt>{{ zh ? '高峰时段' : 'Peak window' }}</dt>
+              <dd>{{ billingInfo.peak_start }}–{{ billingInfo.peak_end }}</dd>
+            </div>
+          </dl>
 
-          <div class="pg-row pg-actions">
-            <UiButton :variant="running ? 'danger' : 'primary'" size="md" :type="running ? 'button' : 'submit'"
-              :class="{ 'pg-send': !running }" :disabled="!running && !canRun" @click="running && stopRequest()">
-              <Icon :name="running ? 'x' : 'play'" size="sm" aria-hidden="true" />
-              {{ running ? (zh ? '停止' : 'Stop') : (zh ? '发送请求' : 'Send request') }}
-            </UiButton>
-            <kbd class="pg-shortcut">Ctrl / ⌘ + Enter</kbd>
-            <span class="pg-billing-note">{{ zh ? '请求按密钥计费' : 'Requests are billed to the key' }}</span>
-          </div>
-
-          <details class="pg-advanced">
-            <summary>{{ zh ? '协议与高级参数' : 'Protocol & advanced options' }}</summary>
-            <div class="pg-settings">
-              <div class="pg-field">
-                <span>{{ zh ? '协议' : 'Protocol' }}</span>
-                <UiSegmented v-model="protocol" :options="protocolOptions" size="sm" :aria-label="zh ? '协议' : 'Protocol'" />
-              </div>
-              <div class="pg-field">
-                <span>{{ zh ? '提示词模板' : 'Prompt presets' }}</span>
+          <div class="pg-field">
+            <div class="atelier-prompt-editor">
+              <div class="atelier-prompt-editor-head">
+                <label for="pg-prompt-input" class="atelier-section-kicker">{{ zh ? '3. 提示词' : '3. Prompt' }}</label>
                 <div class="pg-row" role="group" :aria-label="zh ? '提示词模板' : 'Prompt presets'">
                   <button v-for="preset in promptPresets" :key="preset.id" type="button" class="pg-preset"
                     :aria-pressed="userPrompt === preset.user && systemPrompt === preset.system" @click="applyPreset(preset)">
@@ -79,6 +88,42 @@
                   </button>
                 </div>
               </div>
+              <textarea id="pg-prompt-input" v-model="userPrompt" rows="5" class="pg-prompt-inner"
+                :placeholder="zh ? '输入要测试的问题或指令…' : 'Enter a prompt to test…'"
+                @keydown.ctrl.enter.prevent="runRequest" @keydown.meta.enter.prevent="runRequest" />
+              <div class="atelier-prompt-editor-foot">
+                <span>{{ zh ? '请求按所选密钥计费' : 'Requests are billed to the selected key' }}</span>
+                <kbd class="pg-shortcut">Ctrl / ⌘ + Enter</kbd>
+              </div>
+            </div>
+          </div>
+
+          <div class="pg-row pg-actions">
+            <UiButton :variant="running ? 'danger' : 'primary'" size="md" :type="running ? 'button' : 'submit'"
+              :disabled="!running && !canRun" @click="running && stopRequest()">
+              <Icon :name="running ? 'x' : 'play'" size="sm" aria-hidden="true" />
+              {{ running ? (zh ? '停止生成' : 'Stop') : (zh ? '发送请求' : 'Send request') }}
+            </UiButton>
+            <div v-if="!running && disabledReason" class="pg-disabled-hint" role="status">
+              <Icon name="exclamationCircle" size="xs" aria-hidden="true" />
+              <span>{{ disabledReason.text }}</span>
+              <button
+                v-if="disabledReason.actionLabel"
+                type="button"
+                class="pg-quick-fix"
+                @click="disabledReason.run?.()"
+              >
+                {{ disabledReason.actionLabel }}
+              </button>
+              <RouterLink v-else-if="disabledReason.to" :to="disabledReason.to" class="pg-quick-fix">
+                {{ disabledReason.linkLabel }}
+              </RouterLink>
+            </div>
+          </div>
+
+          <details class="pg-advanced">
+            <summary>{{ zh ? '高级参数（System / Temperature / Max Tokens / SSE）' : 'Advanced options (System / Temperature / Max Tokens / SSE)' }}</summary>
+            <div class="pg-settings">
               <label class="pg-field">
                 <span>{{ zh ? '系统提示词（可选）' : 'System prompt (optional)' }}</span>
                 <textarea v-model="systemPrompt" rows="2" class="atelier-input pg-prompt"
@@ -98,36 +143,17 @@
               </div>
             </div>
           </details>
-
-          <dl v-if="billingInfo" class="pg-billing">
-            <div :data-peak="peakActive">
-              <dt>{{ zh ? '生效倍率' : 'Effective rate' }}</dt>
-              <dd>{{ formatMultiplier(billingInfo.effective_rate_multiplier) }}</dd>
-              <span v-if="peakActive">{{ zh ? '高峰期' : 'Peak' }}</span>
-            </div>
-            <div>
-              <dt>{{ zh ? '分组' : 'Group' }}</dt>
-              <dd>{{ formatMultiplier(billingInfo.group_rate_multiplier) }}</dd>
-            </div>
-            <div v-if="billingInfo.user_rate_multiplier != null">
-              <dt>{{ zh ? '个人覆盖' : 'Personal' }}</dt>
-              <dd>{{ formatMultiplier(billingInfo.user_rate_multiplier) }}</dd>
-            </div>
-            <div v-if="billingInfo.peak_rate_enabled && billingInfo.peak_start && billingInfo.peak_end">
-              <dt>{{ zh ? '高峰时段' : 'Peak window' }}</dt>
-              <dd>{{ billingInfo.peak_start }}–{{ billingInfo.peak_end }}</dd>
-            </div>
-          </dl>
         </form>
       </section>
 
       <section class="pg-panel pg-inspector" aria-labelledby="pg-response-title" :data-phase="phase">
         <header class="pg-panel-header pg-row">
           <div class="pg-row">
-            <h2 id="pg-response-title" ref="responseTitle" tabindex="-1">{{ zh ? '响应' : 'Response' }}</h2>
+            <h2 id="pg-response-title" ref="responseTitle" tabindex="-1">{{ zh ? '响应检查器' : 'Response inspector' }}</h2>
             <span v-if="phase !== 'idle'" class="pg-status" :data-phase="phase" role="status" aria-atomic="true">
               {{ statusLabel }}<template v-if="httpStatus !== null"> ({{ httpStatus }})</template>
             </span>
+            <span v-else class="pg-status pg-status-idle">{{ zh ? '待发送' : 'Ready' }}</span>
           </div>
           <UiButton v-if="running" variant="danger" size="sm" type="button" @click="stopRequest">
             {{ zh ? '停止' : 'Stop' }}
@@ -147,18 +173,60 @@
         <UiTabs v-model="outputTab" :tabs="outputTabs" :aria-label="zh ? '响应视图' : 'Output views'" class="pg-views">
           <TabsContent value="response" class="pg-tab-panel pg-result" tabindex="0">
             <div v-if="errorMessage" class="pg-error" role="alert">
-              <Icon name="exclamationCircle" size="sm" aria-hidden="true" />
+              <div class="pg-error-head">
+                <Icon name="exclamationCircle" size="sm" aria-hidden="true" />
+                <strong>{{ zh ? '请求未成功' : 'Request failed' }}<template v-if="httpStatus !== null"> (HTTP {{ httpStatus }})</template></strong>
+              </div>
               <p>{{ errorMessage }}</p>
+              <div class="pg-error-actions">
+                <UiButton variant="primary" size="sm" type="button" :disabled="!canRun" @click="runRequest">
+                  {{ zh ? '重试请求' : 'Retry request' }}
+                </UiButton>
+                <RouterLink to="/keys" class="atelier-btn atelier-btn-secondary h-8 px-3 text-xs">
+                  {{ zh ? '检查或切换密钥' : 'Check API keys' }}
+                </RouterLink>
+                <RouterLink to="/model-plaza?embedded=1" class="atelier-btn atelier-btn-ghost h-8 px-3 text-xs">
+                  {{ zh ? '查看模型分组' : 'View models' }}
+                </RouterLink>
+              </div>
             </div>
             <template v-if="outputText">
               <div class="pg-view-toolbar">
-                <UiButton variant="ghost" size="sm" type="button" @click="copyText(outputText)">
+                <span class="pg-mono text-xs text-[var(--atelier-ink-muted)]">{{ model }}</span>
+                <UiButton variant="secondary" size="sm" type="button" @click="copyText(outputText)">
                   <Icon name="copy" size="xs" aria-hidden="true" />
                   {{ zh ? '复制文本' : 'Copy output' }}
                 </UiButton>
               </div>
               <pre class="pg-output">{{ outputText }}</pre>
             </template>
+            <div v-else-if="!errorMessage && phase === 'idle'" class="pg-empty-guide">
+              <div class="pg-empty-guide-title">{{ zh ? '发送请求后将在此展示流式输出、耗时与 Token 用量' : 'Send a request to inspect streamed output, latency, and token usage' }}</div>
+              <ol class="pg-checklist">
+                <li :data-done="Boolean(activeApiKey)">
+                  <span class="pg-step-num">{{ activeApiKey ? '✓' : '1' }}</span>
+                  <span class="pg-step-text">{{ zh ? '选择活跃 API 密钥或填写临时密钥' : 'Select an active API key or paste a temporary key' }}</span>
+                  <span v-if="activeApiKey" class="pg-step-badge">{{ zh ? '已就绪' : 'Ready' }}</span>
+                  <button v-else-if="usableKeys.length" type="button" class="pg-quick-fix" @click="selectFirstKey">
+                    {{ zh ? '选首个密钥' : 'Use first key' }}
+                  </button>
+                  <RouterLink v-else to="/keys?create=1" class="pg-quick-fix">{{ zh ? '创建密钥' : 'Create key' }}</RouterLink>
+                </li>
+                <li :data-done="Boolean(model.trim())">
+                  <span class="pg-step-num">{{ model.trim() ? '✓' : '2' }}</span>
+                  <span class="pg-step-text">{{ zh ? '确认模型与协议端点' : 'Confirm model & endpoint' }} (<code class="pg-mono">{{ endpoint }}</code>)</span>
+                  <span v-if="model.trim()" class="pg-step-badge">{{ zh ? '已就绪' : 'Ready' }}</span>
+                </li>
+                <li :data-done="Boolean(userPrompt.trim())">
+                  <span class="pg-step-num">{{ userPrompt.trim() ? '✓' : '3' }}</span>
+                  <span class="pg-step-text">{{ zh ? '编写提示词后点击「发送请求」或按 Ctrl + Enter' : 'Write a prompt and press Send or Ctrl + Enter' }}</span>
+                  <span v-if="userPrompt.trim()" class="pg-step-badge">{{ zh ? '已就绪' : 'Ready' }}</span>
+                  <button v-else type="button" class="pg-quick-fix" @click="applyPreset(promptPresets[0])">
+                    {{ zh ? '填示例' : 'Use sample' }}
+                  </button>
+                </li>
+              </ol>
+            </div>
             <div v-else-if="!errorMessage" class="pg-empty">
               <Icon name="terminal" size="md" aria-hidden="true" />
               <p>{{ emptyMessage }}</p>
@@ -327,10 +395,13 @@ const promptPresets = computed(() => [
   }
 ])
 
-const paneOptions = computed(() => [
-  { value: 'request' as const, label: zh.value ? '请求' : 'Request' },
-  { value: 'response' as const, label: zh.value ? '响应' : 'Response' }
-])
+const paneOptions = computed(() => {
+  const respSuffix = statusLabel.value ? ` · ${statusLabel.value}` : ''
+  return [
+    { value: 'request' as const, label: zh.value ? '请求编辑器' : 'Request' },
+    { value: 'response' as const, label: (zh.value ? '响应检查器' : 'Response') + respSuffix }
+  ]
+})
 const outputTabs = computed(() => [
   { value: 'response', label: zh.value ? '文本' : 'Output' },
   { value: 'json', label: 'JSON' },
@@ -371,6 +442,37 @@ const metrics = computed(() => {
 })
 
 const canRun = computed(() => Boolean(activeApiKey.value && model.value.trim() && userPrompt.value.trim()))
+
+function selectFirstKey() {
+  if (usableKeys.value.length) selectedKeyId.value = String(usableKeys.value[0].id)
+}
+
+const disabledReason = computed(() => {
+  if (!activeApiKey.value) {
+    return usableKeys.value.length
+      ? {
+          text: zh.value ? '请先选择 API 密钥' : 'Select an API key first',
+          actionLabel: zh.value ? '选首个活跃密钥' : 'Use first key',
+          run: selectFirstKey
+        }
+      : {
+          text: zh.value ? '暂无可用明文密钥，可创建或填写临时密钥' : 'No active key available; create one or use a temporary key',
+          to: '/keys?create=1',
+          linkLabel: zh.value ? '去创建密钥' : 'Create key'
+        }
+  }
+  if (!model.value.trim()) {
+    return { text: zh.value ? '请先选择或填写模型 ID' : 'Choose or enter a model ID' }
+  }
+  if (!userPrompt.value.trim()) {
+    return {
+      text: zh.value ? '请输入提示词后再发送' : 'Enter a prompt before sending',
+      actionLabel: zh.value ? '填入示例' : 'Fill sample',
+      run: () => applyPreset(promptPresets.value[0])
+    }
+  }
+  return null
+})
 const endpoint = computed(() => buildPlaygroundEndpoint(protocol.value))
 const requestOptions = computed(() => ({
   protocol: protocol.value,
@@ -579,72 +681,90 @@ onBeforeUnmount(() => {
 .pg-link { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; font-size: 0.8125rem; color: rgb(var(--text-accent)); }
 .pg-link:hover { text-decoration: underline; }
 .pg-mobile-nav { display: flex; margin-block-end: 0.75rem; }
-.pg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
-.pg-panel { min-width: 0; border: 1px solid var(--atelier-border); border-radius: var(--radius-card); background: var(--atelier-surface); }
-.pg-panel-header { padding: 0.7rem 1rem; border-bottom: 1px solid var(--atelier-border); }
-.pg-panel-header h2 { font-size: 0.9375rem; font-weight: 650; }
+.pg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: stretch; border: 1px solid var(--atelier-border); border-radius: var(--radius-card); background: var(--atelier-surface); box-shadow: var(--atelier-shadow-xs); overflow: hidden; }
+.pg-panel { min-width: 0; background: var(--atelier-surface); }
+.pg-panel-header { padding: 0.65rem 1rem; border-bottom: 1px solid var(--atelier-border); background: var(--atelier-header-band); }
+.pg-panel-header h2 { font-size: 0.9rem; font-weight: 600; }
 .pg-grid[data-pane='request'] .pg-inspector,
 .pg-grid[data-pane='response'] .pg-request { display: none; }
 
+.pg-endpoint-badge { display: inline-flex; align-items: center; gap: 0.4rem; }
+.pg-http-method { border-radius: 4px; padding: 0.1rem 0.4rem; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; background: var(--atelier-accent-soft); color: var(--atelier-accent-text); }
 .pg-editor, .pg-settings { display: grid; min-width: 0; gap: 0.9rem; }
 .pg-editor { padding: 1rem; }
 .pg-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-.pg-field { display: grid; min-width: 0; align-content: start; gap: 0.35rem; font-size: 0.8125rem; font-weight: 550; }
+.pg-field { display: grid; min-width: 0; align-content: start; gap: 0.4rem; font-size: 0.8125rem; font-weight: 500; }
 .pg-field :is(input, textarea) { width: 100%; min-width: 0; font-size: 0.875rem; font-weight: 400; }
 .pg-prompt { resize: vertical; min-height: 3.25rem; line-height: 1.6; }
-.pg-send:not(:disabled) { background: rgb(var(--color-accent-600)); color: rgb(var(--color-accent-50)); }
-.pg-send:not(:disabled):hover { background: rgb(var(--color-accent-700)); }
-.pg-shortcut, .pg-billing-note { color: var(--atelier-ink-muted); font-size: 0.75rem; }
-.pg-billing-note { margin-inline-start: auto; }
+.pg-prompt-inner { width: 100%; min-height: 7.5rem; padding: 0.75rem 0.9rem; border: 0; background: transparent; color: var(--atelier-ink); font-size: 0.875rem; line-height: 1.6; resize: none; }
+.pg-prompt-inner::placeholder { color: var(--atelier-ink-muted); }
+.pg-prompt-inner:focus { outline: none; }
+.pg-prompt-inner:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: -3px; }
+.pg-shortcut { padding: 0.1rem 0.35rem; border: 1px solid var(--atelier-border); border-radius: 4px; background: var(--atelier-surface); color: var(--atelier-ink-muted); font-size: 0.7rem; }
+.pg-disabled-hint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--atelier-warn); }
+.pg-quick-fix { border: 0; background: transparent; padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.75rem; font-weight: 500; color: var(--atelier-accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pg-quick-fix:hover { background: var(--atelier-accent-soft); }
 .pg-advanced { border-block-start: 1px solid var(--atelier-border); }
-.pg-advanced summary { cursor: pointer; padding: 0.75rem 0 0.1rem; font-size: 0.8125rem; font-weight: 550; }
+.pg-advanced summary { cursor: pointer; padding: 0.75rem 0 0.1rem; font-size: 0.8125rem; font-weight: 500; color: var(--atelier-ink-secondary); }
 .pg-settings { padding-block-start: 0.9rem; }
-.pg-settings :deep(.atelier-segmented) { justify-self: start; }
-.pg-preset { padding: 0.3rem 0.5rem; border: 1px solid var(--atelier-border); border-radius: var(--radius-control); color: var(--atelier-ink-secondary); font-size: 0.75rem; }
-.pg-preset:hover { background: var(--atelier-hover); }
-.pg-preset[aria-pressed='true'] { border-color: var(--atelier-border-strong); color: rgb(var(--text-accent)); background: var(--atelier-subtle); }
+.pg-preset { padding: 0.2rem 0.55rem; border: 1px solid var(--atelier-border-strong); border-radius: 5px; background: var(--atelier-surface); color: var(--atelier-ink-secondary); font-size: 0.75rem; cursor: pointer; transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease; }
+.pg-preset:hover { background: var(--atelier-hover); color: var(--atelier-ink); }
+.pg-preset[aria-pressed='true'] { border-color: var(--atelier-accent); color: var(--atelier-accent-text); background: var(--atelier-accent-soft); }
 .pg-stream { justify-content: space-between; font-size: 0.8125rem; }
 .pg-billing, .pg-metrics { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; font-size: 0.75rem; color: var(--atelier-ink-secondary); }
-.pg-billing { padding-block-start: 0.75rem; border-block-start: 1px solid var(--atelier-border); }
 .pg-billing div, .pg-metrics div { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
 .pg-billing dd, .pg-metrics dd { margin: 0; font-weight: 600; color: var(--atelier-ink); }
 .pg-billing [data-peak='true'] { color: var(--atelier-warn); }
-.pg-mono, .pg-shortcut, .pg-billing dd, .pg-metrics dd, .pg-endpoint, .pg-code { font-family: var(--font-mono); }
-.pg-endpoint { font-size: 0.75rem; color: rgb(var(--text-accent)); overflow-wrap: anywhere; }
+.pg-peak-pill { border-radius: 4px; padding: 0.05rem 0.35rem; background: var(--atelier-warn-bg); color: var(--atelier-warn); font-weight: 500; }
+.pg-mono, .pg-shortcut, .pg-billing dd, .pg-metrics dd, .pg-endpoint, .pg-code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.pg-endpoint { font-size: 0.75rem; color: var(--atelier-ink); overflow-wrap: anywhere; }
 
-.pg-inspector { display: flex; flex-direction: column; height: clamp(24rem, 66dvh, 45rem); background: var(--atelier-elevated); }
+.pg-inspector { display: flex; flex-direction: column; min-height: 24rem; background: var(--atelier-surface); }
 .pg-inspector > .pg-panel-header { min-height: 3rem; }
-.pg-status { border-radius: var(--radius-control); padding: 0.15rem 0.45rem; font-size: 0.75rem; background: var(--atelier-info-bg); color: var(--atelier-info); }
-.pg-status[data-phase='complete'] { background: var(--atelier-ok-bg); color: var(--atelier-ok); }
-.pg-status[data-phase='failed'] { background: var(--atelier-err-bg); color: var(--atelier-err); }
-.pg-status[data-phase='stopped'] { background: var(--atelier-warn-bg); color: var(--atelier-warn); }
-.pg-metrics { padding: 0.6rem 1rem; border-block-end: 1px solid var(--atelier-border); }
+.pg-status { border-radius: 5px; padding: 0.15rem 0.5rem; font-size: 0.75rem; font-weight: 500; border: 1px solid var(--atelier-info-border); background: var(--atelier-info-bg); color: var(--atelier-info); }
+.pg-status-idle { border-color: var(--atelier-border); background: var(--atelier-subtle); color: var(--atelier-ink-muted); }
+.pg-status[data-phase='complete'] { border-color: var(--atelier-ok-border); background: var(--atelier-ok-bg); color: var(--atelier-ok); }
+.pg-status[data-phase='failed'] { border-color: var(--atelier-err-border); background: var(--atelier-err-bg); color: var(--atelier-err); }
+.pg-status[data-phase='stopped'] { border-color: var(--atelier-warn-border); background: var(--atelier-warn-bg); color: var(--atelier-warn); }
+.pg-metrics { padding: 0.6rem 1rem; border-block-end: 1px solid var(--atelier-border); background: var(--atelier-header-band); }
 .pg-views { display: flex; flex: 1; min-height: 0; min-width: 0; flex-direction: column; }
 .pg-views :deep(.atelier-tabs-list) { flex: none; padding-inline: 1rem; }
-.pg-views :deep([role='tab'][data-state='active']) { color: rgb(var(--text-accent)); border-bottom-color: rgb(var(--text-accent)); }
-.pg-tab-panel { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--atelier-subtle); }
+.pg-tab-panel { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--atelier-surface); }
 .pg-tab-panel[hidden] { display: none; }
 .pg-result { display: flex; flex-direction: column; }
-.pg-empty { flex: 1; display: grid; align-content: center; justify-items: center; gap: 0.65rem; padding: 1rem; text-align: center; color: var(--atelier-ink-muted); font-size: 0.875rem; }
-.pg-output { padding: 0.5rem 1rem 1rem; font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pg-view-toolbar { display: flex; justify-content: flex-end; padding: 0.5rem 1rem 0; }
-.pg-error { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.75rem 1rem; padding: 0.65rem; border-radius: var(--radius-control); background: var(--atelier-err-bg); color: var(--atelier-err); font-size: 0.8125rem; overflow-wrap: anywhere; }
-.pg-error svg { flex: none; }
-.pg-code-header { padding: 0.55rem 1rem; border-block: 1px solid var(--atelier-border); background: var(--atelier-elevated); }
+.pg-empty { flex: 1; display: grid; align-content: center; justify-items: center; gap: 0.65rem; padding: 1.5rem; text-align: center; color: var(--atelier-ink-muted); font-size: 0.875rem; }
+.pg-empty-guide { margin: 1rem; padding: 1rem; border-radius: var(--radius-control); border: 1px solid var(--atelier-border); background: var(--atelier-header-band); display: flex; flex-direction: column; gap: 0.75rem; }
+.pg-empty-guide-title { font-size: 0.875rem; font-weight: 600; color: var(--atelier-ink); }
+.pg-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+.pg-checklist li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: var(--atelier-ink-secondary); }
+.pg-step-num { width: 1.35rem; height: 1.35rem; border-radius: 4px; border: 1px solid var(--atelier-border-strong); background: var(--atelier-surface); color: var(--atelier-ink-secondary); font-family: var(--font-mono); font-size: 0.72rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.pg-checklist li[data-done='true'] .pg-step-num { border-color: var(--atelier-ok-border); background: var(--atelier-ok-bg); color: var(--atelier-ok); }
+.pg-step-text { flex: 1; min-width: 10rem; }
+.pg-step-badge { border-radius: 4px; padding: 0.1rem 0.4rem; font-size: 0.72rem; font-weight: 500; background: var(--atelier-ok-bg); color: var(--atelier-ok); }
+.pg-output { padding: 0.75rem 1rem 1rem; font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-view-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 1rem 0; }
+.pg-error { display: flex; flex-direction: column; gap: 0.55rem; margin: 1rem; padding: 0.9rem 1rem; border-radius: var(--radius-control); border: 1px solid var(--atelier-err-border); background: var(--atelier-err-bg); color: var(--atelier-ink); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.pg-error-head { display: flex; align-items: center; gap: 0.45rem; color: var(--atelier-err); }
+.pg-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-top: 0.25rem; }
+.pg-code-header { padding: 0.55rem 1rem; border-block: 1px solid var(--atelier-border); background: var(--atelier-header-band); }
 .pg-code-header:first-child { border-block-start: 0; }
 .pg-code-header h3 { font-weight: 600; font-size: 0.8125rem; }
-.pg-code { max-width: 100%; padding: 0.75rem 1rem; overflow-x: auto; font-size: 0.75rem; line-height: 1.6; }
+.pg-code { max-width: 100%; padding: 0.75rem 1rem; overflow-x: auto; font-size: 0.75rem; line-height: 1.6; background: var(--atelier-subtle); margin: 0; }
 .pg-json-empty { padding: 0.75rem 1rem; font-size: 0.8125rem; color: var(--atelier-ink-muted); }
 .pg-workbench :deep(:focus-visible) { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
 .pg-views :deep(:focus-visible) { outline-offset: -2px; }
 
+@media (max-width: 899px) {
+  .pg-request-heading { display: none; }
+}
+
 @media (min-width: 900px) {
-  .pg-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr); }
+  .pg-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+  .pg-request { border-right: 1px solid var(--atelier-border); }
   .pg-mobile-nav { display: none; }
   .pg-grid[data-pane='request'] .pg-inspector { display: flex; }
   .pg-grid[data-pane='response'] .pg-request { display: block; }
-  .pg-inspector { position: sticky; inset-block-start: calc(var(--shell-topbar-height) + 1rem); height: clamp(24rem, calc(100dvh - 11rem), 42rem); }
-  .pg-inspector[data-phase='idle'] { height: 26rem; }
+  .pg-inspector { min-height: 36rem; }
 }
 
 @media (max-width: 480px) {

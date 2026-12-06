@@ -116,7 +116,9 @@ dialog.portal-dialog[open]::backdrop { opacity: 1; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  background: var(--atelier-header-band);
   border-bottom: 1px solid var(--atelier-border);
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
 }
 .portal-dialog-header h2 {
   min-width: 0;

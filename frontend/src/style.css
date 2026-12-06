@@ -90,25 +90,27 @@
   }
 
   .btn-primary {
-    background-color: var(--atelier-ink);
-    color: var(--atelier-ink-inverse);
-    border: 1px solid transparent;
+    background-color: var(--atelier-accent);
+    color: var(--atelier-accent-ink);
+    border: 1px solid var(--atelier-accent);
     box-shadow: var(--atelier-shadow-xs);
   }
 
   .btn-primary:hover:not(:disabled) {
-    opacity: 0.9;
+    background-color: var(--atelier-accent-hover);
+    border-color: var(--atelier-accent-hover);
   }
 
   .btn-secondary {
     background-color: var(--atelier-surface);
     color: var(--atelier-ink);
     border: 1px solid var(--atelier-border-strong);
-    box-shadow: var(--atelier-shadow-xs);
+    box-shadow: var(--atelier-shadow-control);
   }
 
   .btn-secondary:hover:not(:disabled) {
-    background-color: var(--atelier-subtle);
+    background-color: var(--atelier-header-band);
+    border-color: var(--atelier-field-border);
   }
 
   .btn-ghost {

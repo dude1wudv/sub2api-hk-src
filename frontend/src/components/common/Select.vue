@@ -1,5 +1,5 @@
 <template>
-  <div class="relative" ref="containerRef">
+  <div class="relative min-w-0 w-full" ref="containerRef">
     <button
       ref="triggerRef"
       type="button"
@@ -517,31 +517,59 @@ onUnmounted(() => {
 
 <style scoped>
 .select-trigger {
-  @apply flex w-full items-center justify-between gap-2;
-  @apply rounded-xl px-4 py-2.5 text-sm;
-  @apply bg-white dark:bg-dark-800;
-  @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-900 dark:text-gray-100;
-  transition: border-color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast);
-  @apply focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30;
-  @apply hover:border-gray-300 dark:hover:border-dark-500;
-  @apply cursor-pointer;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-radius: var(--radius-control);
+  padding: 0.45rem 0.75rem;
+  font-size: 0.875rem;
+  background-color: var(--atelier-surface);
+  border: 1px solid var(--atelier-field-border);
+  color: var(--atelier-ink);
+  box-shadow: var(--atelier-shadow-control);
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+  cursor: pointer;
+}
+
+.select-trigger:hover:not(:disabled) {
+  border-color: var(--atelier-field-hover);
+}
+
+.select-trigger:focus:not(:focus-visible) {
+  outline: none;
+  border-color: var(--atelier-focus);
+  box-shadow: 0 0 0 3px var(--atelier-focus-halo);
+}
+
+.select-trigger:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  border-color: var(--atelier-focus);
+  box-shadow: 0 0 0 3px var(--atelier-focus-halo);
 }
 
 .select-trigger-open {
-  @apply border-primary-500 ring-2 ring-primary-500/30;
+  border-color: var(--atelier-focus);
+  box-shadow: 0 0 0 3px var(--atelier-focus-halo);
 }
 
 .select-trigger-error {
-  @apply border-red-500 focus:border-red-500 focus:ring-red-500/30;
+  border-color: var(--atelier-err);
 }
 
 .select-trigger-disabled {
-  @apply cursor-not-allowed bg-gray-100 opacity-60 dark:bg-dark-900;
+  cursor: not-allowed;
+  background-color: var(--atelier-subtle);
+  opacity: 0.58;
 }
 
 .select-value {
-  @apply flex-1 truncate text-left;
+  @apply min-w-0 flex-1 truncate text-left;
 }
 
 .select-icon {
@@ -557,12 +585,15 @@ onUnmounted(() => {
 
 <style>
 .select-dropdown-portal {
-  @apply flex w-max min-w-[200px] flex-col;
-  @apply bg-white dark:bg-dark-800;
-  @apply rounded-xl;
-  @apply border border-gray-200 dark:border-dark-700;
-  @apply shadow-lg shadow-black/10 dark:shadow-black/30;
-  @apply overflow-hidden;
+  display: flex;
+  width: max-content;
+  min-width: 200px;
+  flex-direction: column;
+  background-color: var(--atelier-surface);
+  border-radius: var(--radius-overlay);
+  border: 1px solid var(--atelier-border-strong);
+  box-shadow: var(--atelier-shadow-md);
+  overflow: hidden;
   pointer-events: auto !important;
 }
 

@@ -68,9 +68,9 @@ onBeforeUnmount(() => { subscriptionRequest++ })
       </h1>
     </header>
 
-    <div class="grid min-w-0 divide-y divide-[var(--atelier-border)] border-y border-[var(--atelier-border-strong)] lg:divide-x lg:divide-y-0" :class="{ 'lg:grid-cols-2': subscriptionEnabled }">
-      <section class="min-w-0 bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4" aria-labelledby="billing-balance-title">
-        <h2 id="billing-balance-title" class="text-sm font-medium text-[var(--atelier-ink-secondary)]">
+    <div class="atelier-surface grid min-w-0 divide-y divide-[var(--atelier-border)] overflow-hidden border-t-2 border-t-[var(--atelier-accent)] lg:divide-x lg:divide-y-0" :class="{ 'lg:grid-cols-2': subscriptionEnabled }">
+      <section class="min-w-0 p-4 sm:p-5" aria-labelledby="billing-balance-title">
+        <h2 id="billing-balance-title" class="atelier-section-kicker">
           {{ text('可用余额', 'Available balance') }}
         </h2>
         <div class="mt-2 space-y-3" :aria-busy="balanceLoading">

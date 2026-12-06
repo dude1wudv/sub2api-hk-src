@@ -1,15 +1,15 @@
 /* ==========================================================================
-   @material/web (M3) Theme Override — Charcoal Ink Neutrality (Zero Default Purple)
+   @material/web (M3) Theme Override — Pine Green Signal & Warm Ivory Surfaces
    ========================================================================== */
 
 :root {
   --md-ref-typeface-brand: var(--font-sans);
   --md-ref-typeface-plain: var(--font-sans);
 
-  --md-sys-color-primary: var(--atelier-ink);
-  --md-sys-color-on-primary: var(--atelier-ink-inverse);
-  --md-sys-color-primary-container: var(--atelier-subtle);
-  --md-sys-color-on-primary-container: var(--atelier-ink);
+  --md-sys-color-primary: var(--atelier-accent);
+  --md-sys-color-on-primary: var(--atelier-accent-ink);
+  --md-sys-color-primary-container: var(--atelier-accent-soft);
+  --md-sys-color-on-primary-container: var(--atelier-accent-text);
 
   --md-sys-color-secondary: var(--atelier-ink-secondary);
   --md-sys-color-on-secondary: var(--atelier-ink-inverse);
@@ -24,12 +24,12 @@
   --md-sys-color-surface-variant: var(--atelier-subtle);
   --md-sys-color-on-surface: var(--atelier-ink);
   --md-sys-color-on-surface-variant: var(--atelier-ink-secondary);
-  --md-sys-color-outline: var(--atelier-border-strong);
+  --md-sys-color-outline: var(--atelier-field-border);
   --md-sys-color-outline-variant: var(--atelier-border);
   --md-sys-color-error: var(--atelier-err);
   --md-sys-color-on-error: #ffffff;
 
-  /* Switch — crisp charcoal track, clean proportions */
+  /* Switch — pine active track, warm neutral off track */
   --md-switch-track-width: 40px;
   --md-switch-track-height: 22px;
   --md-switch-handle-width: 16px;
@@ -39,58 +39,58 @@
   --md-switch-pressed-handle-width: 18px;
   --md-switch-pressed-handle-height: 18px;
   --md-switch-state-layer-size: 32px;
-  --md-switch-selected-track-color: var(--atelier-ink);
-  --md-switch-selected-hover-track-color: var(--atelier-ink);
-  --md-switch-selected-focus-track-color: var(--atelier-ink);
-  --md-switch-selected-pressed-track-color: var(--atelier-ink);
-  --md-switch-selected-handle-color: var(--atelier-ink-inverse);
-  --md-switch-selected-hover-handle-color: var(--atelier-ink-inverse);
-  --md-switch-selected-focus-handle-color: var(--atelier-ink-inverse);
-  --md-switch-selected-pressed-handle-color: var(--atelier-ink-inverse);
-  --md-switch-track-color: #d7d7d0;
-  --md-switch-hover-track-color: #c8c8c0;
+  --md-switch-selected-track-color: var(--atelier-accent);
+  --md-switch-selected-hover-track-color: var(--atelier-accent-hover);
+  --md-switch-selected-focus-track-color: var(--atelier-accent);
+  --md-switch-selected-pressed-track-color: var(--atelier-accent-active);
+  --md-switch-selected-handle-color: var(--atelier-accent-ink);
+  --md-switch-selected-hover-handle-color: var(--atelier-accent-ink);
+  --md-switch-selected-focus-handle-color: var(--atelier-accent-ink);
+  --md-switch-selected-pressed-handle-color: var(--atelier-accent-ink);
+  --md-switch-track-color: #d6d1c6;
+  --md-switch-hover-track-color: #c5bfb2;
   --md-switch-track-outline-color: transparent;
-  --md-switch-handle-color: #ffffff;
-  --md-switch-hover-handle-color: #ffffff;
+  --md-switch-handle-color: #fefdfb;
+  --md-switch-hover-handle-color: #fefdfb;
 
-  /* Slider — sleek 4px track & crisp circular handle */
-  --md-slider-active-track-color: var(--atelier-ink);
+  /* Slider — sleek 4px pine track & crisp handle */
+  --md-slider-active-track-color: var(--atelier-accent);
   --md-slider-active-track-height: 4px;
-  --md-slider-inactive-track-color: rgba(20, 23, 31, 0.14);
+  --md-slider-inactive-track-color: rgba(30, 28, 24, 0.14);
   --md-slider-inactive-track-height: 4px;
-  --md-slider-handle-color: var(--atelier-ink);
-  --md-slider-hover-handle-color: var(--atelier-ink);
-  --md-slider-focus-handle-color: var(--atelier-ink);
-  --md-slider-pressed-handle-color: var(--atelier-ink);
+  --md-slider-handle-color: var(--atelier-accent);
+  --md-slider-hover-handle-color: var(--atelier-accent-hover);
+  --md-slider-focus-handle-color: var(--atelier-focus);
+  --md-slider-pressed-handle-color: var(--atelier-accent-active);
   --md-slider-handle-width: 16px;
   --md-slider-handle-height: 16px;
-  --md-slider-label-container-color: var(--atelier-ink);
-  --md-slider-label-label-text-color: var(--atelier-ink-inverse);
+  --md-slider-label-container-color: var(--atelier-accent);
+  --md-slider-label-label-text-color: var(--atelier-accent-ink);
   --md-slider-state-layer-size: 32px;
 
-  /* Checkbox — 6px crisp radius */
+  /* Checkbox — 4px crisp radius */
   --md-checkbox-container-size: 16px;
   --md-checkbox-container-shape: 4px;
-  --md-checkbox-selected-container-color: var(--atelier-ink);
-  --md-checkbox-selected-icon-color: var(--atelier-ink-inverse);
-  --md-checkbox-outline-color: var(--atelier-border-strong);
+  --md-checkbox-selected-container-color: var(--atelier-accent);
+  --md-checkbox-selected-icon-color: var(--atelier-accent-ink);
+  --md-checkbox-outline-color: var(--atelier-field-border);
   --md-checkbox-state-layer-size: 30px;
 
-  /* Buttons — unified 8px radius */
-  --md-filled-button-container-shape: 8px;
-  --md-outlined-button-container-shape: 8px;
-  --md-text-button-container-shape: 8px;
-  --md-filled-tonal-button-container-shape: 8px;
-  --md-outlined-text-field-container-shape: 8px;
-  --md-outlined-select-text-field-container-shape: 8px;
+  /* Buttons — unified radius */
+  --md-filled-button-container-shape: var(--radius-control);
+  --md-outlined-button-container-shape: var(--radius-control);
+  --md-text-button-container-shape: var(--radius-control);
+  --md-filled-tonal-button-container-shape: var(--radius-control);
+  --md-outlined-text-field-container-shape: var(--radius-control);
+  --md-outlined-select-text-field-container-shape: var(--radius-control);
   --md-outlined-text-field-focus-outline-color: var(--atelier-focus);
   --md-outlined-select-text-field-focus-outline-color: var(--atelier-focus);
 }
 
 .dark {
-  --md-switch-track-color: #2f333a;
-  --md-switch-hover-track-color: #3a3f48;
-  --md-switch-handle-color: #d4d7de;
-  --md-switch-hover-handle-color: #ffffff;
-  --md-slider-inactive-track-color: rgba(255, 255, 255, 0.16);
+  --md-switch-track-color: #3a3833;
+  --md-switch-hover-track-color: #4a4740;
+  --md-switch-handle-color: #dedad0;
+  --md-switch-hover-handle-color: #f3f1ec;
+  --md-slider-inactive-track-color: rgba(243, 241, 236, 0.16);
 }
