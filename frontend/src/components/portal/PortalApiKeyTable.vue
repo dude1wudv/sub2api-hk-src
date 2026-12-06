@@ -14,7 +14,7 @@
         <label v-if="selectable" class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
-            class="h-4 w-4 accent-[var(--atelier-ink)]"
+            class="h-4 w-4 accent-[var(--atelier-accent)]"
             :checked="selectedIds.includes(apiKey.id)"
             :disabled="busyIds.has(apiKey.id)"
             :aria-label="text('选择密钥：', 'Select key: ') + apiKey.name"
@@ -184,7 +184,7 @@
           <th v-if="selectable" scope="col" class="w-10">
             <input
               type="checkbox"
-              class="h-4 w-4 accent-[var(--atelier-ink)]"
+              class="h-4 w-4 accent-[var(--atelier-accent)]"
               :checked="allSelected"
               :indeterminate.prop="someSelected"
               :disabled="!keys.length || busy"
@@ -224,7 +224,7 @@
           <td v-if="selectable" class="w-10">
             <input
               type="checkbox"
-              class="h-4 w-4 accent-[var(--atelier-ink)]"
+              class="h-4 w-4 accent-[var(--atelier-accent)]"
               :checked="selectedIds.includes(apiKey.id)"
               :disabled="busyIds.has(apiKey.id)"
               :aria-label="text('选择密钥：', 'Select key: ') + apiKey.name"
@@ -236,7 +236,7 @@
           <!-- Name + Masked Secret Quick-Copy -->
           <td class="min-w-36 align-top">
             <div class="flex min-h-6 flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
-              <span class="max-w-44 break-words text-sm font-semibold leading-6">{{ apiKey.name }}</span>
+              <span class="line-clamp-2 max-w-[15rem] break-words text-sm font-semibold leading-5">{{ apiKey.name }}</span>
               <span
                 v-if="apiKey.downstream_enabled"
                 class="inline-flex items-center rounded-md border border-[var(--atelier-border-strong)] bg-[var(--atelier-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--atelier-ink-secondary)]"
@@ -245,7 +245,7 @@
               </span>
             </div>
             <div class="mt-1 inline-flex max-w-[240px] items-center gap-1 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5">
-              <code class="truncate font-mono text-[11.5px] text-[var(--atelier-ink-secondary)]">
+              <code class="truncate whitespace-nowrap font-mono text-[11.5px] text-[var(--atelier-ink-secondary)]">
                 {{ displayKey(apiKey) }}
               </code>
               <button
@@ -282,7 +282,7 @@
             >
               <template v-if="groupFor(apiKey)">
                 <BrandPlatformIcon :platform="groupFor(apiKey)?.platform" size="sm" />
-                <span class="max-w-40 break-words text-xs font-medium leading-6 text-[var(--atelier-ink)]">
+                <span class="line-clamp-2 max-w-[14rem] break-words text-xs font-medium leading-5 text-[var(--atelier-ink)]" :title="groupFor(apiKey)?.name">
                   {{ groupFor(apiKey)?.name }}
                 </span>
                 <span class="rounded bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--atelier-ink-secondary)]">

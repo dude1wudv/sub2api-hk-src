@@ -15,7 +15,7 @@
         <UiButton
           variant="ghost"
           size="sm"
-          class="min-h-11"
+          class="min-h-11 sm:min-h-8"
           :disabled="keysLoading || groupsLoading || retryRemaining > 0"
           :aria-label="text('刷新', 'Refresh')"
           data-test="refresh-keys"
@@ -27,7 +27,7 @@
         <UiButton
           variant="secondary"
           size="sm"
-          class="min-h-11"
+          class="min-h-11 sm:min-h-8"
           :aria-pressed="bulkMode"
           data-test="bulk-mode-toggle"
           @click="toggleBulkMode"
@@ -37,7 +37,7 @@
         <UiButton
           variant="primary"
           size="sm"
-          class="min-h-11"
+          class="min-h-11 sm:min-h-8"
           data-tour="keys-create-btn"
           :disabled="creationDisabled"
           :aria-describedby="creationDisabled ? 'key-creation-state' : undefined"
@@ -50,17 +50,17 @@
     </header>
 
     <!-- Compact Quickstart + Endpoint Bar -->
-    <div id="api-quick-start" class="flex flex-wrap items-center justify-between gap-x-5 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-1">
-      <div class="portal-api-endpoint grid min-w-0 flex-[1_1_20rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <span class="col-span-2 pt-1 font-medium text-[var(--atelier-ink-secondary)] sm:col-span-1 sm:pt-0">
+    <div id="api-quick-start" class="flex flex-wrap items-center justify-between gap-x-5 rounded-[var(--radius-card)] border border-[var(--atelier-border)] border-l-[3px] border-l-[var(--atelier-accent)] bg-[var(--atelier-surface)] px-3 py-1.5 shadow-[var(--atelier-shadow-xs)]">
+      <div class="portal-api-endpoint grid min-w-0 flex-[1_1_18rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <span class="col-span-2 pt-0.5 font-medium text-[var(--atelier-ink-muted)] sm:col-span-1 sm:pt-0">
           {{ text('OpenAI 兼容 Base URL', 'OpenAI Base URL') }}
         </span>
-        <code class="min-w-0 truncate font-mono text-[13px] text-[var(--atelier-ink)]" :title="apiBaseUrl">
+        <code class="min-w-0 truncate rounded bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-[12.5px] text-[var(--atelier-ink)]" :title="apiBaseUrl">
           {{ apiBaseUrl || '—' }}
         </code>
         <button
           type="button"
-          class="atelier-btn atelier-btn-ghost h-11 w-11 shrink-0 p-0"
+          class="atelier-btn atelier-btn-ghost h-11 w-11 shrink-0 p-0 sm:h-8 sm:w-8"
           :disabled="!apiBaseUrl"
           :aria-label="text('复制 API 端点', 'Copy API endpoint')"
           data-test="copy-endpoint"
@@ -69,16 +69,16 @@
           <Icon name="copy" size="xs" aria-hidden="true" />
         </button>
       </div>
-      <div class="flex flex-wrap items-center gap-1">
-        <UiButton variant="ghost" size="sm" class="min-h-11" @click="quickstartOpen = true">
+      <div class="hidden flex-wrap items-center gap-1 sm:flex">
+        <UiButton variant="ghost" size="sm" class="min-h-8" @click="quickstartOpen = true">
           <Icon name="bolt" size="xs" aria-hidden="true" />
           {{ text('一键接入配置', 'Quickstart hub') }}
         </UiButton>
-        <RouterLink to="/playground" class="atelier-btn atelier-btn-ghost min-h-11 px-3 text-xs">
+        <RouterLink to="/playground" class="atelier-btn atelier-btn-ghost min-h-8 px-2.5 text-xs">
           <Icon name="play" size="xs" aria-hidden="true" />
           {{ text('在线调试', 'Playground') }}
         </RouterLink>
-        <RouterLink to="/connect" class="atelier-btn atelier-btn-ghost min-h-11 px-3 text-xs">
+        <RouterLink to="/connect" class="atelier-btn atelier-btn-ghost min-h-8 px-2.5 text-xs">
           <Icon name="book" size="xs" aria-hidden="true" />
           {{ text('接入指南', 'Guide') }}
         </RouterLink>
@@ -143,97 +143,138 @@
         </div>
       </div>
 
-      <!-- Filters Bar -->
+      <!-- Filters Bar (Primary search + frequent filters inline; secondary scope/sort & mobile filters tucked behind counted disclosure) -->
       <form
         v-if="keysKnown && (keyTotal > 0 || hasKeyFilters)"
-        class="portal-api-filters relative z-10 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-2 sm:sticky sm:top-[52px]"
+        class="portal-api-filters relative z-10 space-y-2 rounded-[var(--radius-card)] border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2.5 shadow-[var(--atelier-shadow-xs)] sm:sticky sm:top-[52px]"
         :aria-label="text('密钥筛选与排序', 'Key filters and sorting')"
         @submit.prevent="applyKeyFilters"
       >
-        <div class="flex w-full min-w-0 items-center gap-1 lg:w-auto lg:min-w-56 lg:flex-1">
-          <div class="relative min-w-0 flex-1">
-            <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
-            <input
-              v-model="keySearch"
-              type="search"
-              class="atelier-input !min-h-11 !pl-8 text-base sm:text-sm"
-              :aria-label="text('搜索 API Key', 'Search API keys')"
-              :placeholder="text('搜索名称或密钥', 'Search name or key')"
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xs">
+            <div class="relative min-w-0 flex-1">
+              <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
+              <input
+                v-model="keySearch"
+                type="search"
+                class="atelier-input !min-h-11 !pl-8 text-base sm:!min-h-8 sm:text-sm"
+                :aria-label="text('搜索 API Key', 'Search API keys')"
+                :placeholder="text('搜索名称或密钥', 'Search name or key')"
+              />
+            </div>
+            <UiButton type="submit" variant="secondary" size="sm" class="min-h-11 sm:min-h-8">
+              {{ text('搜索', 'Search') }}
+            </UiButton>
+          </div>
+          <div class="hidden min-w-32 sm:block">
+            <UiSelect
+              :model-value="keyStatusFilter"
+              :options="statusFilterOptions"
+              size="sm"
+              :aria-label="text('密钥状态', 'Key status')"
+              @update:model-value="(val) => { keyStatusFilter = String(val ?? ''); applyKeyFilters() }"
             />
           </div>
-          <UiButton type="submit" variant="secondary" size="sm" class="min-h-11">
-            {{ text('搜索', 'Search') }}
-          </UiButton>
-        </div>
-        <div class="min-w-28 flex-1 sm:flex-none">
-          <UiSelect
-            :model-value="keyStatusFilter"
-            :options="statusFilterOptions"
-            size="sm"
-            :aria-label="text('密钥状态', 'Key status')"
-            @update:model-value="(val) => { keyStatusFilter = String(val ?? ''); applyKeyFilters() }"
-          />
-        </div>
-        <div v-if="groups.length > 1" class="min-w-28 flex-1 sm:max-w-40 sm:flex-none">
-          <UiSelect
-            :model-value="keyGroupFilter"
-            :options="groupFilterOptions"
-            size="sm"
-            :aria-label="text('密钥分组', 'Key group')"
-            @update:model-value="(val) => { keyGroupFilter = String(val ?? ''); applyKeyFilters() }"
-          />
-        </div>
-        <div class="min-w-28 flex-1 sm:flex-none">
-          <UiSelect
-            :model-value="keyScopeFilter"
-            :options="scopeFilterOptions"
-            size="sm"
-            :aria-label="text('密钥用途', 'Key scope')"
-            @update:model-value="(val) => { keyScopeFilter = String(val ?? ''); applyKeyFilters() }"
-          />
-        </div>
-        <div class="flex w-full min-w-0 items-center gap-1 sm:w-auto">
-          <UiSelect
-            :model-value="keySortBy"
-            :options="keySortOptions"
-            size="sm"
-            :aria-label="text('排序字段', 'Sort by')"
-            @update:model-value="(value) => setKeySort(String(value))"
-          />
-          <UiButton
-            variant="ghost"
-            size="sm"
-            :aria-label="keySortOrder === 'asc' ? text('当前升序，切换到降序', 'Ascending, switch to descending') : text('当前降序，切换到升序', 'Descending, switch to ascending')"
-            data-test="key-sort-direction"
-            @click="setKeySort(keySortBy, keySortOrder === 'asc' ? 'desc' : 'asc')"
-          >
-            <Icon :name="keySortOrder === 'asc' ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
-          </UiButton>
-        </div>
-        <details
-          v-if="!mobile"
-          ref="columnSettings"
-          @keydown.esc.stop="closeColumnSettings(true)"
-        >
-          <summary class="atelier-btn atelier-btn-secondary min-h-11 cursor-pointer list-none px-3 text-xs [&::-webkit-details-marker]:hidden">
-            {{ text('显示列', 'Columns') }}
-          </summary>
-          <div class="absolute right-2 top-full mt-1 w-44 max-w-[calc(100%-1rem)] space-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
-            <label v-for="column in keyColumns" :key="column.id" class="flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
-              <input
-                type="checkbox"
-                class="h-4 w-4 accent-[var(--atelier-ink)]"
-                :checked="!hiddenKeyColumns.includes(column.id)"
-                :data-test="`key-column-${column.id}`"
-                @change="setKeyColumnVisible(column.id, ($event.target as HTMLInputElement).checked)"
-              />
-              {{ column.label }}
-            </label>
+          <div v-if="groups.length > 1" class="hidden min-w-32 max-w-44 sm:block">
+            <UiSelect
+              :model-value="keyGroupFilter"
+              :options="groupFilterOptions"
+              size="sm"
+              :aria-label="text('密钥分组', 'Key group')"
+              @update:model-value="(val) => { keyGroupFilter = String(val ?? ''); applyKeyFilters() }"
+            />
           </div>
-        </details>
-        <UiButton v-if="hasKeyFilters" variant="ghost" size="sm" @click="resetKeyFilters">
-          {{ text('清除筛选', 'Reset') }}
-        </UiButton>
+
+          <div class="ml-auto flex items-center gap-1.5">
+            <UiButton
+              variant="secondary"
+              size="sm"
+              class="min-h-11 sm:min-h-8"
+              :aria-expanded="moreFiltersOpen"
+              data-test="more-filters-toggle"
+              @click="moreFiltersOpen = !moreFiltersOpen"
+            >
+              {{ text('筛选', 'Filters') }}{{ extraFilterCount > 0 ? ` (${extraFilterCount})` : '' }}
+            </UiButton>
+            <details
+              v-if="!mobile"
+              ref="columnSettings"
+              class="relative"
+              @keydown.esc.stop="closeColumnSettings(true)"
+            >
+              <summary class="atelier-btn atelier-btn-secondary min-h-8 cursor-pointer list-none px-3 text-xs [&::-webkit-details-marker]:hidden">
+                {{ text('显示列', 'Columns') }}
+              </summary>
+              <div class="absolute right-0 top-full z-20 mt-1.5 w-44 max-w-[calc(100vw-2rem)] space-y-1 rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
+                <label v-for="column in keyColumns" :key="column.id" class="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4 accent-[var(--atelier-accent)]"
+                    :checked="!hiddenKeyColumns.includes(column.id)"
+                    :data-test="`key-column-${column.id}`"
+                    @change="setKeyColumnVisible(column.id, ($event.target as HTMLInputElement).checked)"
+                  />
+                  {{ column.label }}
+                </label>
+              </div>
+            </details>
+            <UiButton v-if="hasKeyFilters" variant="ghost" size="sm" class="min-h-11 sm:min-h-8" @click="resetKeyFilters">
+              {{ text('清除筛选', 'Reset') }}
+            </UiButton>
+          </div>
+        </div>
+
+        <div
+          v-show="moreFiltersOpen"
+          class="flex flex-wrap items-center gap-2 border-t border-[var(--atelier-border)] pt-2"
+        >
+          <div class="min-w-28 flex-1 sm:hidden">
+            <UiSelect
+              :model-value="keyStatusFilter"
+              :options="statusFilterOptions"
+              size="sm"
+              :aria-label="text('密钥状态', 'Key status')"
+              @update:model-value="(val) => { keyStatusFilter = String(val ?? ''); applyKeyFilters() }"
+            />
+          </div>
+          <div v-if="groups.length > 1" class="min-w-28 flex-1 sm:hidden">
+            <UiSelect
+              :model-value="keyGroupFilter"
+              :options="groupFilterOptions"
+              size="sm"
+              :aria-label="text('密钥分组', 'Key group')"
+              @update:model-value="(val) => { keyGroupFilter = String(val ?? ''); applyKeyFilters() }"
+            />
+          </div>
+          <div class="min-w-32 flex-1 sm:flex-none">
+            <UiSelect
+              :model-value="keyScopeFilter"
+              :options="scopeFilterOptions"
+              size="sm"
+              :aria-label="text('密钥用途', 'Key scope')"
+              @update:model-value="(val) => { keyScopeFilter = String(val ?? ''); applyKeyFilters() }"
+            />
+          </div>
+          <div class="flex min-w-0 flex-1 items-center gap-1 sm:flex-none">
+            <UiSelect
+              :model-value="keySortBy"
+              :options="keySortOptions"
+              size="sm"
+              :aria-label="text('排序字段', 'Sort by')"
+              @update:model-value="(value) => setKeySort(String(value))"
+            />
+            <UiButton
+              variant="secondary"
+              size="sm"
+              class="min-h-11 sm:min-h-8"
+              :aria-label="keySortOrder === 'asc' ? text('当前升序，切换到降序', 'Ascending, switch to descending') : text('当前降序，切换到升序', 'Descending, switch to ascending')"
+              data-test="key-sort-direction"
+              @click="setKeySort(keySortBy, keySortOrder === 'asc' ? 'desc' : 'asc')"
+            >
+              <Icon :name="keySortOrder === 'asc' ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
+            </UiButton>
+          </div>
+        </div>
       </form>
 
       <!-- Action / Load Errors -->
@@ -323,24 +364,24 @@
         <template #actions="{ apiKey, mobile: card }">
           <div
             data-test="key-row-actions"
-            :class="card ? 'grid grid-cols-2 gap-2' : 'inline-flex items-center gap-1'"
+            :class="card ? 'grid grid-cols-2 gap-2' : 'inline-flex items-center justify-end gap-1'"
             @click.stop
           >
             <UiButton
-              size="sm" class="min-h-11" data-test="use-key"
+              variant="secondary" size="sm" class="min-h-11 sm:min-h-8" data-test="use-key"
               :disabled="busyKeyIds.has(apiKey.id)" @click="openUseKey(apiKey)"
             >
               <Icon name="terminal" size="xs" aria-hidden="true" />
               {{ text('接入', 'Connect') }}
             </UiButton>
             <UiButton
-              variant="secondary" size="sm" class="min-h-11" data-test="key-usage"
+              variant="ghost" size="sm" class="min-h-11 sm:min-h-8" data-test="key-usage"
               :title="text('用量详情', 'Usage details')" @click="usageKey = apiKey"
             >
               {{ text('用量', 'Usage') }}
             </UiButton>
             <UiButton
-              variant="ghost" size="sm" class="min-h-11" data-test="magpie-key"
+              variant="ghost" size="sm" class="min-h-11 sm:min-h-8" data-test="magpie-key"
               :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name"
               :disabled="busyKeyIds.has(apiKey.id)" @click="openMagpie(apiKey.id)"
             >
@@ -349,7 +390,7 @@
             <DropdownMenuRoot :modal="false">
               <DropdownMenuTrigger as-child>
                 <UiButton
-                  variant="ghost" size="sm" class="min-h-11" data-test="key-more"
+                  variant="ghost" size="sm" class="min-h-11 sm:min-h-8" data-test="key-more"
                   :title="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   :aria-label="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   @pointerdown.stop
@@ -389,7 +430,7 @@
           <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 font-medium text-[var(--atelier-ink)]">
             <input
               type="checkbox"
-              class="h-4 w-4 accent-[var(--atelier-ink)]"
+              class="h-4 w-4 accent-[var(--atelier-accent)]"
               :checked="allPageKeysSelected"
               :indeterminate="somePageKeysSelected"
               :disabled="keysLoading || !!keysError || !keys.length || busyKeyIds.size > 0"
@@ -446,7 +487,7 @@
         <div class="flex min-w-0 flex-wrap items-center gap-1">
           <button
             type="button"
-            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs"
+            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs sm:h-8 sm:w-8"
             :disabled="keysLoading || keyPage <= 1"
             :aria-label="text('上一页', 'Previous')"
             @click="goToPage(keyPage - 1)"
@@ -457,8 +498,8 @@
             <span v-if="pageSeparated(index)" class="px-1 text-[var(--atelier-ink-muted)]">…</span>
             <button
               type="button"
-              class="atelier-btn h-11 min-w-11 px-2 font-mono text-xs tabular-nums"
-              :class="page === keyPage ? 'atelier-btn-primary' : 'atelier-btn-ghost'"
+              class="atelier-btn h-11 min-w-11 px-2 font-mono text-xs tabular-nums sm:h-8 sm:min-w-8"
+              :class="page === keyPage ? 'border border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)]' : 'atelier-btn-ghost'"
               :disabled="keysLoading"
               :aria-current="page === keyPage ? 'page' : undefined"
               @click="goToPage(page)"
@@ -466,7 +507,7 @@
           </template>
           <button
             type="button"
-            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs"
+            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs sm:h-8 sm:w-8"
             :disabled="keysLoading || keyPage >= keyPages"
             :aria-label="text('下一页', 'Next')"
             @click="goToPage(keyPage + 1)"
@@ -798,6 +839,15 @@ const appliedKeySearch = ref('')
 const keyStatusFilter = ref('')
 const keyGroupFilter = ref('')
 const keyScopeFilter = ref('')
+const moreFiltersOpen = ref(false)
+const extraFilterCount = computed(() => {
+  let count = 0
+  if (keyScopeFilter.value) count += 1
+  if (keySortBy.value !== 'created_at' || keySortOrder.value !== 'desc') count += 1
+  if (mobile.value && keyStatusFilter.value) count += 1
+  if (mobile.value && keyGroupFilter.value) count += 1
+  return count
+})
 const downstreamTarget = ref<ApiKey | null>(null)
 const scopeFilterOptions = computed(() => [
   { value: '', label: text('全部用途', 'All keys') },

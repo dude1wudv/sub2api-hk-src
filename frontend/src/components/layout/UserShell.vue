@@ -28,7 +28,7 @@
       v-show="desktop || railViewport || mobileOpen"
       id="user-workspace-navigation"
       ref="sidebarRef"
-      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-surface)] transition-[width,transform] duration-200"
+      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-sidebar)] transition-[width,transform] duration-200"
       :class="[
         overlayOpen ? 'w-[248px] shadow-[var(--atelier-shadow-md)]' : sidebarCollapsed ? 'w-[64px]' : 'w-[232px]'
       ]"
@@ -82,20 +82,33 @@
         </div>
       </div>
 
-      <div v-show="desktop && !sidebarCollapsed" class="space-y-2 px-3 pt-3">
-        <div ref="sidebarSearchRef" class="[&>button]:w-full [&>button>span]:flex-1 [&>button>span]:text-left"></div>
+      <div v-show="(desktop || overlayOpen) && !sidebarCollapsed" class="space-y-2.5 px-3 pt-3">
+        <div v-show="desktop && !sidebarCollapsed" ref="sidebarSearchRef" class="[&>button]:w-full [&>button>span]:flex-1 [&>button>span]:text-left"></div>
         <RouterLink
-          v-if="!authStore.isSimpleMode"
-          to="/billing"
-          class="block rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-2 text-xs hover:border-[var(--atelier-border-strong)]"
+          v-if="user && !authStore.isSimpleMode"
+          to="/purchase"
+          class="user-balance-pill block rounded-[var(--radius-card)] border border-[var(--atelier-border)] border-t-2 border-t-[var(--atelier-accent)] bg-[var(--atelier-surface)] px-3 py-2.5 text-xs shadow-[var(--atelier-shadow-xs)] transition-colors hover:border-[var(--atelier-border-strong)]"
+          :aria-label="(zh ? '可用余额 ' : 'Available balance ') + formatMoney(availableBalance)"
+          :title="balanceSyncTooltip"
+          @click="closeMobile()"
         >
-          <span class="flex items-center justify-between gap-2">
-            <span class="text-[var(--atelier-ink-secondary)]">{{ zh ? '余额' : 'Balance' }}</span>
-            <span class="font-mono font-semibold tabular-nums">{{ formatMoney(availableBalance) }}</span>
+          <span class="flex items-center justify-between gap-2 text-[var(--atelier-ink-muted)]">
+            <span class="inline-flex items-center gap-1.5">
+              <span
+                class="inline-block h-1.5 w-1.5 rounded-full transition-colors"
+                :class="balanceDotClass"
+                aria-hidden="true"
+              />
+              <span>{{ zh ? '可用余额' : 'Available balance' }}</span>
+            </span>
+            <span class="font-medium text-[var(--atelier-accent-text)]">{{ zh ? '充值' : 'Top up' }}</span>
           </span>
-          <span class="mt-1 flex items-center justify-between gap-2 text-[var(--atelier-ink-secondary)]">
+          <span class="mt-1 block font-mono text-base font-semibold tabular-nums tracking-tight text-[var(--atelier-ink)]">
+            {{ formatMoney(availableBalance) }}
+          </span>
+          <span class="mt-2 flex items-center justify-between gap-2 border-t border-[var(--atelier-border-subtle)] pt-1.5 text-[var(--atelier-ink-muted)]">
             <span>{{ zh ? '今日已用' : 'Spent today' }}</span>
-            <span class="font-mono tabular-nums">{{ todayCost === null ? '—' : formatMoney(todayCost) }}</span>
+            <span class="font-mono font-medium tabular-nums text-[var(--atelier-ink-secondary)]">{{ todayCost === null ? '—' : formatMoney(todayCost) }}</span>
           </span>
         </RouterLink>
       </div>
@@ -219,11 +232,11 @@
         </RouterLink>
       </nav>
 
-      <!-- Support Disclosure -->
-      <details v-if="appStore.contactInfo && !sidebarCollapsed" class="mx-3 mb-2 rounded-lg border border-[var(--atelier-border-subtle)] bg-[var(--atelier-surface)] px-2.5 py-2 text-xs text-[var(--atelier-ink-secondary)]">
-        <summary class="cursor-pointer font-medium text-[var(--atelier-ink)]">{{ zh ? '帮助与客服' : 'Help & support' }}</summary>
-        <a v-if="supportEmail" :href="`mailto:${supportEmail}`" class="mt-1 block truncate text-[var(--atelier-focus)]">{{ supportEmail }}</a>
-        <p v-else class="mt-1 break-words">{{ appStore.contactInfo.replace(/群管理员/g, zh ? '客服' : 'Support') }}</p>
+      <!-- Support Disclosure (unified with sidebar nav rhythm) -->
+      <details v-if="appStore.contactInfo && !sidebarCollapsed" class="mx-2.5 mb-2 border-t border-[var(--atelier-border)] px-2 pt-2 text-xs text-[var(--atelier-ink-secondary)]">
+        <summary class="cursor-pointer rounded-md px-1 py-1 font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]">{{ zh ? '帮助与客服' : 'Help & support' }}</summary>
+        <a v-if="supportEmail" :href="`mailto:${supportEmail}`" class="mt-1 block truncate px-1 text-[var(--atelier-accent-text)] hover:underline">{{ supportEmail }}</a>
+        <p v-else class="mt-1 break-words px-1">{{ appStore.contactInfo.replace(/群管理员/g, zh ? '客服' : 'Support') }}</p>
       </details>
 
       <!-- Bottom Fixed Utilities & User Strip -->
@@ -357,22 +370,6 @@
           >
             <Icon :name="isDark ? 'sun' : 'moon'" size="sm" aria-hidden="true" />
           </button>
-
-          <RouterLink
-            v-if="user && !authStore.isSimpleMode"
-            to="/purchase"
-            class="user-balance-pill hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-canvas)] px-2.5 text-xs transition-colors hover:border-[var(--atelier-border-strong)] sm:inline-flex"
-            :aria-label="(zh ? '可用余额 ' : 'Available balance ') + formatMoney(availableBalance)"
-            :title="balanceSyncTooltip"
-          >
-            <span
-              class="inline-block h-1.5 w-1.5 rounded-full transition-colors"
-              :class="balanceDotClass"
-              aria-hidden="true"
-            />
-            <span class="text-[var(--atelier-ink-muted)]">{{ zh ? '余额' : 'Balance' }}</span>
-            <span class="font-mono font-semibold tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(availableBalance) }}</span>
-          </RouterLink>
 
           <div v-if="user" class="flex items-center gap-1">
             <GroupWatchInboxPopover />

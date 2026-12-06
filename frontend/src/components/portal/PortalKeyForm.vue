@@ -1,13 +1,13 @@
 <template>
-  <UiDrawer
+  <PortalDialog
     :open="open"
     :title="drawerTitle"
-    :subtitle="drawerSubtitle"
-    width="lg"
-    :close-on-backdrop="!saving"
-    :close-on-escape="!saving"
+    width="46rem"
     @close="!saving && handleClose()"
   >
+    <p v-if="drawerSubtitle" class="mb-4 text-xs leading-relaxed text-[var(--atelier-ink-muted)]">
+      {{ drawerSubtitle }}
+    </p>
     <!-- Creation Success State -->
     <div v-if="createdKey" class="space-y-5" data-test="key-created-success">
       <div class="rounded-xl border border-[var(--atelier-ok)]/25 bg-[var(--atelier-ok-bg)] p-4">
@@ -116,6 +116,7 @@
 
       <!-- Step 1: Key Name & Mode -->
       <div class="space-y-3">
+        <div class="atelier-section-kicker">{{ text('1. 基本信息', '1. Basics') }}</div>
         <label class="block space-y-1.5">
           <span class="text-xs font-medium text-[var(--atelier-ink-secondary)]">
             {{ text('密钥名称', 'Name') }} <span class="text-[var(--atelier-err)]">*</span>
@@ -135,8 +136,8 @@
       <!-- Step 2: Group / Smart Routing Selection -->
       <section class="space-y-3 border-t border-[var(--atelier-border)] pt-4" data-tour="key-form-group" :aria-label="text('选择分组', 'Choose a group')">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold text-[var(--atelier-ink)]">
-            {{ text('选择接入分组', 'Choose a group') }}
+          <h3 class="atelier-section-kicker text-sm font-semibold text-[var(--atelier-ink)]">
+            {{ text('2. 选择接入分组', '2. Choose a group') }}
           </h3>
           <div class="key-mode inline-flex rounded-lg border border-[var(--atelier-border-subtle)] bg-[var(--atelier-subtle)] p-0.5" role="group" :aria-label="text('接入模式', 'Connection mode')">
             <button
@@ -493,11 +494,11 @@
           <!-- Reset Flags (Edit mode) -->
           <div v-if="editing" class="key-resets space-y-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-3 text-xs">
             <label class="flex cursor-pointer items-center gap-2 text-[var(--atelier-ink)]">
-              <input v-model="form.resetQuota" type="checkbox" class="h-4 w-4 accent-[var(--atelier-ink)]" />
+              <input v-model="form.resetQuota" type="checkbox" class="h-4 w-4 accent-[var(--atelier-accent)]" />
               <span>{{ text('重置已用额度', 'Reset used quota') }}</span>
             </label>
             <label class="flex cursor-pointer items-center gap-2 text-[var(--atelier-ink)]">
-              <input v-model="form.resetRates" type="checkbox" class="h-4 w-4 accent-[var(--atelier-ink)]" />
+              <input v-model="form.resetRates" type="checkbox" class="h-4 w-4 accent-[var(--atelier-accent)]" />
               <span>{{ text('重置限流计数', 'Reset rate-limit usage') }}</span>
             </label>
             <small class="block text-[11px] text-[var(--atelier-ink-muted)]">
@@ -587,7 +588,7 @@
         </UiButton>
       </template>
     </template>
-  </UiDrawer>
+  </PortalDialog>
 </template>
 
 <script setup lang="ts">
@@ -595,7 +596,6 @@ import { computed, reactive, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getActivePinia } from 'pinia'
 import {
-  UiDrawer,
   UiButton,
   UiSegmented,
   UiSelect,
@@ -605,6 +605,7 @@ import {
   BrandPlatformIcon,
   type SegmentedOption
 } from '@/ui'
+import PortalDialog from '@/components/portal/PortalDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import GroupChangeIndicator from '@/components/common/GroupChangeIndicator.vue'
 import IpWhitelistAssist from '@/components/keys/IpWhitelistAssist.vue'

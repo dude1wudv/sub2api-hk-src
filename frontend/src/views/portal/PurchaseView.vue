@@ -58,27 +58,28 @@ function handleTabChange(val: string) {
     />
 
     <section
-      class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4"
+      class="atelier-surface flex min-w-0 flex-wrap items-center justify-between gap-3 border-t-2 border-t-[var(--atelier-accent)] px-4 py-4 sm:px-5"
       aria-labelledby="purchase-balance-title"
     >
       <div class="min-w-0 space-y-1">
-        <h2 id="purchase-balance-title" class="text-sm font-medium text-[var(--atelier-ink-secondary)]">
+        <h2 id="purchase-balance-title" class="atelier-section-kicker">
           {{ copy('当前余额', 'Current balance') }}
         </h2>
         <p class="break-words font-mono text-3xl font-semibold leading-tight tabular-nums text-[var(--atelier-ink)] sm:text-4xl">
           {{ balance }}
         </p>
-        <p class="text-sm text-[var(--atelier-ink-secondary)]">
+        <p class="text-xs text-[var(--atelier-ink-muted)]">
           {{ copy('可用于按量计费的模型调用', 'Available for pay-as-you-go model requests') }}
         </p>
       </div>
-      <RouterLink to="/usage" class="atelier-btn atelier-btn-secondary min-h-11 shrink-0 px-3.5 text-sm">
+      <RouterLink to="/usage" class="atelier-btn atelier-btn-secondary min-h-11 shrink-0 px-3.5 text-sm sm:min-h-9">
         {{ copy('查看用量', 'View usage') }}
       </RouterLink>
     </section>
 
-    <div class="grid min-w-0 grid-cols-1 divide-y divide-[var(--atelier-border)] border-y border-[var(--atelier-border-strong)] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-      <section class="min-w-0 px-3 py-4 sm:px-4" aria-labelledby="purchase-shop-title">
+    <div class="atelier-surface grid min-w-0 grid-cols-1 divide-y divide-[var(--atelier-border)] overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+      <section class="min-w-0 p-4 sm:p-5" aria-labelledby="purchase-shop-title">
+        <div class="atelier-section-kicker mb-1.5">{{ copy('步骤 1 · 获取兑换码', 'Step 1 · Purchase') }}</div>
         <h2 id="purchase-shop-title" class="break-words text-lg font-semibold text-[var(--atelier-ink)]">
           {{ copy('购买兑换码', 'Purchase a code') }}
         </h2>

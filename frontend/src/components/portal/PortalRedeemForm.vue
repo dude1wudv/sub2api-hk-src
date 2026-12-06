@@ -91,9 +91,10 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
 <template>
   <section
     class="min-w-0"
-    :class="embedded ? 'bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4' : 'atelier-surface p-4 sm:p-6'"
+    :class="embedded ? 'bg-[var(--atelier-header-band)] p-4 sm:p-5' : 'atelier-surface p-4 sm:p-6'"
     aria-labelledby="portal-redeem-title"
   >
+    <div v-if="embedded" class="atelier-section-kicker mb-1.5">{{ copy('步骤 2 · 站内兑换', 'Step 2 · Redeem') }}</div>
     <h2 id="portal-redeem-title" class="break-words font-semibold text-[var(--atelier-ink)]" :class="embedded ? 'text-lg' : 'text-base'">
       {{ copy('使用兑换码', 'Redeem your code') }}
     </h2>
@@ -133,9 +134,14 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
         </div>
         <p v-if="error" id="portal-redeem-error" class="break-words text-sm text-[var(--atelier-err)]" role="alert">{{ error }}</p>
       </div>
-      <UiButton type="submit" class="min-h-11" :loading="submitting" :disabled="refreshing || !code.trim()">
-        {{ submitting ? copy('正在兑换…', 'Redeeming…') : copy('确认兑换', 'Redeem code') }}
-      </UiButton>
+      <div class="flex flex-wrap items-center gap-3">
+        <UiButton type="submit" class="min-h-11 sm:min-h-9" :loading="submitting" :disabled="refreshing || !code.trim()">
+          {{ submitting ? copy('正在兑换…', 'Redeeming…') : copy('确认兑换', 'Redeem code') }}
+        </UiButton>
+        <span v-if="!code.trim() && !submitting && !refreshing" class="text-xs text-[var(--atelier-ink-muted)]">
+          {{ copy('输入兑换码后即可提交兑换。', 'Enter a redemption code to enable submit.') }}
+        </span>
+      </div>
     </form>
     <div v-if="completed" class="mt-5 space-y-2 border-t border-[var(--atelier-border)] pt-4 text-sm text-[var(--atelier-ink)]" role="status" aria-live="polite">
       <strong class="block text-[var(--atelier-ok)]">{{ copy('兑换成功', 'Redemption successful') }}</strong>

@@ -10,7 +10,8 @@ import { teamsAPI } from '@/api/teams'
 import { extractTeamErrorMessage, formatTeamDateTime, formatTeamUsd } from '@/utils/teamFormat'
 import type { TeamInvitation } from '@/types/teams'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const zh = computed(() => locale.value.startsWith('zh'))
 const router = useRouter()
 const teams = useTeamsStore()
 const pending = computed(() => teams.pendingInvites.filter(item => item.status === 'pending'))
@@ -76,8 +77,8 @@ onMounted(refresh)
       <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
       <UiButton variant="ghost" @click="refresh">{{ t('common.tryAgain') }}</UiButton>
     </div>
-    <section v-if="pending.length" class="atelier-surface space-y-3 p-4">
-      <h2 class="font-semibold">{{ t('teams.invitationsInbox.title') }}</h2>
+    <section v-if="pending.length" class="atelier-surface space-y-3 border-l-[3px] border-l-[var(--atelier-accent)] p-4">
+      <h2 class="atelier-section-kicker text-sm font-semibold">{{ t('teams.invitationsInbox.title') }}</h2>
       <div v-for="invite in pending" :key="invite.id" class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-3">
         <div class="min-w-0 flex-1 basis-48 space-y-1">
           <div class="[overflow-wrap:anywhere] font-medium">{{ invite.team_name || t('teams.fallbackName', { id: invite.team_id }) }}</div>
@@ -90,21 +91,58 @@ onMounted(refresh)
       </div>
     </section>
     <p v-if="teams.loading && !teams.loaded" role="status">{{ t('common.loading') }}</p>
-    <p v-else-if="!teams.myTeams.length && !error" class="atelier-surface p-5">{{ t('teams.empty.title') }}</p>
-    <div v-else class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      <RouterLink v-for="team in teams.myTeams" :key="team.id" :to="`/teams/${team.id}`" class="atelier-surface block min-w-0 space-y-3 p-4 hover:border-[var(--atelier-border-strong)] focus-visible:outline focus-visible:outline-2">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="min-w-0 flex-1 basis-32 font-semibold [overflow-wrap:anywhere]">{{ team.name }}</h2>
-          <span class="rounded-md bg-[var(--atelier-subtle)] px-2 py-1 text-xs">{{ t(`teams.roles.${team.my_role}`) }}</span>
+    <p v-else-if="!teams.myTeams.length && !error" class="atelier-surface p-5 text-sm text-[var(--atelier-ink-secondary)]">{{ t('teams.empty.title') }}</p>
+    <div v-else class="grid gap-4 md:grid-cols-2">
+      <RouterLink
+        v-for="team in teams.myTeams"
+        :key="team.id"
+        :to="`/teams/${team.id}`"
+        class="atelier-surface group flex min-w-0 flex-col justify-between gap-4 p-4 transition-colors hover:border-[var(--atelier-field-border)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
+      >
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="min-w-0 flex-1 basis-32 text-base font-semibold [overflow-wrap:anywhere]">{{ team.name }}</h2>
+            <span
+              class="rounded border px-2 py-0.5 text-xs font-medium"
+              :class="team.my_role === 'owner' ? 'border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] text-[var(--atelier-accent-text)]' : 'border-[var(--atelier-border)] bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]'"
+            >
+              {{ t(`teams.roles.${team.my_role}`) }}
+            </span>
+          </div>
+          <p v-if="team.description" class="[overflow-wrap:anywhere] text-xs leading-relaxed text-[var(--atelier-ink-muted)]">{{ team.description }}</p>
         </div>
-        <p v-if="team.description" class="[overflow-wrap:anywhere] text-sm text-[var(--atelier-ink-muted)]">{{ team.description }}</p>
-        <dl class="grid grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
-          <div><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.members') }}</dt><dd class="tabular-nums">{{ team.member_count }}</dd></div>
-          <div v-if="team.balance != null"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.balance') }}</dt><dd class="tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
+
+        <dl class="grid grid-cols-3 gap-3 border-t border-[var(--atelier-border)] pt-3 text-sm [overflow-wrap:anywhere]">
+          <div>
+            <dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.members') }}</dt>
+            <dd class="mt-0.5 font-mono font-semibold tabular-nums">{{ team.member_count }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.balance') }}</dt>
+            <dd class="mt-0.5 font-mono font-semibold tabular-nums">
+              {{ team.balance != null ? formatTeamUsd(team.balance) : '—' }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.mySpend') }}</dt>
+            <dd class="mt-0.5 font-mono text-xs font-semibold tabular-nums">
+              {{ formatTeamUsd(team.my_quota_used) }} / {{ team.my_quota_limit > 0 ? formatTeamUsd(team.my_quota_limit) : t('teams.common.unlimited') }}
+            </dd>
+            <UiProgressBar v-if="team.my_quota_limit > 0" class="mt-1.5" :value="Math.min(100, team.my_quota_used / team.my_quota_limit * 100)" :aria-label="t('teams.cards.myQuota')" />
+          </div>
         </dl>
-        <p class="text-xs tabular-nums [overflow-wrap:anywhere]">{{ t('teams.cards.mySpend') }} {{ formatTeamUsd(team.my_quota_used) }} / {{ team.my_quota_limit > 0 ? formatTeamUsd(team.my_quota_limit) : t('teams.common.unlimited') }}</p>
-        <UiProgressBar v-if="team.my_quota_limit > 0" :value="Math.min(100, team.my_quota_used / team.my_quota_limit * 100)" :aria-label="t('teams.cards.myQuota')" />
-        <p v-if="team.status !== 'active'" class="text-xs text-[var(--atelier-ink-muted)]">{{ t(`teams.status.${team.status}`) }}</p>
+
+        <div class="flex items-center justify-between gap-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs">
+          <span
+            class="rounded border px-2 py-0.5 font-medium"
+            :class="team.status === 'active' ? 'border-[var(--atelier-ok-border)] bg-[var(--atelier-ok-bg)] text-[var(--atelier-ok)]' : 'border-[var(--atelier-err-border)] bg-[var(--atelier-err-bg)] text-[var(--atelier-err)]'"
+          >
+            {{ t(`teams.status.${team.status}`) }}
+          </span>
+          <span class="font-medium text-[var(--atelier-accent-text)] group-hover:underline">
+            {{ zh ? '进入工作区' : 'Open workspace' }}
+          </span>
+        </div>
       </RouterLink>
     </div>
     <PortalDialog :open="createOpen" :title="t('teams.createDialog.title')" @close="createOpen = false">

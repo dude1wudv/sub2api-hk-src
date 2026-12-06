@@ -365,14 +365,14 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 .plaza-description :deep(ul), .plaza-description :deep(ol) { list-style: revert; padding-inline-start: 1.5rem; }
 .plaza-description :deep(pre), .plaza-description :deep(table) { display: block; max-width: 100%; overflow-x: auto; }
 .catalogue-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.875rem; }
-.catalogue-layout.has-inspector { grid-template-columns: minmax(0, 1fr) minmax(18rem, 30%); }
+.catalogue-layout.has-inspector { grid-template-columns: minmax(0, 1fr) minmax(20rem, 34%); }
 .catalogue-panel { min-width: 0; border: 1px solid var(--atelier-border); border-radius: var(--radius-card); background-color: var(--atelier-surface); box-shadow: var(--atelier-shadow-xs); }
-.catalogue-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.75rem; }
-.search-control { display: flex; flex: 1 1 12rem; min-width: 0; align-items: center; gap: 0.5rem; padding-inline: 0.625rem; color: var(--atelier-ink-muted); }
+.catalogue-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.75rem; background-color: var(--atelier-header-band); border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.search-control { display: flex; flex: 1 1 12rem; min-width: 0; align-items: center; gap: 0.5rem; padding-inline: 0.625rem; color: var(--atelier-ink-muted); min-height: 2.25rem; border: 1px solid var(--atelier-field-border); border-radius: var(--radius-control); background-color: var(--atelier-surface); box-shadow: var(--atelier-shadow-control); transition: border-color var(--motion-fast) ease; }
+.search-control:hover { border-color: var(--atelier-field-hover); }
 .search-control svg { flex-shrink: 0; }
-.search-control { min-height: 2.375rem; border: 1px solid var(--atelier-border-strong); border-radius: var(--radius-control); background-color: var(--atelier-surface); }
-.search-control:focus-within { outline: 2px solid var(--atelier-focus); outline-offset: -1px; }
-.search-control input { width: 100%; min-width: 0; padding-block: 0.375rem; font-size: 0.875rem; background: transparent; color: var(--atelier-ink); outline: none; }
+.search-control:focus-within { border-color: var(--atelier-focus); box-shadow: 0 0 0 3px var(--atelier-focus-halo); }
+.search-control input { width: 100%; min-width: 0; padding-block: 0.35rem; font-size: 0.875rem; background: transparent; color: var(--atelier-ink); outline: none; }
 .search-control input::placeholder { color: var(--atelier-ink-muted); }
 .filter-control { min-width: 0; max-width: min(100%, 11.5rem); }
 .catalogue-meta, .catalogue-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.375rem 0.75rem; padding: 0.5rem 0.875rem; font-size: 0.75rem; color: var(--atelier-ink-secondary); }
@@ -392,12 +392,15 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 .catalogue-table .column-name { width: 38%; padding: 0; }
 .catalogue-table th.column-name { padding-inline-start: 0.875rem; }
 .catalogue-table .column-groups { width: 22%; }
+.catalogue-table .column-groups > span:first-of-type { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .catalogue-table .column-input, .catalogue-table .column-output { width: 20%; text-align: end; }
 .catalogue-table tr > :last-child { padding-inline-end: 0.875rem; }
 .catalogue-table tbody tr:hover { background-color: var(--atelier-hover); }
-.catalogue-table tbody .selected-row { background-color: color-mix(in srgb, rgb(var(--text-accent)) 8%, var(--atelier-surface)); }
+.catalogue-table tbody .selected-row { background-color: var(--atelier-selected-row); }
 .model-button { position: relative; display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 3.25rem; padding: 0.375rem 0.625rem 0.375rem 0.875rem; text-align: start; }
-.selected-row .model-button { box-shadow: inset 2px 0 rgb(var(--text-accent)); }
+.model-button:focus:not(:focus-visible) { outline: none; }
+.model-button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: -2px; }
+.selected-row .model-button { box-shadow: inset 3px 0 0 var(--atelier-accent); }
 .model-icon { flex-shrink: 0; color: rgb(var(--text-accent)); }
 .model-name { display: grid; min-width: 0; gap: 0.125rem; }
 .model-name code { font-weight: 600; }

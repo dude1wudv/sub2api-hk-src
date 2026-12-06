@@ -2,7 +2,7 @@
   <div ref="overlayHost" class="model-detail">
     <header class="detail-header">
       <div class="detail-heading">
-        <span class="detail-kicker">{{ text('模型详情', 'Model details') }}</span>
+        <span class="atelier-section-kicker detail-kicker">{{ text('模型详情', 'Model details') }}</span>
         <button
           v-if="closable"
           type="button"
@@ -14,29 +14,31 @@
         </button>
       </div>
       <h2 :id="headingId"><code>{{ model.name }}</code></h2>
-      <p class="detail-platform">{{ platformLabel(model.platform) }}</p>
+      <p class="detail-platform">
+        <span class="atelier-plat-chip" :data-platform="platformTone">{{ platformLabel(model.platform) }}</span>
+      </p>
       <div class="detail-actions">
         <RouterLink
           v-if="authenticated"
           class="atelier-btn atelier-btn-primary"
           :to="{ path: '/playground', query: { model: model.name } }"
         >
-          <Icon name="terminal" size="sm" aria-hidden="true" />
-          {{ text('在线调试', 'Open in Playground') }}
+          <Icon name="terminal" size="xs" aria-hidden="true" />
+          {{ text('在线调试', 'Playground') }}
         </RouterLink>
         <button type="button" class="atelier-btn atelier-btn-secondary" @click="copyToClipboard(model.name)">
-          <Icon name="copy" size="sm" aria-hidden="true" />
+          <Icon name="copy" size="xs" aria-hidden="true" />
           {{ text('复制 ID', 'Copy ID') }}
         </button>
         <button
           v-if="comparedKeys && canEstimate"
           type="button"
-          class="atelier-btn atelier-btn-secondary"
+          class="atelier-btn atelier-btn-ghost"
           :aria-pressed="comparedKeys.includes(compareKey)"
           @click="emit('toggle-compare', compareKey)"
         >
-          <Icon name="calculator" size="sm" aria-hidden="true" />
-          {{ comparedKeys.includes(compareKey) ? text('移出对比', 'Remove from comparison') : text('加入费用对比', 'Compare costs') }}
+          <Icon name="calculator" size="xs" aria-hidden="true" />
+          {{ comparedKeys.includes(compareKey) ? text('移出对比', 'Remove') : text('加入对比', 'Compare') }}
         </button>
       </div>
     </header>
@@ -182,6 +184,13 @@ watch(() => props.offers, (offers, previous) => {
 const offer = computed(() => props.offers[selectedIndex.value] ?? props.offers[0])
 const group = computed(() => offer.value.group)
 const model = computed(() => offer.value.model)
+const platformTone = computed(() => {
+  const p = String(model.value.platform || '').toLowerCase()
+  if (p.includes('openai')) return 'openai'
+  if (p.includes('anthropic') || p.includes('claude')) return 'anthropic'
+  if (p.includes('gemini')) return 'gemini'
+  return 'creative'
+})
 const compareKey = computed(() => `${group.value.id}::${model.value.platform}::${model.value.name}`)
 const canEstimate = computed(() => {
   const prices = model.value.pricing ?? model.value.official_pricing
@@ -278,25 +287,28 @@ const officialRows = computed(() => {
 <style scoped>
 .model-detail { min-width: 0; overflow-wrap: anywhere; color: var(--atelier-ink); }
 .detail-header, .detail-body { padding: 1rem; }
-.detail-header { border-bottom: 1px solid var(--atelier-border); }
+.detail-header { background-color: var(--atelier-header-band); border-bottom: 1px solid var(--atelier-border); border-radius: var(--radius-card) var(--radius-card) 0 0; }
 .detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-.detail-kicker { font-size: 0.75rem; font-weight: 600; color: var(--atelier-ink-muted); }
-.detail-header h2 { margin: 0.375rem 0 0; font-size: 1.125rem; font-weight: 650; line-height: 1.35; }
-.detail-platform { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--atelier-ink-muted); }
-.detail-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
-.detail-actions > * { min-height: 2.25rem; padding-inline: 0.625rem; }
-.close-button { width: 2.75rem; height: 2.75rem; padding: 0; }
-.detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
+.detail-kicker { font-size: 0.75rem; font-weight: 600; color: var(--atelier-ink-secondary); }
+.detail-header h2 { margin: 0.375rem 0 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.35; }
+.detail-platform { margin-top: 0.35rem; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.875rem; }
+.detail-actions > * { min-height: 2rem; padding-inline: 0.65rem; font-size: 0.78rem; }
+.close-button { width: 2.25rem; height: 2.25rem; padding: 0; }
+.detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .group-label { display: block; margin-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
 .group-picker p, .price-note { margin-top: 0.375rem; font-size: 0.75rem; color: var(--atelier-ink-secondary); }
 .group-picker .rate-note { display: flex; flex-wrap: wrap; gap: 0.25rem 0.625rem; }
-.price-section, .detail-disclosure { border-top: 1px solid var(--atelier-border); padding-top: 0.75rem; }
+.price-section, .detail-disclosure { border-top: 1px solid var(--atelier-border); padding-top: 0.85rem; }
 .price-section h3, .detail-disclosure > summary { font-size: 0.875rem; font-weight: 600; color: var(--atelier-ink); }
 .detail-disclosure > summary { cursor: pointer; }
-.price-block { margin-top: 0.5rem; border: 1px solid var(--atelier-border); border-radius: var(--radius-control); padding: 0.5rem 0.625rem; background-color: var(--atelier-subtle); }
-.price-block dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 0.75rem; }
-.price-block dt, h4 { font-size: 0.75rem; color: var(--atelier-ink-secondary); }
-.price-block dd { margin: 0.0625rem 0 0; font: 500 0.8125rem/1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+.price-block { margin-top: 0.55rem; border: 1px solid var(--atelier-border); border-radius: var(--radius-control); padding: 0.65rem 0.75rem; background-color: var(--atelier-header-band); }
+.price-block dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem 0.85rem; }
+.price-block dt, h4 { font-size: 0.75rem; color: var(--atelier-ink-muted); }
+.price-block dd { margin: 0.125rem 0 0; font: 600 0.9375rem/1.35 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--atelier-ink); }
+.price-section .price-block dl > div:nth-child(-n+2) dd { font-size: 1.0625rem; color: var(--atelier-ink); }
+.price-section .price-block dl > div:nth-child(n+3) { padding-top: 0.45rem; border-top: 1px solid var(--atelier-border-subtle); }
+.price-section .price-block dl > div:nth-child(n+3) dd { font-size: 0.8125rem; font-weight: 500; color: var(--atelier-ink-secondary); }
 .price-block h4 { margin-bottom: 0.375rem; font-weight: 600; }
 .period { margin-top: 0.75rem; }
 .effort-rate { display: inline-block; margin-inline: 0.25rem; }
