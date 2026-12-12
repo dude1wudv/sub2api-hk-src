@@ -122,29 +122,53 @@ onMounted(() => load())
       <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
       <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton>
     </div>
-    <div class="atelier-surface space-y-3 p-4">
-      <h2 class="font-semibold">{{ t('teams.members.title') }}</h2>
-      <p v-if="!loading && !members.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.members.empty') }}</p>
-      <ul class="divide-y divide-[var(--atelier-border)]">
-        <li v-for="member in members" :key="member.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-          <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
-            <p class="font-medium">{{ memberName(member) }}</p>
-            <p class="text-sm text-[var(--atelier-ink-muted)]">{{ t(`teams.roles.${member.role}`) }} / {{ t(`teams.memberStatus.${member.status}`) }}</p>
-            <p v-if="member.quota_used != null" class="text-sm tabular-nums">{{ formatTeamUsd(member.quota_used) }} / {{ member.quota_limit ? formatTeamUsd(member.quota_limit) : t('teams.common.unlimited') }}</p>
-          </div>
-          <div v-if="canEdit(member)" class="ml-auto flex flex-wrap justify-end gap-2">
-            <UiButton size="sm" variant="secondary" @click="openMember(member, 'member')">{{ t('common.edit') }}</UiButton>
-            <UiButton size="sm" variant="ghost" @click="openMember(member, 'remove')">{{ t('teams.members.remove') }}</UiButton>
-          </div>
-        </li>
-      </ul>
-    </div>
-    <div v-if="manager" class="atelier-surface space-y-3 p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-semibold">{{ t('teams.invitations.title') }}</h2>
-        <UiButton v-if="writable" size="sm" @click="openInvite">{{ t('teams.invitations.createAction') }}</UiButton>
+    <div class="desk-toolbar justify-between">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+        <h2 class="font-semibold">{{ t('teams.members.title') }}</h2>
+        <span class="text-sm tabular-nums text-[var(--atelier-ink-muted)]">{{ t('teams.members.subtitle', { count: team.member_count, max: team.max_members }) }}</span>
       </div>
-      <p v-if="!loading && !invitations.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.invitations.empty') }}</p>
+      <UiButton v-if="writable" @click="openInvite">{{ t('teams.invitations.createAction') }}</UiButton>
+    </div>
+    <p v-if="!loading && !error && !members.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.members.empty') }}</p>
+    <table v-if="members.length" class="desk-table team-records" :aria-label="t('teams.members.title')">
+      <thead>
+        <tr>
+          <th scope="col">{{ t('teams.members.columns.member') }}</th>
+          <th scope="col">{{ t('teams.members.columns.role') }}</th>
+          <th scope="col">{{ t('common.status') }}</th>
+          <th scope="col" class="amount">{{ t('teams.members.columns.quota') }}</th>
+          <th v-if="writable" scope="col" class="actions">{{ t('common.actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="member in members" :key="member.id">
+          <td class="identity">
+            <span class="font-medium">{{ memberName(member) }}</span>
+            <span v-if="member.username && member.email" class="mt-1 block text-xs text-[var(--atelier-ink-muted)]">{{ member.email }}</span>
+          </td>
+          <td :data-label="t('teams.members.columns.role')">{{ t(`teams.roles.${member.role}`) }}</td>
+          <td :data-label="t('common.status')" :class="{ 'text-[var(--atelier-ink-muted)]': member.status !== 'active' }">
+            {{ t(`teams.memberStatus.${member.status}`) }}
+          </td>
+          <td class="amount" :data-label="t('teams.members.columns.quota')">
+            <template v-if="member.quota_used != null">
+              {{ formatTeamUsd(member.quota_used) }}
+              <span class="text-[var(--atelier-ink-muted)]"> / {{ member.quota_limit ? formatTeamUsd(member.quota_limit) : t('teams.common.unlimited') }}</span>
+            </template>
+            <template v-else>{{ t('common.notAvailable') }}</template>
+          </td>
+          <td v-if="writable" class="actions">
+            <div v-if="canEdit(member)" class="desk-toolbar justify-end">
+              <UiButton size="sm" variant="secondary" @click="openMember(member, 'member')">{{ t('common.edit') }}</UiButton>
+              <UiButton size="sm" variant="ghost" @click="openMember(member, 'remove')">{{ t('teams.members.remove') }}</UiButton>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-if="manager" class="space-y-3 pt-6">
+      <h2 class="font-semibold">{{ t('teams.invitations.title') }}</h2>
+      <p v-if="!loading && !error && !invitations.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.invitations.empty') }}</p>
       <ul class="divide-y divide-[var(--atelier-border)]">
         <li v-for="invite in invitations" :key="invite.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
           <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
@@ -174,6 +198,7 @@ onMounted(() => load())
         <label class="block min-w-0">
           <span class="input-label">{{ t('teams.members.quotaLimitLabel') }}</span>
           <input v-model.number="quota" required min="0" step="0.00000001" type="number" class="atelier-input block" />
+          <span class="mt-2 block text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.members.quotaLimitHint') }}</span>
         </label>
         <div class="flex flex-wrap justify-end gap-2">
           <UiButton type="submit" :loading="busy">{{ t('common.save') }}</UiButton>
@@ -228,9 +253,4 @@ onMounted(() => load())
   </section>
 </template>
 
-<style scoped>
-h2 {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-</style>
+<style scoped src="./team-records.css"></style>

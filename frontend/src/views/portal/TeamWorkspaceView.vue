@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { TabsContent } from 'reka-ui'
-import { UiButton, UiTabs } from '@/ui'
-import PortalPageHeader from '@/components/portal/PortalPageHeader.vue'
+import { UiButton, UiSelect, UiTabs } from '@/ui'
 import TeamUsagePanel from '@/components/portal/teams/TeamUsagePanel.vue'
 import TeamMembersPanel from '@/components/portal/teams/TeamMembersPanel.vue'
 import TeamKeysPanel from '@/components/portal/teams/TeamKeysPanel.vue'
@@ -17,8 +16,13 @@ import { extractTeamErrorMessage, formatTeamUsd } from '@/utils/teamFormat'
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const store = useTeamsStore()
 const id = computed(() => Number(route.params.id))
+const switchError = ref('')
+const otherTeams = computed(() => store.myTeams
+  .filter(item => item.id !== id.value)
+  .map(item => ({ value: item.id, label: `${item.name} (#${item.id})` })))
 const team = ref<TeamDetail>()
 const keyCount = ref<number>()
 const tab = ref('overview')
@@ -58,6 +62,19 @@ async function refresh() {
   }
 }
 
+async function loadTeams() {
+  switchError.value = ''
+  try {
+    await store.fetchMyTeams()
+  } catch (err) {
+    switchError.value = extractTeamErrorMessage(err, t('teams.states.loadFailed'))
+  }
+}
+
+onMounted(() => {
+  if (!store.loaded && !store.loading) void loadTeams()
+})
+
 watch(id, () => {
   team.value = undefined
   tab.value = 'overview'
@@ -66,36 +83,117 @@ watch(id, () => {
 </script>
 
 <template>
-  <div class="min-w-0 space-y-5 text-[var(--atelier-ink)]">
-    <PortalPageHeader class="flex flex-wrap items-start justify-between gap-3 [&_.portal-page-header-copy]:min-w-0 [&_.portal-page-header-copy]:flex-1 [&_.portal-page-header-copy]:basis-48 [&_.portal-page-header-copy]:[overflow-wrap:anywhere] [&_h1]:text-xl [&_h1]:font-semibold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-[var(--atelier-ink-muted)]" :title="team?.name ?? t('teams.workspace.title')" :description="team?.description">
-      <RouterLink to="/teams" class="atelier-btn atelier-btn-secondary h-9 px-4 text-sm">{{ t('teams.workspace.backToList') }}</RouterLink>
-    </PortalPageHeader>
+  <div class="desk-page min-w-0 space-y-6">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+          <h1 class="desk-heading">{{ team?.name ?? t('teams.workspace.title') }}</h1>
+          <template v-if="team">
+            <span class="text-sm tabular-nums text-[var(--atelier-ink-muted)]">#{{ team.id }}</span>
+            <span class="text-sm text-[var(--atelier-ink-secondary)]">{{ t(`teams.roles.${team.my_role}`) }}</span>
+            <span v-if="team.my_status !== 'active'" class="text-sm text-[var(--atelier-err)]">{{ t(`teams.memberStatus.${team.my_status}`) }}</span>
+          </template>
+        </div>
+        <p v-if="team?.description" class="desk-lead mt-2">{{ team.description }}</p>
+      </div>
+      <div class="desk-toolbar">
+        <RouterLink to="/teams" class="atelier-btn atelier-btn-ghost h-9 px-3 text-sm">{{ t('teams.workspace.backToList') }}</RouterLink>
+        <div v-if="team && otherTeams.length" class="w-40 max-w-full">
+          <UiSelect
+            :model-value="null"
+            :options="otherTeams"
+            :placeholder="t('teams.workspace.switchTeam')"
+            :aria-label="t('teams.workspace.switchTeam')"
+            @update:model-value="typeof $event === 'number' && router.push(`/teams/${$event}`)"
+          />
+        </div>
+      </div>
+    </header>
+    <div v-if="switchError" class="desk-toolbar text-sm text-[var(--atelier-err)]">
+      <p role="alert">{{ switchError }}</p>
+      <UiButton variant="ghost" @click="loadTeams">{{ t('common.tryAgain') }}</UiButton>
+    </div>
     <p v-if="loading && !team" role="status">{{ t('common.loading') }}</p>
     <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
       <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
       <UiButton variant="ghost" @click="refresh">{{ t('common.tryAgain') }}</UiButton>
     </div>
     <template v-if="team">
-      <p v-if="team.status === 'disabled'" role="status" class="rounded-[var(--radius-card)] border border-[var(--atelier-err-border)] bg-[var(--atelier-err-bg)] px-4 py-3 text-sm text-[var(--atelier-err)]">{{ t('teams.workspace.disabledNotice') }}</p>
-      <UiTabs class="min-w-0 [&_.atelier-tabs-list]:flex-wrap [&_.atelier-tabs-list]:gap-x-4 [&_.atelier-tabs-list]:gap-y-0" :key="team.id" v-model="tab" :tabs="tabs" :aria-label="t('teams.workspace.tabsLabel')">
-        <TabsContent value="overview" class="mt-4 space-y-4">
-          <dl class="atelier-surface grid grid-cols-2 divide-y divide-[var(--atelier-border)] overflow-hidden text-sm [overflow-wrap:anywhere] md:grid-cols-3 md:divide-x md:divide-y-0 xl:grid-cols-4">
-            <div class="p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.overview.membersLabel') }}</dt><dd class="mt-1 font-mono text-lg font-semibold tabular-nums">{{ team.member_count }} / {{ team.max_members }}</dd></div>
-            <div class="p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.members.roleLabel') }}</dt><dd class="mt-1 text-lg font-semibold">{{ t(`teams.roles.${team.my_role}`) }}</dd></div>
-            <div v-if="keyCount != null" class="p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.overview.keysLabel') }}</dt><dd class="mt-1 font-mono text-lg font-semibold tabular-nums">{{ keyCount }} / {{ team.max_api_keys }}</dd></div>
-            <div v-if="team.balance != null" class="p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.billing.availableBalance') }}</dt><dd class="mt-1 font-mono text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
-            <div v-if="team.frozen_balance != null" class="border-t border-[var(--atelier-border)] p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.billing.frozenBalance') }}</dt><dd class="mt-1 font-mono font-medium tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
-            <div v-if="team.daily_usage_usd != null" class="border-t border-[var(--atelier-border)] p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.fields.dailyLimitUsd') }}</dt><dd class="mt-1 font-mono font-medium tabular-nums">{{ formatTeamUsd(team.daily_usage_usd) }} / {{ team.daily_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.daily_limit_usd) }}</dd></div>
-            <div v-if="team.monthly_usage_usd != null" class="border-t border-[var(--atelier-border)] p-4"><dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.fields.monthlyLimitUsd') }}</dt><dd class="mt-1 font-mono font-medium tabular-nums">{{ formatTeamUsd(team.monthly_usage_usd) }} / {{ team.monthly_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.monthly_limit_usd) }}</dd></div>
+      <p v-if="team.status === 'disabled'" role="status" class="text-sm text-[var(--atelier-err)]">{{ t('teams.workspace.disabledNotice') }}</p>
+      <UiTabs class="workspace-tabs min-w-0" :key="team.id" v-model="tab" :tabs="tabs" :aria-label="t('teams.workspace.tabsLabel')">
+        <TabsContent value="overview" class="mt-6 space-y-6">
+          <dl class="team-summary">
+            <div>
+              <dt>{{ t('teams.overview.membersLabel') }}</dt>
+              <dd>{{ team.member_count }} / {{ team.max_members }}</dd>
+            </div>
+            <div v-if="keyCount != null">
+              <dt>{{ t('teams.overview.keysLabel') }}</dt>
+              <dd>{{ keyCount }} / {{ team.max_api_keys }}</dd>
+            </div>
+            <div v-if="team.balance != null">
+              <dt>{{ t('teams.billing.availableBalance') }}</dt>
+              <dd>{{ formatTeamUsd(team.balance) }}</dd>
+            </div>
+            <div v-if="team.frozen_balance != null">
+              <dt>{{ t('teams.billing.frozenBalance') }}</dt>
+              <dd>{{ formatTeamUsd(team.frozen_balance) }}</dd>
+            </div>
+            <div v-if="team.daily_usage_usd != null">
+              <dt>{{ t('teams.fields.dailyLimitUsd') }}</dt>
+              <dd>{{ formatTeamUsd(team.daily_usage_usd) }} / {{ team.daily_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.daily_limit_usd) }}</dd>
+            </div>
+            <div v-if="team.monthly_usage_usd != null">
+              <dt>{{ t('teams.fields.monthlyLimitUsd') }}</dt>
+              <dd>{{ formatTeamUsd(team.monthly_usage_usd) }} / {{ team.monthly_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.monthly_limit_usd) }}</dd>
+            </div>
           </dl>
-          <TeamUsagePanel v-if="team.status === 'active'" :team-id="team.id" overview />
+          <TeamUsagePanel v-if="team.status === 'active'" class="desk-section" :team-id="team.id" overview />
         </TabsContent>
-        <TabsContent value="members" class="mt-4"><TeamMembersPanel :team="team" @changed="refresh" /></TabsContent>
-        <TabsContent value="keys" class="mt-4"><TeamKeysPanel :team="team" @changed="refresh" /></TabsContent>
-        <TabsContent value="usage" class="mt-4"><TeamUsagePanel :team-id="team.id" /></TabsContent>
-        <TabsContent v-if="canManage" value="billing" class="mt-4"><TeamWalletPanel :team="team" @changed="refresh" /></TabsContent>
-        <TabsContent value="settings" class="mt-4"><TeamSettingsPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="members" class="mt-6"><TeamMembersPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="keys" class="mt-6"><TeamKeysPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="usage" class="mt-6"><TeamUsagePanel :team-id="team.id" /></TabsContent>
+        <TabsContent v-if="canManage" value="billing" class="mt-6"><TeamWalletPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="settings" class="mt-6"><TeamSettingsPanel :team="team" :key-count="keyCount" @changed="refresh" /></TabsContent>
       </UiTabs>
     </template>
   </div>
 </template>
+
+<style scoped>
+h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.workspace-tabs :deep(.atelier-tabs-list) {
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.team-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.team-summary dt {
+  color: var(--atelier-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.team-summary dd {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .workspace-tabs :deep(.atelier-tabs-list) {
+    gap: 0 12px;
+  }
+  .team-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+</style>

@@ -92,10 +92,10 @@ onMounted(() => load())
 
 <template>
   <section class="min-w-0 space-y-4">
-    <div v-if="!admin" class="atelier-surface flex flex-wrap items-center justify-between gap-4 p-4">
-      <dl class="grid min-w-0 flex-1 basis-64 gap-x-5 gap-y-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
-        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.billing.availableBalance') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
-        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.billing.frozenBalance') }}</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
+    <div v-if="!admin" class="flex flex-wrap items-center justify-between gap-4">
+      <dl class="grid min-w-0 flex-1 basis-64 gap-x-4 gap-y-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
+        <div><dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ t('teams.billing.availableBalance') }}</dt><dd class="mt-2 font-medium tabular-nums">{{ formatTeamUsd(team.balance) }}</dd></div>
+        <div><dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ t('teams.billing.frozenBalance') }}</dt><dd class="mt-2 font-medium tabular-nums">{{ formatTeamUsd(team.frozen_balance) }}</dd></div>
       </dl>
       <div v-if="team.status === 'active' && team.my_status === 'active'" class="ml-auto flex flex-wrap justify-end gap-2">
         <UiButton @click="open('deposit')">{{ t('teams.billing.depositAction') }}</UiButton>

@@ -28,5 +28,12 @@ const number = (value: number) => new Intl.NumberFormat(locale.value).format(val
 const yesNo = (value: boolean) => value ? text('支持', 'Supported') : text('不支持', 'Not supported')
 </script>
 <style scoped>
-.model-capabilities { font-size:12px; color:rgb(var(--ink-2, 80 80 80)); } summary { cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; } .model-capabilities-body { margin-top:8px; min-width:180px; white-space:normal; } p { margin:0 0 8px; } dl { display:grid; grid-template-columns:auto 1fr; gap:3px 10px; } dt,small { color:rgb(var(--ink-3, 110 110 110)); } dd { margin:0; } small { display:block; margin-top:8px; }
+.model-capabilities { color: var(--atelier-ink-secondary); font-size: 13px; }
+summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--atelier-ink); }
+summary:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+.model-capabilities-body, small { margin-top: 12px; }
+p { margin-bottom: 12px; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+dd { margin: 0; color: var(--atelier-ink); font-variant-numeric: tabular-nums; }
+small { display: block; font-size: 12px; }
 </style>

@@ -32,18 +32,17 @@ vi.mock('vue-i18n', async () => {
 })
 
 vi.mock('vue-chartjs', () => ({
-  Doughnut: { template: '<div />' },
   Line: { template: '<div />' },
 }))
 
-function mountUsage(analytics = false) {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/usage', component: UsageView }] })
-  void router.push('/usage')
+function mountUsage(analytics = true) {
+  const router = createRouter({ history: createMemoryHistory('/usage'), routes: [{ path: '/', redirect: '/usage' }, { path: '/usage', component: UsageView }] })
   return mount(UsageView, {
     global: {
       plugins: [router],
       stubs: {
         RouterLink: true,
+        TrafficPanel: true,
         PortalUsageChart: true,
         PortalUsageAnalytics: !analytics,
         InflightRequests: true,
@@ -84,6 +83,59 @@ describe('portal UsageView access and request races', () => {
     expect(wrapper.text()).not.toContain('Error requests')
     expect(listMyErrorRequests).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="usage-table"]').text()).toBe('1')
+    wrapper.unmount()
+  })
+
+  it('defers annual data and filter options until opened and reuses them on reopen', async () => {
+    const wrapper = mountUsage()
+    await flushPromises()
+    expect(wrapper.find('#usage-filters').exists()).toBe(false)
+    expect(getStats).toHaveBeenCalledOnce()
+    expect(getDashboardModels).toHaveBeenCalledOnce()
+    expect(getDashboardSnapshotV2).toHaveBeenCalledOnce()
+    expect(query).toHaveBeenCalledOnce()
+    expect(getDashboardTrend).not.toHaveBeenCalled()
+    expect(listKeys).not.toHaveBeenCalled()
+    expect(getAvailable).not.toHaveBeenCalled()
+    const filters = wrapper.get('[aria-controls="usage-filters"]')
+    await filters.trigger('click')
+    await flushPromises()
+    await filters.trigger('click')
+    await filters.trigger('click')
+    await flushPromises()
+    expect(listKeys).toHaveBeenCalledOnce()
+    expect(getAvailable).toHaveBeenCalledOnce()
+    expect(getDashboardSnapshotV2).toHaveBeenCalledTimes(2)
+    expect(getDashboardSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({
+      start_date: usageMonthWindow().start, include_trend: false, include_model_stats: true, include_group_stats: true,
+    }))
+    const annual = wrapper.get('details')
+    annual.element.setAttribute('open', '')
+    await annual.trigger('toggle')
+    await flushPromises()
+    await annual.trigger('toggle')
+    expect(getDashboardTrend).toHaveBeenCalledOnce()
+    expect(getStats).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('keeps the page and selected distribution across traffic tab visits without reloading', async () => {
+    query.mockResolvedValue({ items: [{ id: 1 }], total: 30, pages: 3, page_size: 10 })
+    const wrapper = mountUsage()
+    await flushPromises()
+    await wrapper.get('[aria-label="Next page"]').trigger('click')
+    await wrapper.get('[aria-label="Breakdown"]').findAll('[role="radio"]')[2].trigger('click')
+    const router = wrapper.vm.$router
+    await router.replace('/usage?tab=traffic')
+    await flushPromises()
+    expect(wrapper.find('#usage-records').exists()).toBe(false)
+    await router.replace('/usage')
+    await flushPromises()
+    expect(wrapper.get('[aria-label="Previous page"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[aria-label="Breakdown"]').findAll('[role="radio"]')[2].attributes('aria-checked')).toBe('true')
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(getStats).toHaveBeenCalledOnce()
+    expect(getDashboardSnapshotV2).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 
@@ -150,6 +202,7 @@ describe('portal UsageView access and request races', () => {
     const wrapper = mountUsage()
     await flushPromises()
     const dates = usageMonthWindow()
+    await wrapper.get('[aria-controls="usage-filters"]').trigger('click')
     const filters = wrapper.get('#usage-filters')
     await filters.find('input[type="date"]').setValue(dates.currentStart)
     await filters.findAll('input[type="date"]')[1].setValue(dates.end)
@@ -166,6 +219,8 @@ describe('portal UsageView access and request races', () => {
     listKeys.mockResolvedValue({ items: [{ id: 7, name: 'QQ' }], pages: 1 })
     getAvailable.mockResolvedValue([{ id: 3, name: 'Test group' }])
     const wrapper = mountUsage(true)
+    await flushPromises()
+    await wrapper.get('[aria-controls="usage-filters"]').trigger('click')
     await flushPromises()
     const panel = wrapper.get('#usage-filters')
     const selects = panel.findAllComponents(UiSelect)
@@ -194,7 +249,7 @@ describe('portal UsageView access and request races', () => {
     expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining(filters))
     expect(getDashboardModels).toHaveBeenLastCalledWith(expect.objectContaining(filters))
     expect(getDashboardSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, include_trend: true }))
-    expect(wrapper.getComponent(PortalUsageAnalytics).get('form span.font-mono').text()).toBe('2026-09-01 — 2026-09-03')
+    expect(wrapper.getComponent(PortalUsageAnalytics).get('[data-testid="analytics-range"]').text()).toBe('2026-09-01 to 2026-09-03')
     expect(getDashboardModels).toHaveBeenCalledTimes(callsBefore + 1)
 
     await panel.findAll('button').find(button => button.text() === 'Reset')!.trigger('click')
@@ -225,6 +280,7 @@ describe('portal UsageView access and request races', () => {
     await flushPromises()
     expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ api_key_id: 7, group_id: 3, model: 'gpt-5', start_date: '2026-09-01', end_date: '2026-09-04' }), expect.anything())
     expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ api_key_id: 7, group_id: 3, model: 'gpt-5', start_date: '2026-09-01', end_date: '2026-09-04' }))
+    await wrapper.get('[aria-controls="usage-filters"]').trigger('click')
     expect(wrapper.get('#usage-filters input[type="date"]').element).toHaveProperty('value', '2026-09-01')
     expect(router.currentRoute.value.query.api_key_id).toBe('7')
     wrapper.unmount()
@@ -249,7 +305,7 @@ describe('portal UsageView access and request races', () => {
     await router.push('/usage?start_date=2026-09-04&end_date=2026-09-04&model=gpt-5&api_key_id=7')
     await flushPromises()
     expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, start_date: '2026-09-04', end_date: '2026-09-04', model: 'gpt-5', api_key_id: 7 }), expect.anything())
-    expect(wrapper.get('#usage-records').text()).toContain('gpt-5')
+    expect(wrapper.text()).toContain('gpt-5')
     await router.push('/usage?start_date=2026-09-07&end_date=2026-09-07&model=claude-sonnet')
     await flushPromises()
     expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, start_date: '2026-09-07', model: 'claude-sonnet', api_key_id: undefined, group_id: undefined }), expect.anything())

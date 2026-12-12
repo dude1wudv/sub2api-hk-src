@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from '@/components/icons/Icon.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMediaQuery } from '@vueuse/core'
@@ -31,7 +32,7 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
   <div v-if="mobile" class="error-cards">
     <div v-if="sortableVisible.length" class="error-card-sort">
       <button v-for="column in sortableVisible" :key="column.key" type="button" class="error-sort" @click="emit('sort', column.key)">
-        {{ usageColumnLabel(column.key, !zh) }} <span aria-hidden="true">{{ sortBy === column.key ? sortOrder === 'asc' ? '↑' : '↓' : '↕' }}</span>
+        {{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" />
       </button>
     </div>
     <p v-if="!rows.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</p>
@@ -60,7 +61,7 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
       </dl>
     </article>
   </div>
-  <div v-else class="portal-table-wrap error-table-wrap"><table class="portal-table error-table"><thead><tr><th v-for="column in visible" :key="column.key" :aria-sort="'sortable' in column && column.sortable ? (sortBy === column.key ? sortOrder === 'asc' ? 'ascending' : 'descending' : 'none') : undefined"><button v-if="'sortable' in column && column.sortable" class="error-sort" @click="emit('sort', column.key)">{{ usageColumnLabel(column.key, !zh) }} <span aria-hidden="true">{{ sortBy === column.key ? sortOrder === 'asc' ? '↑' : '↓' : '↕' }}</span></button><template v-else>{{ usageColumnLabel(column.key, !zh) }}</template></th></tr></thead><tbody><tr v-if="!rows.length"><td :colspan="visible.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</td></tr><tr v-for="row in rows" :key="row.id"><td v-for="column in visible" :key="column.key">
+  <div v-else class="min-w-0 overflow-x-auto error-table-wrap"><table class="desk-table error-table"><thead><tr><th v-for="column in visible" :key="column.key" :aria-sort="'sortable' in column && column.sortable ? (sortBy === column.key ? sortOrder === 'asc' ? 'ascending' : 'descending' : 'none') : undefined"><button v-if="'sortable' in column && column.sortable" class="error-sort" @click="emit('sort', column.key)">{{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" /></button><template v-else>{{ usageColumnLabel(column.key, !zh) }}</template></th></tr></thead><tbody><tr v-if="!rows.length"><td :colspan="visible.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</td></tr><tr v-for="row in rows" :key="row.id"><td v-for="column in visible" :key="column.key">
     <template v-if="column.key === 'created_at'"><time>{{ date(row.created_at) }}</time><button class="error-detail" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button></template>
     <template v-else-if="column.key === 'type'">{{ usageErrorRequestLabel(row, !zh) }}</template>
     <template v-else-if="column.key === 'model'"><span class="error-wrap">{{ row.model || '—' }}</span></template>
@@ -77,30 +78,31 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
 </template>
 
 <style scoped>
-.error-table-wrap { padding: 8px; }
+button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+.error-table, .error-cards { font-variant-numeric: tabular-nums; }
 .error-table { width:max-content; min-width:100%; white-space: nowrap; font-size: 14px; }
-.error-table th { font-size: 14px; }
-.error-table td { padding: 20px 12px; }
+.error-table th { font-size: 12px; font-weight: 500; }
+.error-table td { padding: 12px; }
 .error-sort { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; font: inherit; }
-.error-sort > span { color: rgb(var(--ink-3)); }
-.error-detail, .error-table small { display: block; font-size: 13px; color: rgb(var(--ink-3)); margin-top: 8px; }
+.error-sort > svg { color: var(--atelier-ink-secondary); }
+.error-detail, .error-table small { display: block; font-size: 13px; color: var(--atelier-ink-secondary); margin-top: 8px; }
 .error-detail { text-decoration: underline; }
-.error-status { background: rgb(var(--surface-2)); padding: 4px 8px; border: 1px solid rgb(var(--line)); border-radius: 5px; }
+.error-status { font: 500 14px/1.5 var(--font-mono); }
 .error-message { display: -webkit-box; max-width: 260px; min-width: 180px; white-space: normal; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; }
 .error-wrap { display: block; max-width: 220px; min-width: 140px; white-space: normal; overflow-wrap: break-word; }
-.error-empty { height: 170px; text-align: center; color: rgb(var(--ink-3)); }
+.error-empty { height: 170px; text-align: center; color: var(--atelier-ink-secondary); }
 .error-cards { display:grid; gap:12px; }
 .error-card-sort { display:flex; flex-wrap:wrap; gap:8px 16px; }
-.error-card { display:grid; gap:8px; padding:14px; border:1px solid rgb(var(--line)); border-radius:12px; background:rgb(var(--surface)); }
+.error-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 0; border-top: 1px solid var(--atelier-border); }
 .error-card-head { display:flex; align-items:center; gap:8px; }
 .error-card-head .error-detail { margin-top:0; margin-left:auto; }
-.error-card-time { color:rgb(var(--ink-3)); font-size:13px; }
+.error-card-time { color:var(--atelier-ink-secondary); font-size:13px; }
 .error-card-model { margin:0; font-weight:600; overflow-wrap:anywhere; }
-.error-card-type { margin:0; color:rgb(var(--ink-3)); font-size:13px; }
+.error-card-type { margin:0; color:var(--atelier-ink-secondary); font-size:13px; }
 .error-card .error-message { max-width:none; min-width:0; margin:0; }
 .error-card-extra { display:grid; gap:8px; margin:0; }
 .error-card-extra div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; }
-.error-card-extra dt { color:rgb(var(--ink-3)); font-size:13px; }
+.error-card-extra dt { color:var(--atelier-ink-secondary); font-size:13px; }
 .error-card-extra dd { margin:0; overflow-wrap:anywhere; font-size:13px; }
-.error-cards .error-empty { display:grid; place-items:center; margin:0; border:1px solid rgb(var(--line)); border-radius:12px; }
+.error-cards .error-empty { display:grid; place-items:center; margin:0;  }
 </style>

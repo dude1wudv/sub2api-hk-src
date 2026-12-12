@@ -2,14 +2,19 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UsageLog } from '@/types'
+import { formatCacheHitRateValue } from '@/utils/formatters'
 import Icon from '@/components/icons/Icon.vue'
 import {
   isTokenUsage, usageBillingLabel, usageBillingMode,
-  formatUsageNumber, formatUsageRate, formatUsagePercent,
-  usageCacheRate, usageOutputStageRate, usageEstimates,
+  formatUsageNumber, formatUsageRate,
+  usageOutputStageRate, usageEstimates,
 } from '@/utils/portalUsage'
 
-defineProps<{ row: UsageLog }>()
+const props = defineProps<{ row: UsageLog }>()
+const hitRate = computed(() => {
+  const { row } = props
+  return row.input_tokens_estimated || row.cache_read_tokens_estimated ? null : formatCacheHitRateValue(row)
+})
 const emit = defineEmits<{ detail: [row: UsageLog] }>()
 const { t, locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
@@ -33,7 +38,9 @@ function compact(value: number) {
     <small v-if="row.image_output_tokens > 0">{{ copy('图像输出', 'Image output') }} {{ formatUsageNumber(row.image_output_tokens) }} Token</small>
     <div class="usage-token-rates">
       <span v-for="estimate in usageEstimates(row)" :key="estimate.id" :data-testid="estimate.id" :title="t(estimate.hint)">{{ t(estimate.label) }}</span>
-      <span v-if="!row.input_tokens_estimated && !row.cache_read_tokens_estimated" class="usage-cache-rate" :title="copy('缓存命中率 = 缓存读取 / (输入 + 缓存写入 + 缓存读取)', 'Cache hit rate = cache read / (input + cache write + cache read)')">{{ copy('缓存', 'Cache') }} {{ formatUsagePercent(usageCacheRate(row)) }}</span>
+      <span v-if="hitRate !== null" class="usage-cache-rate" data-testid="usage-cache-hit-rate-badge" :title="t('usage.cacheReadRateFormula')">
+        {{ t('usage.cacheHitRate') }} {{ hitRate }}%
+      </span>
       <span class="usage-output-rate" :title="copy('输出阶段速率 = 输出 Token / (总耗时 − 首字耗时)', 'Output stage rate = output tokens / (duration - first token)')">{{ copy('输出阶段', 'Output stage') }} {{ formatUsageRate(usageOutputStageRate(row)) }}</span>
     </div>
     <small v-for="estimate in usageEstimates(row)" :key="estimate.id" class="usage-estimate-note">{{ t(estimate.hint) }}</small>
@@ -52,19 +59,16 @@ function compact(value: number) {
 </template>
 
 <style scoped>
-small { display:block; margin-top:5px; color:rgb(var(--ink-3)); font-size:13px; line-height:1.45; }
+small { display:block; margin-top:4px; color:var(--atelier-ink-secondary); font-size:13px; line-height:1.45; }
 .usage-estimate-note { max-width:32em; }
-.usage-detail-link { display:inline-block; margin-top:7px; color:rgb(var(--ink-3)); font-size:13px; text-decoration:underline; }
+.usage-detail-link { display:inline-block; margin-top:8px; color:var(--atelier-ink-secondary); font-size:13px; text-decoration:underline; }
 .usage-token-counts { @apply font-mono font-medium; display:flex; gap:12px; font-size:14px; font-variant-numeric:tabular-nums; }
 .usage-token-counts > span, .usage-cache > span { display:inline-flex; align-items:center; gap:4px; }
-.usage-input-icon { color:rgb(var(--text-ok)); }
-.usage-output-icon { color:rgb(var(--text-accent)); }
-.usage-cache-read { color:rgb(var(--text-link)); }
-.usage-cache-write { color:rgb(var(--text-warn)); }
-.usage-cache { display:flex; gap:12px; margin-top:5px; font-size:14px; font-weight:500; color:rgb(var(--ink-3)); }
-.usage-cache i { margin-left:5px; padding:1px 3px; border:1px solid rgb(var(--line)); border-radius:3px; font-size:13px; font-style:normal; }
-.usage-token-rates { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; font-size:11px; font-weight:600; line-height:1.25; font-variant-numeric:tabular-nums; }
-.usage-token-rates span { padding:2px 5px; border:1px solid rgb(var(--color-link-200)); border-radius:4px; background:rgb(var(--status-link-bg)); color:rgb(var(--text-link)); }
-.usage-token-rates .usage-output-rate { border-color:rgb(var(--color-warn-200)); background:rgb(var(--status-warn-bg)); color:rgb(var(--text-warn)); }
+.usage-token-counts, .usage-cache { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.usage-cache { display: flex; gap: 12px; margin-top: 4px; font: 14px/1.5 var(--font-mono); color: var(--atelier-ink-secondary); }
+.usage-cache i { margin-left:4px; padding:0 4px; border:1px solid var(--atelier-border); border-radius:3px; font-size:13px; font-style:normal; }
+.usage-token-rates { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--atelier-ink-secondary); }
+.usage-cache-rate { color: var(--atelier-ink); }
+.usage-detail-link:focus-visible { outline: 2px solid var(--atelier-focus); }
 .usage-media strong { font-size:13px; font-weight:500; }
 </style>

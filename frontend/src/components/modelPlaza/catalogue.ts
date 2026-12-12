@@ -14,6 +14,17 @@ export interface CatalogueEntry {
 
 export type CatalogueSort = 'name' | 'groups' | 'input' | 'output'
 
+export interface CatalogueFilters {
+  search: string
+  platform: string
+  groupId: number | null
+  groupRate: number | null
+  sort: string
+  page: number
+  selectedId: string
+  selectedOffer: string
+}
+
 export const PER_MILLION = 1_000_000
 
 export function effectiveGroupRate(group: ModelPlazaGroup) {
@@ -112,9 +123,11 @@ export function standardPrice(offers: ModelOffer[]) {
   }
 }
 
+// A column-wide USD unit is already shown above token prices.
 export function displayBand(band: ReturnType<typeof priceBand>, scale: number) {
   if (band.low == null) return '—'
   const low = formatScaled(band.low, scale, 2)
   const high = formatScaled(band.high, scale, 2)
-  return `${low === high ? low : `${low}–${high}`}${band.incomplete ? '*' : ''}`
+  const amount = low === high ? low : `${low}–${high}`
+  return amount + (band.incomplete ? '*' : '')
 }

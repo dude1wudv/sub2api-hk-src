@@ -49,7 +49,7 @@ onMounted(() => load())
 
 <template>
   <section class="min-w-0 space-y-4">
-    <form v-if="!overview" class="atelier-surface flex flex-wrap items-end gap-3 p-4" @submit.prevent="load()">
+    <form v-if="!overview" class="desk-toolbar !items-end" @submit.prevent="load()">
       <label class="min-w-0 flex-1 basis-36 sm:max-w-48">
         <span class="input-label">{{ t('teams.usage.startDate') }}</span>
         <input v-model="start" type="date" :max="end || undefined" class="atelier-input block" />
@@ -58,33 +58,43 @@ onMounted(() => load())
         <span class="input-label">{{ t('teams.usage.endDate') }}</span>
         <input v-model="end" type="date" :min="start || undefined" class="atelier-input block" />
       </label>
-      <UiButton type="submit" class="!h-[38px]" :loading="loading">{{ t('admin.teams.detail.applyUsageFilter') }}</UiButton>
+      <UiButton type="submit" :loading="loading">{{ t('admin.teams.detail.applyUsageFilter') }}</UiButton>
     </form>
     <p v-if="loading && !summary" role="status">{{ t('common.loading') }}</p>
     <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
       <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
       <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton>
     </div>
-    <div v-if="summary" class="atelier-surface space-y-3 p-4">
+    <div v-if="summary" class="space-y-4">
       <dl class="grid grid-cols-2 gap-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-3">
-        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.usage.totalRequests') }}</dt><dd class="mt-1 font-semibold tabular-nums">{{ summary.requests }}</dd></div>
-        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.usage.totalTokens') }}</dt><dd class="mt-1 font-semibold tabular-nums">{{ summary.input_tokens + summary.output_tokens + summary.cache_tokens }}</dd></div>
-        <div><dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.usage.actualCost') }}</dt><dd class="mt-1 font-semibold tabular-nums">{{ formatTeamUsd(summary.actual_cost, 4) }}</dd></div>
+        <div><dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ t('teams.usage.totalRequests') }}</dt><dd class="mt-2 font-medium tabular-nums">{{ summary.requests }}</dd></div>
+        <div><dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ t('teams.usage.totalTokens') }}</dt><dd class="mt-2 font-medium tabular-nums">{{ summary.input_tokens + summary.output_tokens + summary.cache_tokens }}</dd></div>
+        <div><dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ t('teams.usage.actualCost') }}</dt><dd class="mt-2 font-medium tabular-nums">{{ formatTeamUsd(summary.actual_cost, 4) }}</dd></div>
       </dl>
-      <h2 class="font-semibold">{{ t('teams.usage.breakdownTitle') }}</h2>
+      <h2 class="pt-2 font-semibold">{{ t('teams.usage.breakdownTitle') }}</h2>
       <p v-if="!summary.members?.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.usage.noData') }}</p>
-      <ul v-else class="divide-y divide-[var(--atelier-border)] text-sm">
-        <li v-for="member in [...summary.members].sort((a, b) => b.actual_cost - a.actual_cost).slice(0, overview ? 5 : undefined)" :key="member.user_id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
-          <span class="min-w-0 flex-1 basis-40 font-medium [overflow-wrap:anywhere]">{{ member.username || member.email || `#${member.user_id}` }}</span>
-          <span class="ml-auto text-right text-[var(--atelier-ink-muted)] tabular-nums">{{ t('teams.usage.requestsCount', { count: member.requests }) }} / {{ formatTeamUsd(member.actual_cost, 4) }}</span>
-        </li>
-      </ul>
+      <table v-else class="desk-table w-full table-fixed tabular-nums [overflow-wrap:anywhere]" :aria-label="t('teams.usage.breakdownTitle')">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('teams.usage.columns.member') }}</th>
+            <th scope="col" class="!text-right">{{ t('teams.usage.columns.requests') }}</th>
+            <th scope="col" class="!text-right">{{ t('teams.usage.columns.actualCost') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="member in [...summary.members].sort((a, b) => b.actual_cost - a.actual_cost).slice(0, overview ? 5 : undefined)" :key="member.user_id">
+            <td class="font-medium">{{ member.username || member.email || `#${member.user_id}` }}</td>
+            <td class="text-right">{{ member.requests }}</td>
+            <td class="text-right">{{ formatTeamUsd(member.actual_cost, 4) }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-    <div v-if="!overview && (summary || logs.length)" class="atelier-surface space-y-3 p-4">
+    <div v-if="!overview && (summary || logs.length)" class="space-y-4">
       <h2 class="font-semibold">{{ t('teams.usage.logsTitle') }}</h2>
       <p v-if="!logs.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.usage.noLogs') }}</p>
       <div v-else class="overflow-x-auto" tabindex="0" role="region" :aria-label="t('teams.usage.logsTitle')">
-        <table class="atelier-table min-w-[30rem]">
+        <table class="desk-table min-w-[30rem] tabular-nums">
           <thead>
             <tr>
               <th scope="col">{{ t('teams.usage.columns.time') }}</th>

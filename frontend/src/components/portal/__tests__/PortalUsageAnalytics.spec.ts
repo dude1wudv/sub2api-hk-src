@@ -11,7 +11,6 @@ vi.mock('vue-i18n', async () => {
   return { useI18n: () => ({ locale: ref('en-US'), t: (key: string) => key === 'common.unknown' ? 'Unknown' : key }) }
 })
 vi.mock('vue-chartjs', () => ({
-  Doughnut: { name: 'Doughnut', props: ['data', 'options'], template: '<div class="doughnut-stub" />' },
   Line: { name: 'Line', props: ['data', 'options'], template: '<div class="line-stub" />' },
 }))
 
@@ -49,7 +48,7 @@ describe('PortalUsageAnalytics', () => {
     expect(line.props('options').scales.y.ticks.color).toBe('#dddddd')
     expect(line.props('data').datasets.map((dataset: { data: number[] }) => dataset.data)).toEqual(values)
     expect(line.props('options').animation).toBe(false)
-    expect(wrapper.findComponent({ name: 'Doughnut' }).props('options').animation).toBe(false)
+    expect(wrapper.findComponent({ name: 'Doughnut' }).exists()).toBe(false)
     expect(getStats).toHaveBeenCalledTimes(1)
     wrapper.unmount()
     style.mockRestore()
@@ -62,7 +61,8 @@ describe('PortalUsageAnalytics', () => {
     expect(getDashboardModels).toHaveBeenCalledWith(expect.objectContaining({ model_source: 'requested', timezone: expect.any(String) }))
     expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ include_trend: true, include_group_stats: true, include_model_stats: false }))
     expect(wrapper.get('[data-testid="analytics-requests"]').text()).toBe('42')
-    expect(wrapper.text()).toContain('Statistics use the applied record filters. Time zone:')
+    expect(wrapper.get('[data-testid="analytics-cache-hit-rate"]').text()).toBe('29.41%')
+    expect(wrapper.text()).toContain('usage.cacheReadRateFormula')
     expect(wrapper.get('[data-distribution="models"]').findComponent(BrandModelIcon).props('model')).toBe('claude-sonnet')
     expect(wrapper.text()).toContain('/v1/responses')
     const line = wrapper.findComponent({ name: 'Line' })
@@ -95,20 +95,17 @@ describe('PortalUsageAnalytics', () => {
     await flushPromises()
     const modelCell = wrapper.get('[data-distribution="models"] tbody td')
     const button = modelCell.get('button')
-    expect(button.get('span').text()).toBe(modelName)
+    expect(button.text()).toContain(modelName)
     await button.trigger('click')
     expect(wrapper.emitted('drilldown')?.[0]?.[0]).toMatchObject({ model: modelName })
     wrapper.unmount()
   })
 
-  it('changes distribution metrics without requesting or changing the source amounts', async () => {
+  it('keeps a missing hit rate distinct from a measured percentage', async () => {
+    getStats.mockResolvedValueOnce({ ...summary(), total_cache_read_tokens: 0 })
     const wrapper = mountAnalytics()
     await flushPromises()
-    const section = wrapper.get('[data-distribution="models"]')
-    await section.findAll('[role="radio"]')[1].trigger('click')
-    expect(section.findAll('[role="radio"]')[1].attributes('aria-checked')).toBe('true')
-    expect(wrapper.findComponent({ name: 'Doughnut' }).props('data').datasets[0].data).toEqual([0.5])
-    expect(getStats).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="analytics-cache-hit-rate"]').text()).toBe('—')
     wrapper.unmount()
   })
 
@@ -125,7 +122,7 @@ describe('PortalUsageAnalytics', () => {
     wrapper.unmount()
   })
 
-  it('ranks every distribution by the selected metric, preserves colors and drilldowns, and restores token ordering', async () => {
+  it('ranks every distribution by the selected metric, preserves drilldowns, and restores token ordering', async () => {
     const values = [
       { requests: 10, total_tokens: 9000, cost: 8, actual_cost: 0.25 },
       { requests: 5, total_tokens: 300, cost: 20, actual_cost: 8 },
@@ -147,30 +144,25 @@ describe('PortalUsageAnalytics', () => {
 
     for (const [id, tokenFirst, costFirst] of cases) {
       const section = wrapper.get(`[data-distribution="${id}"]`)
-      const chart = section.findComponent({ name: 'Doughnut' })
-      const buttons = section.findAll('[role="radio"]')
+      await wrapper.findAll('[role="radio"]')[cases.findIndex(item => item[0] === id)].trigger('click')
+      const buttons = section.findAll('thead button')
       const rows = () => section.findAll('tbody tr').map(row => row.get('td').attributes('title'))
-      const initialData = chart.props('data')
-      const initialColors = section.findAll('tbody td span.rounded-full').map(dot => dot.attributes('style'))
-      expect(initialData.labels).toEqual([tokenFirst, costFirst])
-      expect(initialData.datasets[0].data).toEqual([9000, 300])
       expect(rows()).toEqual([tokenFirst, costFirst])
-
-      await buttons[1].trigger('click')
-      expect(chart.props('data').labels).toEqual([costFirst, tokenFirst])
-      expect(chart.props('data').datasets[0].data).toEqual([8, 0.25])
-      expect(chart.props('data').datasets[0].backgroundColor).toEqual([...initialData.datasets[0].backgroundColor].reverse())
+      await buttons[2].trigger('click')
+      expect(section.findAll('th')[3].attributes('aria-sort')).toBe('descending')
       expect(rows()).toEqual([costFirst, tokenFirst])
-      expect(section.findAll('tbody td span.rounded-full').map(dot => dot.attributes('style'))).toEqual([...initialColors].reverse())
       if (id === 'models') {
-        chart.props('options').onClick({}, [{ index: 0 }])
-        expect(wrapper.emitted('drilldown')?.at(-1)?.[0]).toMatchObject({ model: 'cost-first' })
-        await section.find('tbody button').trigger('click')
+        await section.get('tbody button').trigger('click')
         expect(wrapper.emitted('drilldown')?.at(-1)?.[0]).toMatchObject({ model: 'cost-first' })
       }
-
+      await buttons[2].trigger('click')
+      expect(section.findAll('th')[3].attributes('aria-sort')).toBe('ascending')
+      expect(rows()).toEqual([tokenFirst, costFirst])
+      await buttons[3].trigger('click')
+      expect(rows()).toEqual([costFirst, tokenFirst])
       await buttons[0].trigger('click')
-      expect(chart.props('data')).toEqual(initialData)
+      expect(rows()).toEqual([tokenFirst, costFirst])
+      await buttons[1].trigger('click')
       expect(rows()).toEqual([tokenFirst, costFirst])
     }
 
@@ -189,7 +181,7 @@ describe('PortalUsageAnalytics', () => {
     const wrapper = mountAnalytics()
     await flushPromises()
     expect(wrapper.get('[data-testid="analytics-actual-cost"]').text()).toBe('USD 1234567890.4724')
-    expect(wrapper.get('.border-b [data-testid="analytics-actual-cost"]').exists()).toBe(true)
+    expect(wrapper.get('.totals [data-testid="analytics-actual-cost"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -205,9 +197,8 @@ describe('PortalUsageAnalytics', () => {
     const line = wrapper.findComponent({ name: 'Line' })
     expect(line.props('options').plugins.tooltip.callbacks.footer([{ dataIndex: 0 }])).toContain('Actual < USD 0.000001')
     const section = wrapper.get('[data-distribution="models"]')
-    await section.findAll('[role="radio"]')[1].trigger('click')
-    const doughnut = section.findComponent({ name: 'Doughnut' })
-    expect(doughnut.props('options').plugins.tooltip.callbacks.label({ label: 'claude-sonnet', raw: 1e-8 })).toBe('claude-sonnet: < USD 0.000001')
+    await section.findAll('thead button')[2].trigger('click')
+    expect(section.get('tbody td:nth-child(4)').text()).toBe('< USD 0.000001')
     wrapper.unmount()
   })
 
@@ -225,6 +216,9 @@ describe('PortalUsageAnalytics', () => {
     wrapper.get('[data-testid="analytics-granularity"]').getComponent(UiSelect).vm.$emit('update:modelValue', 'hour')
     await flushPromises()
     expect(getDashboardSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({ granularity: 'hour', start_date: '2026-09-01' }))
+    expect(getStats).toHaveBeenCalledTimes(2)
+    expect(getDashboardModels).toHaveBeenCalledTimes(2)
+    expect(getDashboardSnapshotV2).toHaveBeenCalledTimes(3)
     await wrapper.get('[data-testid="analytics-start"]').setValue('2026-09-04')
     const count = getStats.mock.calls.length
     await wrapper.get('form').trigger('submit')

@@ -50,6 +50,21 @@ describe('PortalUsageTable latency states', () => {
     wrapper.unmount()
   })
 
+  it.each([false, true])('shows the measured cache hit rate with cache creation included (mobile=%s)', async (isMobile) => {
+    mobile.value = isMobile
+    const wrapper = mount(PortalUsageTable, {
+      props: {
+        rows: [{ ...row(1_000, 3_000), input_tokens: 200, cache_creation_tokens: 300, cache_read_tokens: 500 }],
+        columns: ['tokens'], sortBy: 'created_at', sortOrder: 'desc',
+      },
+    })
+
+    const rate = wrapper.get('[data-testid="usage-cache-hit-rate-badge"]')
+    expect(rate.text()).toBe('usage.cacheHitRate 50.00%')
+    expect(rate.attributes('title')).toBe('usage.cacheReadRateFormula')
+    wrapper.unmount()
+  })
+
   it.each([false, true])('labels estimated output in desktop/mobile usage (mobile=%s)', (isMobile) => {
     mobile.value = isMobile
     const wrapper = mount(PortalUsageTable, {
@@ -78,7 +93,7 @@ describe('PortalUsageTable latency states', () => {
     expect(wrapper.find('.usage-output-icon').exists()).toBe(true)
     expect(wrapper.get('.usage-cache-read').text()).toBe('90')
     expect(wrapper.get('.usage-cache-write').text()).toBe('5')
-    expect(wrapper.get('.usage-token-rates').text()).toContain('85.7%')
+    expect(wrapper.get('.usage-token-rates').text()).toContain('85.71%')
     expect(wrapper.get('.usage-token-rates').text()).toContain('10.0 tok/s')
     expect(wrapper.get('.usage-actual-cost').text()).toContain('0.12')
     expect(wrapper.get('.usage-standard-cost').text()).toContain('0.24')

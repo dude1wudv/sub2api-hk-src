@@ -1,33 +1,30 @@
 <template>
-  <div class="mx-auto w-full min-w-0 max-w-[88rem] space-y-4">
-    <TeamWorkspaceLink />
-    <!-- Minimal Page Header -->
-    <header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <div class="flex min-w-0 items-center gap-2.5">
-        <h1 class="text-2xl font-semibold text-[var(--atelier-ink)]">
-          {{ text('API 密钥', 'API keys') }}
-        </h1>
-        <span class="portal-api-count inline-flex h-6 min-w-[26px] items-center justify-center rounded-full border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-2 font-mono text-xs font-medium tabular-nums text-[var(--atelier-ink-secondary)]">
+  <div :key="userId()" class="desk-page api-workspace mx-auto w-full max-w-[88rem] space-y-4">
+    <header class="desk-toolbar justify-between">
+      <div class="flex min-w-0 items-baseline gap-3">
+        <h1 class="desk-heading">{{ text('API 密钥', 'API keys') }}</h1>
+        <span class="portal-api-count text-sm tabular-nums text-[var(--atelier-ink-muted)]">
           {{ keysKnown ? keyTotal : '—' }}
         </span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="desk-toolbar key-tools">
+        <TeamWorkspaceLink />
         <UiButton
           variant="ghost"
           size="sm"
-          class="min-h-11 sm:min-h-8"
+          class="h-9 w-9 p-0"
+          :title="text('刷新', 'Refresh')"
           :disabled="keysLoading || groupsLoading || retryRemaining > 0"
           :aria-label="text('刷新', 'Refresh')"
           data-test="refresh-keys"
           @click="refreshPage"
         >
           <Icon name="refresh" size="xs" aria-hidden="true" />
-          {{ text('刷新', 'Refresh') }}
         </UiButton>
         <UiButton
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          class="min-h-11 sm:min-h-8"
+          class="h-9"
           :aria-pressed="bulkMode"
           data-test="bulk-mode-toggle"
           @click="toggleBulkMode"
@@ -35,9 +32,6 @@
           {{ bulkMode ? text('退出批量管理', 'Exit bulk') : text('批量管理', 'Bulk edit') }}
         </UiButton>
         <UiButton
-          variant="primary"
-          size="sm"
-          class="min-h-11 sm:min-h-8"
           data-tour="keys-create-btn"
           :disabled="creationDisabled"
           :aria-describedby="creationDisabled ? 'key-creation-state' : undefined"
@@ -49,18 +43,15 @@
       </div>
     </header>
 
-    <!-- Compact Quickstart + Endpoint Bar -->
-    <div id="api-quick-start" class="flex flex-wrap items-center justify-between gap-x-5 rounded-[var(--radius-card)] border border-[var(--atelier-border)] border-l-[3px] border-l-[var(--atelier-accent)] bg-[var(--atelier-surface)] px-3 py-1.5 shadow-[var(--atelier-shadow-xs)]">
-      <div class="portal-api-endpoint grid min-w-0 flex-[1_1_18rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <span class="col-span-2 pt-0.5 font-medium text-[var(--atelier-ink-muted)] sm:col-span-1 sm:pt-0">
-          {{ text('OpenAI 兼容 Base URL', 'OpenAI Base URL') }}
-        </span>
-        <code class="min-w-0 truncate rounded bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-[12.5px] text-[var(--atelier-ink)]" :title="apiBaseUrl">
+    <div id="api-quick-start" class="desk-toolbar justify-between text-sm">
+      <div class="portal-api-endpoint flex min-w-0 items-center gap-2">
+        <span class="shrink-0 text-[var(--atelier-ink-muted)]">Base URL</span>
+        <code class="truncate font-mono text-[var(--atelier-ink)]" :title="apiBaseUrl">
           {{ apiBaseUrl || '—' }}
         </code>
         <button
           type="button"
-          class="atelier-btn atelier-btn-ghost h-11 w-11 shrink-0 p-0 sm:h-8 sm:w-8"
+          class="atelier-btn atelier-btn-ghost h-9 w-9 shrink-0 p-0"
           :disabled="!apiBaseUrl"
           :aria-label="text('复制 API 端点', 'Copy API endpoint')"
           data-test="copy-endpoint"
@@ -69,8 +60,19 @@
           <Icon name="copy" size="xs" aria-hidden="true" />
         </button>
       </div>
-      <div class="hidden flex-wrap items-center gap-1 sm:flex">
-        <UiButton variant="ghost" size="sm" class="min-h-8" @click="quickstartOpen = true">
+      <div class="desk-toolbar key-tools">
+        <UiButton
+          variant="ghost"
+          size="sm"
+          :disabled="!apiBaseUrl"
+          :title="text('仅复制 Base URL 和密钥占位符', 'Copy the Base URL and a placeholder key')"
+          data-test="copy-assistant-setup"
+          @click="copyAssistantSetup"
+        >
+          <Icon name="copy" size="xs" aria-hidden="true" />
+          {{ text('复制给编程助手', 'Copy for coding assistant') }}
+        </UiButton>
+        <UiButton variant="ghost" size="sm" class="h-9" @click="quickstartOpen = true">
           <Icon name="bolt" size="xs" aria-hidden="true" />
           {{ text('一键接入配置', 'Quickstart hub') }}
         </UiButton>
@@ -92,46 +94,50 @@
     <div
       id="key-creation-state"
       v-else-if="groupsError"
-      class="flex items-center justify-between gap-2 rounded-xl border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]"
+      class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]"
       role="alert"
     >
       <span>{{ groupsError }}</span>
-      <UiButton variant="ghost" size="sm" class="min-h-11" :disabled="retryRemaining > 0" @click="loadGroups">
+      <UiButton variant="ghost" size="sm" class="min-h-9" :disabled="retryRemaining > 0" @click="loadGroups">
         {{ retryRemaining > 0 ? `${retryRemaining}s` : text('重试分组加载', 'Retry groups') }}
       </UiButton>
     </div>
     <div
       id="key-creation-state"
       v-else-if="!groups.length"
-      class="flex items-center justify-between gap-2 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-4 py-2.5 text-xs text-[var(--atelier-ink-secondary)]"
+      class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-4 py-2.5 text-xs text-[var(--atelier-ink-secondary)]"
     >
       <span>{{ text('当前账户没有可绑定分组，暂时无法创建 API Key。', 'Your account has no available group for creating an API key.') }}</span>
-      <UiButton variant="ghost" size="sm" class="min-h-11" @click="loadGroups">{{ text('刷新分组', 'Refresh groups') }}</UiButton>
+      <UiButton variant="ghost" size="sm" class="min-h-9" @click="loadGroups">{{ text('刷新分组', 'Refresh groups') }}</UiButton>
     </div>
 
     <!-- Main Key List Section -->
-    <section id="portal-api-keys" class="space-y-3" aria-labelledby="portal-api-keys-title">
+    <section
+      id="portal-api-keys"
+      class="desk-section min-w-0 space-y-3"
+      :class="{ 'rates-unavailable': groupsLoading || !!groupsError }"
+      aria-labelledby="portal-api-keys-title"
+    >
       <h2 id="portal-api-keys-title" class="sr-only">{{ text('密钥列表', 'Key list') }}</h2>
 
       <!-- Newly Created Key Notice Banner -->
       <div
         v-if="lastCreated && !keyFormOpen"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-ok)]/25 bg-[var(--atelier-ok-bg)] px-4 py-2.5 text-xs text-[var(--atelier-ink)]"
+        class="desk-toolbar justify-between border-b border-[var(--atelier-border)] pb-3 text-sm"
         role="status"
       >
         <div class="flex items-center gap-2">
-          <UiStatusDot tone="ok" />
           <span>{{ text('密钥已创建：', 'Key created: ') }}<strong class="font-semibold">{{ lastCreated.name }}</strong></span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UiButton variant="secondary" size="sm" class="min-h-11" @click="copyKey(lastCreated)">
+          <UiButton variant="secondary" size="sm" class="min-h-9" @click="copyKey(lastCreated)">
             <Icon name="copy" size="xs" aria-hidden="true" />
             {{ text('复制密钥', 'Copy key') }}
           </UiButton>
-          <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" class="min-h-11" @click="importToCcs(lastCreated)">
+          <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" class="min-h-9" @click="importToCcs(lastCreated)">
             {{ t('keys.importToCcSwitch') }}
           </UiButton>
-          <MagpieImportButton v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" class="min-h-11" />
+          <MagpieImportButton v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" class="min-h-9" />
           <button
             type="button"
             class="atelier-btn atelier-btn-ghost h-11 w-11 p-0"
@@ -143,30 +149,34 @@
         </div>
       </div>
 
-      <!-- Filters Bar (Primary search + frequent filters inline; secondary scope/sort & mobile filters tucked behind counted disclosure) -->
       <form
         v-if="keysKnown && (keyTotal > 0 || hasKeyFilters)"
-        class="portal-api-filters relative z-10 space-y-2 rounded-[var(--radius-card)] border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-2.5 shadow-[var(--atelier-shadow-xs)] sm:sticky sm:top-[52px]"
+        class="portal-api-filters relative z-10 space-y-2"
+      aria-controls="portal-api-key-results"
+        autocomplete="off"
         :aria-label="text('密钥筛选与排序', 'Key filters and sorting')"
         @submit.prevent="applyKeyFilters"
       >
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xs">
+        <div class="desk-toolbar">
+          <div class="flex min-w-0 flex-1 items-center gap-2 md:max-w-xs">
             <div class="relative min-w-0 flex-1">
               <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
               <input
                 v-model="keySearch"
                 type="search"
-                class="atelier-input !min-h-11 !pl-8 text-base sm:!min-h-8 sm:text-sm"
+                class="atelier-input h-9 !pl-8 text-base md:text-sm"
+                autocomplete="off"
+                autocapitalize="none"
+                :spellcheck="false"
                 :aria-label="text('搜索 API Key', 'Search API keys')"
                 :placeholder="text('搜索名称或密钥', 'Search name or key')"
               />
             </div>
-            <UiButton type="submit" variant="secondary" size="sm" class="min-h-11 sm:min-h-8">
+            <UiButton type="submit" variant="ghost" size="sm" class="h-9 px-2">
               {{ text('搜索', 'Search') }}
             </UiButton>
           </div>
-          <div class="hidden min-w-32 sm:block">
+          <div v-if="!mobile" class="min-w-28">
             <UiSelect
               :model-value="keyStatusFilter"
               :options="statusFilterOptions"
@@ -175,7 +185,7 @@
               @update:model-value="(val) => { keyStatusFilter = String(val ?? ''); applyKeyFilters() }"
             />
           </div>
-          <div v-if="groups.length > 1" class="hidden min-w-32 max-w-44 sm:block">
+          <div v-if="!mobile && groups.length" class="min-w-28 max-w-44">
             <UiSelect
               :model-value="keyGroupFilter"
               :options="groupFilterOptions"
@@ -185,15 +195,17 @@
             />
           </div>
 
-          <div class="ml-auto flex items-center gap-1.5">
+          <div class="ml-auto flex items-center gap-2">
             <UiButton
-              variant="secondary"
+              variant="ghost"
               size="sm"
-              class="min-h-11 sm:min-h-8"
+              class="h-9 px-2"
+              aria-controls="key-extra-filters"
               :aria-expanded="moreFiltersOpen"
               data-test="more-filters-toggle"
               @click="moreFiltersOpen = !moreFiltersOpen"
             >
+              <Icon :name="moreFiltersOpen ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
               {{ text('筛选', 'Filters') }}{{ extraFilterCount > 0 ? ` (${extraFilterCount})` : '' }}
             </UiButton>
             <details
@@ -202,7 +214,7 @@
               class="relative"
               @keydown.esc.stop="closeColumnSettings(true)"
             >
-              <summary class="atelier-btn atelier-btn-secondary min-h-8 cursor-pointer list-none px-3 text-xs [&::-webkit-details-marker]:hidden">
+              <summary class="atelier-btn atelier-btn-ghost h-9 cursor-pointer list-none px-3 text-xs [&::-webkit-details-marker]:hidden">
                 {{ text('显示列', 'Columns') }}
               </summary>
               <div class="absolute right-0 top-full z-20 mt-1.5 w-44 max-w-[calc(100vw-2rem)] space-y-1 rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
@@ -218,7 +230,7 @@
                 </label>
               </div>
             </details>
-            <UiButton v-if="hasKeyFilters" variant="ghost" size="sm" class="min-h-11 sm:min-h-8" @click="resetKeyFilters">
+            <UiButton v-if="hasKeyFilters" variant="ghost" size="sm" class="h-9" @click="resetKeyFilters">
               {{ text('清除筛选', 'Reset') }}
             </UiButton>
           </div>
@@ -226,9 +238,10 @@
 
         <div
           v-show="moreFiltersOpen"
-          class="flex flex-wrap items-center gap-2 border-t border-[var(--atelier-border)] pt-2"
+          id="key-extra-filters"
+          class="desk-toolbar"
         >
-          <div class="min-w-28 flex-1 sm:hidden">
+          <div v-if="mobile" class="min-w-28 flex-1">
             <UiSelect
               :model-value="keyStatusFilter"
               :options="statusFilterOptions"
@@ -237,7 +250,7 @@
               @update:model-value="(val) => { keyStatusFilter = String(val ?? ''); applyKeyFilters() }"
             />
           </div>
-          <div v-if="groups.length > 1" class="min-w-28 flex-1 sm:hidden">
+          <div v-if="mobile && groups.length" class="min-w-28 flex-1">
             <UiSelect
               :model-value="keyGroupFilter"
               :options="groupFilterOptions"
@@ -255,7 +268,7 @@
               @update:model-value="(val) => { keyScopeFilter = String(val ?? ''); applyKeyFilters() }"
             />
           </div>
-          <div class="flex min-w-0 flex-1 items-center gap-1 sm:flex-none">
+          <div class="flex min-w-40 flex-1 items-center gap-2 sm:flex-none">
             <UiSelect
               :model-value="keySortBy"
               :options="keySortOptions"
@@ -264,9 +277,9 @@
               @update:model-value="(value) => setKeySort(String(value))"
             />
             <UiButton
-              variant="secondary"
+              variant="ghost"
               size="sm"
-              class="min-h-11 sm:min-h-8"
+              class="h-9"
               :aria-label="keySortOrder === 'asc' ? text('当前升序，切换到降序', 'Ascending, switch to descending') : text('当前降序，切换到升序', 'Descending, switch to ascending')"
               data-test="key-sort-direction"
               @click="setKeySort(keySortBy, keySortOrder === 'asc' ? 'desc' : 'asc')"
@@ -278,19 +291,19 @@
       </form>
 
       <!-- Action / Load Errors -->
-      <p v-if="actionError" class="rounded-xl border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]" role="alert">
+      <p v-if="actionError" class="rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]" role="alert">
         {{ actionError }}
       </p>
-      <div v-if="keysLoading && !keys.length" class="atelier-surface py-12 text-center text-sm text-[var(--atelier-ink-muted)]" role="status">
+      <div v-if="keysLoading && !keys.length" class="py-12 text-center text-sm text-[var(--atelier-ink-muted)]" role="status">
         {{ text('正在加载密钥…', 'Loading API keys…') }}
       </div>
       <div
         v-if="keysError"
-        class="flex items-center justify-between gap-2 rounded-xl border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]"
+        class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]"
         role="alert"
       >
         <span>{{ keysError }}</span>
-        <UiButton variant="ghost" size="sm" class="min-h-11" :disabled="retryRemaining > 0" @click="loadKeys">
+        <UiButton variant="ghost" size="sm" class="min-h-9" :disabled="retryRemaining > 0" @click="loadKeys">
           {{ retryRemaining > 0 ? `${retryRemaining}s` : text('重试', 'Retry') }}
         </UiButton>
       </div>
@@ -298,18 +311,17 @@
       <!-- Empty State -->
       <div
         v-if="!keysLoading && !keysError && !keys.length"
-        class="atelier-surface relative overflow-hidden px-6 py-12 text-center"
+        class="px-6 py-12 text-center"
       >
-        <DotMatrixBackdrop mask="edges" />
-        <div class="relative z-10 mx-auto max-w-md space-y-3">
+        <div class="mx-auto max-w-md space-y-3">
           <p class="text-sm text-[var(--atelier-ink-secondary)]">
             {{ hasKeyFilters ? text('没有符合筛选条件的密钥。', 'No keys match these filters.') : text('还没有 API Key。创建一个密钥，开始接入你的应用。', 'No API keys yet. Create one to connect your application.') }}
           </p>
           <div>
-            <UiButton v-if="hasKeyFilters" variant="secondary" size="sm" class="min-h-11" @click="resetKeyFilters">
+            <UiButton v-if="hasKeyFilters" variant="secondary" size="sm" class="min-h-9" @click="resetKeyFilters">
               {{ text('清除筛选', 'Clear filters') }}
             </UiButton>
-            <UiButton v-else variant="primary" size="sm" class="min-h-11" :disabled="creationDisabled" :aria-describedby="creationDisabled ? 'key-creation-state' : undefined" @click="openCreate()">
+            <UiButton v-else variant="ghost" size="sm" class="h-9" :disabled="creationDisabled" :aria-describedby="creationDisabled ? 'key-creation-state' : undefined" @click="openCreate()">
               <Icon name="plus" size="xs" aria-hidden="true" />
               {{ text('创建密钥', 'Create key') }}
             </UiButton>
@@ -320,6 +332,7 @@
       <p v-if="keysError && keys.length" class="text-xs text-[var(--atelier-ink-muted)]">
         {{ text('以下为上次成功加载的数据。', 'Showing the last successfully loaded data.') }}
       </p>
+      <div id="portal-api-key-results" class="min-w-0">
       <PortalDataState
         v-if="usageError"
         :error="usageError"
@@ -364,24 +377,27 @@
         <template #actions="{ apiKey, mobile: card }">
           <div
             data-test="key-row-actions"
-            :class="card ? 'grid grid-cols-2 gap-2' : 'inline-flex items-center justify-end gap-1'"
+            class="key-row-actions"
+            :class="{ 'w-full justify-between': card }"
             @click.stop
           >
             <UiButton
-              variant="secondary" size="sm" class="min-h-11 sm:min-h-8" data-test="use-key"
+              variant="secondary" size="sm" class="key-connect" data-test="use-key"
+              :aria-label="text('接入：', 'Connect: ') + apiKey.name"
               :disabled="busyKeyIds.has(apiKey.id)" @click="openUseKey(apiKey)"
             >
               <Icon name="terminal" size="xs" aria-hidden="true" />
               {{ text('接入', 'Connect') }}
             </UiButton>
             <UiButton
-              variant="ghost" size="sm" class="min-h-11 sm:min-h-8" data-test="key-usage"
+              variant="ghost" size="sm" data-test="key-usage"
+              :aria-label="text('用量详情：', 'Usage details: ') + apiKey.name"
               :title="text('用量详情', 'Usage details')" @click="usageKey = apiKey"
             >
               {{ text('用量', 'Usage') }}
             </UiButton>
             <UiButton
-              variant="ghost" size="sm" class="min-h-11 sm:min-h-8" data-test="magpie-key"
+              variant="ghost" size="sm" data-test="magpie-key"
               :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name"
               :disabled="busyKeyIds.has(apiKey.id)" @click="openMagpie(apiKey.id)"
             >
@@ -390,7 +406,7 @@
             <DropdownMenuRoot :modal="false">
               <DropdownMenuTrigger as-child>
                 <UiButton
-                  variant="ghost" size="sm" class="min-h-11 sm:min-h-8" data-test="key-more"
+                  variant="ghost" size="sm" data-test="key-more"
                   :title="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   :aria-label="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   @pointerdown.stop
@@ -409,7 +425,7 @@
                     v-for="action in keyMenuItems(apiKey)" :key="action.id" :data-test="action.id"
                     :disabled="action.disabled"
                     :class="{ 'text-[var(--atelier-err)]': action.id === 'delete-key' }"
-                    class="flex min-h-11 cursor-pointer select-none items-center rounded-md px-3 text-sm outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-[var(--atelier-hover)]"
+                    class="flex min-h-9 cursor-pointer select-none items-center rounded-md px-3 text-sm outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-[var(--atelier-hover)]"
                     @select="action.run"
                   >
                     {{ action.label }}
@@ -420,14 +436,15 @@
           </div>
         </template>
       </PortalApiKeyTable>
+      </div>
 
       <!-- Floating Bulk Action Bar (cleanly appears when bulkMode or selected) -->
       <div
         v-if="bulkMode"
-        class="sticky bottom-4 z-20 mx-auto flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] px-4 py-2.5 shadow-[var(--atelier-shadow-md)]"
+        class="sticky bottom-4 z-20 mx-auto flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] px-4 py-2.5 shadow-[var(--atelier-shadow-md)]"
       >
         <div class="flex items-center gap-3 text-xs">
-          <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 font-medium text-[var(--atelier-ink)]">
+          <label class="inline-flex min-h-9 cursor-pointer items-center gap-2 font-medium text-[var(--atelier-ink)]">
             <input
               type="checkbox"
               class="h-4 w-4 accent-[var(--atelier-accent)]"
@@ -444,13 +461,13 @@
           </span>
         </div>
         <div class="flex items-center gap-2">
-          <UiButton variant="ghost" size="sm" class="min-h-11" :disabled="!selectedKeys.length" @click="clearSelection">
+          <UiButton variant="ghost" size="sm" class="min-h-9" :disabled="!selectedKeys.length" @click="clearSelection">
             {{ text('清空选择', 'Clear') }}
           </UiButton>
           <UiButton
             variant="primary"
             size="sm"
-            class="min-h-11"
+            class="min-h-9"
             :disabled="!selectedKeys.length || keysLoading || !!keysError || busyKeyIds.size > 0"
             data-test="bulk-edit-keys"
             @click="bulkFormOpen = true"
@@ -463,7 +480,7 @@
       <!-- Pagination -->
       <nav
         v-if="keyTotal > 0 && !keysError"
-        class="portal-api-pagination flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-1.5 text-xs text-[var(--atelier-ink-secondary)]"
+        class="portal-api-pagination desk-toolbar justify-between border-t border-[var(--atelier-border)] pt-3 text-xs text-[var(--atelier-ink-secondary)]"
         :aria-label="text('密钥分页', 'API key pages')"
       >
         <div class="flex flex-wrap items-center gap-3 font-mono tabular-nums">
@@ -487,7 +504,7 @@
         <div class="flex min-w-0 flex-wrap items-center gap-1">
           <button
             type="button"
-            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs sm:h-8 sm:w-8"
+            class="atelier-btn atelier-btn-ghost h-9 w-9 p-0 font-mono text-xs"
             :disabled="keysLoading || keyPage <= 1"
             :aria-label="text('上一页', 'Previous')"
             @click="goToPage(keyPage - 1)"
@@ -498,8 +515,8 @@
             <span v-if="pageSeparated(index)" class="px-1 text-[var(--atelier-ink-muted)]">…</span>
             <button
               type="button"
-              class="atelier-btn h-11 min-w-11 px-2 font-mono text-xs tabular-nums sm:h-8 sm:min-w-8"
-              :class="page === keyPage ? 'border border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)]' : 'atelier-btn-ghost'"
+              class="atelier-btn h-9 min-w-9 px-2 font-mono text-xs tabular-nums"
+              :class="page === keyPage ? 'bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)]' : 'atelier-btn-ghost'"
               :disabled="keysLoading"
               :aria-current="page === keyPage ? 'page' : undefined"
               @click="goToPage(page)"
@@ -507,7 +524,7 @@
           </template>
           <button
             type="button"
-            class="atelier-btn atelier-btn-ghost h-11 w-11 p-0 font-mono text-xs sm:h-8 sm:w-8"
+            class="atelier-btn atelier-btn-ghost h-9 w-9 p-0 font-mono text-xs"
             :disabled="keysLoading || keyPage >= keyPages"
             :aria-label="text('下一页', 'Next')"
             @click="goToPage(keyPage + 1)"
@@ -519,17 +536,17 @@
     </section>
 
     <!-- Bottom Resource Links -->
-    <section class="flex flex-wrap items-center gap-2 border-t border-[var(--atelier-border)] pt-5" :aria-label="text('接入资源', 'Connection resources')">
+    <section class="desk-section desk-toolbar" :aria-label="text('接入资源', 'Connection resources')">
       <RouterLink
         v-if="plazaEnabled"
         to="/model-plaza?embedded=1"
-        class="atelier-btn atelier-btn-secondary min-h-11 px-3 text-xs"
+        class="atelier-btn atelier-btn-ghost h-9 px-3 text-xs"
       >
         <Icon name="grid" size="xs" aria-hidden="true" />
         {{ text('模型与价格', 'Models & pricing') }}
         <Icon name="arrowRight" size="xs" aria-hidden="true" />
       </RouterLink>
-      <UiButton variant="secondary" size="sm" class="min-h-11" :aria-expanded="examplesOpen" @click="examplesOpen = !examplesOpen">
+      <UiButton variant="ghost" size="sm" class="h-9" :aria-expanded="examplesOpen" @click="examplesOpen = !examplesOpen">
         <Icon name="terminal" size="xs" aria-hidden="true" />
         {{ text('调用示例', 'Request examples') }}
         <Icon name="chevronDown" size="xs" aria-hidden="true" />
@@ -539,13 +556,13 @@
         :href="docUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="atelier-btn atelier-btn-secondary min-h-11 px-3 text-xs"
+        class="atelier-btn atelier-btn-ghost h-9 px-3 text-xs"
       >
         <Icon name="book" size="xs" aria-hidden="true" />
         {{ text('接入文档', 'Documentation') }}
         <Icon name="externalLink" size="xs" aria-hidden="true" />
       </a>
-      <UiButton v-else variant="secondary" size="sm" class="min-h-11" @click="docsOpen = true">
+      <UiButton v-else variant="ghost" size="sm" class="h-9" @click="docsOpen = true">
         <Icon name="book" size="xs" aria-hidden="true" />
         {{ text('接入指南', 'Quick start') }}
         <Icon name="arrowRight" size="xs" aria-hidden="true" />
@@ -759,7 +776,7 @@ import { onClickOutside, useMediaQuery } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { UiButton, UiSelect, UiStatusDot, DotMatrixBackdrop } from '@/ui'
+import { UiButton, UiSelect } from '@/ui'
 import Icon from '@/components/icons/Icon.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 import MagpieImportButton from '@/components/keys/MagpieImportButton.vue'
@@ -771,6 +788,7 @@ import PortalKeyForm from '@/components/portal/PortalKeyForm.vue'
 import PortalQuickstartDrawer from '@/components/portal/PortalQuickstartDrawer.vue'
 import KeyFactorVerification from '@/components/keys/KeyFactorVerification.vue'
 import { keysAPI } from '@/api/keys'
+import { useKeyListState } from '@/composables/useKeyListState'
 import { useApiKeyQueue } from '@/composables/useApiKeyQueue'
 import { usageAPI, type BatchApiKeyUsageStats } from '@/api/usage'
 import { userGroupsAPI } from '@/api/groups'
@@ -834,12 +852,12 @@ const keys = ref<ApiKey[]>([])
 const { counts: queueCounts, unavailable: queueUnavailable } = useApiKeyQueue(keys)
 const keysLoading = ref(true)
 const keysError = ref('')
-const keySearch = ref('')
-const appliedKeySearch = ref('')
-const keyStatusFilter = ref('')
-const keyGroupFilter = ref('')
-const keyScopeFilter = ref('')
-const moreFiltersOpen = ref(false)
+const userId = () => authStore.user?.id
+const {
+  appliedKeySearch, keyStatusFilter, keyGroupFilter, keyScopeFilter, moreFiltersOpen,
+  keyPage, keyPageSize, keySortBy, keySortOrder
+} = useKeyListState(userId)
+const keySearch = ref(appliedKeySearch.value)
 const extraFilterCount = computed(() => {
   let count = 0
   if (keyScopeFilter.value) count += 1
@@ -854,10 +872,6 @@ const scopeFilterOptions = computed(() => [
   { value: 'downstream', label: text('仅下游对接', 'Downstream only') },
   { value: 'self', label: text('仅自用', 'Self-use only') }
 ])
-const keyPage = ref(1)
-const keyPageSize = ref(20)
-const keySortBy = ref('created_at')
-const keySortOrder = ref<'asc' | 'desc'>('desc')
 const keySortOptions = computed(() => [
   { value: 'created_at', label: text('创建时间', 'Created') },
   { value: 'name', label: text('密钥名称', 'Key name') },
@@ -962,6 +976,14 @@ let disposed = false
 let groupRequest = 0
 let keyRequest = 0
 let keyController: AbortController | undefined
+let queryChanged = true
+let usageFreshUntil = 0
+let usageFreshKeyIds = ''
+watch(
+  [keyPage, keyPageSize, appliedKeySearch, keyStatusFilter, keyGroupFilter, keyScopeFilter, keySortBy, keySortOrder],
+  () => { queryChanged = true },
+  { flush: 'sync' }
+)
 
 function errorMessage(error: unknown, fallback: string) {
   startRetryCooldown(error)
@@ -983,7 +1005,18 @@ async function loadGroups() {
     if (!disposed && request === groupRequest) groupsLoading.value = false
   }
 }
-async function loadKeys() {
+// Explicit refresh, retries and writes always bypass the current list.
+function loadKeys() {
+  usageFreshUntil = 0
+  return requestKeys()
+}
+function loadChangedQuery() {
+  if (!queryChanged && !keysError.value) return
+  clearSelection()
+  void requestKeys()
+}
+async function requestKeys() {
+  queryChanged = false
   const request = ++keyRequest
   keyController?.abort()
   const controller = new AbortController()
@@ -1019,7 +1052,10 @@ async function loadKeys() {
       await loadKeys()
       return
     }
-    void loadUsage(keys.value.map((key) => key.id), controller.signal, request)
+    const ids = keys.value.map((key) => key.id)
+    const usageKeyIds = ids.join(',')
+    if (ids.length && Date.now() < usageFreshUntil && usageKeyIds === usageFreshKeyIds) return
+    void loadUsage(ids, controller.signal, request)
   } catch (error) {
     if (!disposed && request === keyRequest) keysError.value = errorMessage(error, text('密钥加载失败，请重试。', 'Could not load API keys. Please retry.'))
   } finally {
@@ -1039,6 +1075,8 @@ async function loadUsage(ids: number[], signal: AbortSignal, request: number) {
     const usageResponse = await usageAPI.getDashboardApiKeysUsage(ids, { signal })
     if (disposed || request !== keyRequest) return
     usageStats.value = usageResponse.stats || {}
+    usageFreshKeyIds = ids.join(',')
+    usageFreshUntil = Date.now() + 15_000
   } catch (cause) {
     if (signal.aborted || disposed || request !== keyRequest) return
     usageError.value = errorMessage(cause, text('用量加载失败；已加载的统计保留，请重试。', 'Usage could not be refreshed. Previous statistics are retained; please retry.'))
@@ -1047,6 +1085,7 @@ async function loadUsage(ids: number[], signal: AbortSignal, request: number) {
   }
 }
 function retryUsage() {
+  usageFreshUntil = 0
   if (keyController && !usageLoading.value && retryRemaining.value <= 0) {
     void loadUsage(keys.value.map((key) => key.id), keyController.signal, keyRequest)
   }
@@ -1054,6 +1093,16 @@ function retryUsage() {
 function refreshPage() {
   void loadGroups()
   void loadKeys()
+}
+async function copyAssistantSetup() {
+  const prompt = text(
+    '请帮我为当前项目配置 OpenAI 兼容接口。密钥从本地环境变量读取，由我填写。请保留已有模型设置，避免输出或提交真实密钥。',
+    'Configure this project for the OpenAI-compatible API. Read the key from my local environment. I will set it myself. Keep the current model settings and never print or commit secrets.'
+  )
+  await copyToClipboard(
+    `${prompt}\nOPENAI_BASE_URL=${apiBaseUrl.value}\nOPENAI_API_KEY=YOUR_API_KEY`,
+    text('已复制接入说明，仅含密钥占位符', 'Setup copied with a placeholder key')
+  )
 }
 async function copyEndpoint() {
   if (apiBaseUrl.value) await copyToClipboard(apiBaseUrl.value)
@@ -1100,19 +1149,17 @@ function closeCcsClient() {
   pendingCcsKey.value = null
 }
 function applyKeyFilters() {
-  clearSelection()
   appliedKeySearch.value = keySearch.value.trim()
   keyPage.value = 1
-  void loadKeys()
+  loadChangedQuery()
 }
 function setKeySort(field: string, direction: 'asc' | 'desc' = ['name', 'group', 'status'].includes(field) ? 'asc' : 'desc') {
   if (!keySortOptions.value.some((option) => option.value === field)) return
   if (field === keySortBy.value && direction === keySortOrder.value) return
   keySortBy.value = field
   keySortOrder.value = direction
-  clearSelection()
   keyPage.value = 1
-  void loadKeys()
+  loadChangedQuery()
 }
 function sortKeyColumn(field: string) {
   setKeySort(field, field === keySortBy.value ? (keySortOrder.value === 'asc' ? 'desc' : 'asc') : undefined)
@@ -1144,14 +1191,12 @@ function resetKeyFilters() {
 }
 function goToPage(page: number) {
   if (page < 1 || page > keyPages.value || page === keyPage.value || keysLoading.value) return
-  clearSelection()
   keyPage.value = page
-  void loadKeys()
+  loadChangedQuery()
 }
 function changePageSize() {
-  clearSelection()
   keyPage.value = 1
-  void loadKeys()
+  loadChangedQuery()
 }
 function clearSelection() { selectedKeyIds.value = [] }
 function toggleBulkMode() {
@@ -1200,6 +1245,7 @@ async function onKeySaved(key: ApiKey) {
     appliedKeySearch.value = ''
     keyStatusFilter.value = ''
     keyGroupFilter.value = ''
+    keyScopeFilter.value = ''
     keyPage.value = 1
     // Keep drawer open on creation if full key is returned so user sees the Creation Success state
     if (!key?.key) {
@@ -1233,15 +1279,18 @@ const canSubmitReveal = computed(() => {
 
 async function openReveal(key: ApiKey) {
   revealTarget.value = key
+  const target = revealTarget.value
+  revealFactors.value = null
   revealPlaintext.value = ''
   revealError.value = ''
   revealDecryptPassword.value = ''
   revealVerifyPayload.value = null
   revealVerifyRef.value?.reset()
   try {
-    revealFactors.value = await keysAPI.getVerificationFactors()
+    const factors = await keysAPI.getVerificationFactors()
+    if (revealTarget.value === target) revealFactors.value = factors
   } catch (err) {
-    revealFactors.value = null
+    if (revealTarget.value !== target) return
     revealError.value = errorMessage(err, text('无法读取验证方式，请重试。', 'Could not load verification methods.'))
   }
 }
@@ -1252,11 +1301,13 @@ function closeReveal() {
   revealPlaintext.value = ''
   revealDecryptPassword.value = ''
   revealVerifyPayload.value = null
+  revealFactors.value = null
   revealError.value = ''
 }
 
 async function submitReveal() {
   if (!revealTarget.value || !revealVerifyPayload.value || revealing.value) return
+  const target = revealTarget.value
   const decryptPassword =
     revealVerifyPayload.value.method === 'password'
       ? revealVerifyPayload.value.password || ''
@@ -1269,16 +1320,20 @@ async function submitReveal() {
   revealError.value = ''
   try {
     const grant = await keysAPI.authorizeReveal(revealTarget.value.id, revealVerifyPayload.value)
-    const seal = await keysAPI.getSecretSeal(revealTarget.value.id, grant.grant)
-    revealPlaintext.value = await openApiKeySeal(seal, decryptPassword)
+    if (revealTarget.value !== target) return
+    const seal = await keysAPI.getSecretSeal(target.id, grant.grant)
+    const plaintext = await openApiKeySeal(seal, decryptPassword)
+    if (revealTarget.value !== target) return
+    revealPlaintext.value = plaintext
     revealDecryptPassword.value = ''
   } catch (err) {
+    if (revealTarget.value !== target) return
     revealError.value = errorMessage(
       err,
       text('解密失败：请检查身份验证信息或登录密码是否正确。', 'Failed to reveal key. Check your verification details and login password.')
     )
   } finally {
-    revealing.value = false
+    if (revealTarget.value === target) revealing.value = false
   }
 }
 
@@ -1385,6 +1440,7 @@ watch(
 watch(
   () => route.query.revealKey,
   async (value) => {
+    const owner = userId()
     if (value === undefined) return
     const path = route.path
     const id = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : 0
@@ -1398,11 +1454,11 @@ watch(
     } else {
       await nextTick()
     }
-    if (disposed || path !== route.path || value !== route.query.revealKey) return
+    if (disposed || owner !== userId() || path !== route.path || value !== route.query.revealKey) return
     const query = { ...route.query }
     delete query.revealKey
     await router.replace({ path, query, hash: route.hash })
-    if (disposed || path !== route.path || route.query.revealKey !== undefined) return
+    if (disposed || owner !== userId() || path !== route.path || route.query.revealKey !== undefined) return
     if (key?.id === id && key.status === 'active' && key.has_sealed_secret) {
       void openReveal(key)
     } else {
@@ -1411,29 +1467,241 @@ watch(
   },
   { immediate: true }
 )
-onMounted(() => {
-  void loadGroups()
-  void loadKeys()
-})
+watch(userId, (id) => {
+  keySearch.value = appliedKeySearch.value
+  keys.value = []
+  keysKnown.value = false
+  keyTotal.value = 0
+  groups.value = []
+  groupRates.value = {}
+  usageStats.value = {}
+  clearSelection()
+  bulkMode.value = bulkFormOpen.value = quickstartOpen.value = false
+  lastCreated.value = useKeyTarget.value = usageKey.value = downstreamTarget.value = deleteTarget.value = null
+  actionError.value = ''
+  closeKeyForm()
+  closeCcsClient()
+  revealing.value = false
+  closeReveal()
+  if (id == null) {
+    groupRequest++
+    keyRequest++
+    keyController?.abort()
+    return
+  }
+  refreshPage()
+}, { flush: 'sync' })
+onMounted(() => { if (userId() != null) refreshPage() })
 onBeforeUnmount(() => {
   disposed = true
+  revealPlaintext.value = ''
+  revealDecryptPassword.value = ''
+  revealVerifyPayload.value = null
+  lastCreated.value = null
   keyController?.abort()
 })
 </script>
 
 <style scoped>
+/* Hallmark: shape: app screen | theme: Patrick console (by request) | signature: name and masked key paired with effective rate and spend. */
+/* Keep the shared table's mobile and keyboard behavior, with one continuous work surface. */
+.key-tools .atelier-btn,
 .portal-api-filters :deep([role='combobox']),
 .portal-api-pagination :deep([role='combobox']) {
-  min-height: 2.75rem;
+  height: 36px;
+  min-height: 36px;
 }
 
-.portal-api-filters :deep([role='combobox']) {
-  background: var(--atelier-surface);
+.key-tools .atelier-btn-ghost,
+.key-row-actions .atelier-btn {
+  padding-inline: 8px;
 }
 
-.portal-api-filters button,
-.portal-api-pagination button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+.portal-api-filters summary:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: 2px;
+}
+
+.key-row-actions {
+  display: inline-flex;
+  align-items: center;
+}
+
+.key-row-actions.w-full {
+  flex-wrap: wrap;
+}
+
+.key-row-actions .atelier-btn {
+  min-height: 36px;
+  color: var(--atelier-ink-secondary);
+}
+
+.key-row-actions .key-connect {
+  color: var(--atelier-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.key-row-actions .atelier-btn:hover { color: var(--atelier-ink); }
+
+.api-workspace :deep(.portal-api-table-region),
+.api-workspace :deep(.portal-api-cards article) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.api-workspace :deep(.portal-api-table),
+.api-workspace :deep(.portal-api-cards) {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.api-workspace :deep(.portal-api-table thead th) {
+  background: var(--atelier-header-band);
+  border-block: 1px solid var(--atelier-border);
+  padding: 8px;
+  color: var(--atelier-ink-muted);
+}
+
+.api-workspace :deep(.portal-api-table thead th),
+.api-workspace :deep(.portal-api-table th button) {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.api-workspace :deep(.portal-api-table tbody td) {
+  padding: 16px 8px;
+  vertical-align: middle;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.api-workspace :deep(.portal-api-table tr > :first-child) { padding-left: 12px; }
+.api-workspace :deep(.portal-api-table tr > :last-child) { padding-right: 12px; }
+
+.api-workspace :deep(.portal-api-table td > div:has(> code)),
+.api-workspace :deep(.portal-api-cards article > div:has(> code)),
+.api-workspace :deep(.portal-api-concurrency),
+.api-workspace :deep([data-status]) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.api-workspace :deep(.portal-api-table td > div:has(> code)) {
+  margin-top: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.api-workspace :deep(.portal-api-table code),
+.api-workspace :deep(.portal-api-cards code) {
+  color: var(--atelier-ink-secondary);
+  font-size: 12px;
+}
+
+.api-workspace :deep(.portal-api-table code ~ button) {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.api-workspace :deep([data-test='edit-group']) {
+  border: 0;
+  font-size: 14px;
+}
+
+.api-workspace :deep(.portal-api-table [data-test='edit-group']) {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  max-width: min(100%, 15rem);
+}
+
+.api-workspace :deep([data-test='edit-group'] > span[title]) {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.api-workspace :deep([data-test='edit-group'] > .tabular-nums),
+.api-workspace :deep(.portal-api-routing) {
+  grid-column: 1 / -1;
+  padding: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+.rates-unavailable :deep([data-test='edit-group'] > .tabular-nums),
+.rates-unavailable :deep(.portal-api-cards [data-test='edit-group'] .whitespace-normal ~ span) {
+  display: none;
+}
+
+.api-workspace :deep([data-status='active']) { color: var(--atelier-ok); }
+
+.api-workspace :deep(.portal-api-concurrency[data-full='false']) {
+  color: var(--atelier-ink);
+}
+
+.api-workspace :deep([data-status]),
+.api-workspace :deep(.portal-api-concurrency),
+.api-workspace :deep(dd) {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.api-workspace :deep(.portal-api-table dl) {
+  grid-template-columns: max-content 1fr;
+}
+
+.api-workspace :deep(.portal-api-table td.tabular-nums > div + div),
+.api-workspace :deep(.portal-api-waiting) {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.api-workspace :deep(.portal-api-cards) { gap: 0; }
+.api-workspace :deep(.portal-api-cards article) {
+  border-top: 1px solid var(--atelier-border);
+  padding: 16px 0;
+}
+
+.api-workspace :deep(.portal-api-cards article[data-selected='true']) {
+  background: var(--atelier-selected-row);
+}
+
+.api-workspace :deep(.portal-api-cards [data-test='edit-group']),
+.api-workspace :deep(.portal-api-cards [data-test='edit-group'] > span.inline-flex) {
+  background: transparent;
+  padding: 0;
+  color: var(--atelier-ink);
+  font-size: 14px;
+}
+
+@media (max-width: 767px) {
+  .api-workspace :deep(.portal-api-cards article > * + *) { margin-top: 8px; }
+  .key-tools { gap: 0; }
+  #api-quick-start .key-tools {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #api-quick-start .key-tools .atelier-btn {
+    justify-content: flex-start;
+    height: auto;
+    padding-inline: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .api-workspace :deep(.portal-api-cards [data-test='edit-group'] > span.inline-flex) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+  }
+  .api-workspace :deep(.portal-api-cards [data-test='edit-group'] .whitespace-normal ~ span) {
+    justify-self: start;
+  }
+  .key-row-actions .atelier-btn { padding-inline: 4px; }
+  .portal-api-filters > .desk-toolbar > :first-child { min-width: min(100%, 10rem); }
+  .portal-api-pagination { justify-content: center; }
 }
 </style>

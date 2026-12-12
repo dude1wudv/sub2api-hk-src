@@ -3,17 +3,12 @@
     class="inline-flex shrink-0 items-center gap-2.5 leading-none text-[var(--atelier-ink)]"
     :aria-label="brandLabel"
   >
-    <span
-      class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] text-[var(--atelier-ink)] shadow-[var(--atelier-shadow-xs)]"
-      aria-hidden="true"
-    >
-      <BrandMark :size="16" />
-    </span>
+    <BrandMark :size="28" class="text-[var(--atelier-accent)]" />
     <span
       v-if="!compact"
-      class="font-sans text-[16px] font-semibold tracking-[-0.025em] text-[var(--atelier-ink)]"
+      class="font-sans text-[17px] font-bold tracking-[-0.045em] text-[var(--atelier-ink)]"
     >
-      {{ primaryWord }}<span v-if="secondaryWord" class="font-normal text-[var(--atelier-ink-muted)]">{{ secondaryWord }}</span>
+      {{ primaryWord }}<span v-if="secondaryWord" class="ml-1 font-medium">{{ secondaryWord }}</span>
     </span>
   </span>
 </template>
@@ -30,12 +25,12 @@ const appStore = getActivePinia() ? useAppStore() : null
 const brandLabel = computed(() => appStore?.siteName || 'patrickapi')
 const primaryWord = computed(() => {
   const raw = (appStore?.siteName || '').trim()
-  if (!raw || raw.toLowerCase() === 'patrickapi') return 'patrick'
+  if (!raw || raw.toLowerCase().replace(/\s/g, '') === 'patrickapi') return 'Patrick'
   return raw
 })
 const secondaryWord = computed(() => {
   const raw = (appStore?.siteName || '').trim()
-  if (!raw || raw.toLowerCase() === 'patrickapi') return 'api'
+  if (!raw || raw.toLowerCase().replace(/\s/g, '') === 'patrickapi') return 'API'
   return ''
 })
 </script>

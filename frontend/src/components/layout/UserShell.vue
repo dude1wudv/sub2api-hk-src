@@ -28,7 +28,7 @@
       v-show="desktop || railViewport || mobileOpen"
       id="user-workspace-navigation"
       ref="sidebarRef"
-      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-sidebar)] transition-[width,transform] duration-200"
+      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-sidebar)] transition-transform duration-200"
       :class="[
         overlayOpen ? 'w-[248px] shadow-[var(--atelier-shadow-md)]' : sidebarCollapsed ? 'w-[64px]' : 'w-[232px]'
       ]"
@@ -39,8 +39,8 @@
       tabindex="-1"
       @keydown="handleDrawerKeydown"
     >
-      <!-- Brand Row (52px aligned with topbar) -->
-      <div class="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--atelier-border)] px-3.5">
+      <!-- Brand row -->
+      <div class="flex h-[56px] shrink-0 items-center justify-between gap-2 px-4">
         <RouterLink
           to="/home"
           class="flex min-w-0 items-center gap-2"
@@ -87,7 +87,7 @@
         <RouterLink
           v-if="user && !authStore.isSimpleMode"
           to="/purchase"
-          class="user-balance-pill block rounded-[var(--radius-card)] border border-[var(--atelier-border)] border-t-2 border-t-[var(--atelier-accent)] bg-[var(--atelier-surface)] px-3 py-2.5 text-xs shadow-[var(--atelier-shadow-xs)] transition-colors hover:border-[var(--atelier-border-strong)]"
+          class="user-balance-pill block px-2.5 py-2 text-xs rounded-lg hover:bg-[var(--atelier-hover)]"
           :aria-label="(zh ? '可用余额 ' : 'Available balance ') + formatMoney(availableBalance)"
           :title="balanceSyncTooltip"
           @click="closeMobile()"
@@ -95,7 +95,7 @@
           <span class="flex items-center justify-between gap-2 text-[var(--atelier-ink-muted)]">
             <span class="inline-flex items-center gap-1.5">
               <span
-                class="inline-block h-1.5 w-1.5 rounded-full transition-colors"
+                v-if="balanceSyncIndicator === 'loading' || balanceSyncIndicator === 'failed'" class="inline-block h-1.5 w-1.5 rounded-full transition-colors"
                 :class="balanceDotClass"
                 aria-hidden="true"
               />
@@ -103,16 +103,16 @@
             </span>
             <span class="font-medium text-[var(--atelier-accent-text)]">{{ zh ? '充值' : 'Top up' }}</span>
           </span>
-          <span class="mt-1 block font-mono text-base font-semibold tabular-nums tracking-tight text-[var(--atelier-ink)]">
+          <span class="mt-1 block text-lg font-semibold tabular-nums tracking-tight text-[var(--atelier-ink)]">
             {{ formatMoney(availableBalance) }}
           </span>
-          <span class="mt-2 flex items-center justify-between gap-2 border-t border-[var(--atelier-border-subtle)] pt-1.5 text-[var(--atelier-ink-muted)]">
+          <span class="mt-1 flex items-center justify-between gap-2 text-[var(--atelier-ink-muted)]">
             <span>{{ zh ? '今日已用' : 'Spent today' }}</span>
-            <span class="font-mono font-medium tabular-nums text-[var(--atelier-ink-secondary)]">{{ todayCost === null ? '—' : formatMoney(todayCost) }}</span>
+            <span class="font-medium tabular-nums text-[var(--atelier-ink-secondary)]">{{ todayCost === null ? '—' : formatMoney(todayCost) }}</span>
           </span>
         </RouterLink>
       </div>
-      <nav ref="navigationRef" class="user-navigation flex-1 overflow-y-auto px-2.5 py-3" :aria-label="zh ? '主要导航' : 'Main navigation'">
+      <nav ref="navigationRef" class="user-navigation flex-1 overflow-y-auto px-3 py-3" :aria-label="zh ? '主要导航' : 'Main navigation'">
         <div class="mb-3 space-y-0.5 border-b border-[var(--atelier-border)] pb-3">
           <RouterLink
             v-for="item in primaryItems"
@@ -328,7 +328,7 @@
 
     <!-- Main Workspace Area -->
     <div
-      class="user-workspace flex min-w-0 flex-1 flex-col bg-[var(--atelier-canvas)] transition-[padding-left] duration-200"
+      class="user-workspace flex min-w-0 flex-1 flex-col bg-[var(--atelier-canvas)]"
       :class="[
         desktop ? (sidebarCollapsed ? 'pl-[64px]' : 'pl-[232px]') : railViewport ? 'pl-[64px]' : 'pl-0'
       ]"
@@ -358,7 +358,7 @@
 
         <div class="flex shrink-0 items-center gap-1.5">
           <Teleport :to="sidebarSearchRef || 'body'" :disabled="!sidebarSearchRef || !desktop || sidebarCollapsed">
-            <WorkspaceCommandPalette :items="commands" />
+            <WorkspaceCommandPalette :items="commands" @visibility="onPaletteVisibility" />
           </Teleport>
           <button
             type="button"
@@ -454,7 +454,7 @@
       <main
         id="user-workspace-content"
         ref="contentRef"
-        class="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 pb-20 sm:px-8 md:pb-8"
+        class="mx-auto w-full max-w-[1512px] flex-1 px-4 py-5 pb-24 sm:px-7 sm:py-7 md:pb-10 xl:px-10"
         aria-labelledby="user-page-title"
         tabindex="-1"
       >
@@ -503,6 +503,7 @@ import PatrickBrand from '@/components/brand/PatrickBrand.vue'
 import Icon from '@/components/icons/Icon.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
 import GroupWatchInboxPopover from '@/components/portal/GroupWatchInboxPopover.vue'
+import { hasPlaintextApiKey } from '@/utils/maskApiKey'
 import WorkspaceCommandPalette from '@/components/common/WorkspaceCommandPalette.vue'
 import MotionPreferenceToggle from '@/components/common/MotionPreferenceToggle.vue'
 import LiveActivityStrip from '@/components/portal/LiveActivityStrip.vue'
@@ -631,7 +632,7 @@ const commands = computed<WorkspaceCommand[]>(() => {
     }
   })
   for (const key of quickKeys.value.slice(0, 12)) {
-    if (key.status !== 'active' || !key.key) continue
+    if (key.status !== 'active' || !hasPlaintextApiKey(key.key)) continue
     entries.push({
       id: `copy-key-${key.id}`,
       label: zh.value ? `复制密钥：${key.name}` : `Copy key: ${key.name}`,
@@ -920,16 +921,19 @@ watch([desktop, railViewport], ([isDesktop, hasRail]) => {
   }
 })
 
-async function loadQuickKeys() {
-  if (!authStore.isAuthenticated) {
-    quickKeys.value = []
-    return
-  }
+let quickKeyRequest: AbortController | undefined
+async function onPaletteVisibility(open: boolean) {
+  quickKeyRequest?.abort()
+  quickKeys.value = []
+  const userId = authStore.user?.id
+  if (!open || !userId || !authStore.isAuthenticated) return
+  const request = new AbortController()
+  quickKeyRequest = request
   try {
-    const res = await keysAPI.list(1, 20)
-    quickKeys.value = Array.isArray(res?.items) ? res.items : []
+    const res = await keysAPI.list(1, 20, undefined, { signal: request.signal })
+    if (!request.signal.aborted && authStore.user?.id === userId) quickKeys.value = res.items
   } catch {
-    // Non-critical enhancement for command palette
+    if (!request.signal.aborted) appStore.showError(zh.value ? '暂时无法搜索密钥' : 'Key search unavailable')
   }
 }
 
@@ -937,7 +941,7 @@ watch(
   () => authStore.user?.id,
   () => {
     void refreshBatchImageAccess(true)
-    void loadQuickKeys()
+    void onPaletteVisibility(false)
   }
 )
 
@@ -960,7 +964,6 @@ watch(
 
 onMounted(() => {
   void refreshBatchImageAccess()
-  void loadQuickKeys()
   if (!authStore.isAdmin) {
     onboardingStore.setReplayCallback(() => {
       void replayUserGuide()
@@ -971,6 +974,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  quickKeyRequest?.abort()
   document.removeEventListener('pointerdown', handlePointerDown)
   window.removeEventListener('keydown', handleWindowKeydown)
 })

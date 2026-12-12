@@ -19,8 +19,7 @@ describe("groups model allowlist layout", () => {
 
   it("uses a wide dialog and keeps model pricing controls responsive", () => {
     expect(groupsViewSource).toContain('width="wide"');
-    expect(groupsViewSource).toContain(
-      "btn btn-secondary shrink-0 whitespace-nowrap",
-    );
+    expect(groupsViewSource.match(/btn btn-secondary max-w-full text-left" @click="addGroupPricing/g)).toHaveLength(2);
+    expect(groupsViewSource).toContain("flex flex-wrap items-start justify-between gap-3");
   });
 });

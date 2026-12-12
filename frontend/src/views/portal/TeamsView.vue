@@ -3,15 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiProgressBar } from '@/ui'
-import PortalPageHeader from '@/components/portal/PortalPageHeader.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
 import { useTeamsStore } from '@/stores/teams'
 import { teamsAPI } from '@/api/teams'
 import { extractTeamErrorMessage, formatTeamDateTime, formatTeamUsd } from '@/utils/teamFormat'
 import type { TeamInvitation } from '@/types/teams'
 
-const { t, locale } = useI18n()
-const zh = computed(() => locale.value.startsWith('zh'))
+const { t } = useI18n()
 const router = useRouter()
 const teams = useTeamsStore()
 const pending = computed(() => teams.pendingInvites.filter(item => item.status === 'pending'))
@@ -69,16 +67,17 @@ onMounted(refresh)
 </script>
 
 <template>
-  <div class="min-w-0 space-y-5 text-[var(--atelier-ink)]">
-    <PortalPageHeader class="flex flex-wrap items-start justify-between gap-3 [&_.portal-page-header-copy]:min-w-0 [&_.portal-page-header-copy]:flex-1 [&_.portal-page-header-copy]:basis-48 [&_.portal-page-header-copy]:[overflow-wrap:anywhere] [&_h1]:text-xl [&_h1]:font-semibold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-[var(--atelier-ink-muted)]" :title="t('teams.title')" :description="t('teams.description')">
+  <div class="desk-page min-w-0 space-y-6">
+    <header class="desk-toolbar justify-between">
+      <h1 class="desk-heading">{{ t('teams.title') }}</h1>
       <UiButton @click="createError = ''; createOpen = true">{{ t('teams.actions.createTeam') }}</UiButton>
-    </PortalPageHeader>
+    </header>
     <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-[var(--atelier-err)]">
       <p role="alert" class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
       <UiButton variant="ghost" @click="refresh">{{ t('common.tryAgain') }}</UiButton>
     </div>
-    <section v-if="pending.length" class="atelier-surface space-y-3 border-l-[3px] border-l-[var(--atelier-accent)] p-4">
-      <h2 class="atelier-section-kicker text-sm font-semibold">{{ t('teams.invitationsInbox.title') }}</h2>
+    <section v-if="pending.length" class="desk-section space-y-3">
+      <h2 class="text-base font-semibold">{{ t('teams.invitationsInbox.title') }}</h2>
       <div v-for="invite in pending" :key="invite.id" class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-3">
         <div class="min-w-0 flex-1 basis-48 space-y-1">
           <div class="[overflow-wrap:anywhere] font-medium">{{ invite.team_name || t('teams.fallbackName', { id: invite.team_id }) }}</div>
@@ -86,74 +85,55 @@ onMounted(refresh)
         </div>
         <div class="ml-auto flex flex-wrap justify-end gap-2">
           <UiButton size="sm" variant="secondary" :disabled="busy" @click="answer(invite, false)">{{ t('teams.invitationsInbox.decline') }}</UiButton>
-          <UiButton size="sm" :disabled="busy" @click="answer(invite, true)">{{ t('teams.invitationsInbox.accept') }}</UiButton>
+          <UiButton size="sm" variant="secondary" :disabled="busy" @click="answer(invite, true)">{{ t('teams.invitationsInbox.accept') }}</UiButton>
         </div>
       </div>
     </section>
     <p v-if="teams.loading && !teams.loaded" role="status">{{ t('common.loading') }}</p>
-    <p v-else-if="!teams.myTeams.length && !error" class="atelier-surface p-5 text-sm text-[var(--atelier-ink-secondary)]">{{ t('teams.empty.title') }}</p>
-    <div v-else class="grid gap-4 md:grid-cols-2">
-      <RouterLink
-        v-for="team in teams.myTeams"
-        :key="team.id"
-        :to="`/teams/${team.id}`"
-        class="atelier-surface group flex min-w-0 flex-col justify-between gap-4 p-4 transition-colors hover:border-[var(--atelier-field-border)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
-      >
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="min-w-0 flex-1 basis-32 text-base font-semibold [overflow-wrap:anywhere]">{{ team.name }}</h2>
-            <span
-              class="rounded border px-2 py-0.5 text-xs font-medium"
-              :class="team.my_role === 'owner' ? 'border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] text-[var(--atelier-accent-text)]' : 'border-[var(--atelier-border)] bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]'"
-            >
-              {{ t(`teams.roles.${team.my_role}`) }}
-            </span>
-          </div>
-          <p v-if="team.description" class="[overflow-wrap:anywhere] text-xs leading-relaxed text-[var(--atelier-ink-muted)]">{{ team.description }}</p>
-        </div>
-
-        <dl class="grid grid-cols-3 gap-3 border-t border-[var(--atelier-border)] pt-3 text-sm [overflow-wrap:anywhere]">
-          <div>
-            <dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.members') }}</dt>
-            <dd class="mt-0.5 font-mono font-semibold tabular-nums">{{ team.member_count }}</dd>
-          </div>
-          <div>
-            <dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.balance') }}</dt>
-            <dd class="mt-0.5 font-mono font-semibold tabular-nums">
-              {{ team.balance != null ? formatTeamUsd(team.balance) : '—' }}
-            </dd>
-          </div>
-          <div>
-            <dt class="text-xs text-[var(--atelier-ink-muted)]">{{ t('teams.cards.mySpend') }}</dt>
-            <dd class="mt-0.5 font-mono text-xs font-semibold tabular-nums">
-              {{ formatTeamUsd(team.my_quota_used) }} / {{ team.my_quota_limit > 0 ? formatTeamUsd(team.my_quota_limit) : t('teams.common.unlimited') }}
-            </dd>
-            <UiProgressBar v-if="team.my_quota_limit > 0" class="mt-1.5" :value="Math.min(100, team.my_quota_used / team.my_quota_limit * 100)" :aria-label="t('teams.cards.myQuota')" />
-          </div>
-        </dl>
-
-        <div class="flex items-center justify-between gap-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs">
-          <span
-            class="rounded border px-2 py-0.5 font-medium"
-            :class="team.status === 'active' ? 'border-[var(--atelier-ok-border)] bg-[var(--atelier-ok-bg)] text-[var(--atelier-ok)]' : 'border-[var(--atelier-err-border)] bg-[var(--atelier-err-bg)] text-[var(--atelier-err)]'"
-          >
-            {{ t(`teams.status.${team.status}`) }}
-          </span>
-          <span class="font-medium text-[var(--atelier-accent-text)] group-hover:underline">
-            {{ zh ? '进入工作区' : 'Open workspace' }}
-          </span>
-        </div>
-      </RouterLink>
+    <div v-else-if="!teams.myTeams.length && !error" class="desk-section space-y-2">
+      <h2 class="font-semibold">{{ t('teams.empty.title') }}</h2>
+      <p class="desk-lead">{{ t('teams.empty.description') }}</p>
     </div>
+    <section v-else-if="teams.myTeams.length" :aria-label="t('teams.title')">
+      <div class="team-columns team-head" aria-hidden="true">
+        <span>{{ t('teams.fields.name') }}</span>
+        <span>{{ t('teams.cards.members') }}</span>
+        <span>{{ t('teams.cards.balance') }}</span>
+        <span>{{ t('teams.cards.mySpend') }}</span>
+        <span>{{ t('teams.fields.status') }}</span>
+        <span>{{ t('common.actions') }}</span>
+      </div>
+      <RouterLink v-for="team in teams.myTeams" :key="team.id" :to="`/teams/${team.id}`" class="team-columns team-row">
+        <div class="identity">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <h2 class="font-semibold">{{ team.name }}</h2>
+            <span class="text-xs text-[var(--atelier-ink-muted)]">#{{ team.id }}</span>
+            <span class="text-xs text-[var(--atelier-ink-secondary)]">{{ t(`teams.roles.${team.my_role}`) }}</span>
+          </div>
+          <p v-if="team.description" class="mt-2 text-[var(--atelier-ink-muted)]">{{ team.description }}</p>
+        </div>
+        <div><span class="column-label lg:sr-only">{{ t('teams.cards.members') }}</span>{{ team.member_count }}</div>
+        <div><span class="column-label lg:sr-only">{{ t('teams.cards.balance') }}</span>{{ team.balance != null ? formatTeamUsd(team.balance) : '—' }}</div>
+        <div>
+          <span class="column-label lg:sr-only">{{ t('teams.cards.mySpend') }}</span>
+          {{ formatTeamUsd(team.my_quota_used) }} / {{ team.my_quota_limit > 0 ? formatTeamUsd(team.my_quota_limit) : t('teams.common.unlimited') }}
+          <UiProgressBar v-if="team.my_quota_limit > 0" class="mt-2" :value="Math.min(100, team.my_quota_used / team.my_quota_limit * 100)" :aria-label="t('teams.cards.myQuota')" />
+        </div>
+        <div :class="{ 'text-[var(--atelier-err)]': team.status !== 'active' }">
+          <span class="column-label lg:sr-only">{{ t('teams.fields.status') }}</span>{{ t(`teams.status.${team.status}`) }}
+        </div>
+        <span class="open-workspace">{{ t('teams.actions.openWorkspace') }}</span>
+      </RouterLink>
+    </section>
     <PortalDialog :open="createOpen" :title="t('teams.createDialog.title')" @close="createOpen = false">
       <form class="space-y-4" @submit.prevent="create">
         <label class="block">
           <span class="input-label">{{ t('teams.fields.name') }}</span>
-          <input v-model="name" class="atelier-input block" required maxlength="100" />
+          <input v-model="name" class="atelier-input block" :placeholder="t('teams.createDialog.namePlaceholder')" required maxlength="100" />
         </label>
         <label class="block">
           <span class="input-label">{{ t('teams.fields.description') }}</span>
-          <textarea v-model="description" class="atelier-input block" rows="3" />
+          <textarea v-model="description" class="atelier-input block" :placeholder="t('teams.createDialog.descriptionPlaceholder')" rows="3" />
         </label>
         <p v-if="createError" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ createError }}</p>
         <div class="flex justify-end">
@@ -163,3 +143,65 @@ onMounted(refresh)
     </PortalDialog>
   </div>
 </template>
+
+<style scoped>
+h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.team-columns {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.7fr) auto;
+  gap: 16px;
+  border-bottom: 1px solid var(--atelier-border);
+  overflow-wrap: anywhere;
+}
+.team-columns > :last-child {
+  min-width: 8rem;
+  text-align: right;
+}
+.team-head,
+.column-label {
+  color: var(--atelier-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.team-head {
+  padding: 12px 0;
+}
+.team-row {
+  padding: 16px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.team-row:hover,
+.team-row:focus-visible {
+  background: var(--atelier-hover);
+}
+.team-row:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+}
+.team-row:is(:hover, :focus-visible) .open-workspace {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 1023px) {
+  .team-head {
+    display: none;
+  }
+  .team-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .column-label {
+    display: block;
+    margin-bottom: 8px;
+  }
+  .identity,
+  .open-workspace {
+    grid-column: 1 / -1;
+  }
+}
+</style>

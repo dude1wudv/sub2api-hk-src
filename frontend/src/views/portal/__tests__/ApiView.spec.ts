@@ -7,6 +7,7 @@ import PortalQuickstartDrawer from '@/components/portal/PortalQuickstartDrawer.v
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), getById: vi.fn(), factors: vi.fn(), groups: vi.fn(), rates: vi.fn() }))
+const copy = vi.hoisted(() => vi.fn())
 const usage = vi.hoisted(() => ({ batch: vi.fn() }))
 const navigation = vi.hoisted(() => ({ route: { path: '/keys', hash: '', query: {} as Record<string, string> }, replace: vi.fn(), push: vi.fn() }))
 const auth = vi.hoisted(() => ({ isSimpleMode: false, user: { id: 1 } }))
@@ -28,7 +29,7 @@ vi.mock('@/api/groups', () => ({ userGroupsAPI: { getAvailable: api.groups, getU
 vi.mock('@/api/channelMonitorV2', () => ({ getMatrix: vi.fn().mockResolvedValue({ items: [], coverage: { data_through: '', bucket_seconds: 60 } }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
-vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: vi.fn() }) }))
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: copy }) }))
 vi.mock('vue-router', async () => ({ ...await vi.importActual('vue-router'), useRoute: () => navigation.route, useRouter: () => ({ replace: navigation.replace, push: navigation.push }) }))
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
@@ -45,10 +46,11 @@ function render(withTable = false) {
 }
 
 describe('API key workspace', () => {
+  let nextUser = 100
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    auth.user.id = 1
+    auth.user.id = nextUser++
     navigation.route.query = {}
     navigation.route.hash = ''
     navigation.replace.mockImplementation(async ({ query }) => { navigation.route.query = query })
@@ -58,6 +60,102 @@ describe('API key workspace', () => {
     api.groups.mockResolvedValue([{ id: 7, name: 'OpenAI', rate_multiplier: 1 }])
     api.rates.mockResolvedValue({ 7: 0.7 })
     usage.batch.mockResolvedValue({ stats: {} })
+  })
+
+  it('copies setup on demand with the configured endpoint and a placeholder only', async () => {
+    const secret = 'sk-test-secret-value'
+    app.cachedPublicSettings.api_base_url = 'https://api.example.com/proxy/v1/'
+    api.list.mockResolvedValue({ items: [{ id: 3, name: 'pro', key: secret, status: 'active' }], total: 1 })
+    const wrapper = render(true)
+    await flushPromises()
+    expect(copy).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain(secret)
+    await wrapper.get('[data-test="copy-assistant-setup"]').trigger('click')
+    expect(copy).toHaveBeenCalledOnce()
+    expect(copy.mock.calls[0][0]).toContain('OPENAI_BASE_URL=https://api.example.com/proxy/v1\nOPENAI_API_KEY=YOUR_API_KEY')
+    expect(JSON.stringify(copy.mock.calls)).not.toContain(secret)
+    expect(api.factors).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('restores a submitted search, sort, filters and page for the same account only', async () => {
+    api.list.mockResolvedValue({ items: [{ id: 4, name: 'demo' }], total: 75 })
+    const first = render()
+    await flushPromises()
+    await first.get('input[type="search"]').setValue('demo')
+    await first.get('[data-test="more-filters-toggle"]').trigger('click')
+    const scope = first.findAllComponents({ name: 'UiSelect' }).find(select => select.props('ariaLabel') === '密钥用途')!
+    scope.vm.$emit('update:modelValue', 'self')
+    await flushPromises()
+    first.getComponent(PortalApiKeyTable).vm.$emit('sort', 'name')
+    await flushPromises()
+    await first.get('[aria-label="下一页"]').trigger('click')
+    await flushPromises()
+    first.unmount()
+
+    api.list.mockClear()
+    const returning = render()
+    await flushPromises()
+    expect(api.list).toHaveBeenCalledOnce()
+    expect(api.list).toHaveBeenCalledWith(2, 20, expect.objectContaining({
+      search: 'demo', key_scope: 'self', sort_by: 'name', sort_order: 'asc'
+    }), expect.anything())
+    expect(returning.get<HTMLInputElement>('input[type="search"]').element.value).toBe('demo')
+    expect(returning.get('[data-test="more-filters-toggle"]').attributes('aria-expanded')).toBe('true')
+    returning.unmount()
+
+    auth.user.id = 9
+    const other = render()
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(1, 20, expect.objectContaining({
+      search: undefined, key_scope: undefined, sort_by: 'created_at'
+    }), expect.anything())
+    other.unmount()
+  })
+
+  it.each(['sk-test', 'abcDEF_123456789', 'Bearer sk-user-custom-secret'])('drops sensitive searches on return (%s)', async search => {
+    api.list.mockResolvedValue({ items: [{ id: 4, name: 'demo', key: search }], total: 45 })
+    const first = render()
+    await flushPromises()
+    await first.get('input[type="search"]').setValue(search)
+    await first.get('form').trigger('submit')
+    await flushPromises()
+    await first.get('[aria-label="下一页"]').trigger('click')
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(2, 20, expect.objectContaining({ search }), expect.anything())
+    first.unmount()
+
+    const returning = render()
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(1, 20, expect.objectContaining({ search: undefined }), expect.anything())
+    expect(returning.get<HTMLInputElement>('input[type="search"]').element.value).toBe('')
+    expect(JSON.stringify([localStorage, sessionStorage, navigation.route.query])).not.toContain(search)
+    returning.unmount()
+  })
+
+  it('skips duplicate queries and reuses recent costs until refresh or mutation', async () => {
+    const key = { id: 3, name: 'demo' }
+    api.list.mockResolvedValue({ items: [key], total: 1 })
+    usage.batch.mockResolvedValue({ stats: { 3: { api_key_id: 3, today_actual_cost: 1, total_actual_cost: 3 } } })
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('input[type="search"]').setValue('demo')
+    await wrapper.get('form').trigger('submit')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(usage.batch).toHaveBeenCalledOnce()
+    await wrapper.get('[data-test="refresh-keys"]').trigger('click')
+    await flushPromises()
+    expect(api.list).toHaveBeenCalledTimes(3)
+    expect(usage.batch).toHaveBeenCalledTimes(2)
+    wrapper.getComponent(PortalApiKeyTable).vm.$emit('edit', key)
+    wrapper.getComponent(PortalKeyForm).vm.$emit('saved', key)
+    await flushPromises()
+    expect(api.list).toHaveBeenCalledTimes(4)
+    expect(usage.batch).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
   })
 
   it('hands Magpie a personal key ID and links to the connection center', async () => {
