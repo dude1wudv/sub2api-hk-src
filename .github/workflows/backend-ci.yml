@@ -134,7 +134,7 @@ jobs:
           cache-dependency-key: ${{ hashFiles('backend/go.sum') }}
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.27.4'
+          go version | grep -q 'go1.27.5'
       - name: Unit tests
         if: matrix.suite == 'unit'
         working-directory: backend
@@ -265,7 +265,7 @@ jobs:
           cache-dependency-key: ${{ hashFiles('backend/go.sum') }}
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.27.4'
+          go version | grep -q 'go1.27.5'
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:

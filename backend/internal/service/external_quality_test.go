@@ -55,7 +55,7 @@ func TestExternalQualityImportMappingAndValidation(t *testing.T) {
 		})
 	}
 	for _, pair := range [][2]int64{{72, 62}, {237, 142}, {208, 151}, {252, 171}, {238, 205}} {
-		for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"} {
+		for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"} {
 			input := externalQualityFixture(now)
 			input.GroupID, input.RemoteGroupID = pair[0], pair[1]
 			event := &input.Payload.Data[0]

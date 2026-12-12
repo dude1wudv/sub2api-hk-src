@@ -42,11 +42,11 @@ describe('ModelQualityResults dialog', () => {
     expect(getExternalQualityArtwork).not.toHaveBeenCalled()
     wrapper.unmount()
   })
-  it('opens the exact model on a newly supported group without reusing another model’s results', async () => {
+  it.each(['gpt-6.2-sol', 'gpt-6.3-astra'])('opens %s without reusing another model’s results', async (model) => {
     getExternalQuality.mockResolvedValue({ ...report, group_id: 252 })
-    const wrapper = mountView(252, 'gpt-6.2-sol'); await flushPromises()
+    const wrapper = mountView(252, model); await flushPromises()
     expect(getExternalQuality).toHaveBeenCalledWith(252, expect.any(AbortSignal))
-    expect(wrapper.find('.quality-model-tabs [aria-pressed="true"]').text()).toBe('gpt-6.2-sol')
+    expect(wrapper.find('.quality-model-tabs [aria-pressed="true"]').text()).toBe(model)
     expect(wrapper.text()).toContain('No test results yet')
     expect(getExternalQualityArtwork).not.toHaveBeenCalled()
     wrapper.unmount()

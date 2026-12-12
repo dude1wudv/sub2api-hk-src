@@ -14,7 +14,7 @@ ROOT = Path('/opt/sub2api-external-quality')
 ORIGIN = 'https://mdkj.lol'
 REQUIRED_BINDINGS = ((72, 62), (237, 142))
 BINDINGS = REQUIRED_BINDINGS + ((208, 151), (252, 171), (238, 205))
-MODELS = {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol'}
+MODELS = {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'}
 MAX_BYTES = 8 << 20
 
 

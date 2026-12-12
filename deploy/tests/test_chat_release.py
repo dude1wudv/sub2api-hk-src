@@ -102,6 +102,15 @@ class ChatReleaseTests(unittest.TestCase):
         added = {migration: release.migration_checksum(source.read_bytes())}
         self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
 
+    def test_gpt63_quality_migration_requires_exact_checksum(self):
+        migration = '387_external_quality_gpt63_astra.sql'
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration
+        before = {'386_external_quality_gpt_groups.sql': 'previous'}
+        added = {migration: release.migration_checksum(source.read_bytes())}
+        self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, migration: 'modified'})
+
     def test_grok_fee_migration_is_allowed_for_webhook_release(self):
         migration = '354_group_grok_moderation_refusal_price.sql'
         source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration

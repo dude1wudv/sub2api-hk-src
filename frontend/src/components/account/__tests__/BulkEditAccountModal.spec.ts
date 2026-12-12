@@ -1175,4 +1175,160 @@ describe('BulkEditAccountModal', () => {
       }
     })
   })
+
+  it('仅对全 OpenAI API Key 账号显示忽略上游 default 档位降级开关并独立提交布尔值', async () => {
+    const nonApiKey = mountModal({
+      selectedPlatforms: ['openai'],
+      selectedTypes: ['oauth']
+    })
+    expect(
+      nonApiKey.find('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled').exists()
+    ).toBe(false)
+    nonApiKey.unmount()
+
+    const mixedTypes = mountModal({
+      selectedPlatforms: ['openai'],
+      selectedTypes: ['oauth', 'apikey']
+    })
+    expect(
+      mixedTypes.find('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled').exists()
+    ).toBe(false)
+    mixedTypes.unmount()
+
+    const enabledWrapper = mountModal({
+      selectedPlatforms: ['openai'],
+      selectedTypes: ['apikey']
+    })
+    await enabledWrapper
+      .get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled')
+      .setValue(true)
+    await enabledWrapper
+      .get('[data-testid="bulk-edit-openai-ignore-default-service-tier-downgrade-toggle"]')
+      .trigger('click')
+    await enabledWrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], {
+      extra: {
+        openai_ignore_default_service_tier_downgrade: true
+      }
+    })
+    enabledWrapper.unmount()
+
+    vi.mocked(adminAPI.accounts.bulkUpdate).mockClear()
+    const disabledWrapper = mountModal({
+      selectedPlatforms: ['openai'],
+      selectedTypes: ['apikey']
+    })
+    await disabledWrapper
+      .get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled')
+      .setValue(true)
+    await disabledWrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: {
+        openai_ignore_default_service_tier_downgrade: false
+      }
+    })
+    disabledWrapper.unmount()
+  })
+
+  it('批量更换中转地址时重置档位开关，切回官方地址时只允许关闭', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['apikey'] })
+    await wrapper.get('#bulk-edit-base-url-enabled').setValue(true)
+    await wrapper.get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled').setValue(true)
+    const url = wrapper.get('#bulk-edit-base-url')
+    const toggle = wrapper.get('[data-testid="bulk-edit-openai-ignore-default-service-tier-downgrade-toggle"]')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    await url.setValue('https://relay.example.com/v1')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    await url.setValue('https://another.example.com/v1')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await toggle.trigger('click')
+    await url.setValue('https://api.openai.com/v1')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], {
+      credentials: { base_url: 'https://api.openai.com/v1' },
+      extra: { openai_ignore_default_service_tier_downgrade: false }
+    })
+    wrapper.unmount()
+  })
+
+  it('支持筛选结果批量编辑并能通过取消勾选或重新打开弹窗重置忽略上游 default 档位降级开关', async () => {
+    vi.mocked(adminAPI.accounts.bulkUpdate).mockClear()
+    const filteredWrapper = mountModal({
+      accountIds: [],
+      selectedPlatforms: [],
+      selectedTypes: [],
+      target: {
+        mode: 'filtered',
+        previewCount: 5,
+        filters: { platform: 'openai', type: 'apikey' },
+        selectedPlatforms: ['openai'],
+        selectedTypes: ['apikey']
+      }
+    })
+
+    await filteredWrapper
+      .get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled')
+      .setValue(true)
+    await filteredWrapper
+      .get('[data-testid="bulk-edit-openai-ignore-default-service-tier-downgrade-toggle"]')
+      .trigger('click')
+    await filteredWrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith({
+      filters: {
+        platform: 'openai',
+        type: 'apikey'
+      },
+      extra: { openai_ignore_default_service_tier_downgrade: true }
+    })
+
+    // 关闭再重新打开后复选框与开关均应复位
+    await filteredWrapper.setProps({ show: false })
+    await filteredWrapper.setProps({ show: true })
+    expect(
+      (
+        filteredWrapper.get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled')
+          .element as HTMLInputElement
+      ).checked
+    ).toBe(false)
+    expect(
+      filteredWrapper
+        .get('[data-testid="bulk-edit-openai-ignore-default-service-tier-downgrade-toggle"]')
+        .attributes('aria-checked')
+    ).toBe('false')
+
+    // 勾选后再取消勾选并仅修改状态时，不应提交该 extra 键
+    vi.mocked(adminAPI.accounts.bulkUpdate).mockClear()
+    await filteredWrapper
+      .get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled')
+      .setValue(true)
+    await filteredWrapper
+      .get('[data-testid="bulk-edit-openai-ignore-default-service-tier-downgrade-toggle"]')
+      .trigger('click')
+    await filteredWrapper
+      .get('#bulk-edit-openai-ignore-default-service-tier-downgrade-enabled')
+      .setValue(false)
+    await filteredWrapper.get('#bulk-edit-status-enabled').setValue(true)
+    await filteredWrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledTimes(1)
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith({
+      filters: {
+        platform: 'openai',
+        type: 'apikey'
+      },
+      status: 'active'
+    })
+    filteredWrapper.unmount()
+  })
 })

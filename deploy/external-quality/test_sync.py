@@ -83,7 +83,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(request.get_header('Authorization'), 'Bearer secret')
 
     def test_completed_events_allowlists_models_status_group_and_limit(self):
-        models = {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol'}
+        models = {'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'}
         rows = []
         for model in models:
             for index in range(12):
@@ -100,7 +100,7 @@ class SyncTests(unittest.TestCase):
         ]
         selected = sync.completed_events(rows, 62)
         self.assertEqual(sync.MODELS, models)
-        self.assertEqual(len(selected), 40)
+        self.assertEqual(len(selected), 10 * len(models))
         for model in models:
             group = [event for event in selected if event['model'] == model]
             self.assertEqual([event['id'] for event in group],
