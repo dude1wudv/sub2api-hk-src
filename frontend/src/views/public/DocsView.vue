@@ -12,6 +12,8 @@
     :authenticated="auth.isAuthenticated"
     :dark="isDark"
     :legacy-sections="legacySections"
+    :route-path="route.fullPath"
+    :push-route="pushRoute"
     @toggle-theme="toggleMode"
   >
     <template v-if="!app.siteLogo" #brand-mark>
@@ -26,7 +28,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getAPIBaseURL } from '@/api/url'
 import PatrickBrand from '@/components/brand/PatrickBrand.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
@@ -38,6 +40,7 @@ import { useAppStore, useAuthStore } from '@/stores'
 
 const app = useAppStore()
 const auth = useAuthStore()
+const route = useRoute()
 const router = useRouter()
 const { locale } = useI18n()
 const { apiRoot } = usePatrickApiBase()
@@ -69,6 +72,10 @@ const modelsHref = computed(() => {
   }
   return undefined
 })
+
+function pushRoute(href: string) {
+  void router.push(href)
+}
 
 const consoleBase = new URL(getAPIBaseURL(), window.location.origin).href
 const pages = computed(() => getApiDocs(locale.value, apiRoot.value, {

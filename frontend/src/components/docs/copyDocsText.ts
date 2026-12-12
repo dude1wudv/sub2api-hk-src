@@ -14,8 +14,10 @@ export async function copyDocsText(text: string) {
   input.readOnly = true
   input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0'
   document.body.append(input)
-  input.select()
   try {
+    input.focus({ preventScroll: true })
+    input.select()
+    input.setSelectionRange(0, input.value.length)
     return document.execCommand('copy')
   } catch {
     return false
