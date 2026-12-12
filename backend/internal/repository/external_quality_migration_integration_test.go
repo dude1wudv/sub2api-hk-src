@@ -78,7 +78,7 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 		(source,source_event_id,remote_group_id,group_id,model_id,status,started_at,finished_at,duration_ms,content_sha256,imported_by)
 		VALUES ('mdkj',$1,170,237,'gpt-6-astra','completed',$2,$2,0,'original',42)`, legacyID, originalTime)
 	require.NoError(t, err)
-	for _, name := range []string{"350_external_quality_gpt62_models.sql", "386_external_quality_gpt_groups.sql"} {
+	for _, name := range []string{"350_external_quality_gpt62_models.sql", "386_external_quality_gpt_groups.sql", "387_external_quality_gpt63_astra.sql"} {
 		migration, err := migrations.FS.ReadFile(name)
 		require.NoError(t, err)
 		_, err = db.ExecContext(ctx, string(migration))
@@ -107,7 +107,7 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 	_, err = db.ExecContext(ctx, `UPDATE external_quality_history SET remote_group_id=205 WHERE group_id=252`)
 	require.ErrorContains(t, err, "external_quality_history_binding")
 
-	models := []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"}
+	models := []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"}
 	for _, model := range models {
 		var records []service.ExternalQualityRecord
 		for sample := range 11 {
@@ -126,7 +126,7 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 
 	events, err := repo.ListExternalQuality(ctx, 72)
 	require.NoError(t, err)
-	require.Len(t, events, 40)
+	require.Len(t, events, 10*len(models))
 	counts := make(map[string]int)
 	for _, event := range events {
 		require.Equal(t, event.ModelID, event.ResponseModel)
@@ -138,5 +138,5 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 	}
 	var retained int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM external_quality_history WHERE group_id=72`).Scan(&retained))
-	require.Equal(t, 40, retained)
+	require.Equal(t, 10*len(models), retained)
 }

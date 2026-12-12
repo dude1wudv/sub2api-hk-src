@@ -281,13 +281,16 @@ func (s *OpenAIGatewayService) prepareOpenAICompactFallbackRetry(
 		return currentBody, "", false
 	}
 	retryBody := ReplaceModelInBody(currentBody, fallbackModel)
+	retryBody, err := normalizeGPT63ResponsesRequest(retryBody, fallbackModel)
+	if err != nil {
+		return currentBody, "", false
+	}
 	if strings.EqualFold(strings.TrimSpace(gjson.GetBytes(retryBody, "model").String()), currentModel) {
 		return currentBody, "", false
 	}
 	// A forced Ultra tier from the first model must not leak to an unsupported
 	// fallback. Restore the client's original JSON value (including absence),
 	// then apply the same trusted-group and global policy as an initial send.
-	var err error
 	if clientServiceTier.raw == "" {
 		retryBody, err = sjson.DeleteBytes(retryBody, "service_tier")
 	} else {

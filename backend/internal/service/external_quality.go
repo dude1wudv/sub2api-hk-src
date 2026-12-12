@@ -141,7 +141,7 @@ func normalizeExternalQualityImport(input ExternalQualityImport, userID int64, n
 			return nil, externalQualityInvalid(fmt.Sprintf("Record %d has an unexpected group or status", i+1))
 		}
 		switch event.Model {
-		case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol":
+		case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra":
 		default:
 			return nil, externalQualityInvalid(fmt.Sprintf("Record %d has an unexpected model", i+1))
 		}
