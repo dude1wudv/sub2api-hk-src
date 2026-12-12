@@ -11,11 +11,11 @@ const columns = ['time', 'action', 'actor', 'amount', 'balanceAfter', 'note']
 </script>
 
 <template>
-  <section class="atelier-surface min-w-0 space-y-3 p-4">
+  <section class="min-w-0 space-y-3 pt-2">
     <h2 class="font-semibold">{{ t('teams.billing.ledgerTitle') }}</h2>
     <p v-if="!items.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.billing.emptyLedger') }}</p>
     <div v-else class="overflow-x-auto" tabindex="0" role="region" :aria-label="t('teams.billing.ledgerTitle')">
-      <table class="atelier-table min-w-[36rem]">
+      <table class="desk-table min-w-[36rem] tabular-nums">
         <thead>
           <tr>
             <th v-for="column in columns" :key="column" scope="col" :class="{ '!text-right': column === 'amount' || column === 'balanceAfter' }">

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-w-0 space-y-5">
+  <div class="desk-page min-w-0 space-y-6">
     <!-- Minimal Page Header -->
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
@@ -11,9 +11,6 @@
             {{ formattedToday }}
           </span>
         </div>
-        <p class="mt-0.5 text-sm text-[var(--atelier-ink-secondary)]">
-          {{ zh ? '实时掌握账户余额、调用趋势、主力模型分布与常用密钥。' : 'Monitor balance, usage trends, model mix, and frequent API keys.' }}
-        </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <UiButton variant="ghost" size="sm" :loading="loading" @click="refreshAll">
@@ -37,7 +34,7 @@
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-4 py-2.5"
     >
       <div class="flex min-w-0 flex-wrap items-center gap-2.5">
-        <span class="rounded-md bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--atelier-ink-secondary)]">
+        <span class="rounded-md bg-[var(--atelier-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
           Base URL
         </span>
         <code class="min-w-0 font-mono text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere] sm:text-[13px]">
@@ -107,14 +104,14 @@
       <!-- Middle: Asymmetric 7:5 Two-Column Layout -->
       <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <!-- Left (7 cols): Usage Trend Chart -->
-        <section class="atelier-surface flex min-w-0 flex-col p-5 lg:col-span-7">
+        <section class="flex min-w-0 flex-col py-4 lg:col-span-7 lg:pr-6">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
                 {{ zh ? '用量趋势' : 'Usage trend' }}
               </h2>
               <p class="mt-0.5 font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-                {{ startDate }} — {{ endDate }}
+                {{ startDate }} {{ zh ? '至' : 'to' }} {{ endDate }}
                 <span v-if="trendSummaryText" class="ml-2 text-[var(--atelier-ink-secondary)]">
                   · {{ trendSummaryText }}
                 </span>
@@ -186,14 +183,14 @@
         </section>
 
         <!-- Right (5 cols): Active Model Usage Breakdown -->
-        <section class="atelier-surface flex min-w-0 flex-col p-5 lg:col-span-5">
+        <section class="flex min-w-0 flex-col py-4 lg:col-span-5 lg:border-l lg:border-[var(--atelier-border)] lg:pl-7">
           <div class="flex items-center justify-between gap-2">
             <div>
               <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
                 {{ zh ? '主力模型分布' : 'Active models' }}
               </h2>
               <p class="mt-0.5 text-xs text-[var(--atelier-ink-muted)]">
-                {{ zh ? '按实际费用占比 · 点击下钻' : 'By actual spend share · Click to inspect' }}
+                {{ zh ? '选择模型查看实际费用明细' : 'Select a model to inspect actual spend' }}
               </p>
             </div>
             <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">

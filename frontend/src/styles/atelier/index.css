@@ -1,3 +1,7 @@
+/* Hallmark: shape: app screen | theme: Patrick console | signature: pine navigation and a continuous workspace. */
+/* Separate the working area from navigation without framing each control. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
 @import './tokens.css';
 @import './m3-theme.css';
 @import './surfaces.css';

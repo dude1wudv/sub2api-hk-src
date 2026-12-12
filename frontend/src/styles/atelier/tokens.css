@@ -3,11 +3,15 @@
    ========================================================================== */
 
 :root {
+  --atelier-mask-edge: rgba(0, 0, 0, 0.9);
+  --atelier-mask-right: rgba(0, 0, 0, 0.85);
+  --atelier-mask-center: rgba(0, 0, 0, 0.75);
+  --atelier-err-ink: #fff;
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
     'Hiragino Sans GB', 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
   --font-serif: Georgia, 'Noto Serif SC', 'Songti SC', SimSun, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Core Atelier Surfaces (Light: Warm Ivory-Grey, zero green wash) */
   --atelier-canvas: #f4f2ec;
@@ -251,6 +255,11 @@
 }
 
 :root.dark {
+  --atelier-err-ink: #1a1917;
+  --atelier-switch-track: #3a3833;
+  --atelier-switch-track-hover: #4a4740;
+  --atelier-switch-handle: #dedad0;
+  --atelier-slider-track: rgba(243, 241, 236, 0.16);
   /* Core Atelier Surfaces (Neutral Warm Charcoal Graphite Ladder, zero green tint) */
   --atelier-canvas: #1a1917;
   --atelier-surface: #23221f;

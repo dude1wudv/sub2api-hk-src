@@ -140,9 +140,13 @@ onMounted(() => load())
 </script>
 
 <template>
-  <section class="atelier-surface min-w-0 space-y-4 p-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="font-semibold">{{ t('teams.tabs.keys') }}</h2>
+  <section class="min-w-0 space-y-4">
+    <div class="desk-toolbar justify-between">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+        <h2 class="font-semibold">{{ t('teams.tabs.keys') }}</h2>
+        <span v-if="manager && !loading && !error" class="text-sm tabular-nums text-[var(--atelier-ink-muted)]">{{ total }} / {{ team.max_api_keys }}</span>
+        <span class="text-sm text-[var(--atelier-ink-muted)]">{{ t(team.allow_member_key_creation ? 'teams.cards.memberKeysAllowed' : 'teams.cards.adminKeysOnly') }}</span>
+      </div>
       <UiButton v-if="writable && (manager || team.allow_member_key_creation)" @click="open()">{{ t('teams.keys.createAction') }}</UiButton>
     </div>
     <p v-if="loading" role="status">{{ t('common.loading') }}</p>
@@ -151,19 +155,39 @@ onMounted(() => load())
       <UiButton variant="ghost" @click="load()">{{ t('common.tryAgain') }}</UiButton>
     </div>
     <p v-else-if="!keys.length && !loading" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.keys.emptyTitle') }}</p>
-    <ul class="divide-y divide-[var(--atelier-border)]">
-      <li v-for="key in keys" :key="key.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
-          <p class="font-medium">{{ key.name }}</p>
-          <p class="text-sm text-[var(--atelier-ink-muted)]">{{ key.group?.name || key.group_id || '—' }} / {{ key.status === 'active' ? t('teams.status.active') : t('teams.status.disabled') }}</p>
-          <p class="text-sm tabular-nums">{{ formatTeamUsd(key.quota_used) }} / {{ key.quota > 0 ? formatTeamUsd(key.quota) : t('teams.common.unlimited') }}</p>
-        </div>
-        <div v-if="writable && (manager || key.user_id === auth.user?.id)" class="ml-auto flex flex-wrap justify-end gap-2">
-          <UiButton size="sm" variant="secondary" @click="open(key)">{{ t('common.edit') }}</UiButton>
-          <UiButton size="sm" variant="ghost" @click="editing = key; receipt = ''; actionError = ''; dialog = 'delete'">{{ t('common.delete') }}</UiButton>
-        </div>
-      </li>
-    </ul>
+    <table v-if="keys.length" class="desk-table team-records" :aria-label="t('teams.tabs.keys')">
+      <thead>
+        <tr>
+          <th scope="col">{{ t('teams.keys.nameLabel') }}</th>
+          <th scope="col">{{ t('teams.keys.columns.group') }}</th>
+          <th scope="col">{{ t('teams.keys.statusLabel') }}</th>
+          <th scope="col" class="amount">{{ t('teams.members.columns.quota') }}</th>
+          <th v-if="writable" scope="col" class="actions">{{ t('common.actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="key in keys" :key="key.id">
+          <td class="identity">
+            <span class="font-medium">{{ key.name }}</span>
+            <span class="mt-1 block text-xs text-[var(--atelier-ink-muted)]">#{{ key.id }}</span>
+          </td>
+          <td :data-label="t('teams.keys.columns.group')">{{ key.group?.name || key.group_id || '—' }}</td>
+          <td :data-label="t('teams.keys.statusLabel')" :class="{ 'text-[var(--atelier-ink-muted)]': key.status !== 'active' }">
+            {{ t(key.status === 'active' ? 'teams.status.active' : 'teams.status.disabled') }}
+          </td>
+          <td class="amount" :data-label="t('teams.members.columns.quota')">
+            {{ formatTeamUsd(key.quota_used) }}
+            <span class="text-[var(--atelier-ink-muted)]"> / {{ key.quota > 0 ? formatTeamUsd(key.quota) : t('teams.common.unlimited') }}</span>
+          </td>
+          <td v-if="writable" class="actions">
+            <div v-if="manager || key.user_id === auth.user?.id" class="desk-toolbar justify-end">
+              <UiButton size="sm" variant="secondary" @click="open(key)">{{ t('common.edit') }}</UiButton>
+              <UiButton size="sm" variant="ghost" @click="editing = key; receipt = ''; actionError = ''; dialog = 'delete'">{{ t('common.delete') }}</UiButton>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
     <Pagination v-if="total > 20" :total="total" :page="page" :page-size="20" :show-page-size-selector="false" @update:page="load" />
     <PortalDialog :open="!!dialog && !useKey && !stepUp.visible.value" :title="t(dialog === 'delete' ? 'teams.keys.deleteConfirmTitle' : receipt ? 'teams.keys.created' : editing ? 'teams.keys.editDialogTitle' : 'teams.keys.createDialogTitle')" @close="close">
       <p v-if="actionError" role="alert" class="mb-3 text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ actionError }}</p>
@@ -207,3 +231,5 @@ onMounted(() => load())
     <TotpStepUpDialog :controller="stepUp" />
   </section>
 </template>
+
+<style scoped src="./team-records.css"></style>

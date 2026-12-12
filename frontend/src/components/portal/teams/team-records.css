@@ -1,0 +1,62 @@
+/* Hallmark: shape: app screen | theme: Patrick console | signature: aligned team records. */
+/* Keep row labels next to their values when the table folds on narrow screens. */
+.team-records {
+  width: 100%;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.team-records :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.team-records .identity {
+  width: 30%;
+}
+.team-records :is(.amount, .actions) {
+  text-align: right;
+}
+.team-records .actions {
+  width: 11rem;
+}
+@media (max-width: 767px) {
+  .team-records,
+  .team-records tbody {
+    display: block;
+    min-width: 0;
+  }
+  .team-records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .team-records tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    border-top: 1px solid var(--atelier-border);
+    padding: 16px 0;
+  }
+  .team-records tr td {
+    display: block;
+    width: auto;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .team-records :is(.identity, .amount, .actions) {
+    grid-column: 1 / -1;
+  }
+  .team-records .actions:empty {
+    display: none;
+  }
+  .team-records [data-label]::before {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--atelier-ink-muted);
+    font-size: 12px;
+    font-weight: 500;
+    content: attr(data-label);
+  }
+}

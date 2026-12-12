@@ -59,6 +59,8 @@
         </div>
       </div>
 
+      <slot v-if="$slots.actions" name="actions" :api-key="apiKey" :mobile="true" />
+
       <button
         type="button"
         class="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-3 py-2 text-left text-xs transition-colors hover:border-[var(--atelier-border-strong)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
@@ -129,10 +131,7 @@
 
       <PortalKeyUsageLimits :api-key="apiKey" />
 
-      <div v-if="$slots.actions" class="border-t border-[var(--atelier-border-subtle)] pt-3">
-        <slot name="actions" :api-key="apiKey" :mobile="true" />
-      </div>
-      <div v-else class="grid grid-cols-3 gap-2 border-t border-[var(--atelier-border-subtle)] pt-3">
+      <div v-if="!$slots.actions" class="grid grid-cols-3 gap-2 border-t border-[var(--atelier-border-subtle)] pt-3">
         <button type="button" data-test="key-usage" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" @click="emit('usage', apiKey)">
           {{ text('用量详情', 'Usage') }}
         </button>

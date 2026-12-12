@@ -1,8 +1,9 @@
 <template>
-  <div ref="overlayHost" class="model-detail">
+  <div class="model-detail">
     <header class="detail-header">
       <div class="detail-heading">
-        <span class="atelier-section-kicker detail-kicker">{{ text('模型详情', 'Model details') }}</span>
+        <BrandPlatformIcon :platform="model.platform" size="md" />
+        <h2 :id="headingId">{{ model.name }}</h2>
         <button
           v-if="closable"
           type="button"
@@ -13,14 +14,11 @@
           <Icon name="x" size="sm" aria-hidden="true" />
         </button>
       </div>
-      <h2 :id="headingId"><code>{{ model.name }}</code></h2>
-      <p class="detail-platform">
-        <span class="atelier-plat-chip" :data-platform="platformTone">{{ platformLabel(model.platform) }}</span>
-      </p>
-      <div class="detail-actions">
+      <p class="detail-platform">{{ platformLabel(model.platform) }}</p>
+      <div class="desk-toolbar detail-actions">
         <RouterLink
           v-if="authenticated"
-          class="atelier-btn atelier-btn-primary"
+          class="atelier-btn atelier-btn-secondary"
           :to="{ path: '/playground', query: { model: model.name } }"
         >
           <Icon name="terminal" size="xs" aria-hidden="true" />
@@ -44,16 +42,42 @@
     </header>
 
     <div class="detail-body">
-      <div class="group-picker">
-        <label class="group-label" :for="`${headingId}-group`">{{ t('modelPlaza.filters.groupLabel') }}</label>
-        <UiSelect
-          :id="`${headingId}-group`"
-          :model-value="selectedIndex"
-          :options="groupOptions"
-          :aria-label="t('modelPlaza.filters.groupLabel')"
-          @update:model-value="selectedIndex = Number($event)"
-        />
-        <p v-if="group.description">{{ group.description }}</p>
+      <section class="price-section">
+        <div class="price-heading">
+          <h3>{{ text('实付价格', 'Sale price') }}</h3>
+          <span>{{ text('标准时段', 'Standard period') }} {{ hasTokenOffers ? t('modelPlaza.table.unitPerMillion') : saleUnit }}</span>
+        </div>
+        <div v-if="offers.length > 1" class="offer-list" role="group" :aria-label="t('modelPlaza.filters.groupLabel')">
+          <div class="offer-row offer-labels">
+            <span>{{ t('modelPlaza.filters.groupLabel') }}</span>
+            <template v-if="hasTokenOffers">
+              <span>{{ t('modelPlaza.table.input') }}</span>
+              <span>{{ t('modelPlaza.table.output') }}</span>
+            </template>
+          </div>
+          <button
+            v-for="option in groupOptions"
+            :key="option.key"
+            type="button"
+            class="offer-row"
+            :aria-pressed="option.key === compareKey"
+            @click="emit('update:selectedOffer', option.key)"
+          >
+            <span class="offer-name">
+              <Icon v-if="option.key === compareKey" name="check" size="xs" aria-hidden="true" />
+              {{ option.label }}
+            </span>
+            <template v-if="option.price.kind === 'token'">
+              <span>{{ displayBand(option.price.input, PER_MILLION) }}</span>
+              <span>{{ displayBand(option.price.output, PER_MILLION) }}</span>
+            </template>
+            <span v-else-if="option.price.kind === 'metered'" class="offer-metered">
+              {{ displayBand(option.price.band, 1) }} / {{ unitLabel(option.price.unit, chinese) }}
+            </span>
+          </button>
+        </div>
+        <p v-else class="single-group">{{ group.name }}</p>
+        <p v-if="group.description" class="price-note">{{ group.description }}</p>
         <p class="rate-note">
           <span>{{ t('modelPlaza.table.rate') }} <strong>{{ rate }}×</strong></span>
           <span v-if="model.pricing && !independent && group.user_rate_multiplier != null && group.user_rate_multiplier !== group.rate_multiplier">
@@ -62,11 +86,6 @@
           <span v-if="group.is_exclusive">{{ t('modelPlaza.badges.exclusive') }}</span>
           <span v-if="group.subscription_type === 'subscription'">{{ t('modelPlaza.badges.subscription') }}</span>
         </p>
-      </div>
-
-      <section class="price-section">
-        <h3>{{ text('实付价格', 'Sale price') }}</h3>
-        <p class="price-note">{{ text('标准时段', 'Standard period') }} · {{ saleUnit }}</p>
         <p v-if="!model.pricing" class="price-note">{{ t('modelPlaza.detail.noPricing') }}</p>
         <template v-else>
           <p v-if="saleRows.length > 1 && token" class="price-note">{{ tierHint }}</p>
@@ -74,7 +93,7 @@
             <h4 v-if="row.label">{{ row.label }}</h4>
             <dl>
               <div v-for="item in row.items" :key="item.label">
-                <dt>{{ item.label }}</dt>
+                <dt>{{ item.label }}<template v-if="!token && hasTokenOffers"> {{ saleUnit }}</template></dt>
                 <dd>{{ formatPrice(item.value, rate, token) }}</dd>
               </div>
             </dl>
@@ -99,9 +118,10 @@
 
       <details v-if="token && periods.length" class="detail-disclosure">
         <summary>{{ text('分时价格', 'Time-based prices') }}</summary>
+        <p class="price-note">{{ t('modelPlaza.table.unitPerMillion') }}</p>
         <p class="price-note">{{ timeHint }}</p>
         <div v-for="period in periods" :key="period.start_time" class="period">
-          <h4>{{ period.start_time }}–{{ period.end_time }} · ×{{ period.multiplier }}</h4>
+          <h4>{{ period.start_time }} {{ text('至', 'to') }} {{ period.end_time }} ×{{ period.multiplier }}</h4>
           <div v-for="(row, index) in saleRows" :key="index" class="price-block">
             <h4 v-if="row.label">{{ row.label }}</h4>
             <dl>
@@ -138,60 +158,51 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { UserPricingInterval } from '@/api/channels'
 import Icon from '@/components/icons/Icon.vue'
-import { overlayHostKey } from '@/composables/overlayHost'
 import { useClipboard } from '@/composables/useClipboard'
 import { BILLING_MODE_IMAGE, BILLING_MODE_TOKEN, BILLING_MODE_VIDEO, REASONING_EFFORT_LEVELS } from '@/constants/channel'
 import { useAppStore } from '@/stores/app'
-import UiSelect from '@/ui/UiSelect.vue'
+import { BrandPlatformIcon } from '@/ui'
 import { formatPeakRateWindow, hasPeakRate, serverTimezoneLabel } from '@/utils/peak-rate'
 import { platformLabel } from '@/utils/platformLabel'
 import { formatScaled } from '@/utils/pricing'
 import ModelCapabilities from './ModelCapabilities.vue'
-import { billedUnit, billingMode, PER_MILLION, saleRate, tokenTiers, unitLabel, type ModelOffer } from './catalogue'
+import { billedUnit, billingMode, displayBand, PER_MILLION, saleRate, standardPrice, tokenTiers, unitLabel, type ModelOffer } from './catalogue'
 
 const props = defineProps<{
   offers: ModelOffer[]
+  selectedOffer?: string
   headingId: string
   authenticated: boolean
   closable: boolean
   comparedKeys?: string[]
 }>()
-const emit = defineEmits<{ close: []; 'toggle-compare': [key: string] }>()
+const emit = defineEmits<{ close: []; 'update:selectedOffer': [key: string]; 'toggle-compare': [key: string] }>()
 const { t, locale } = useI18n()
 const { copyToClipboard } = useClipboard()
 const app = useAppStore()
 const chinese = computed(() => locale.value.startsWith('zh'))
 const text = (zh: string, en: string) => chinese.value ? zh : en
 
-const selectedIndex = ref(0)
-const overlayHost = ref<HTMLElement | null>(null)
-provide(overlayHostKey, overlayHost)
-const groupOptions = computed(() => props.offers.map(({ group, model }, index) => ({
-  value: index,
-  label: model.platform === group.platform ? group.name : `${group.name} · ${platformLabel(model.platform)}`
+function offerKey({ group, model }: ModelOffer) {
+  return `${group.id}::${model.platform}::${model.name}`
+}
+const hasTokenOffers = computed(() => props.offers.some(({ model }) => billingMode(model) === BILLING_MODE_TOKEN))
+const groupOptions = computed(() => props.offers.map(item => ({
+  key: offerKey(item),
+  label: item.model.platform === item.group.platform
+    ? item.group.name
+    : `${item.group.name} (${platformLabel(item.model.platform)})`,
+  price: standardPrice([item])
 })))
-watch(() => props.offers, (offers, previous) => {
-  const selected = previous[selectedIndex.value]
-  selectedIndex.value = Math.max(0, offers.findIndex(offer =>
-    offer.group.id === selected?.group.id && offer.model.platform === selected?.model.platform
-  ))
-})
-const offer = computed(() => props.offers[selectedIndex.value] ?? props.offers[0])
+const offer = computed(() => props.offers.find(item => offerKey(item) === props.selectedOffer) ?? props.offers[0])
 const group = computed(() => offer.value.group)
 const model = computed(() => offer.value.model)
-const platformTone = computed(() => {
-  const p = String(model.value.platform || '').toLowerCase()
-  if (p.includes('openai')) return 'openai'
-  if (p.includes('anthropic') || p.includes('claude')) return 'anthropic'
-  if (p.includes('gemini')) return 'gemini'
-  return 'creative'
-})
-const compareKey = computed(() => `${group.value.id}::${model.value.platform}::${model.value.name}`)
+const compareKey = computed(() => offerKey(offer.value))
 const canEstimate = computed(() => {
   const prices = model.value.pricing ?? model.value.official_pricing
   return token.value && (Number(prices?.input_price) > 0 || Number(prices?.output_price) > 0)
@@ -235,10 +246,10 @@ function tokenItems(prices: TokenPrices) {
     { label: t('modelPlaza.table.input'), value: prices.input_price },
     { label: t('modelPlaza.table.output'), value: prices.output_price },
     ...([
-      [`${cache} · ${write}`, prices.cache_write_price],
-      [`${cache} · ${write} 1h`, prices.cache_write_1h_price],
-      [`${cache} · ${write} 12h`, prices.cache_write_12h_price],
-      [`${cache} · ${t('modelPlaza.table.cacheRead')}`, prices.cache_read_price]
+      [`${cache} ${write}`, prices.cache_write_price],
+      [`${cache} ${write} 1h`, prices.cache_write_1h_price],
+      [`${cache} ${write} 12h`, prices.cache_write_12h_price],
+      [`${cache} ${t('modelPlaza.table.cacheRead')}`, prices.cache_read_price]
     ] as const).flatMap(([label, value]) => value == null ? [] : [{ label, value }])
   ]
 }
@@ -285,31 +296,40 @@ const officialRows = computed(() => {
 </script>
 
 <style scoped>
-.model-detail { min-width: 0; overflow-wrap: anywhere; color: var(--atelier-ink); }
-.detail-header, .detail-body { padding: 1rem; }
-.detail-header { background-color: var(--atelier-header-band); border-bottom: 1px solid var(--atelier-border); border-radius: var(--radius-card) var(--radius-card) 0 0; }
-.detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-.detail-kicker { font-size: 0.75rem; font-weight: 600; color: var(--atelier-ink-secondary); }
-.detail-header h2 { margin: 0.375rem 0 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.35; }
-.detail-platform { margin-top: 0.35rem; }
-.detail-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.875rem; }
-.detail-actions > * { min-height: 2rem; padding-inline: 0.65rem; font-size: 0.78rem; }
-.close-button { width: 2.25rem; height: 2.25rem; padding: 0; }
-.detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.group-label { display: block; margin-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 600; }
-.group-picker p, .price-note { margin-top: 0.375rem; font-size: 0.75rem; color: var(--atelier-ink-secondary); }
-.group-picker .rate-note { display: flex; flex-wrap: wrap; gap: 0.25rem 0.625rem; }
-.price-section, .detail-disclosure { border-top: 1px solid var(--atelier-border); padding-top: 0.85rem; }
-.price-section h3, .detail-disclosure > summary { font-size: 0.875rem; font-weight: 600; color: var(--atelier-ink); }
+.model-detail { min-width: 0; overflow-wrap: anywhere; color: var(--atelier-ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+.model-detail :is(a, button, summary):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+.detail-heading, .price-heading, .rate-note { display: flex; gap: 8px; align-items: center; }
+.detail-heading h2 { min-width: 0; font: 600 16px/1.4 var(--font-mono); }
+.detail-platform { margin: 4px 0 0 28px; font-size: 12px; color: var(--atelier-ink-secondary); }
+.detail-actions { margin: 16px 0; }
+.detail-actions > * { height: 36px; padding-inline: 8px; font-size: 13px; }
+.close-button { margin-inline-start: auto; width: 36px; height: 36px; padding: 0; flex-shrink: 0; }
+.detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.price-section, .detail-disclosure { border-top: 1px solid var(--atelier-border); padding-top: 16px; }
+.price-heading { flex-wrap: wrap; justify-content: space-between; }
+.price-heading h3, .detail-disclosure > summary { font-size: 14px; font-weight: 600; color: var(--atelier-ink); }
 .detail-disclosure > summary { cursor: pointer; }
-.price-block { margin-top: 0.55rem; border: 1px solid var(--atelier-border); border-radius: var(--radius-control); padding: 0.65rem 0.75rem; background-color: var(--atelier-header-band); }
-.price-block dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem 0.85rem; }
-.price-block dt, h4 { font-size: 0.75rem; color: var(--atelier-ink-muted); }
-.price-block dd { margin: 0.125rem 0 0; font: 600 0.9375rem/1.35 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--atelier-ink); }
-.price-section .price-block dl > div:nth-child(-n+2) dd { font-size: 1.0625rem; color: var(--atelier-ink); }
-.price-section .price-block dl > div:nth-child(n+3) { padding-top: 0.45rem; border-top: 1px solid var(--atelier-border-subtle); }
-.price-section .price-block dl > div:nth-child(n+3) dd { font-size: 0.8125rem; font-weight: 500; color: var(--atelier-ink-secondary); }
-.price-block h4 { margin-bottom: 0.375rem; font-weight: 600; }
-.period { margin-top: 0.75rem; }
-.effort-rate { display: inline-block; margin-inline: 0.25rem; }
+.price-heading span, .price-note, .rate-note, .offer-labels, .price-block dt, h4 { font-size: 12px; color: var(--atelier-ink-secondary); }
+.price-note, .rate-note, .single-group { margin-top: 8px; }
+.rate-note { flex-wrap: wrap; }
+.rate-note strong { color: var(--atelier-ink); font-weight: 500; }
+.offer-list { margin-top: 12px; max-height: 240px; overflow-y: auto; }
+.offer-list button:focus-visible { outline-offset: -2px; }
+.offer-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, 27%); align-items: center; gap: 8px; width: 100%; min-height: 36px; padding-block: 8px; text-align: end; border-bottom: 1px solid var(--atelier-border); }
+.offer-row > :first-child { text-align: start; }
+.offer-labels { position: sticky; top: 0; font-weight: 500; min-height: 0; background: var(--atelier-surface); }
+button.offer-row { font: 400 14px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+button.offer-row:hover { background: var(--atelier-hover); }
+.offer-row[aria-pressed=true] { font-weight: 600; }
+.offer-name { font-family: var(--font-sans); font-size: 13px; }
+.offer-name svg { display: inline; vertical-align: middle; color: var(--atelier-accent); }
+.offer-metered { grid-column: span 2; }
+.price-block { margin-top: 16px; }
+.price-block dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.price-block dd { margin-top: 4px; font: 500 14px/1.35 var(--font-mono); font-variant-numeric: tabular-nums; }
+.price-section .price-block dl > div:nth-child(-n+2) dd { font-size: 20px; font-weight: 600; }
+.price-block dl > div:nth-child(n+3) dd { color: var(--atelier-ink-secondary); font-weight: 400; }
+.price-block h4 { margin-bottom: 8px; font-weight: 600; }
+.period { margin-top: 12px; }
+.effort-rate { display: inline-block; margin-inline: 4px; }
 </style>

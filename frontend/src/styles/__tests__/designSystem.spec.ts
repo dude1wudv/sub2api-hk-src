@@ -52,8 +52,8 @@ describe('theme surfaces', () => {
   }
 
   it('uses crisp chart tooltip surfaces and keeps both modes readable', () => {
-    expect(light['--chart-tooltip-bg']).toBe('#ffffff')
-    expect(light['--chart-tooltip-text']).toBe('#14171f')
+    expect(light['--chart-tooltip-bg']).toBe(light['--atelier-surface'])
+    expect(light['--chart-tooltip-text']).toBe(light['--atelier-ink'])
     expect(hexContrast(light['--chart-tooltip-text'], light['--chart-tooltip-bg'])).toBeGreaterThanOrEqual(4.5)
     expect(hexContrast(dark['--chart-tooltip-text'], dark['--chart-tooltip-bg'])).toBeGreaterThanOrEqual(4.5)
   })

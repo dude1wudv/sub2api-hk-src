@@ -32,6 +32,7 @@ import BaseDialog from './BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { isWorkspaceShortcut, searchWorkspaceCommands, type WorkspaceCommand } from '@/utils/workspaceCommands'
 
+const emit = defineEmits<{ visibility: [open: boolean] }>()
 const props = defineProps<{ items: WorkspaceCommand[] }>()
 const { locale } = useI18n()
 const text = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
@@ -43,6 +44,7 @@ const modifier = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navi
 const matches = computed(() => searchWorkspaceCommands(props.items, query.value))
 const activeId = computed(() => matches.value[selected.value] ? `${listId}-${selected.value}` : undefined)
 let failed: WorkspaceCommand | undefined
+watch(open, value => emit('visibility', value))
 function hasBlockingDialog() {
   return !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')
 }
@@ -93,24 +95,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', shortcut))
 </script>
 
 <style scoped>
-.workspace-command-trigger { display:inline-flex; align-items:center; gap:9px; min-height:34px; padding:5px 10px 5px 11px; border:1px solid rgb(var(--line)); border-radius:var(--radius-control); background:rgb(var(--surface)); color:rgb(var(--ink-3)); font-size:13px; white-space:nowrap; box-shadow:0 1px 2px rgb(15 23 42 / .03); }
+.workspace-command-trigger { display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:4px 12px; border:1px solid rgb(var(--line)); border-radius:var(--radius-control); background:rgb(var(--surface)); color:rgb(var(--ink-3)); font-size:13px; white-space:nowrap; box-shadow:var(--atelier-shadow-xs); }
 .workspace-command-trigger:hover { border-color:rgb(var(--line-strong)); background:rgb(var(--surface-2)); color:rgb(var(--ink)); }
-kbd { font:550 11.5px/1.35 var(--font-mono); border:1px solid rgb(var(--line)); border-radius:6px; padding:2px 6px; background:rgb(var(--surface-2)); color:rgb(var(--ink-2)); }
+kbd { font:550 11.5px/1.35 var(--font-mono); border:1px solid rgb(var(--line)); border-radius:6px; padding:0 4px; background:rgb(var(--surface-2)); color:rgb(var(--ink-2)); }
 .workspace-command { margin:-4px; }
-.workspace-command-search { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid rgb(var(--line)); border-radius:12px; background:rgb(var(--surface-2)); color:rgb(var(--ink-3)); }
+.workspace-command-search { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid rgb(var(--line)); border-radius:12px; background:rgb(var(--surface-2)); color:rgb(var(--ink-3)); }
 .workspace-command-search:focus-within { border-color:rgb(var(--focus-ring)); background:rgb(var(--surface)); box-shadow:0 0 0 3px rgb(var(--focus-ring) / .14); }
 .workspace-command-search input { width:100%; min-width:0; border:0; background:transparent; color:rgb(var(--ink)); font-size:15px; outline:none; }
-.workspace-command-results { max-height:min(48dvh,410px); overflow-y:auto; overscroll-behavior:contain; padding:6px 2px 2px; }
-.workspace-command-item { display:flex; width:100%; align-items:center; gap:12px; padding:10px 12px; border:1px solid transparent; border-radius:10px; text-align:start; }
+.workspace-command-results { max-height:min(48dvh,410px); overflow-y:auto; overscroll-behavior:contain; padding:8px 4px 4px; }
+.workspace-command-item { display:flex; width:100%; align-items:center; gap:12px; padding:8px 12px; border:1px solid transparent; border-radius:10px; text-align:start; }
 .workspace-command-item[aria-selected='true'] { background:var(--atelier-active); border-color:var(--atelier-border-strong); }
 .workspace-command-item > span:nth-child(2) { display:grid; flex:1; gap:2px; min-width:0; }
 .workspace-command-item strong { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
 .workspace-command-item small { color:rgb(var(--ink-3)); font-size:12.5px; }
 .workspace-command-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; color:var(--atelier-ink); background:var(--atelier-subtle); }
-.workspace-command-footer { display:flex; align-items:center; gap:16px; border-top:1px solid rgb(var(--line)); margin-top:10px; padding:12px 4px 0; color:rgb(var(--ink-3)); font-size:12.5px; }
+.workspace-command-footer { display:flex; align-items:center; gap:16px; border-top:1px solid rgb(var(--line)); margin-top:12px; padding:12px 4px 0; color:rgb(var(--ink-3)); font-size:12.5px; }
 .workspace-command-footer > :last-child { margin-left:auto; }
-.workspace-command-empty { display:grid; justify-items:center; gap:10px; padding:32px 16px; color:rgb(var(--ink-3)); text-align:center; }
-.workspace-command-error { padding:10px 12px; color:rgb(var(--text-err)); font-size:13.5px; }
+.workspace-command-empty { display:grid; justify-items:center; gap:8px; padding:32px 16px; color:rgb(var(--ink-3)); text-align:center; }
+.workspace-command-error { padding:8px 12px; color:rgb(var(--text-err)); font-size:13.5px; }
 .workspace-command-error button { text-decoration:underline; }
 @media(max-width:767px) { .workspace-command-trigger { width:44px; min-width:44px; height:44px; padding:0; justify-content:center; } .workspace-command-trigger > span,.workspace-command-trigger > kbd { display:none; } .workspace-command-results { max-height:45dvh; } }
 </style>

@@ -117,7 +117,7 @@ describe('AccountTableFilters', () => {
   it('keeps the existing shrinkable and wrapping layout for every visible control', () => {
     const wrapper = mountFilters()
     expect(wrapper.classes()).toContain('min-w-0')
-    expect(wrapper.get('.grid').classes()).toEqual(expect.arrayContaining(['grid-cols-2', 'sm:flex-wrap']))
+    expect(wrapper.get('.grid').classes()).toEqual(expect.arrayContaining(['grid-cols-2', 'sm:grid-cols-3', 'xl:grid-cols-[minmax(12rem,1.5fr)_repeat(5,minmax(0,1fr))]']))
     for (const select of wrapper.findAllComponents(Select)) {
       expect(select.classes()).toEqual(expect.arrayContaining(['min-w-0', 'w-full']))
       expect(select.classes()).not.toContain('w-40')

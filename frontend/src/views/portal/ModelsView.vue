@@ -1,9 +1,25 @@
+<script lang="ts">
+import type { ModelPlazaResponse } from '@/api/modelPlaza'
+import type { CatalogueFilters } from '@/components/modelPlaza/catalogue'
+
+// One in-memory slot. Never persist personalized prices or keep a list of past users.
+interface CatalogueSession {
+  owner: number | 'guest'
+  response: ModelPlazaResponse
+  expires: number
+  filters?: CatalogueFilters
+  modelQuery?: string
+}
+let recent: CatalogueSession | undefined
+</script>
+
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { BrandMark, UiButton, UiTabs, type UnderlineTab } from '@/ui'
-import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
+import PatrickBrand from '@/components/brand/PatrickBrand.vue'
+import { UiButton, UiTabs, type UnderlineTab } from '@/ui'
+import { getModelPlaza } from '@/api/modelPlaza'
 import { useAuthStore, useAppStore } from '@/stores'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { useColorMode } from '@/composables/useColorMode'
@@ -26,7 +42,14 @@ const embedded = computed(() => route.query.embedded === '1' && auth.isAuthentic
 const enabled = computed(() => resolveFeatureFlag(app.cachedPublicSettings, FeatureFlags.modelPlaza))
 const channelsEnabled = computed(() => auth.isAuthenticated && resolveFeatureFlag(app.cachedPublicSettings, FeatureFlags.availableChannels))
 
-const data = ref<ModelPlazaResponse | null>(null)
+const data = shallowRef<ModelPlazaResponse | null>(null)
+const owner = computed<number | 'guest'>(() => auth.isAuthenticated ? auth.user?.id ?? 'guest' : 'guest')
+const session = shallowRef<CatalogueSession>()
+function saveFilters(filters: CatalogueFilters) {
+  if (!session.value) return
+  session.value.modelQuery = modelQuery.value
+  session.value.filters = filters
+}
 const loading = ref(false)
 const error = ref('')
 const modelQuery = computed(() => typeof route.query.model === 'string' ? route.query.model : undefined)
@@ -77,18 +100,40 @@ function clearCompare() {
   comparedKeys.value = []
 }
 
+// The API client reads storage at request time. An overlapping sign-in in a
+// second tab must not associate its response with this tab's account.
+function matchesSession() {
+  const token = localStorage.getItem('auth_token')
+  if (!token) return owner.value === 'guest' && !auth.token
+  return owner.value != null && owner.value !== 'guest' &&
+    JSON.parse(localStorage.getItem('auth_user') ?? 'null')?.id === owner.value
+}
+
 let request: AbortController | undefined
-async function load() {
+async function load(refresh = false) {
   request?.abort()
   const current = new AbortController()
   request = current
+  const id = owner.value
+  if (recent?.owner !== id || id == null) recent = undefined
+  session.value = recent
+  data.value = null
   loading.value = true
   error.value = ''
   try {
     if (!app.publicSettingsLoaded) await app.fetchPublicSettings()
     if (current.signal.aborted || !enabled.value) return
+    if (!matchesSession()) throw new Error('Session changed')
+    if (!refresh && recent && recent.expires > Date.now()) {
+      data.value = recent.response
+      return
+    }
     const result = await getModelPlaza({ signal: current.signal })
-    if (!current.signal.aborted) data.value = result
+    if (current.signal.aborted || id !== owner.value) return
+    if (!matchesSession()) throw new Error('Session changed')
+    data.value = result
+    recent = { owner: id, response: result, expires: Date.now() + 60_000, filters: session.value?.filters, modelQuery: session.value?.modelQuery }
+    session.value = recent
   } catch {
     if (!current.signal.aborted) error.value = text('模型价格加载失败，请重试。', 'Could not load model pricing. Please retry.')
   } finally {
@@ -101,99 +146,99 @@ watch(() => route.query.tab, (value) => {
   else if (value === 'channels' && channelsEnabled.value) activeTab.value = 'channels'
   else if (value === 'chat' && auth.isAuthenticated) activeTab.value = 'chat'
 })
-onMounted(load)
-watch([() => auth.isAuthenticated, () => auth.user?.id], load)
+watch(owner, (_, previous) => {
+  if (previous !== undefined) {
+    recent = undefined
+    clearCompare()
+    estimatorOpen.value = false
+    if (!auth.isAuthenticated) activeTab.value = 'catalog'
+  }
+  void load()
+}, { immediate: true })
 onBeforeUnmount(() => request?.abort())
 </script>
 
 <template>
-  <div :class="embedded ? 'space-y-6' : 'min-h-screen bg-[var(--atelier-canvas)]'">
+  <div :class="embedded ? 'min-w-0' : 'min-h-screen bg-[var(--atelier-surface)]'">
     <!-- Standalone Public Header (only when not embedded in UserShell) -->
     <header
       v-if="!embedded"
       class="border-b border-[var(--atelier-border)] bg-[var(--atelier-surface)]"
     >
-      <div class="mx-auto flex h-[52px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <RouterLink to="/home" class="inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-[var(--atelier-ink)]" aria-label="Home">
-          <BrandMark :size="20" />
-          <span>{{ app.siteName || 'Sub2API' }}</span>
+      <div class="mx-auto flex min-h-[56px] max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <RouterLink to="/home" class="inline-flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight text-[var(--atelier-ink)]" aria-label="Home">
+          <PatrickBrand />
         </RouterLink>
-        <div class="flex items-center gap-2">
+        <div class="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            class="atelier-btn atelier-btn-ghost h-8 w-8 p-0"
+            class="atelier-btn atelier-btn-ghost h-9 w-9 p-0"
             :aria-label="isDark ? text('切换至浅色', 'Switch to light mode') : text('切换至深色', 'Switch to dark mode')"
             @click="toggleMode"
           >
             <Icon :name="isDark ? 'sun' : 'moon'" size="xs" aria-hidden="true" />
           </button>
           <LocaleSwitcher />
-          <RouterLink to="/keys" class="atelier-btn atelier-btn-primary h-8 px-3 text-xs">
-            {{ text('API 密钥', 'API keys') }} →
+          <RouterLink to="/keys" class="atelier-btn h-9 px-3" :class="auth.isAuthenticated ? 'atelier-btn-ghost' : 'atelier-btn-primary'">
+            {{ text('API 密钥', 'API keys') }}
           </RouterLink>
         </div>
       </div>
     </header>
 
-    <div :role="embedded ? undefined : 'main'" :class="embedded ? 'min-w-0 space-y-4' : 'mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8'">
-      <!-- Page Header -->
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] sm:text-[28px]">
-            {{ text('模型与价格', 'Models & pricing') }}
-          </h1>
-          <p class="mt-0.5 text-sm text-[var(--atelier-ink-secondary)]">
-            {{ text('按模型查找可用分组和实付价格。', 'Find models, available groups, and sale prices.') }}
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <UiButton variant="secondary" size="sm" @click="estimatorOpen = true">
+    <div class="desk-page" :role="embedded ? undefined : 'main'" :class="embedded ? 'min-w-0' : 'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8'">
+      <div class="desk-toolbar models-actions mb-4 justify-between">
+        <h1 class="desk-heading">{{ text('模型与价格', 'Models & pricing') }}</h1>
+        <div class="desk-toolbar">
+          <UiButton variant="secondary" @click="estimatorOpen = true">
             <Icon name="calculator" size="xs" aria-hidden="true" />
             <span>{{ text('费用估算', 'Cost estimator') }}</span>
             <span
               v-if="comparedKeys.length"
-              class="ml-0.5 rounded-full bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--atelier-ink)]"
+              class="font-mono tabular-nums"
             >
               {{ comparedKeys.length }}
             </span>
           </UiButton>
-          <RouterLink v-if="auth.isAuthenticated" to="/playground" class="atelier-btn atelier-btn-secondary h-8 px-3 text-xs">
+          <RouterLink v-if="auth.isAuthenticated" to="/playground" class="atelier-btn atelier-btn-secondary h-9 px-3">
             {{ text('在线调试', 'Playground') }}
           </RouterLink>
-          <RouterLink v-if="auth.isAuthenticated" to="/keys?create=1" class="atelier-btn atelier-btn-primary h-8 px-3 text-xs">
-            {{ text('创建密钥', 'Create a key') }} ↗
+          <RouterLink v-if="auth.isAuthenticated" to="/keys?create=1" class="atelier-btn atelier-btn-primary h-9 px-3">
+            {{ text('创建密钥', 'Create a key') }}
           </RouterLink>
         </div>
       </div>
 
-      <!-- Primary In-Page Underline Tabs (UiTabs — NO 3-layer pill stacking) -->
       <UiTabs
         v-if="tabs.length > 1"
         v-model="activeTab"
+        class="mb-4"
         :tabs="tabs"
         :aria-label="text('模型广场视图', 'Model plaza views')"
       />
 
       <!-- Tab Content -->
-      <p v-if="activeTab === 'catalog' && !enabled" class="atelier-surface p-6 text-sm text-[var(--atelier-ink-secondary)]">
+      <p v-if="activeTab === 'catalog' && !enabled" class="py-6 text-sm text-[var(--atelier-ink-secondary)]">
         {{ text('模型价格目录暂未开放。', 'The pricing catalogue is unavailable.') }}
       </p>
       <ModelPlazaContent
         v-else-if="activeTab === 'catalog'"
+        :key="owner"
         hide-heading
+        :initial-filters="session?.modelQuery === modelQuery ? session?.filters : undefined"
         :response="data"
         :model-query="modelQuery"
         :loading="loading"
         :error="Boolean(error)"
         :compared-keys="comparedKeys"
-        @retry="load"
+        @filters="saveFilters"
+        @retry="load(true)"
         @toggle-compare="toggleCompare"
       />
       <ChatModelsView v-else-if="activeTab === 'chat' && auth.isAuthenticated" />
       <AvailableChannelsView v-else-if="activeTab === 'channels' && channelsEnabled" />
     </div>
 
-    <!-- On-Demand Slide-Over Interactive Cost Estimator (UiDrawer — NO dot-matrix texture) -->
     <ModelCostCalculator
       :open="estimatorOpen"
       :groups="data?.groups || []"
@@ -205,3 +250,11 @@ onBeforeUnmount(() => request?.abort())
     />
   </div>
 </template>
+
+<style scoped>
+.models-actions :deep(.atelier-btn) { height: 36px; min-height: 36px; }
+.models-actions :deep(.font-mono) { font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  header .max-w-7xl { flex-wrap: wrap; padding-block: 8px; }
+}
+</style>

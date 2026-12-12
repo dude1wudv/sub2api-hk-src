@@ -2,24 +2,24 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useChartPalette, useChartTheme } from '@/composables/useChartPalette'
 import { useI18n } from 'vue-i18n'
-import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Filler, type ChartOptions } from 'chart.js'
-import { Doughnut, Line } from 'vue-chartjs'
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, type ChartOptions } from 'chart.js'
+import { Line } from 'vue-chartjs'
 import { usageAPI } from '@/api'
 import type { TrendParams } from '@/api/usage'
 import type { UsageStatsResponse, ModelStat, GroupStat, TrendDataPoint } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 import type { UsageDrilldown } from '@/views/portal/usageRoute'
 import { validUsageDate } from '@/views/portal/usageRoute'
-import { distributionValue, rankChartRows } from '@/utils/chartDistribution'
-import { formatUsageMoney } from '@/utils/portalUsage'
+import { finiteChartValue } from '@/utils/chartDistribution'
+import { calculateCacheHitRate, formatCacheHitRateValue } from '@/utils/formatters'
+import { formatUsageMoney, localDate as dateText } from '@/utils/portalUsage'
 import { BrandModelIcon, UiButton, UiSegmented, UiSelect, type UiSelectOption } from '@/ui'
 
-ChartJS.register(ArcElement, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Filler)
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend)
 const { locale, t } = useI18n()
 const props = defineProps<{ filters?: TrendParams }>()
 const emit = defineEmits<{ drilldown: [value: UsageDrilldown]; rangeChange: [value: { start: string; end: string }] }>()
 const tx = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
-const dateText = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const now = new Date()
 const start = ref(dateText(new Date(now.getFullYear(), now.getMonth(), 1)))
 const end = ref(dateText(now))
@@ -27,15 +27,22 @@ const preset = ref('month')
 const granularity = ref<'day' | 'hour'>('day')
 const applied = ref({ start: start.value, end: end.value })
 const rangeError = ref('')
-const loading = ref(false)
+const summaryLoading = ref(false)
+const snapshotLoading = ref(false)
+const loading = computed(() => summaryLoading.value || snapshotLoading.value)
 const stats = ref<UsageStatsResponse | null>(null)
 const models = ref<ModelStat[]>([])
 const groups = ref<GroupStat[]>([])
 const trend = ref<TrendDataPoint[]>([])
 const errors = ref({ stats: false, models: false, snapshot: false })
-const metrics = ref<Record<string, 'tokens' | 'actual_cost'>>({ models: 'tokens', groups: 'tokens', endpoints: 'tokens' })
+const hitRate = computed(() => formatCacheHitRateValue({
+  input_tokens: stats.value?.total_input_tokens,
+  cache_creation_tokens: stats.value?.total_cache_creation_tokens,
+  cache_read_tokens: stats.value?.total_cache_read_tokens,
+}))
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-let requestSequence = 0
+let summarySequence = 0
+let snapshotSequence = 0
 const colors = useChartPalette()
 const chartTheme = useChartTheme()
 const number = (value: number) => !Number.isFinite(value) ? '—' : value >= 1e9 ? `${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : value >= 1e3 ? `${(value / 1e3).toFixed(2)}K` : value.toLocaleString()
@@ -58,431 +65,355 @@ const granularityOptions = computed<UiSelectOption[]>(() => [
 const daySelectOptions = computed<UiSelectOption[]>(() =>
   availableDays.value.map(day => ({ value: day, label: day }))
 )
-const metricSegmentedOptions = computed(() => [
-  { value: 'tokens' as const, label: 'Token' },
-  { value: 'actual_cost' as const, label: tx('实际消费', 'Actual cost') },
-])
-
 function openModel(model: string) { emit('drilldown', { ...applied.value, model }) }
 function openDate(date: string) {
   const day = date.slice(0, 10)
   if (validUsageDate(day)) emit('drilldown', { start: day, end: day })
 }
 
-async function load() {
+function presetDates(value: string) {
+  const today = new Date()
+  const first = new Date(today)
+  if (value === 'month') first.setDate(1)
+  else if (value === '7' || value === '30') first.setDate(first.getDate() - Number(value) + 1)
+  return { start: dateText(first), end: dateText(today) }
+}
+
+function restoreRange(range: { start: string; end: string }) {
+  start.value = range.start
+  end.value = range.end
+  applied.value = range
+  rangeError.value = ''
+  preset.value = ['month', 'today', '7', '30'].find(key => {
+    const dates = presetDates(key)
+    return range.start === dates.start && range.end === dates.end
+  }) ?? 'custom'
+  granularity.value = preset.value === 'today' ? 'hour' : 'day'
+}
+
+function applyRange() {
   if (!validUsageDate(start.value) || !validUsageDate(end.value) || start.value > end.value) {
     rangeError.value = tx('请选择有效的起止日期。', 'Choose a valid date range.')
     return
   }
   rangeError.value = ''
-  if (props.filters?.start_date && props.filters.end_date
-      && (start.value !== props.filters.start_date || end.value !== props.filters.end_date)) {
-    emit('rangeChange', { start: start.value, end: end.value })
-    return
-  }
-  applied.value = { start: start.value, end: end.value }
-  const sequence = ++requestSequence
-  loading.value = true
-  errors.value = { stats: false, models: false, snapshot: false }
-  stats.value = null
-  models.value = []; groups.value = []; trend.value = []
-  const params = { ...props.filters, start_date: start.value, end_date: end.value, timezone }
-  const results = await Promise.allSettled([
-    usageAPI.getStats(params),
-    usageAPI.getDashboardModels({ ...params, model_source: 'requested' }),
-    usageAPI.getDashboardSnapshotV2({ ...params, granularity: granularity.value, include_trend: true, include_model_stats: false, include_group_stats: true }),
-  ])
-  if (sequence !== requestSequence) return
-  const [summary, modelResult, snapshot] = results
-  if (summary.status === 'fulfilled') stats.value = summary.value
-  else errors.value.stats = true
-  if (modelResult.status === 'fulfilled') models.value = modelResult.value.models ?? []
-  else errors.value.models = true
-  if (snapshot.status === 'fulfilled') {
-    groups.value = snapshot.value.groups ?? []
-    trend.value = snapshot.value.trend ?? []
-  } else errors.value.snapshot = true
-  loading.value = false
-  if (!availableDays.value.includes(selectedDay.value)) selectedDay.value = availableDays.value[availableDays.value.length - 1] || ''
+  if (start.value === applied.value.start && end.value === applied.value.end) return
+  const range = { start: start.value, end: end.value }
+  if (props.filters?.start_date && props.filters.end_date) emit('rangeChange', range)
+  else restoreRange(range)
 }
 
 function changePreset(value: string | number | boolean | null) {
   preset.value = String(value ?? 'month')
   if (preset.value === 'custom') return
-  const today = new Date()
-  const first = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  if (preset.value === 'month') first.setDate(1)
-  else if (preset.value === '7' || preset.value === '30') first.setDate(first.getDate() - Number(preset.value) + 1)
-  start.value = dateText(first); end.value = dateText(today)
   granularity.value = preset.value === 'today' ? 'hour' : 'day'
-  void load()
+  const range = presetDates(preset.value)
+  start.value = range.start
+  end.value = range.end
+  applyRange()
 }
 
-function handleGranularityChange(value: string | number | boolean | null) {
-  granularity.value = value === 'hour' ? 'hour' : 'day'
-  void load()
+watch(() => [props.filters?.start_date, props.filters?.end_date] as const, ([from, to]) => {
+  if (from && to && (applied.value.start !== from || applied.value.end !== to)) {
+    restoreRange({ start: from, end: to })
+  }
+}, { immediate: true })
+
+const params = computed(() => ({
+  ...props.filters, start_date: applied.value.start, end_date: applied.value.end, timezone,
+}))
+
+async function loadSummary() {
+  const sequence = ++summarySequence
+  summaryLoading.value = true
+  errors.value.stats = errors.value.models = false
+  stats.value = null
+  models.value = []
+  const [summary, modelResult] = await Promise.allSettled([
+    usageAPI.getStats(params.value),
+    usageAPI.getDashboardModels({ ...params.value, model_source: 'requested' }),
+  ])
+  if (sequence !== summarySequence) return
+  if (summary.status === 'fulfilled') stats.value = summary.value
+  else errors.value.stats = true
+  if (modelResult.status === 'fulfilled') models.value = modelResult.value.models ?? []
+  else errors.value.models = true
+  summaryLoading.value = false
+}
+
+async function loadSnapshot() {
+  const sequence = ++snapshotSequence
+  snapshotLoading.value = true
+  errors.value.snapshot = false
+  groups.value = []
+  trend.value = []
+  try {
+    const snapshot = await usageAPI.getDashboardSnapshotV2({
+      ...params.value, granularity: granularity.value, include_trend: true,
+      include_model_stats: false, include_group_stats: true,
+    })
+    if (sequence !== snapshotSequence) return
+    groups.value = snapshot.groups ?? []
+    trend.value = snapshot.trend ?? []
+    if (!availableDays.value.includes(selectedDay.value)) selectedDay.value = availableDays.value[availableDays.value.length - 1] || ''
+  } catch {
+    if (sequence === snapshotSequence) errors.value.snapshot = true
+  } finally {
+    if (sequence === snapshotSequence) snapshotLoading.value = false
+  }
+}
+
+function refresh() {
+  void loadSummary()
+  void loadSnapshot()
+}
+
+// Error-only filters and repeated drilldowns can recreate the same aggregate query.
+const queryKey = computed(() => JSON.stringify(params.value))
+watch(queryKey, loadSummary, { immediate: true })
+watch([queryKey, granularity], loadSnapshot, { immediate: true })
+onBeforeUnmount(() => { summarySequence++; snapshotSequence++ })
+
+type Metric = 'requests' | 'total_tokens' | 'actual_cost' | 'cost'
+const activeSection = ref('models')
+const sort = ref<Record<string, { by: Metric; ascending: boolean }>>({})
+const columns = computed<{ key: Metric; label: string }[]>(() => [
+  { key: 'requests', label: tx('请求', 'Requests') },
+  { key: 'total_tokens', label: 'Token' },
+  { key: 'actual_cost', label: tx('实际', 'Actual') },
+  { key: 'cost', label: tx('标准', 'Standard') },
+])
+function sortBy(id: string, by: Metric) {
+  const current = sort.value[id]
+  sort.value[id] = { by, ascending: (current?.by ?? 'total_tokens') === by && !current?.ascending }
 }
 
 type DistributionItem = { id: string; name: string; requests: number; total_tokens: number; actual_cost: number; cost: number }
 const sections = computed(() => [
-  { id: 'models', title: tx('模型分布', 'Model distribution'), column: tx('请求模型', 'Requested model'), icon: 'cube' as const, error: errors.value.models, rows: models.value.map(item => ({ ...item, name: item.model, id: item.model })) },
-  { id: 'groups', title: tx('分组使用分布', 'Group distribution'), column: tx('分组', 'Group'), icon: 'grid' as const, error: errors.value.snapshot, rows: groups.value.map(item => ({ ...item, name: item.group_name || `#${item.group_id}`, id: String(item.group_id) })) },
-  { id: 'endpoints', title: tx('端点分布', 'Endpoint distribution'), column: tx('请求端点', 'Request endpoint'), icon: 'link' as const, error: errors.value.stats, rows: (stats.value?.endpoints ?? []).map(item => ({ ...item, name: item.endpoint || t('common.unknown'), id: item.endpoint || '' })) },
-].map(section => ({
-  ...section,
-  rows: rankChartRows<DistributionItem>(section.rows, row => distributionValue(row, metrics.value[section.id]), colors.value),
-})))
-type DistributionRow = DistributionItem & { chartColor: string }
-function distributionData(id: string, rows: DistributionRow[]) {
+  { id: 'models', title: tx('模型', 'Models'), column: tx('请求模型', 'Requested model'), error: errors.value.models, rows: models.value.map(item => ({ ...item, name: item.model, id: item.model })) },
+  { id: 'groups', title: tx('分组', 'Groups'), column: tx('分组', 'Group'), error: errors.value.snapshot, rows: groups.value.map(item => ({ ...item, name: item.group_name || `#${item.group_id}`, id: String(item.group_id) })) },
+  { id: 'endpoints', title: tx('端点', 'Endpoints'), column: tx('请求端点', 'Request endpoint'), error: errors.value.stats, rows: (stats.value?.endpoints ?? []).map(item => ({ ...item, name: item.endpoint || t('common.unknown'), id: item.endpoint || '' })) },
+].map(section => {
+  const { by = 'total_tokens', ascending = false } = sort.value[section.id] ?? {}
+  const rows: DistributionItem[] = section.rows
+  const value = (row: DistributionItem) => finiteChartValue(row[by])
+  rows.sort((a, b) => ascending ? value(a) - value(b) : value(b) - value(a))
   return {
-    labels: rows.map(row => row.name),
-    datasets: [{
-      data: rows.map(row => distributionValue(row, metrics.value[id])),
-      backgroundColor: rows.map(row => row.chartColor),
-      borderColor: chartTheme.value.pointBorder,
-      borderWidth: rows.length > 1 ? 2 : 0,
-      hoverOffset: 5,
-    }],
+    ...section, by, ascending, rows, zero: rows.every(row => !value(row)),
+    pending: section.id === 'groups' ? snapshotLoading.value : summaryLoading.value,
   }
-}
-function hasDistribution(id: string, rows: DistributionRow[]) {
-  return rows.some(row => distributionValue(row, metrics.value[id]) > 0)
-}
-const doughnutOptions = computed<ChartOptions<'doughnut'>>(() => ({ responsive: true, maintainAspectRatio: false, animation: false, cutout: '74%', plugins: { legend: { display: false }, tooltip: { ...chartTheme.value.tooltip, callbacks: { label: context => `${context.label}: ${Number(context.raw).toLocaleString(undefined, { maximumFractionDigits: 6 })}` } } } }))
-function distributionOptions(id: string, rows: DistributionRow[]): ChartOptions<'doughnut'> {
-  return { ...doughnutOptions.value, plugins: { ...doughnutOptions.value.plugins, tooltip: { ...chartTheme.value.tooltip, callbacks: {
-    label: context => `${context.label}: ${metrics.value[id] === 'actual_cost' ? money(Number(context.raw)) : number(Number(context.raw))}`,
-  } } }, onClick: (_event, items) => {
-    const row = rows[items[0]?.index ?? -1]
-    if (id === 'models' && row) openModel(row.name)
-  } }
-}
+}))
+const sectionOptions = computed(() => sections.value.map(({ id, title }) => ({ value: id, label: title })))
 const trendData = computed(() => ({
   labels: trend.value.map(item => item.date),
   datasets: [
-    { label: tx('输入', 'Input'), data: trend.value.map(item => item.input_tokens), borderColor: colors.value[0], backgroundColor: `${colors.value[0]}14`, fill: true },
-    { label: tx('输出', 'Output'), data: trend.value.map(item => item.output_tokens), borderColor: colors.value[1], backgroundColor: `${colors.value[1]}14`, fill: true },
-    { label: tx('缓存写入', 'Cache creation'), data: trend.value.map(item => item.cache_creation_tokens), borderColor: colors.value[2], backgroundColor: `${colors.value[2]}14`, fill: true },
-    { label: tx('缓存读取', 'Cache read'), data: trend.value.map(item => item.cache_read_tokens), borderColor: colors.value[5], backgroundColor: `${colors.value[5]}14`, fill: true },
-    { label: tx('缓存命中率', 'Cache hit rate'), data: trend.value.map(item => { const prompt = item.input_tokens + item.cache_creation_tokens + item.cache_read_tokens; return prompt > 0 ? item.cache_read_tokens / prompt * 100 : 0 }), borderColor: colors.value[3], backgroundColor: colors.value[3], borderDash: [5, 5], yAxisID: 'percentage', fill: false },
+    { label: tx('输入', 'Input'), data: trend.value.map(item => item.input_tokens), borderColor: colors.value[0], fill: false },
+    { label: tx('输出', 'Output'), data: trend.value.map(item => item.output_tokens), borderColor: colors.value[1], fill: false },
+    { label: tx('缓存写入', 'Cache creation'), data: trend.value.map(item => item.cache_creation_tokens), borderColor: colors.value[2], fill: false },
+    { label: tx('缓存读取', 'Cache read'), data: trend.value.map(item => item.cache_read_tokens), borderColor: colors.value[5], fill: false },
+    { label: t('usage.cacheHitRate'), data: trend.value.map(item => calculateCacheHitRate(item)), borderColor: colors.value[3], backgroundColor: colors.value[3], borderDash: [5, 5], yAxisID: 'percentage', fill: false },
   ],
 }))
 const lineOptions = computed<ChartOptions<'line'>>(() => ({
   responsive: true, maintainAspectRatio: false, animation: false,
   onClick: (_event, items) => { const item = trend.value[items[0]?.index ?? -1]; if (item) openDate(item.date) },
   interaction: { intersect: false, mode: 'index' },
-  elements: { point: { radius: trend.value.length > 48 ? 0 : 2, hoverRadius: 5 }, line: { borderWidth: 2, tension: 0.2 } },
-  plugins: { legend: { position: 'bottom', labels: { color: chartTheme.value.text, usePointStyle: true, boxWidth: 8, font: { size: 12 } } }, tooltip: { ...chartTheme.value.tooltip, callbacks: {
-    label: context => `${context.dataset.label}: ${context.dataset.yAxisID === 'percentage' ? `${Number(context.raw).toFixed(1)}%` : number(Number(context.raw))}`,
-    footer: items => { const item = trend.value[items[0]?.dataIndex ?? -1]; return item ? `${tx('实际', 'Actual')} ${money(item.actual_cost)} · ${tx('标准', 'Standard')} ${money(item.cost)}` : '' },
+  elements: { point: { radius: trend.value.length > 1 ? 0 : 2, hoverRadius: 5 }, line: { borderWidth: 2, tension: 0.2 } },
+  plugins: { legend: { position: 'bottom', labels: { color: chartTheme.value.text, boxHeight: 2, boxWidth: 12, font: { size: 12 } } }, tooltip: { ...chartTheme.value.tooltip, callbacks: {
+    label: context => `${context.dataset.label}: ${context.dataset.yAxisID === 'percentage' ? `${Number(context.raw).toFixed(2)}%` : number(Number(context.raw))}`,
+    footer: items => { const item = trend.value[items[0]?.dataIndex ?? -1]; return item ? `${tx('实际', 'Actual')} ${money(item.actual_cost)} / ${tx('标准', 'Standard')} ${money(item.cost)}` : '' },
   } } },
   scales: {
-    x: { grid: { display: false }, ticks: { color: chartTheme.value.text, maxTicksLimit: 8, font: { size: 12 } } },
+    x: { grid: { display: false }, ticks: { color: chartTheme.value.text, maxTicksLimit: 7, maxRotation: 0, callback(value) { return this.getLabelForValue(Number(value)).replace(/^\d{4}-/, '') }, font: { size: 12 } } },
     y: { beginAtZero: true, grid: { color: chartTheme.value.grid }, ticks: { color: chartTheme.value.text, callback: value => number(Number(value)), font: { size: 12 } } },
     percentage: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: colors.value[3], callback: value => `${value}%`, font: { size: 12 } } },
   },
 }))
-watch(() => props.filters, filters => {
-  if (filters?.start_date && filters.end_date
-      && (start.value !== filters.start_date || end.value !== filters.end_date)) {
-    start.value = filters.start_date
-    end.value = filters.end_date
-    preset.value = 'custom'
-  }
-  void load()
-}, { deep: true, immediate: true })
-onBeforeUnmount(() => { requestSequence++ })
 </script>
 
 <template>
-  <section class="space-y-5" :aria-label="tx('用量分析', 'Usage analytics')" :aria-busy="loading">
-    <p v-if="errors.stats" role="alert" class="rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-3.5 py-2.5 text-xs text-[var(--atelier-err)]">
+  <section class="analytics" :aria-label="tx('用量分析', 'Usage analytics')" :aria-busy="loading">
+    <div class="desk-toolbar">
+      <div class="w-32" data-testid="analytics-preset">
+        <UiSelect :model-value="preset" :options="presetOptions" :aria-label="tx('时间范围', 'Period')" @update:model-value="changePreset" />
+      </div>
+      <slot name="actions" />
+      <UiButton variant="ghost" :aria-label="tx('刷新用量分析', 'Refresh usage analytics')" :disabled="loading" @click="refresh">
+        <Icon name="refresh" size="sm" />
+      </UiButton>
+      <span class="period" data-testid="analytics-range">{{ applied.start }} {{ tx('至', 'to') }} {{ applied.end }}</span>
+      <span class="text-xs text-[var(--atelier-ink-muted)]">{{ timezone }}</span>
+    </div>
+    <form v-if="preset === 'custom'" class="desk-toolbar range" @submit.prevent="applyRange">
+      <label>
+        {{ tx('开始', 'Start') }}
+        <input v-model="start" data-testid="analytics-start" type="date" required class="atelier-input" />
+      </label>
+      <label>
+        {{ tx('结束', 'End') }}
+        <input v-model="end" data-testid="analytics-end" type="date" required class="atelier-input" />
+      </label>
+      <UiButton variant="secondary" type="submit">{{ tx('应用', 'Apply') }}</UiButton>
+    </form>
+    <p v-if="rangeError" role="alert">{{ rangeError }}</p>
+    <slot name="filters" />
+    <p v-if="errors.stats" role="alert">
       {{ tx('汇总与端点统计暂时无法加载，请重试。', 'Summary and endpoint statistics could not be loaded. Please retry.') }}
     </p>
 
-    <!-- Borderless Horizontal Metric Ribbon -->
-    <div class="border-b border-[var(--atelier-border)] pb-5">
-      <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ tx('实际消费', 'Actual cost') }}</p>
-          <div class="mt-1 flex flex-wrap items-baseline gap-2.5">
-            <strong
-              data-testid="analytics-actual-cost"
-              class="font-mono text-3xl font-semibold tracking-tight tabular-nums text-[var(--atelier-ink)]"
-            >
-              {{ stats ? money(stats.total_actual_cost) : '—' }}
-            </strong>
-            <span v-if="stats" class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ tx('标准费用', 'Standard cost') }} <s>{{ money(stats.total_cost) }}</s>
-            </span>
-            <span v-if="stats?.total_downstream_cost !== undefined" class="font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
-              {{ tx('下游账面', 'Downstream billed') }} <strong>{{ money(stats.total_downstream_cost) }}</strong>
-            </span>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-start gap-x-6 gap-y-3 lg:flex-nowrap">
-          <div class="min-w-[115px]">
-            <p class="text-xs text-[var(--atelier-ink-muted)]">{{ tx('总请求数', 'Total requests') }}</p>
-            <strong
-              data-testid="analytics-requests"
-              class="mt-1 block font-mono text-lg font-semibold tabular-nums text-[var(--atelier-ink)]"
-            >
-              {{ stats ? number(stats.total_requests) : '—' }}
-            </strong>
-            <p class="mt-0.5 text-[11px] text-[var(--atelier-ink-muted)]">{{ tx('所选分析时间段内', 'In the analysis period') }}</p>
-          </div>
-
-          <div class="hidden h-10 w-px bg-[var(--atelier-border)] sm:block" aria-hidden="true" />
-
-          <div class="min-w-[170px]">
-            <p class="text-xs text-[var(--atelier-ink-muted)]">{{ tx('总 Token', 'Total tokens') }}</p>
-            <strong class="mt-1 block font-mono text-lg font-semibold tabular-nums text-[var(--atelier-ink)]">
-              {{ stats ? number(stats.total_tokens) : '—' }}
-            </strong>
-            <p v-if="stats" class="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ tx('输入', 'In') }} {{ number(stats.total_input_tokens) }} · {{ tx('输出', 'Out') }} {{ number(stats.total_output_tokens) }}
-            </p>
-            <p v-if="stats" class="font-mono text-[11px] tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ tx('缓存写', 'Cache W') }} {{ number(stats.total_cache_creation_tokens) }} · {{ tx('读', 'R') }} {{ number(stats.total_cache_read_tokens) }}
-            </p>
-          </div>
-
-          <div class="hidden h-10 w-px bg-[var(--atelier-border)] sm:block" aria-hidden="true" />
-
-          <div class="min-w-[110px]">
-            <p class="text-xs text-[var(--atelier-ink-muted)]">{{ tx('平均耗时', 'Average duration') }}</p>
-            <strong class="mt-1 block font-mono text-lg font-semibold tabular-nums text-[var(--atelier-ink)]">
-              {{ stats ? duration(stats.average_duration_ms) : '—' }}
-            </strong>
-            <p class="mt-0.5 text-[11px] text-[var(--atelier-ink-muted)]">{{ tx('单次请求平均耗时', 'Avg request latency') }}</p>
-          </div>
-        </div>
+    <dl class="totals">
+      <div>
+        <dt>{{ tx('实际消费', 'Actual cost') }}</dt>
+        <dd data-testid="analytics-actual-cost">{{ stats ? money(stats.total_actual_cost) : '—' }}</dd>
+        <dd v-if="stats" class="note">{{ tx('标准费用', 'Standard cost') }} {{ money(stats.total_cost) }}</dd>
+        <dd v-if="stats?.total_downstream_cost !== undefined" class="note">{{ tx('下游账面', 'Downstream billed') }} {{ money(stats.total_downstream_cost) }}</dd>
       </div>
-    </div>
-
-    <!-- Period & Granularity Controls -->
-    <form class="atelier-surface flex flex-wrap items-center gap-3 px-4 py-3" @submit.prevent="load">
-      <div class="flex items-center gap-2 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-        <Icon name="calendar" size="sm" />
-        <span>{{ tx('时间范围', 'Period') }}</span>
-        <div class="w-32" data-testid="analytics-preset">
-          <UiSelect
-            :model-value="preset"
-            :options="presetOptions"
-            size="sm"
-            :aria-label="tx('时间范围', 'Period')"
-            @update:model-value="changePreset"
-          />
-        </div>
+      <div>
+        <dt>{{ tx('总请求数', 'Total requests') }}</dt>
+        <dd data-testid="analytics-requests">{{ stats ? number(stats.total_requests) : '—' }}</dd>
+        <dd v-if="stats" class="note">{{ tx('平均耗时', 'Avg duration') }} {{ duration(stats.average_duration_ms) }}</dd>
       </div>
-
-      <template v-if="preset === 'custom'">
-        <label class="flex items-center gap-1.5 text-xs text-[var(--atelier-ink-secondary)]">
-          <span>{{ tx('开始', 'Start') }}</span>
-          <input v-model="start" data-testid="analytics-start" type="date" required class="atelier-input !min-h-8 !w-auto !py-1 !text-xs" />
-        </label>
-        <label class="flex items-center gap-1.5 text-xs text-[var(--atelier-ink-secondary)]">
-          <span>{{ tx('结束', 'End') }}</span>
-          <input v-model="end" data-testid="analytics-end" type="date" required class="atelier-input !min-h-8 !w-auto !py-1 !text-xs" />
-        </label>
-        <UiButton variant="primary" size="sm" type="submit">{{ tx('应用', 'Apply') }}</UiButton>
-      </template>
-
-      <span class="rounded-md bg-[var(--atelier-subtle)] px-2.5 py-1 font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
-        {{ applied.start }} — {{ applied.end }}
-      </span>
-
-      <div class="ml-auto flex items-center gap-2">
-        <span class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ tx('粒度', 'Granularity') }}</span>
-        <div class="w-28" data-testid="analytics-granularity">
-          <UiSelect
-            :model-value="granularity"
-            :options="granularityOptions"
-            size="sm"
-            :aria-label="tx('粒度', 'Granularity')"
-            @update:model-value="handleGranularityChange"
-          />
-        </div>
-        <UiButton
-          variant="secondary"
-          size="sm"
-          type="button"
-          :aria-label="tx('刷新用量分析', 'Refresh usage analytics')"
-          :disabled="loading"
-          @click="load"
-        >
-          <Icon name="refresh" size="sm" />
-        </UiButton>
+      <div>
+        <dt>{{ tx('总 Token', 'Total tokens') }}</dt>
+        <dd>{{ stats ? number(stats.total_tokens) : '—' }}</dd>
+        <dd v-if="stats" class="note">{{ tx('输入', 'In') }} {{ number(stats.total_input_tokens) }} / {{ tx('输出', 'Out') }} {{ number(stats.total_output_tokens) }}</dd>
       </div>
-    </form>
+      <div>
+        <dt>{{ t('usage.cacheHitRate') }}</dt>
+        <dd data-testid="analytics-cache-hit-rate">{{ hitRate === null ? '—' : hitRate + '%' }}</dd>
+        <dd v-if="stats" class="note">{{ tx('缓存写', 'Cache W') }} {{ number(stats.total_cache_creation_tokens) }} / {{ tx('读', 'R') }} {{ number(stats.total_cache_read_tokens) }}</dd>
+      </div>
+    </dl>
 
-    <p v-if="rangeError" role="alert" class="text-xs text-[var(--atelier-err)]">{{ rangeError }}</p>
-    <p class="text-xs text-[var(--atelier-ink-muted)]">
-      {{ tx('统计使用下方已应用的明细筛选条件。时区：', 'Statistics use the applied record filters. Time zone: ') }}{{ timezone }}
-    </p>
-
-    <!-- Asymmetric Analytics Grid -->
-    <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
-      <!-- Trend Panel (wide hero chart on top/right) -->
-      <article class="atelier-surface flex flex-col xl:col-span-12">
-        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border)] px-5 py-3.5">
-          <h3 class="flex items-center gap-2 text-sm font-semibold text-[var(--atelier-ink)]">
-            <Icon name="chart" size="sm" class="text-[var(--atelier-ink-secondary)]" />
-            {{ tx('Token 使用趋势', 'Token usage trend') }}
-          </h3>
-          <form v-if="availableDays.length" class="flex items-center gap-2" @submit.prevent="openDate(selectedDay)">
+    <div class="analysis-grid">
+      <article>
+        <div class="desk-toolbar">
+          <h2>{{ tx('Token 使用趋势', 'Token trend') }}</h2>
+          <div class="w-28" data-testid="analytics-granularity">
+            <UiSelect :model-value="granularity" :options="granularityOptions" :aria-label="tx('粒度', 'Granularity')"
+              @update:model-value="v => granularity = v === 'hour' ? 'hour' : 'day'" />
+          </div>
+          <form v-if="availableDays.length" class="desk-toolbar" @submit.prevent="openDate(selectedDay)">
             <div class="w-36">
-              <UiSelect
-                :model-value="selectedDay"
-                :options="daySelectOptions"
-                size="sm"
-                :aria-label="tx('选择明细日期', 'Choose a date for details')"
-                @update:model-value="(v) => { selectedDay = String(v ?? '') }"
-              />
+              <UiSelect :model-value="selectedDay" :options="daySelectOptions" :aria-label="tx('选择明细日期', 'Choose a date for details')"
+                @update:model-value="v => selectedDay = String(v ?? '')" />
             </div>
-            <UiButton variant="secondary" size="sm" type="submit">
-              {{ tx('查看明细', 'View details') }} ↗
-            </UiButton>
+            <UiButton variant="secondary" type="submit">{{ tx('查看明细', 'View details') }}</UiButton>
           </form>
-        </header>
-
-        <div class="p-5">
-          <p v-if="loading" class="flex h-[240px] items-center justify-center text-sm text-[var(--atelier-ink-muted)]" role="status">
-            {{ tx('正在加载统计…', 'Loading statistics…') }}
-          </p>
-          <p v-else-if="errors.snapshot" class="flex h-[240px] items-center justify-center text-sm text-[var(--atelier-err)]" role="alert">
-            {{ tx('趋势加载失败，点击刷新重试。', 'Could not load trend. Refresh to retry.') }}
-          </p>
-          <p v-else-if="!trend.length" class="flex h-[240px] items-center justify-center text-sm text-[var(--atelier-ink-muted)]">
-            {{ tx('所选时间段暂无记录', 'No requests in this period') }}
-          </p>
-          <div v-else class="h-[260px] min-w-0">
-            <Line
-              :data="trendData"
-              :options="lineOptions"
-              :aria-label="tx('输入、输出、缓存写入、缓存读取和缓存命中率趋势', 'Input, output, cache creation, cache read and cache hit rate trend')"
-              role="img"
-            />
-          </div>
-          <p class="mt-3 text-xs text-[var(--atelier-ink-muted)]">
-            {{ tx('缓存命中率 = 缓存读取 /（输入 + 缓存写入 + 缓存读取）', 'Cache hit rate = cache read / (input + cache creation + cache read)') }}
-          </p>
         </div>
+        <p v-if="snapshotLoading" role="status">{{ tx('正在加载统计…', 'Loading statistics…') }}</p>
+        <p v-else-if="errors.snapshot" role="alert">{{ tx('趋势加载失败，点击刷新重试。', 'Could not load trend. Refresh to retry.') }}</p>
+        <p v-else-if="!trend.length" class="note">{{ tx('所选时间段暂无记录', 'No requests in this period') }}</p>
+        <div v-else class="trend">
+          <Line :data="trendData" :options="lineOptions" role="img"
+            :aria-label="tx('输入、输出、缓存写入、缓存读取和缓存命中率趋势', 'Input, output, cache creation, cache read and cache hit rate trend')" />
+        </div>
+        <p class="note">{{ t('usage.cacheHitRate') }} = {{ t('usage.cacheReadRateFormula') }}</p>
       </article>
 
-      <article
-        v-for="(section, idx) in sections"
-        :key="section.id"
-        :data-distribution="section.id"
-        :class="[
-          'atelier-surface flex min-w-0 flex-col',
-          idx === 0 ? 'xl:col-span-7' : idx === 1 ? 'xl:col-span-5' : 'xl:col-span-12'
-        ]"
-      >
-        <header class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-border)] px-5 py-3.5">
-          <h3 class="flex items-center gap-2 text-sm font-semibold text-[var(--atelier-ink)]">
-            <Icon :name="section.icon" size="sm" class="text-[var(--atelier-ink-secondary)]" />
-            {{ section.title }}
-          </h3>
-          <UiSegmented
-            :model-value="metrics[section.id]"
-            :options="metricSegmentedOptions"
-            size="sm"
-            :aria-label="section.title"
-            @update:model-value="(val) => { metrics[section.id] = val }"
-          />
-        </header>
-
-        <div class="p-5">
-          <p v-if="loading" class="flex min-h-[200px] items-center justify-center text-sm text-[var(--atelier-ink-muted)]" role="status">
-            {{ tx('正在加载统计…', 'Loading statistics…') }}
-          </p>
-          <p v-else-if="section.error" class="flex min-h-[200px] items-center justify-center text-sm text-[var(--atelier-err)]" role="alert">
-            {{ tx('统计加载失败，点击刷新重试。', 'Could not load statistics. Refresh to retry.') }}
-          </p>
-          <p v-else-if="!section.rows.length" class="flex min-h-[200px] items-center justify-center text-sm text-[var(--atelier-ink-muted)]">
-            {{ tx('所选时间段暂无记录', 'No requests in this period') }}
-          </p>
-          <div v-else class="distribution-layout flex flex-col items-center gap-5">
-            <div class="flex h-36 w-36 shrink-0 items-center justify-center">
-              <Doughnut
-                v-if="hasDistribution(section.id, section.rows)"
-                :data="distributionData(section.id, section.rows)"
-                :options="distributionOptions(section.id, section.rows)"
-                :aria-label="section.title"
-                role="img"
-              />
-              <span
-                v-else
-                class="flex h-32 w-32 items-center justify-center rounded-full border-[10px] border-[var(--atelier-subtle)] p-2 text-center text-xs text-[var(--atelier-ink-muted)]"
-              >
-                {{ tx('当前指标为 0', 'Metric total is 0') }}
-              </span>
-            </div>
-
-            <div class="max-h-64 w-full min-w-0 flex-1 overflow-auto">
-              <table class="atelier-table distribution-table text-xs">
+      <article>
+        <div class="desk-toolbar">
+          <h2>{{ tx('用量分布', 'Breakdown') }}</h2>
+          <UiSegmented v-model="activeSection" :options="sectionOptions" :aria-label="tx('用量分布', 'Breakdown')" />
+        </div>
+        <section v-for="section in sections" v-show="section.id === activeSection" :key="section.id"
+          :data-distribution="section.id" :aria-label="section.title">
+          <p v-if="section.pending" role="status">{{ tx('正在加载统计…', 'Loading statistics…') }}</p>
+          <p v-else-if="section.error" role="alert">{{ tx('分布加载失败，请刷新重试。', 'Could not load distribution. Refresh to retry.') }}</p>
+          <p v-else-if="!section.rows.length" class="note">{{ tx('所选时间段暂无记录', 'No requests in this period') }}</p>
+          <template v-else>
+            <p v-if="section.zero" class="note">{{ tx('当前指标合计为 0', 'Metric total is 0') }}</p>
+            <div class="ranking" tabindex="0" role="region" :aria-label="section.title">
+              <table class="desk-table" :aria-label="section.title">
                 <thead>
                   <tr>
-                    <th class="!pl-0">{{ section.column }}</th>
-                    <th class="!text-right">{{ tx('请求', 'Requests') }}</th>
-                    <th class="!text-right">Token</th>
-                    <th class="!text-right">{{ tx('实际', 'Actual') }}</th>
-                    <th class="!text-right">{{ tx('标准', 'Standard') }}</th>
+                    <th scope="col">{{ section.column }}</th>
+                    <th v-for="col in columns" :key="col.key" scope="col"
+                      :aria-sort="section.by === col.key ? section.ascending ? 'ascending' : 'descending' : 'none'">
+                      <button type="button" @click="sortBy(section.id, col.key)">
+                        {{ col.label }} <Icon :name="section.by === col.key ? section.ascending ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" />
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="row in section.rows" :key="row.id">
-                    <td :title="row.name" class="!pl-0">
-                      <span
-                        :class="[
-                          'flex items-start gap-2 text-[var(--atelier-ink)]',
-                          section.id === 'models' ? 'min-w-44 max-w-80' : 'max-w-60'
-                        ]"
-                      >
-                        <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="{ background: row.chartColor }" />
-                        <BrandModelIcon v-if="section.id === 'models'" :model="row.name" size="sm" class="shrink-0" />
-                        <button
-                          v-if="section.id === 'models'"
-                          type="button"
-                          class="inline-flex min-w-0 items-start gap-1 text-left font-mono font-medium text-[var(--atelier-ink)] underline decoration-[var(--atelier-border-strong)] underline-offset-4 hover:decoration-[var(--atelier-ink)]"
-                          :aria-label="tx(`查看 ${row.name} 的请求明细`, `View requests for ${row.name}`)"
-                          @click="openModel(row.name)"
-                        >
-                          <span class="min-w-0 break-words">{{ row.name }}</span>
-                          <span class="shrink-0 text-[var(--atelier-ink-muted)]" aria-hidden="true">↗</span>
-                        </button>
-                        <span v-else class="min-w-0 break-words font-mono">{{ row.name }}</span>
-                      </span>
+                    <td :title="row.name">
+                      <button v-if="section.id === 'models'" type="button" class="model"
+                        :aria-label="tx(`查看 ${row.name} 的请求明细`, `View requests for ${row.name}`)" @click="openModel(row.name)">
+                        <BrandModelIcon :model="row.name" size="sm" class="shrink-0" />
+                        <span>{{ row.name }}</span>
+                      </button>
+                      <span v-else>{{ row.name }}</span>
                     </td>
-                    <td class="text-right font-mono tabular-nums text-[var(--atelier-ink-secondary)]">{{ number(row.requests) }}</td>
-                    <td class="text-right font-mono tabular-nums text-[var(--atelier-ink-secondary)]">{{ number(row.total_tokens) }}</td>
-                    <td class="text-right font-mono font-semibold tabular-nums text-[var(--atelier-ok)]">{{ money(row.actual_cost) }}</td>
-                    <td class="text-right font-mono tabular-nums text-[var(--atelier-ink-muted)]">{{ money(row.cost) }}</td>
+                    <td :title="String(row.requests)">{{ number(row.requests) }}</td>
+                    <td :title="String(row.total_tokens)">{{ number(row.total_tokens) }}</td>
+                    <td>{{ money(row.actual_cost) }}</td>
+                    <td>{{ money(row.cost) }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-          </div>
-        </div>
+          </template>
+        </section>
       </article>
     </div>
   </section>
 </template>
 
 <style scoped>
-[data-distribution] {
+.analytics {
   container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  color: var(--atelier-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
-
-.distribution-table :is(th, td) {
-  padding-inline: 0.5rem;
+.period { font-family: var(--font-mono); }
+.range { align-items: end; }
+.range label { display: grid; min-width: 0; gap: 4px; font-size: 12px; }
+.range input { height: 36px; width: 100%; }
+[role="alert"] { color: var(--atelier-err); }
+.note, dt, [role="status"] { color: var(--atelier-ink-secondary); font-size: 12px; }
+.totals, .analysis-grid { display: grid; gap: 16px; border-top: 1px solid var(--atelier-border); padding-top: 16px; }
+.totals { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: 4px; }
+.totals > div { overflow-wrap: anywhere; }
+dd { margin-top: 4px; }
+dd:first-of-type { font: 600 clamp(18px, 1.55vw, 24px)/1.4 var(--font-sans); letter-spacing: -.025em; }
+.totals > div:first-child dd:first-of-type { color: var(--atelier-accent-text); }
+.analysis-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+article { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
+.trend { min-width: 0; height: 220px; }
+.ranking { max-height: 248px; overflow: auto; }
+.ranking table { width: 100%; table-layout: auto; }
+.ranking :is(th, td) { text-align: right; padding: 8px; white-space: nowrap; }
+.ranking thead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--atelier-header-band); }
+.ranking th { font-size: 12px; font-weight: 500; }
+.ranking td { font: 14px/1.5 var(--font-mono); }
+.ranking :is(th, td):first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
+.ranking :is(th, td):last-child { padding-right: 0; color: var(--atelier-ink-secondary); }
+.ranking th button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
+.ranking th svg { color: var(--atelier-ink-muted); }
+.ranking th[aria-sort="descending"] button, .ranking th[aria-sort="ascending"] button { color: var(--atelier-ink); }
+.model { display: flex; align-items: center; gap: 8px; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--atelier-border-strong); }
+.model:hover { text-decoration-color: currentColor; }
+.analytics :is(button, .ranking):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: -2px; }
+@container (min-width: 70rem) {
+  .analysis-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
 }
-
-@container (min-width: 46rem) {
-  .distribution-layout {
-    flex-direction: row;
-  }
+@container (max-width: 42rem) {
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trend { height: 184px; }
+  .range label { flex: 1 1 42%; }
+  .ranking table, .ranking thead, .ranking tbody { display: block; }
+  .ranking tr { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1.6fr; align-items: start; border-bottom: 1px solid var(--atelier-border); padding-block: 8px; }
+  .ranking :is(th, td) { border: 0; padding: 0 2px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .ranking th:first-child { display: none; }
+  .ranking td:first-child { grid-column: 1 / -1; margin-bottom: 8px; }
+  .ranking td { font-size: 12px; }
+  .ranking th button { white-space: nowrap; }
 }
 </style>

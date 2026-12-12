@@ -27,8 +27,13 @@ body {
   background-color: var(--atelier-surface);
 }
 
-/* Calm single-layer active sidebar item (replaces triple lavender+border+bold overload) */
-.user-sidebar .user-nav-item[aria-current='page'],
+/* Keep the user workspace selection quiet and leave admin navigation unchanged. */
+.user-sidebar .user-nav-item[aria-current='page'] {
+  background-color: var(--atelier-nav-current-bg);
+  color: var(--atelier-nav-current);
+  box-shadow: none;
+}
+
 .admin-sidebar .admin-nav-item[aria-current='page'] {
   background-color: var(--atelier-nav-current-bg);
   color: var(--atelier-nav-current);
@@ -55,18 +60,18 @@ body {
 }
 
 .atelier-dot-mask-edges {
-  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.9) 100%);
-  mask-image: radial-gradient(ellipse 90% 80% at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.9) 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 50%, transparent 40%, var(--atelier-mask-edge) 100%);
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 50%, transparent 40%, var(--atelier-mask-edge) 100%);
 }
 
 .atelier-dot-mask-right {
-  -webkit-mask-image: radial-gradient(ellipse 85% 95% at 100% 50%, rgba(0, 0, 0, 0.85) 0%, transparent 72%);
-  mask-image: radial-gradient(ellipse 85% 95% at 100% 50%, rgba(0, 0, 0, 0.85) 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 95% at 100% 50%, var(--atelier-mask-right) 0%, transparent 72%);
+  mask-image: radial-gradient(ellipse 85% 95% at 100% 50%, var(--atelier-mask-right) 0%, transparent 72%);
 }
 
 .atelier-dot-mask-center {
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.75) 0%, transparent 70%);
-  mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.75) 0%, transparent 70%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, var(--atelier-mask-center) 0%, transparent 70%);
+  mask-image: radial-gradient(circle at 50% 50%, var(--atelier-mask-center) 0%, transparent 70%);
 }
 
 /* Primary Console Surface */
@@ -269,7 +274,7 @@ body {
 .atelier-btn-danger:hover:not(:disabled) {
   background-color: var(--atelier-err);
   border-color: var(--atelier-err);
-  color: #ffffff;
+  color: var(--atelier-err-ink);
 }
 
 /* Segmented Control (Subtle trough + crisp elevated active thumb) */
@@ -277,10 +282,10 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
+  padding: 4px;
+  border-radius: var(--radius-control);
   background-color: var(--atelier-subtle);
-  border: 1px solid var(--atelier-border);
+  border: 0;
 }
 
 .atelier-segmented-item {
@@ -336,7 +341,7 @@ body {
   align-items: center;
   gap: 0.5rem;
   padding: 0.55rem 0.35rem;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
   border-radius: 5px;
   font-size: 0.875rem;
   font-weight: 500;
@@ -391,7 +396,7 @@ body {
   height: 100%;
   border-radius: 9999px;
   background-color: var(--atelier-ok);
-  transition: width 260ms var(--motion-ease);
+  transition: background-color var(--motion-fast) ease;
 }
 
 .atelier-serif {
@@ -437,7 +442,7 @@ body {
   box-shadow: inset 3px 0 0 var(--atelier-accent);
 }
 
-/* Crafted Tactile Inputs & Selects (instant pine focus ring, subtle elevation) */
+/* Crafted Tactile Inputs & Selects (instant focus ring) */
 .atelier-input {
   width: 100%;
   min-height: 36px;
@@ -516,4 +521,161 @@ body {
 :root[data-motion='reduced'] *::after {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
+}
+
+/* Patrick public workspace */
+.desk-page {
+  min-width: 0;
+  color: var(--atelier-ink);
+  font-size: 15px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-heading,
+.user-workspace main h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: clamp(24px, 2.15vw, 32px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.desk-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.desk-section {
+  border-top: 1px solid var(--atelier-border);
+  padding-block: 24px;
+}
+
+.desk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-table :where(td, th) {
+  border-bottom: 1px solid var(--atelier-border);
+  padding: 12px;
+  vertical-align: middle;
+}
+
+.desk-table th {
+  background: var(--atelier-header-band);
+  color: var(--atelier-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.desk-table tbody tr:hover {
+  background: var(--atelier-hover);
+}
+
+.user-portal .user-workspace {
+  background: var(--atelier-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.user-portal :is(a, button, summary):focus-visible,
+.patrick-site :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: 2px;
+}
+
+.user-portal .user-topbar {
+  height: 56px;
+  background: var(--atelier-surface);
+}
+
+.user-portal .user-topbar :is(strong, .text-xs) {
+  font-size: 13px;
+}
+
+.user-portal .user-navigation .user-nav-item {
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 480;
+}
+
+.user-portal .user-navigation .user-nav-item[aria-current='page'] {
+  font-weight: 620;
+  color: var(--atelier-accent-text);
+  background: var(--atelier-surface);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.user-navigation .user-nav-item[aria-current='page'] > svg {
+  color: var(--atelier-accent);
+}
+
+.user-portal .user-nav-heading {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.user-portal .user-balance-pill {
+  border-bottom: 1px solid var(--atelier-border);
+  border-radius: 0;
+  padding-block: 12px;
+}
+
+.user-portal .user-nav-item svg {
+  width: 17px;
+  height: 17px;
+}
+
+.user-portal .workspace-command-trigger {
+  border-color: var(--atelier-border);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+
+.user-portal .atelier-segmented-item[data-active='true'] {
+  border-color: var(--atelier-border);
+  box-shadow: none;
+}
+
+.user-portal .atelier-btn {
+  font-weight: 520;
+}
+
+.user-portal :where(td, th) {
+  font-variant-numeric: tabular-nums;
+}
+
+.user-portal :where(.atelier-input, input, textarea) {
+  accent-color: var(--atelier-accent);
+}
+
+.user-portal :where(code, pre),
+.patrick-site :where(code, pre) {
+  font-family: var(--font-mono);
+}
+
+@media (min-width: 1280px) {
+  .user-portal .user-topbar {
+    padding-inline: 40px;
+  }
+}
+
+@media (max-width: 767px) {
+  .user-portal #user-workspace-content {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
+  .user-portal .user-topbar {
+    height: 50px;
+  }
+
+  .desk-toolbar .atelier-btn {
+    min-height: 40px;
+  }
 }

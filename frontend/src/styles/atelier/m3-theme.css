@@ -87,10 +87,10 @@
   --md-outlined-select-text-field-focus-outline-color: var(--atelier-focus);
 }
 
-.dark {
-  --md-switch-track-color: #3a3833;
-  --md-switch-hover-track-color: #4a4740;
-  --md-switch-handle-color: #dedad0;
-  --md-switch-hover-handle-color: #f3f1ec;
-  --md-slider-inactive-track-color: rgba(243, 241, 236, 0.16);
+:root.dark {
+  --md-switch-track-color: var(--atelier-switch-track);
+  --md-switch-hover-track-color: var(--atelier-switch-track-hover);
+  --md-switch-handle-color: var(--atelier-switch-handle);
+  --md-switch-hover-handle-color: var(--atelier-ink);
+  --md-slider-inactive-track-color: var(--atelier-slider-track);
 }

@@ -8,20 +8,7 @@
     aria-hidden="true"
     class="shrink-0"
   >
-    <path
-      d="m19.25 7.65-2.55-3.2a1.33 1.33 0 0 0-1.03-.5H8.58c-.34 0-.67.13-.91.37L4.15 7.65c-.93.88-.6 1.52.65 2.3l9.55 5.97"
-      stroke="currentColor"
-      stroke-width="2.1"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-    <path
-      d="m4.75 16.35 2.55 3.2c.25.31.63.5 1.03.5h7.09c.34 0 .67-.13.91-.37l3.52-3.33c.93-.88.6-1.52-.65-2.3L9.65 8.08"
-      stroke="currentColor"
-      stroke-width="2.1"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
+    <path fill="currentColor" d="M2 1H14.5A8.5 8.5 0 0 1 14.5 18H11V13H14.5A3.5 3.5 0 0 0 14.5 6H2ZM2 8H7V23H2ZM9 8H14.5A1.5 1.5 0 0 1 14.5 11H9Z" />
   </svg>
 </template>
 

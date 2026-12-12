@@ -16,7 +16,7 @@ import {
   portalUsageColumns, portalErrorColumns, usageLogsCsv, usageErrorsCsv, usageErrorRequestLabel, usageColumnLabel,
   type PortalUsageColumnKey, type PortalErrorColumnKey, type PortalUsageMonth,
 } from '@/utils/portalUsage'
-import type { ApiKey, Group, UsageLog, UsageQueryParams, UsageStatsResponse, UserErrorRequest, UserErrorRequestDetail, UserErrorListParams } from '@/types'
+import type { ApiKey, Group, UsageLog, UsageQueryParams, UserErrorRequest, UserErrorRequestDetail, UserErrorListParams } from '@/types'
 import PortalUsageChart from '@/components/portal/PortalUsageChart.vue'
 import PortalUsageAnalytics from '@/components/portal/PortalUsageAnalytics.vue'
 import PortalUsageTable from '@/components/portal/PortalUsageTable.vue'
@@ -27,7 +27,6 @@ import Skeleton from '@/components/common/Skeleton.vue'
 import Icon from '@/components/icons/Icon.vue'
 import InflightRequests from '@/components/usage/InflightRequests.vue'
 import TrafficPanel from '@/components/usage/TrafficPanel.vue'
-import { formatDateLocalInput } from '@/utils/format'
 import { useUsageRecords, useUsageRecordsResume } from '@/composables/useUsageRecords'
 import { parseUsageRoute, usageFiltersQuery, usageDrilldownQuery, validUsageDate, type UsageDrilldown } from './usageRoute'
 import { UiButton, UiCheckbox, UiSegmented, UiSelect, UiTabs, type UiSelectOption } from '@/ui'
@@ -50,15 +49,9 @@ const recordTypeOptions = computed(() => [
   { value: 'usage' as const, label: copy('用量记录', 'Usage logs') },
   { value: 'errors' as const, label: copy('错误请求', 'Error requests') },
 ])
-const quickRangeOptions = computed(() => [
-  { value: 'today', label: copy('今日', 'Today') },
-  { value: '7d', label: copy('近 7 天', '7 days') },
-  { value: 'month', label: copy('本月', 'This month') },
-])
-const monthStats = ref<UsageStatsResponse | null>(null)
 const months = ref<PortalUsageMonth[]>([])
-const overviewLoading = ref(true)
-const monthError = ref('')
+const overviewLoading = ref(false)
+const currentMonth = computed(() => months.value[months.value.length - 1])
 const trendError = ref('')
 const activeTab = ref<'usage' | 'errors'>('usage')
 const errorsEnabled = computed(() => app.cachedPublicSettings?.allow_user_view_error_requests === true)
@@ -79,7 +72,9 @@ const rowsError = computed(() => {
     ? copy('用量明细加载失败，请重试。', 'Unable to load usage records. Please retry.')
     : copy('错误记录加载失败，请重试。', 'Unable to load error records. Please retry.'))
 })
-const showFilters = ref(true)
+const showFilters = ref(false)
+const optionsLoading = ref(false)
+let optionsLoaded = false
 const showColumns = ref(false)
 const filterError = ref('')
 const optionsError = ref('')
@@ -152,9 +147,18 @@ const pageSizeOptions: UiSelectOption[] = [
 function defaultFilters() {
   return { start: dates.currentStart, end: dates.end, key: '', keyScope: '', group: '', model: '', requestType: '', billingType: '', billingMode: '', compaction: '', status: '', category: '' }
 }
-const draft = reactive(parseUsageRoute(route.query, defaultFilters()))
+function restoreFilters(query: LocationQuery) {
+  const filters = parseUsageRoute(query, defaultFilters())
+  // The shared route parser predates the Claude refusal filter.
+  if (query.request_type === 'claude_refusal') filters.requestType = query.request_type
+  return filters
+}
+const draft = reactive(restoreFilters(route.query))
 const applied = ref({ ...draft })
 const filtersActive = computed(() => Object.entries(applied.value).some(([key, value]) => value !== defaultFilters()[key as keyof typeof draft]))
+const filterCount = computed(() => Object.entries(applied.value).filter(([key, value]) =>
+  value && key !== 'start' && key !== 'end' && !(key === 'keyScope' && value === 'all')
+).length)
 const usageColumns = ref<PortalUsageColumnKey[]>(portalUsageColumns.filter(column => 'default' in column && column.default).map(column => column.key))
 const errorColumns = ref<PortalErrorColumnKey[]>(portalErrorColumns.filter(column => 'default' in column && column.default).map(column => column.key))
 const columnsAvailable = computed(() => activeTab.value === 'usage' ? portalUsageColumns : portalErrorColumns)
@@ -171,7 +175,6 @@ const errorDetail = ref<UserErrorRequestDetail | null>(null)
 const errorDetailLoading = ref(false)
 const errorDetailError = ref('')
 let disposed = false
-let overviewSequence = 0
 let detailSequence = 0
 let errorDetailSequence = 0
 let exportSequence = 0
@@ -200,6 +203,7 @@ function errorParams(): UserErrorListParams {
   return { start_date: filter.start, end_date: filter.end, timezone, api_key_id: filter.key ? Number(filter.key) : undefined, model: filter.model.trim() || undefined, category: filter.category || undefined, status_code: filter.status ? Number(filter.status) : undefined }
 }
 function loadRows(staleOnly = false) {
+  if (sectionTab.value !== 'usage') return
   const tab = activeTab.value
   if (tab === 'errors' && !errorsEnabled.value) return
   const page = { page: pageState.value.page, page_size: pageState.value.size, sort_by: sortState.value.by, sort_order: sortState.value.order }
@@ -211,20 +215,20 @@ function loadRows(staleOnly = false) {
 }
 useUsageRecordsResume(() => { if (sectionTab.value === 'usage') loadRows(true) })
 async function loadOverview() {
-  const sequence = ++overviewSequence
+  if (overviewLoading.value) return
   overviewLoading.value = true
-  monthError.value = ''
   trendError.value = ''
-  const results = await Promise.allSettled([
-    usageAPI.getStats({ start_date: dates.currentStart, end_date: dates.end, timezone }),
-    usageAPI.getDashboardTrend({ start_date: dates.start, end_date: dates.end, granularity: 'day', timezone }),
-  ])
-  if (disposed || sequence !== overviewSequence) return
-  if (results[0].status === 'fulfilled') monthStats.value = results[0].value
-  else { monthStats.value = null; monthError.value = extractApiErrorMessage(results[0].reason, copy('本月消费暂时无法获取。', 'Monthly spending is currently unavailable.')) }
-  if (results[1].status === 'fulfilled') months.value = aggregateUsageMonths(results[1].value.trend || [])
-  else { months.value = []; trendError.value = extractApiErrorMessage(results[1].reason, copy('每月用量暂时无法获取。', 'Monthly usage is currently unavailable.')) }
-  overviewLoading.value = false
+  try {
+    const { trend } = await usageAPI.getDashboardTrend({ start_date: dates.start, end_date: dates.end, granularity: 'day', timezone })
+    if (!disposed) months.value = aggregateUsageMonths(trend || [])
+  } catch (cause) {
+    if (!disposed) trendError.value = extractApiErrorMessage(cause, copy('每月用量暂时无法获取。', 'Monthly usage is currently unavailable.'))
+  } finally {
+    overviewLoading.value = false
+  }
+}
+function toggleOverview(event: Event) {
+  if ((event.currentTarget as HTMLDetailsElement).open && !months.value.length) void loadOverview()
 }
 async function loadAllKeys() {
   const first = await keysAPI.list(1, 100, undefined, { signal: optionsController.signal })
@@ -236,12 +240,17 @@ async function loadAllKeys() {
   }
   return all
 }
+watch(showFilters, open => { if (open && !optionsLoaded) void loadOptions() })
 async function loadOptions() {
+  if (optionsLoading.value) return
+  optionsLoading.value = true
   const results = await Promise.allSettled([
     loadAllKeys(), userGroupsAPI.getAvailable(),
     usageAPI.getDashboardSnapshotV2({ start_date: dates.start, end_date: dates.end, granularity: 'day', timezone, include_trend: false, include_model_stats: true, include_group_stats: true }),
   ])
   if (disposed) return
+  optionsLoading.value = false
+  optionsLoaded = results.every(result => result.status === 'fulfilled')
   if (results[0].status === 'fulfilled') keys.value = results[0].value
   if (results[1].status === 'fulfilled') groups.value = results[1].value
   if (results[2].status === 'fulfilled') {
@@ -250,7 +259,7 @@ async function loadOptions() {
     for (const group of results[2].value.groups || []) if (group.group_id && !found.has(group.group_id)) found.set(group.group_id, { id: group.group_id, name: group.group_name })
     groups.value = [...found.values()]
   }
-  optionsError.value = results.some(result => result.status === 'rejected') ? copy('部分筛选候选暂未加载完整，可输入模型名，或重试加载候选。', 'Some filter options could not be loaded. Enter a model name or retry.') : ''
+  optionsError.value = !optionsLoaded ? copy('部分筛选候选暂未加载完整，可输入模型名，或重试加载候选。', 'Some filter options could not be loaded. Enter a model name or retry.') : ''
 }
 function applyFilters() {
   if (!validUsageDate(draft.start) || !validUsageDate(draft.end) || draft.start > draft.end) {
@@ -258,6 +267,7 @@ function applyFilters() {
     return
   }
   filterError.value = ''
+  draft.model = draft.model.trim()
   applied.value = { ...draft }
   pagination.usage.page = 1
   pagination.errors.page = 1
@@ -266,12 +276,16 @@ function applyFilters() {
 }
 function resetFilters() { Object.assign(draft, defaultFilters()); applyFilters() }
 function changeAnalysisRange(value: { start: string; end: string }) {
-  Object.assign(draft, applied.value, value)
-  applyFilters()
+  Object.assign(draft, value)
+  applied.value = { ...applied.value, ...value }
+  pagination.usage.page = pagination.errors.page = 1
+  filterError.value = ''
+  loadRows()
+  void router.push({ path: '/usage', query: usageFiltersQuery(applied.value) })
 }
 async function drilldown(value: UsageDrilldown) {
   const query = { ...usageFiltersQuery(applied.value), ...usageDrilldownQuery(value) }
-  const restored = parseUsageRoute(query as LocationQuery, defaultFilters())
+  const restored = restoreFilters(query as LocationQuery)
   const alreadyUsage = activeTab.value === 'usage'
   Object.assign(draft, restored)
   applied.value = restored
@@ -401,327 +415,81 @@ watch(activeTab, (_tab, previous) => {
 watch(errorsEnabled, enabled => { if (!enabled) { closeErrorDetail(); errorDetail.value = null; errorRecords.clear(); if (activeTab.value === 'errors') { cancelExport(); activeTab.value = 'usage' } } })
 watch(subscriptionEnabled, enabled => { if (!enabled && applied.value.billingType) { draft.billingType = ''; applied.value.billingType = ''; pagination.usage.page = 1; if (activeTab.value === 'usage') void loadRows() } })
 watch(() => route.query, query => {
-  const restored = parseUsageRoute(query, defaultFilters())
-  if (JSON.stringify(restored) === JSON.stringify(applied.value) && pagination.usage.page === 1 && pagination.errors.page === 1) return
+  const wasTraffic = sectionTab.value === 'traffic'
+  sectionTab.value = query.tab === 'traffic' ? 'traffic' : 'usage'
+  const restored = restoreFilters(query)
+  if (JSON.stringify(restored) === JSON.stringify(applied.value)) {
+    if (wasTraffic && sectionTab.value === 'usage') loadRows(true)
+    return
+  }
   Object.assign(draft, restored)
   applied.value = restored
-  pagination.usage.page = 1
-  pagination.errors.page = 1
+  pagination.usage.page = pagination.errors.page = 1
   filterError.value = ''
-  void loadRows()
+  loadRows()
 })
-onMounted(() => { restoreColumns(); void loadRows(); void loadOverview(); void loadOptions() })
+onMounted(() => { restoreColumns(); loadRows() })
 onBeforeUnmount(() => {
   disposed = true
   exportController?.abort()
   optionsController.abort()
-  overviewSequence += 1
   detailSequence += 1
   errorDetailSequence += 1
   exportSequence += 1
 })
-const quickDatePreset = computed(() => {
-  const today = formatDateLocalInput(new Date())
-  const sevenDaysAgo = formatDateLocalInput(new Date(Date.now() - 6 * 86400000))
-  if (applied.value.start === today && applied.value.end === today) return 'today'
-  if (applied.value.start === sevenDaysAgo && applied.value.end === today) return '7d'
-  if (applied.value.start === dates.currentStart && applied.value.end === dates.end) return 'month'
-  return ''
-})
-
-function applyQuickRange(preset: string) {
-  if (preset !== 'today' && preset !== '7d' && preset !== 'month') return
-  const today = formatDateLocalInput(new Date())
-  if (preset === 'today') {
-    draft.start = today
-    draft.end = today
-  } else if (preset === '7d') {
-    draft.start = formatDateLocalInput(new Date(Date.now() - 6 * 86400000))
-    draft.end = today
-  } else {
-    draft.start = dates.currentStart
-    draft.end = dates.end
-  }
-  applyFilters()
-}
 
 function handleSectionTabChange(val: string) {
-  sectionTab.value = val
-  if (val === 'traffic') {
-    void router.replace({ path: '/usage', query: { ...route.query, tab: 'traffic' } })
-  } else {
-    const nextQuery = { ...route.query }
-    delete nextQuery.tab
-    void router.replace({ path: '/usage', query: nextQuery })
-  }
+  void router.replace({ path: '/usage', query: { ...route.query, tab: val === 'traffic' ? 'traffic' : undefined } })
 }
-
-watch(() => route.query.tab, (tab) => {
-  if (tab === 'traffic') sectionTab.value = 'traffic'
-  else if (tab === 'usage' || tab === undefined) sectionTab.value = 'usage'
-})
 </script>
 
 <template>
-  <div class="mx-auto min-w-0 max-w-[1440px] space-y-6 pb-10">
-    <TeamWorkspaceLink />
-    <header class="space-y-4">
-      <h1 class="break-words text-2xl font-semibold tracking-tight text-[var(--atelier-ink)] sm:text-3xl">
-        {{ copy('用量与流量中心', 'Usage & traffic') }}
-      </h1>
-      <p class="max-w-3xl text-sm text-[var(--atelier-ink-secondary)]">
-        {{ copy('按时间、模型与 API Key 追踪 Token 消耗、费用构成与应用流量。', 'Track token consumption, billing cost, and application traffic by date, model, and API key.') }}
-      </p>
-
-      <div class="atelier-surface grid gap-3 border-t-2 border-t-[var(--atelier-accent)] px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
-        <dl class="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
-          <div class="min-w-0">
-            <dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ copy('当前余额', 'Balance') }}</dt>
-            <dd class="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)] sm:text-3xl">
-              {{ auth.user ? formatUsageMoney(auth.user.balance, 2) : '—' }}
-            </dd>
-          </div>
-          <div v-if="sectionTab === 'usage'" class="min-w-0 border-l border-[var(--atelier-border)] pl-4 sm:pl-6">
-            <dt class="text-xs font-medium text-[var(--atelier-ink-muted)]">{{ copy('本月消费', 'Month-to-date spend') }}</dt>
-            <dd class="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-[var(--atelier-ink)] sm:text-3xl">
-              {{ overviewLoading ? '—' : monthStats ? formatUsageMoney(monthStats.total_actual_cost, 2) : '—' }}
-            </dd>
-          </div>
-        </dl>
-        <RouterLink
-          v-if="!auth.isSimpleMode"
-          to="/purchase"
-          class="atelier-btn atelier-btn-secondary min-h-11 justify-self-start px-3.5 text-sm sm:min-h-9"
-        >
+  <div class="desk-page usage-page">
+    <header class="desk-toolbar justify-between">
+      <h1 class="desk-heading">{{ copy('用量与流量', 'Usage & traffic') }}</h1>
+      <div class="desk-toolbar">
+        <TeamWorkspaceLink />
+        <RouterLink v-if="!auth.isSimpleMode" to="/purchase" class="atelier-btn atelier-btn-secondary h-9 px-4">
           {{ copy('充值', 'Recharge') }}
         </RouterLink>
       </div>
     </header>
-
-    <!-- Primary Underline Tabs: Usage vs Traffic -->
     <UiTabs
       :model-value="sectionTab"
       :tabs="sectionTabs"
       :aria-label="copy('用量与流量视图', 'Usage and traffic views')"
       @update:model-value="handleSectionTabChange"
     />
-
-    <!-- Traffic Panel -->
-    <div v-if="sectionTab === 'traffic'" class="pt-1">
-      <TrafficPanel :admin="false" />
-    </div>
-
-    <!-- Token Usage & Details -->
-    <template v-else>
+    <TrafficPanel v-if="sectionTab === 'traffic'" :admin="false" />
+    <KeepAlive>
       <PortalUsageAnalytics
+        v-if="sectionTab === 'usage'"
         :filters="analyticsFilters"
         @range-change="changeAnalysisRange"
         @drilldown="drilldown"
-      />
-
-      <section
-        id="usage-records"
-        class="min-w-0 scroll-mt-6 border-t border-[var(--atelier-border-strong)] pt-5"
-        aria-labelledby="usage-records-title"
       >
-        <div class="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
-          <h2 id="usage-records-title" class="break-words text-lg font-semibold text-[var(--atelier-ink)]">
-            {{ copy('请求明细', 'Request details') }}
-          </h2>
-
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <UiSegmented
-              v-if="errorsEnabled"
-              v-model="activeTab"
-              :options="recordTypeOptions"
-              size="sm"
-              :aria-label="copy('明细类别', 'Record type')"
-            />
-            <UiSegmented
-              :model-value="quickDatePreset"
-              :options="quickRangeOptions"
-              size="sm"
-              :aria-label="copy('快捷时间范围', 'Quick date range')"
-              @update:model-value="applyQuickRange"
-            />
-          </div>
-        </div>
-
-        <div class="mb-3 flex min-w-0 flex-wrap items-center gap-2">
+        <template #actions>
           <UiButton
-            :variant="showFilters ? 'secondary' : 'ghost'"
-            size="sm"
-            class="min-h-10"
+            variant="secondary"
             :aria-expanded="showFilters"
-            :aria-controls="showFilters ? 'usage-filters' : undefined"
+            aria-controls="usage-filters"
             @click="showFilters = !showFilters"
           >
             <Icon name="filter" size="sm" />
-            {{ copy('筛选', 'Filters') }}
+            {{ copy('筛选', 'Filters') }}<span v-if="filterCount" class="tabular-nums">{{ filterCount }}</span>
           </UiButton>
-          <UiButton variant="secondary" size="sm" class="min-h-10" @click="showColumns = true">
-            <Icon name="grid" size="sm" />
-            {{ copy('显示列', 'Columns') }}
-          </UiButton>
-          <UiButton variant="primary" size="sm" class="min-h-10" :disabled="exporting" :loading="exporting" @click="exportCsv">
-            <Icon v-if="!exporting" name="download" size="sm" />
-            {{ exporting ? copy('导出中…', 'Exporting…') : copy('导出 CSV', 'Export CSV') }}
-          </UiButton>
-        </div>
-
-        <!-- Filters Form -->
-        <form
-          v-if="showFilters"
-          id="usage-filters"
-          class="mb-4 min-w-0 border-y border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-4 sm:px-4"
-          @submit.prevent="applyFilters"
-        >
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0 [&_input]:min-w-0">
-            <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>{{ copy('开始日期', 'Start date') }}</span>
-              <input v-model="draft.start" type="date" :max="draft.end || dates.end" required class="atelier-input" />
-            </label>
-            <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>{{ copy('结束日期', 'End date') }}</span>
-              <input v-model="draft.end" type="date" :min="draft.start" :max="dates.end" required class="atelier-input" />
-            </label>
-            <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>API Key</span>
-              <UiSelect
-                :model-value="draft.key"
-                :options="keySelectOptions"
-                :aria-label="copy('筛选 API Key', 'Filter API Key')"
-                @update:model-value="(v) => { draft.key = String(v ?? '') }"
-              />
-            </div>
-            <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-              <span>{{ copy('模型', 'Model') }}</span>
-              <input
-                v-model="draft.model"
-                list="portal-usage-models"
-                :placeholder="copy('全部模型', 'All models')"
-                class="atelier-input"
-              />
-              <datalist id="portal-usage-models">
-                <option v-for="model in modelNames" :key="model" :value="model" />
-              </datalist>
-            </label>
-
-            <template v-if="activeTab === 'usage'">
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('分组', 'Group') }}</span>
-                <UiSelect
-                  :model-value="draft.group"
-                  :options="groupSelectOptions"
-                  :aria-label="copy('筛选分组', 'Filter group')"
-                  @update:model-value="(v) => { draft.group = String(v ?? '') }"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('请求类型', 'Request type') }}</span>
-                <UiSelect
-                  :model-value="draft.requestType"
-                  :options="requestTypeSelectOptions"
-                  :aria-label="copy('筛选请求类型', 'Filter request type')"
-                  @update:model-value="(v) => { draft.requestType = String(v ?? '') }"
-                />
-              </div>
-              <div v-if="subscriptionEnabled" class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('扣费方式', 'Billing source') }}</span>
-                <UiSelect
-                  :model-value="draft.billingType"
-                  :options="billingTypeSelectOptions"
-                  :aria-label="copy('筛选扣费方式', 'Filter billing source')"
-                  @update:model-value="(v) => { draft.billingType = String(v ?? '') }"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('计费模式', 'Billing mode') }}</span>
-                <UiSelect
-                  :model-value="draft.billingMode"
-                  :options="billingModeSelectOptions"
-                  :aria-label="copy('筛选计费模式', 'Filter billing mode')"
-                  @update:model-value="(v) => { draft.billingMode = String(v ?? '') }"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('原生压缩', 'Native compaction') }}</span>
-                <UiSelect
-                  :model-value="draft.compaction"
-                  :options="compactionSelectOptions"
-                  :aria-label="copy('筛选原生压缩', 'Filter native compaction')"
-                  @update:model-value="(v) => { draft.compaction = String(v ?? '') }"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('Key 用途', 'Key scope') }}</span>
-                <UiSelect
-                  :model-value="draft.keyScope === 'all' ? '' : draft.keyScope"
-                  :options="keyScopeSelectOptions"
-                  :aria-label="copy('筛选 Key 用途', 'Filter key scope')"
-                  @update:model-value="(v) => { draft.keyScope = String(v ?? '') }"
-                />
-              </div>
-            </template>
-
-            <template v-else>
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('错误分类', 'Error category') }}</span>
-                <UiSelect
-                  :model-value="draft.category"
-                  :options="categorySelectOptions"
-                  :aria-label="copy('筛选错误分类', 'Filter error category')"
-                  @update:model-value="(v) => { draft.category = String(v ?? '') }"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-                <span>{{ copy('状态码', 'Status code') }}</span>
-                <UiSelect
-                  :model-value="draft.status"
-                  :options="statusSelectOptions"
-                  :aria-label="copy('筛选状态码', 'Filter status code')"
-                  @update:model-value="(v) => { draft.status = String(v ?? '') }"
-                />
-              </div>
-            </template>
-          </div>
-
-          <p v-if="optionsError" class="mt-3 text-xs text-[var(--atelier-ink-muted)]">
-            {{ optionsError }}
-            <button type="button" class="ml-1.5 underline hover:text-[var(--atelier-ink)]" @click="loadOptions">
-              {{ copy('重试', 'Retry') }}
-            </button>
-          </p>
-          <p v-if="filterError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert">{{ filterError }}</p>
-
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-3.5">
-            <span class="min-w-0 break-words text-xs text-[var(--atelier-ink-secondary)]">
-              {{ activeTab === 'usage' ? copy('筛选同时应用于上方统计和明细', 'Filters apply to statistics and details') : copy('错误分类和状态码仅应用于错误明细', 'Error category and status apply to error details only') }}
-              <span class="block">{{ timezoneLabel(timezone) }}</span>
-            </span>
-            <div class="flex flex-wrap items-center gap-2">
-              <UiButton variant="secondary" size="sm" type="button" @click="resetFilters">
-                {{ copy('重置', 'Reset') }}
-              </UiButton>
-              <UiButton variant="primary" size="sm" type="submit">
-                {{ copy('应用筛选', 'Apply filters') }}
-              </UiButton>
-            </div>
-          </div>
-        </form>
-
-        <div class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-border)] pb-3">
-          <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--atelier-ink-secondary)]">
-            <span class="font-mono tabular-nums">{{ applied.start }} — {{ applied.end }}</span>
+        </template>
+        <template #filters>
+          <div v-if="filtersActive" class="desk-toolbar text-xs">
             <span
               v-if="applied.model"
-              class="min-w-0 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 font-mono text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]"
+              class="min-w-0 font-mono text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]"
             >
               {{ applied.model }}
             </span>
             <span
               v-if="applied.key"
-              class="min-w-0 rounded-md border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-2 py-0.5 text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]"
+              class="min-w-0 text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere]"
             >
               {{ keys.find(key => String(key.id) === applied.key)?.name || `Key #${applied.key}` }}
             </span>
@@ -734,22 +502,177 @@ watch(() => route.query.tab, (tab) => {
               {{ copy('清除条件', 'Clear filters') }}
             </button>
           </div>
+          <form
+            v-if="showFilters"
+            id="usage-filters"
+            class="min-w-0 border-t border-[var(--atelier-border)] py-4"
+            @submit.prevent="applyFilters"
+          >
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0 [&_input]:min-w-0">
+              <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                <span>{{ copy('开始日期', 'Start date') }}</span>
+                <input v-model="draft.start" type="date" :max="draft.end || dates.end" required class="atelier-input" />
+              </label>
+              <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                <span>{{ copy('结束日期', 'End date') }}</span>
+                <input v-model="draft.end" type="date" :min="draft.start" :max="dates.end" required class="atelier-input" />
+              </label>
+              <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                <span>API Key</span>
+                <UiSelect
+                  :model-value="draft.key"
+                  :options="keySelectOptions"
+                  :aria-label="copy('筛选 API Key', 'Filter API Key')"
+                  @update:model-value="(v) => { draft.key = String(v ?? '') }"
+                />
+              </div>
+              <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                <span>{{ copy('模型', 'Model') }}</span>
+                <input
+                  v-model="draft.model"
+                  list="portal-usage-models"
+                  :placeholder="copy('全部模型', 'All models')"
+                  class="atelier-input"
+                />
+                <datalist id="portal-usage-models">
+                  <option v-for="model in modelNames" :key="model" :value="model" />
+                </datalist>
+              </label>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <span v-if="rowsAvailable" class="mr-1 font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
+              <template v-if="activeTab === 'usage'">
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('分组', 'Group') }}</span>
+                  <UiSelect
+                    :model-value="draft.group"
+                    :options="groupSelectOptions"
+                    :aria-label="copy('筛选分组', 'Filter group')"
+                    @update:model-value="(v) => { draft.group = String(v ?? '') }"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('请求类型', 'Request type') }}</span>
+                  <UiSelect
+                    :model-value="draft.requestType"
+                    :options="requestTypeSelectOptions"
+                    :aria-label="copy('筛选请求类型', 'Filter request type')"
+                    @update:model-value="(v) => { draft.requestType = String(v ?? '') }"
+                  />
+                </div>
+                <div v-if="subscriptionEnabled" class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('扣费方式', 'Billing source') }}</span>
+                  <UiSelect
+                    :model-value="draft.billingType"
+                    :options="billingTypeSelectOptions"
+                    :aria-label="copy('筛选扣费方式', 'Filter billing source')"
+                    @update:model-value="(v) => { draft.billingType = String(v ?? '') }"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('计费模式', 'Billing mode') }}</span>
+                  <UiSelect
+                    :model-value="draft.billingMode"
+                    :options="billingModeSelectOptions"
+                    :aria-label="copy('筛选计费模式', 'Filter billing mode')"
+                    @update:model-value="(v) => { draft.billingMode = String(v ?? '') }"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('原生压缩', 'Native compaction') }}</span>
+                  <UiSelect
+                    :model-value="draft.compaction"
+                    :options="compactionSelectOptions"
+                    :aria-label="copy('筛选原生压缩', 'Filter native compaction')"
+                    @update:model-value="(v) => { draft.compaction = String(v ?? '') }"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('Key 用途', 'Key scope') }}</span>
+                  <UiSelect
+                    :model-value="draft.keyScope === 'all' ? '' : draft.keyScope"
+                    :options="keyScopeSelectOptions"
+                    :aria-label="copy('筛选 Key 用途', 'Filter key scope')"
+                    @update:model-value="(v) => { draft.keyScope = String(v ?? '') }"
+                  />
+                </div>
+              </template>
+
+              <template v-else>
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('错误分类', 'Error category') }}</span>
+                  <UiSelect
+                    :model-value="draft.category"
+                    :options="categorySelectOptions"
+                    :aria-label="copy('筛选错误分类', 'Filter error category')"
+                    @update:model-value="(v) => { draft.category = String(v ?? '') }"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+                  <span>{{ copy('状态码', 'Status code') }}</span>
+                  <UiSelect
+                    :model-value="draft.status"
+                    :options="statusSelectOptions"
+                    :aria-label="copy('筛选状态码', 'Filter status code')"
+                    @update:model-value="(v) => { draft.status = String(v ?? '') }"
+                  />
+                </div>
+              </template>
+            </div>
+
+            <p v-if="optionsLoading" role="status" class="mt-3 text-xs text-[var(--atelier-ink-muted)]">{{ copy('正在加载筛选选项…', 'Loading filter options…') }}</p>
+            <p v-if="optionsError" role="alert" class="mt-3 text-xs text-[var(--atelier-ink-muted)]">
+              {{ optionsError }}
+              <button type="button" class="ml-1.5 underline hover:text-[var(--atelier-ink)]" @click="loadOptions">
+                {{ copy('重试', 'Retry') }}
+              </button>
+            </p>
+            <p v-if="filterError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert">{{ filterError }}</p>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-3.5">
+              <span class="min-w-0 break-words text-xs text-[var(--atelier-ink-secondary)]">
+                {{ activeTab === 'usage' ? copy('筛选同时应用于统计和明细', 'Filters apply to statistics and details') : copy('错误分类和状态码仅应用于错误明细', 'Error category and status apply to error details only') }}
+                <span class="block">{{ timezoneLabel(timezone) }}</span>
+              </span>
+              <div class="flex flex-wrap items-center gap-2">
+                <UiButton variant="secondary" type="button" @click="resetFilters">
+                  {{ copy('重置', 'Reset') }}
+                </UiButton>
+                <UiButton variant="primary" type="submit">
+                  {{ copy('应用筛选', 'Apply filters') }}
+                </UiButton>
+              </div>
+            </div>
+          </form>
+        </template>
+      </PortalUsageAnalytics>
+    </KeepAlive>
+
+    <template v-if="sectionTab === 'usage'">
+      <section id="usage-records" class="desk-section min-w-0 scroll-mt-6" aria-labelledby="usage-records-title">
+        <div class="desk-toolbar mb-3">
+          <h2 id="usage-records-title" class="text-base font-semibold">
+            {{ copy('请求明细', 'Request details') }}
+          </h2>
+          <UiSegmented
+            v-if="errorsEnabled"
+            v-model="activeTab"
+            :options="recordTypeOptions"
+            :aria-label="copy('明细类别', 'Record type')"
+          />
+          <div class="desk-toolbar sm:ml-auto">
+            <span v-if="rowsAvailable" class="text-xs tabular-nums text-[var(--atelier-ink-muted)]">
               {{ zh ? `共 ${rowsTotal} 条记录` : `${rowsTotal} records` }}
             </span>
-            <UiButton
-              variant="secondary"
-              size="sm"
-              class="min-h-10"
-              :disabled="rowsLoading || rowsRefreshing"
-              :aria-busy="rowsRefreshing"
-              :aria-label="copy('刷新明细', 'Refresh details')"
-              @click="loadRows()"
-            >
+            <UiButton variant="secondary" :disabled="rowsLoading || rowsRefreshing" :aria-busy="rowsRefreshing"
+              :aria-label="copy('刷新明细', 'Refresh details')" @click="loadRows()">
               <Icon name="refresh" size="sm" :class="{ 'motion-safe:animate-spin': rowsRefreshing }" />
-              {{ copy('刷新', 'Refresh') }}
+            </UiButton>
+            <UiButton variant="secondary" @click="showColumns = true">
+              <Icon name="grid" size="sm" />
+              {{ copy('显示列', 'Columns') }}
+            </UiButton>
+            <UiButton variant="secondary" :loading="exporting" @click="exportCsv">
+              <Icon v-if="!exporting" name="download" size="sm" />
+              {{ exporting ? copy('导出中…', 'Exporting…') : copy('导出 CSV', 'Export CSV') }}
             </UiButton>
           </div>
         </div>
@@ -773,7 +696,7 @@ watch(() => route.query.tab, (tab) => {
 
         <div
           v-if="rowsLoading"
-          class="rounded-xl border border-[var(--atelier-border)]"
+          class="border-t border-[var(--atelier-border)]"
           role="status"
           :aria-label="copy('正在加载明细…', 'Loading details…')"
         >
@@ -833,7 +756,7 @@ watch(() => route.query.tab, (tab) => {
 
           <div class="flex items-center gap-3">
             <span class="font-mono tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ zh ? `共 ${rowsTotal} 条` : `${rowsTotal} records` }} · {{ pageState.page }} / {{ totalPages }}
+              {{ zh ? `共 ${rowsTotal} 条` : `${rowsTotal} records` }} / {{ pageState.page }} / {{ totalPages }}
             </span>
             <div class="flex items-center gap-1.5">
               <UiButton
@@ -843,7 +766,7 @@ watch(() => route.query.tab, (tab) => {
                 :aria-label="copy('上一页', 'Previous page')"
                 @click="changePage(pageState.page - 1)"
               >
-                ←
+                <Icon name="chevronLeft" size="sm" aria-hidden="true" />
               </UiButton>
               <UiButton
                 variant="secondary"
@@ -852,7 +775,7 @@ watch(() => route.query.tab, (tab) => {
                 :aria-label="copy('下一页', 'Next page')"
                 @click="changePage(pageState.page + 1)"
               >
-                →
+                <Icon name="chevronRight" size="sm" aria-hidden="true" />
               </UiButton>
             </div>
           </div>
@@ -860,16 +783,13 @@ watch(() => route.query.tab, (tab) => {
       </section>
 
       <!-- Last 12 months spending -->
-      <details class="min-w-0 border-y border-[var(--atelier-border)] py-4">
+      <details class="desk-section min-w-0" @toggle="toggleOverview">
         <summary class="cursor-pointer select-none text-sm font-medium text-[var(--atelier-ink-secondary)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]">
           {{ copy('查看过去 12 个月的消费', 'View spending over the last 12 months') }}
         </summary>
-        <p v-if="monthStats && !overviewLoading" class="mt-4 text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
-          {{ copy('本月请求：', 'Requests this month:') }} {{ formatUsageNumber(monthStats.total_requests) }}
-        </p>
-        <p v-if="monthError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert">
-          {{ monthError }}
-          <button type="button" class="ml-2 underline" @click="loadOverview">{{ copy('重新加载', 'Reload') }}</button>
+        <p v-if="currentMonth && !overviewLoading && !trendError" class="desk-toolbar mt-4 text-sm tabular-nums">
+          <span>{{ copy('本月消费', 'Month-to-date spend') }} {{ formatUsageMoney(currentMonth.cost, 2) }}</span>
+          <span>{{ copy('本月请求', 'Requests this month') }} {{ formatUsageNumber(currentMonth.requests) }}</span>
         </p>
         <section class="mt-5" aria-labelledby="usage-monthly-title">
           <div class="mb-3 flex items-center justify-between">
@@ -950,3 +870,10 @@ watch(() => route.query.tab, (tab) => {
     </PortalDialog>
   </div>
 </template>
+
+<style scoped>
+.usage-page .desk-toolbar .atelier-btn { min-height: 36px; }
+.usage-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#usage-filters input { width: 100%; height: 36px; }
+.usage-page :is(button, summary, a):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+</style>
