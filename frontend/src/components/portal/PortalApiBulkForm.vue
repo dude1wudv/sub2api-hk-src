@@ -77,9 +77,10 @@ import Select from '@/components/common/Select.vue'
 import { keysAPI } from '@/api/keys'
 import { useAppStore } from '@/stores/app'
 import type { ApiKey, Group, UpdateApiKeyRequest } from '@/types'
+import { keyRoute, type KeyRoute } from '@/utils/smartRouting'
 const formId = useId()
 
-type SelectedKey = Pick<ApiKey, 'id' | 'name' | 'routing_group_ids'>
+type SelectedKey = Pick<ApiKey, 'id' | 'name'> & KeyRoute
 type LimitField = 'quota' | 'rate_limit_5h' | 'rate_limit_1d' | 'rate_limit_7d'
 type IPField = 'ip_whitelist' | 'ip_blacklist'
 type EditableField = LimitField | IPField | 'group_id' | 'status' | 'expires_at'
@@ -117,7 +118,7 @@ const ipFields = computed<Array<{ key: IPField; label: string }>>(() => [
   { key: 'ip_whitelist', label: text('IP 白名单', 'IP allowlist') },
   { key: 'ip_blacklist', label: text('IP 黑名单', 'IP blocklist') },
 ])
-const routingKeys = computed(() => pendingKeys.value.filter(key => key.routing_group_ids?.length))
+const routingKeys = computed(() => pendingKeys.value.filter(key => keyRoute(key).smart))
 const canChangeGroup = computed(() => !routingKeys.value.length && !props.groupsLoading && !props.groupsError && props.groups.length > 0)
 const validationError = computed(() => {
   if (enabled.group_id && (!canChangeGroup.value || !props.groups.some(group => group.id === groupId.value))) return text('请选择账户可绑定的分组；智能路由密钥请逐个编辑。', 'Choose an available group. Smart-routing keys must be edited individually.')
@@ -136,7 +137,10 @@ let disposed = false
 watch(() => props.open, open => {
   session++
   if (!open) return
-  const uniqueKeys = new Map(props.selectedKeys.map(key => [key.id, { id: key.id, name: key.name, routing_group_ids: [...(key.routing_group_ids || [])] }]))
+  const uniqueKeys = new Map(props.selectedKeys.map(key => [key.id, {
+    id: key.id, name: key.name, route_mode: key.route_mode, route_group_count: key.route_group_count,
+    routing_group_ids: keyRoute(key).ids,
+  }]))
   initialKeys.value = [...uniqueKeys.values()]
   pendingKeys.value = [...initialKeys.value]
   succeededKeys.value = []

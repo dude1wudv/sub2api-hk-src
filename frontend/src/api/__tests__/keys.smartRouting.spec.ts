@@ -8,6 +8,12 @@ afterEach(() => {
 })
 
 describe('API key smart routing payloads', () => {
+  it('writes a single distinct group as fixed routing', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: {} })
+    await update(42, { routing_group_ids: [7, 7] })
+    expect(put).toHaveBeenCalledWith('/keys/42', { group_id: 7, routing_group_ids: [] })
+  })
+
   it('includes the ordered routing groups when creating a smart routing key', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} })
 

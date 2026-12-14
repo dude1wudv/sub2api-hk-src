@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -175,6 +177,142 @@ func recordLastFailoverErr(current **service.UpstreamFailoverError, next *servic
 	*current = next
 }
 
+// Ops retains errors across retries. Only signals added by this HTTP forward
+// belong to the selected group.
+type routeHTTPAttempt struct {
+	upstreamErrors int
+	status         int
+	hadStreamError bool
+}
+
+func routeUpstreamErrors(c *gin.Context) []*service.OpsUpstreamErrorEvent {
+	value, _ := c.Get(service.OpsUpstreamErrorsKey)
+	events, _ := value.([]*service.OpsUpstreamErrorEvent)
+	return events
+}
+
+func beginRouteHTTPAttempt(c *gin.Context) routeHTTPAttempt {
+	_, streamErr := service.GetOpsStreamError(c)
+	return routeHTTPAttempt{
+		upstreamErrors: len(routeUpstreamErrors(c)),
+		status:         c.GetInt(service.OpsUpstreamStatusCodeKey),
+		hadStreamError: streamErr,
+	}
+}
+
+// Handlers that select the group once can retry several accounts. Keep a
+// failover pending until another forward settles the group or the loop exits.
+type routeAccountRetries struct {
+	attempt routeHTTPAttempt
+	failure *service.UpstreamFailoverError
+}
+
+func (r *routeAccountRetries) pending(attempt routeHTTPAttempt, err error) bool {
+	var failover *service.UpstreamFailoverError
+	if !errors.As(err, &failover) {
+		r.failure = nil
+		return false
+	}
+	if r.failure == nil || routeFailoverFailure(failover) {
+		r.attempt = attempt
+		r.failure = failover
+	}
+	return true
+}
+
+func (r *routeAccountRetries) finish(c *gin.Context) {
+	if r.failure != nil {
+		r.attempt.finish(c, false, r.failure)
+	}
+}
+
+func (a routeHTTPAttempt) finishGateway(c *gin.Context, result *service.ForwardResult, err error) {
+	if result != nil && result.ClientDisconnect {
+		service.ReleaseRequestRouteProbe(c.Request.Context())
+		return
+	}
+	a.finish(c, result != nil, err)
+}
+
+func (a routeHTTPAttempt) finishOpenAI(c *gin.Context, result *service.OpenAIForwardResult, err error, refused bool) {
+	if refused || service.GetOpsCyberPolicy(c) != nil || (result != nil && (result.ClientDisconnect || result.GrokSafetyRefusal)) {
+		service.ReleaseRequestRouteProbe(c.Request.Context())
+		return
+	}
+	a.finish(c, result != nil, err)
+}
+
+// Settle once, before any committed-response exit, retry or usage submission.
+func (a routeHTTPAttempt) finish(c *gin.Context, hasResult bool, err error) {
+	ctx := c.Request.Context()
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || service.HasOpsClientBusinessLimited(c) {
+		service.ReleaseRequestRouteProbe(ctx)
+		return
+	}
+	if streamErr, ok := service.GetOpsStreamError(c); ok && !a.hadStreamError {
+		if streamErr.CountTowardsSLA && !streamErr.RequestScoped {
+			service.MarkRequestUpstreamFailure(ctx)
+		} else {
+			service.ReleaseRequestRouteProbe(ctx)
+		}
+		return
+	}
+	switch {
+	case err == nil && hasResult:
+		service.MarkRequestUpstreamSuccess(ctx)
+	case err != nil && a.upstreamFailed(c, hasResult, err):
+		service.MarkRequestUpstreamFailure(ctx)
+	default:
+		service.ReleaseRequestRouteProbe(ctx)
+	}
+}
+
+func (a routeHTTPAttempt) upstreamFailed(c *gin.Context, hasResult bool, err error) bool {
+	var failover *service.UpstreamFailoverError
+	if errors.As(err, &failover) {
+		return routeFailoverFailure(failover)
+	}
+	// Images may return a typed error after headers have already been sent.
+	var imageErr *service.OpenAIImagesUpstreamError
+	if errors.As(err, &imageErr) {
+		return imageErr.StatusCode == http.StatusTooManyRequests || service.IsOpenAIImagesRetryableUpstreamError(imageErr)
+	}
+	var blocked *service.BetaBlockedError
+	var tooLong *service.PromptTooLongError
+	if errors.As(err, &blocked) || errors.As(err, &tooLong) {
+		return false
+	}
+	// A partial result is evidence of an interrupted upstream response.
+	if hasResult || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	if _, _, ok := service.OpenAIUpstreamStreamReadErrorDetails(err); ok {
+		return true
+	}
+	status := c.GetInt(service.OpsUpstreamStatusCodeKey)
+	events := routeUpstreamErrors(c)
+	if len(events) > a.upstreamErrors {
+		last := events[len(events)-1]
+		if last == nil || last.Stage == string(service.GatewayFailureStageAccountAuth) || last.Scope == string(service.GatewayFailureScopeRequest) {
+			return false
+		}
+		if last.Kind == "request_error" || last.Kind == "stream_error" {
+			return true
+		}
+		status = last.UpstreamStatusCode
+	} else if status == a.status {
+		return false
+	}
+	return status == http.StatusTooManyRequests || status >= http.StatusInternalServerError
+}
+
+func routeFailoverFailure(err *service.UpstreamFailoverError) bool {
+	return err != nil && !err.LocalSkipWithoutUpstream && !err.IsCredentialFailure() &&
+		err.Reason != "grok_search_token" &&
+		err.Stage != service.GatewayFailureStageRequestCompatibility &&
+		err.Scope != service.GatewayFailureScopeRequest && !err.IsOpenAIRequestBodyTooLarge()
+}
+
 // RecordProfitVeto 记录一次分组利润门终检否决：把账号加入排除列表（同时登记到
 // 利润否决集，使其不被 503 退避分支清掉）并递增否决计数。
 //
@@ -221,15 +359,29 @@ func (s *FailoverState) HandleFailoverError(
 	retryLimit int,
 	failoverErr *service.UpstreamFailoverError,
 ) FailoverAction {
+	if routeFailoverFailure(failoverErr) {
+		service.MarkRequestUpstreamFailure(ctx)
+	} else {
+		service.ReleaseRequestRouteProbe(ctx)
+	}
+	return s.handleSettledFailoverError(ctx, gatewayService, accountID, platform, retryLimit, failoverErr)
+}
+
+// HTTP handlers that already settled the Forward result only need the retry decision.
+func (s *FailoverState) handleSettledFailoverError(
+	ctx context.Context,
+	gatewayService TempUnscheduler,
+	accountID int64,
+	platform string,
+	retryLimit int,
+	failoverErr *service.UpstreamFailoverError,
+) FailoverAction {
 	// 客户端已断开：failover 只会用已取消的 context 重新选号并必然失败，
 	// 不应再被当成账号耗尽处理（误报 502）。
 	if ctx != nil && ctx.Err() != nil {
 		return FailoverCanceled
 	}
 	recordLastFailoverErr(&s.LastFailoverErr, failoverErr)
-	if failoverErr != nil && !failoverErr.LocalSkipWithoutUpstream {
-		service.MarkRequestUpstreamFailure(ctx)
-	}
 	if failoverErr == nil || !failoverErr.ShouldRetryNextAccount() {
 		return FailoverExhausted
 	}

@@ -1121,6 +1121,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			if eventType == "error" || eventType == "response.failed" {
 				markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage)
+				turnCtx := WithOpenAISIWCRequiredCapabilities(ctx, payload)
+				if rejection := s.siwcStreamRejection(turnCtx, account, lease.HandshakeHeaders(), upstreamMessage); rejection != nil && turn == 1 && !wroteDownstream && !clientDisconnected && rejection.ShouldRetryNextAccount() {
+					lease.MarkBroken()
+					return nil, rejection
+				}
 			}
 			if eventType == "error" {
 				s.handleOpenAIWSErrorEventTransientFailure(ctx, account, mappedModel, lease.HandshakeHeaders(), upstreamMessage)
@@ -1284,6 +1289,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			if isTerminalEvent {
 				terminalEvent := s.handleOpenAIWSTerminalTransientFailure(ctx, account, mappedModel, lease.HandshakeHeaders(), upstreamMessage)
+				if !clientDisconnected && (terminalEvent == "response.completed" || terminalEvent == "response.done") {
+					s.ObserveOpenAISIWCCapabilitySuccess(WithOpenAISIWCRequiredCapabilities(ctx, payload), account)
+				}
 				// 客户端已断连时，上游连接的 session 状态不可信，标记 broken 避免回池复用。
 				if clientDisconnected {
 					lease.MarkBroken()

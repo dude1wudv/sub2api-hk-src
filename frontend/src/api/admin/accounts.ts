@@ -662,6 +662,32 @@ export interface BatchTodayStatsResponse {
   stats: Record<string, WindowStats>
 }
 
+export interface AccountCacheStats {
+  requests: number
+  cache_hit_requests: number
+  cache_read_tokens: number
+  cache_creation_tokens: number
+  input_tokens: number
+  estimated_requests: number
+  request_hit_rate: number | null
+  cache_rate: number | null
+  zero_output_total: number
+  zero_output_by_reason: Record<string, number>
+}
+
+export async function getBatchCacheStats(accountIds: number[], groupId: number, minutes: number, signal: AbortSignal) {
+  const stats: Record<string, AccountCacheStats> = {}
+  for (let i = 0; i < accountIds.length; i += 200) {
+    const { data } = await apiClient.post<{ stats: Record<string, AccountCacheStats> }>('/admin/accounts/cache-stats/batch', {
+      account_ids: accountIds.slice(i, i + 200),
+      group_id: groupId,
+      window_minutes: minutes
+    }, { signal })
+    Object.assign(stats, data.stats)
+  }
+  return stats
+}
+
 /**
  * 批量获取多个账号的今日统计
  * @param accountIds - 账号 ID 列表
@@ -1264,6 +1290,7 @@ export const accountsAPI = {
   getBatchUsage,
   getTodayStats,
   getBatchTodayStats,
+  getBatchCacheStats,
   clearRateLimit,
   recoverState,
   resetAccountQuota,

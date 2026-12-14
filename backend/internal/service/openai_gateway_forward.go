@@ -20,6 +20,21 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	if account != nil && account.Platform == PlatformOpenAI {
+		ctx = WithOpenAISIWCRequiredCapabilities(ctx, body)
+		// SSE terminal handling also runs for buffered responses and reads the
+		// request context to preserve continuation ownership and learn rejections.
+		if c != nil && c.Request != nil {
+			if req := siwcRequestFromContext(ctx); req != siwcRequestFromContext(c.Request.Context()) {
+				c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), siwcRequestKey{}, req))
+			}
+		}
+		defer func() {
+			if forwardErr == nil && result != nil && !result.ClientDisconnect && result.SucceededForScheduling() {
+				s.ObserveOpenAISIWCCapabilitySuccess(ctx, account)
+			}
+		}()
+	}
 	ctx, finishIncomplete := beginOpenAIIncompleteAttempt(ctx, c, body)
 	defer func() { finishIncomplete(&result, &forwardErr) }()
 	beginUpstreamResponseModelObservation(c)
@@ -963,6 +978,10 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			if wsErr == nil {
 				break
 			}
+			var rejection *UpstreamFailoverError
+			if errors.As(wsErr, &rejection) && rejection.Stage == GatewayFailureStageRequestCompatibility {
+				return wsResult, wsErr
+			}
 			if c != nil && c.Writer != nil && c.Writer.Written() {
 				break
 			}
@@ -1172,6 +1191,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 
 			upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
+			if rejection := s.siwcRejection(ctx, account, resp.StatusCode, resp.Header, respBody); rejection != nil {
+				return nil, rejection
+			}
 			upstreamCode := extractUpstreamErrorCode(respBody)
 			if !agentTaskRecoveryTried && s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
 				agentTaskRecoveryTried = true

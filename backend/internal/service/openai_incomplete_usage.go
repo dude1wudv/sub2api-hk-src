@@ -95,7 +95,7 @@ func (u *openAIIncompleteUsage) Observe(payload []byte) {
 	if !usage.IsObject() {
 		return
 	}
-	parsed, _ := openAIUsageFromGJSON(usage)
+	parsed := parseOpenAIUsage(usage, isChatCompletionPayload(v, false))
 	finalChatUsage := typ == "" && (u.terminal || v.Get("choices.0.message").Exists() || (v.Get("choices").IsArray() && len(v.Get("choices").Array()) == 0))
 	provisional := typ == "response.created" || typ == "response.in_progress" || typ == "response.queued" || (typ == "" && v.Get("choices").IsArray() && !finalChatUsage)
 	has := func(paths ...string) bool {

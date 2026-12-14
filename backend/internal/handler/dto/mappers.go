@@ -82,8 +82,21 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		return nil
 	}
 	displayKey := k.MaskedKey()
+	ids := k.CandidateGroupIDs()
+	if ids == nil {
+		ids = []int64{}
+	}
+	mode := k.RouteMode()
+	routes := []int64{}
+	if mode == "smart" {
+		routes = ids
+	}
 	out := &APIKey{
-		RoutingGroupIDs:             append([]int64{}, k.RoutingGroupIDs...),
+		RoutingGroupIDs:             routes,
+		GroupIDs:                    ids,
+		RouteMode:                   mode,
+		RouteGroupCount:             len(ids),
+		IsSmartRouting:              mode == "smart",
 		AnthropicCacheTTLMode:       service.NormalizeAnthropicCacheTTLMode(k.AnthropicCacheTTLMode),
 		ConcurrencyLimit:            k.ConcurrencyLimit,
 		ID:                          k.ID,

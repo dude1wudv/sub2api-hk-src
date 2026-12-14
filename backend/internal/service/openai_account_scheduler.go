@@ -190,6 +190,7 @@ func (m *openAIAccountSchedulerMetrics) recordSwitch() {
 }
 
 type openAIAccountRuntimeStats struct {
+	siwc         openAISIWCCache
 	accounts     sync.Map
 	accountCount atomic.Int64
 }
@@ -2088,6 +2089,11 @@ func (s *OpenAIGatewayService) getOpenAIAccountScheduler(ctx context.Context) Op
 	if !s.isOpenAIAdvancedSchedulerEnabled(ctx) {
 		return nil
 	}
+	s.initOpenAISchedulerRuntime()
+	return s.openaiScheduler
+}
+
+func (s *OpenAIGatewayService) initOpenAISchedulerRuntime() {
 	s.openaiSchedulerOnce.Do(func() {
 		if s.openaiAccountStats == nil {
 			s.openaiAccountStats = newOpenAIAccountRuntimeStats()
@@ -2096,7 +2102,6 @@ func (s *OpenAIGatewayService) getOpenAIAccountScheduler(ctx context.Context) Op
 			s.openaiScheduler = newDefaultOpenAIAccountScheduler(s, s.openaiAccountStats)
 		}
 	})
-	return s.openaiScheduler
 }
 
 func resetOpenAIAdvancedSchedulerSettingCacheForTest() {
@@ -2136,14 +2141,17 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForCapability(
 ) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
 	if selection := takeSmartRoutingSelection(ctx, groupID, requestedModel); selection != nil {
 		if requiredCapability != OpenAIEndpointCapabilityDeepSeekTools {
-			return selection, OpenAIAccountScheduleDecision{Layer: "smart_routing", SelectedAccountID: selection.Account.ID, SelectedAccountType: selection.Account.Type}, nil
-		}
-		_, excluded := excludedIDs[selection.Account.ID]
-		if !excluded && s.openAIAccountMatchesSchedulingGroup(selection.Account, groupID) &&
-			s.isOpenAIAccountTransportCompatible(selection.Account, requiredTransport) {
-			if latest := s.recheckSelectedOpenAIAccountFromDB(ctx, selection.Account, groupID, selection.Account.Platform, requestedModel, requireCompact, requiredCapability); latest != nil {
-				selection.Account = latest
-				return selection, OpenAIAccountScheduleDecision{Layer: "smart_routing", SelectedAccountID: latest.ID, SelectedAccountType: latest.Type}, nil
+			if !s.avoidSIWCSelection(ctx, selection.Account, previousResponseID, previousResponseCanMove) {
+				return selection, OpenAIAccountScheduleDecision{Layer: "smart_routing", SelectedAccountID: selection.Account.ID, SelectedAccountType: selection.Account.Type}, nil
+			}
+		} else {
+			_, excluded := excludedIDs[selection.Account.ID]
+			if !excluded && s.openAIAccountMatchesSchedulingGroup(selection.Account, groupID) &&
+				s.isOpenAIAccountTransportCompatible(selection.Account, requiredTransport) {
+				if latest := s.recheckSelectedOpenAIAccountFromDB(ctx, selection.Account, groupID, selection.Account.Platform, requestedModel, requireCompact, requiredCapability); latest != nil {
+					selection.Account = latest
+					return selection, OpenAIAccountScheduleDecision{Layer: "smart_routing", SelectedAccountID: latest.ID, SelectedAccountType: latest.Type}, nil
+				}
 			}
 		}
 		if selection.ReleaseFunc != nil {
@@ -2181,14 +2189,45 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForImages(
 	return selection, decision, err
 }
 
-// selectAccountWithScheduler wraps selectAccountWithSchedulerBySize with a
+func (s *OpenAIGatewayService) selectAccountWithScheduler(
+	ctx context.Context,
+	groupID *int64,
+	previousResponseID string,
+	sessionHash string,
+	requestedModel string,
+	excludedIDs map[int64]struct{},
+	requiredTransport OpenAIUpstreamTransport,
+	requiredCapability OpenAIEndpointCapability,
+	requiredImageCapability OpenAIImagesCapability,
+	requireCompact bool,
+	platform string,
+	previousResponseCanMove bool,
+	useUpstreamTokenCost bool,
+) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
+	// Apply the same request-local exclusions to sticky, legacy and weighted selection.
+	// Only relax learned restrictions. Never retry an account excluded by the caller.
+	selectAccounts := func(excluded map[int64]struct{}) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
+		return s.selectWithProxyQuarantine(ctx, groupID, previousResponseID, sessionHash, requestedModel, excluded, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
+	}
+	if NormalizeOpenAICompatiblePlatform(platform) == PlatformOpenAI && (strings.TrimSpace(previousResponseID) == "" || previousResponseCanMove) {
+		if filtered := s.siwcExclusions(ctx, excludedIDs); filtered != nil {
+			selection, decision, err := selectAccounts(filtered)
+			if !errors.Is(err, ErrNoAvailableAccounts) && !errors.Is(err, ErrNoAvailableCompactAccounts) {
+				return selection, decision, err
+			}
+		}
+	}
+	return selectAccounts(excludedIDs)
+}
+
+// selectWithProxyQuarantine wraps selectAccountWithSchedulerBySize with a
 // fail-open second pass for the proxy stream circuit (#5056): when the only
 // reason no account is available is that every candidate sits behind a
 // quarantined proxy, the quarantine must degrade to a preference instead of
 // zeroing out capacity. The retry re-runs the exact same selection with the
 // quarantine checks bypassed, so healthy proxies always win the first pass
 // and quarantined ones only serve when nothing else can.
-func (s *OpenAIGatewayService) selectAccountWithScheduler(
+func (s *OpenAIGatewayService) selectWithProxyQuarantine(
 	ctx context.Context,
 	groupID *int64,
 	previousResponseID string,

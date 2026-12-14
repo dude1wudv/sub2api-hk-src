@@ -134,6 +134,13 @@ func grokPreviousResponseSessionSeed(body []byte) string {
 // client session signals. It intentionally skips content-derived fallback and is
 // used by stateless endpoints such as /v1/images.
 func (s *OpenAIGatewayService) GenerateExplicitSessionHash(c *gin.Context, body []byte) string {
+	// HTTP selection receives only Request.Context, including smart routing.
+	if c != nil && c.Request != nil && len(body) > 0 {
+		ctx := c.Request.Context()
+		if req := parseSIWCRequest(body); req != siwcRequestFromContext(ctx) {
+			c.Request = c.Request.WithContext(context.WithValue(ctx, siwcRequestKey{}, req))
+		}
+	}
 	sessionID := explicitOpenAIRequestSessionID(c, body)
 	if sessionID == "" {
 		return ""

@@ -85,10 +85,8 @@
           :peak-rate-multiplier="groupFor(apiKey)?.peak_rate_multiplier"
         />
         <span v-else class="text-[var(--atelier-ink-muted)]">{{ text('未绑定分组', 'No group') }}</span>
-        <span v-if="routingCount(apiKey)" class="portal-api-routing font-mono text-xs font-medium text-[var(--atelier-ink-secondary)]">
-          {{ text('智能路由', 'Smart routing') }} · {{ routingCount(apiKey) }}
-        </span>
       </button>
+      <PortalRouteDetails :api-key="apiKey" :groups="groupsById" :rates="groupRates" />
       <GroupChangeIndicator :group="groupFor(apiKey)" />
 
       <dl class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-x-4 gap-y-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs [overflow-wrap:anywhere]">
@@ -289,13 +287,8 @@
                 </span>
               </template>
               <span v-else class="text-xs leading-6 text-[var(--atelier-ink-muted)]">{{ text('未绑定分组', 'No group') }}</span>
-              <span
-                v-if="routingCount(apiKey)"
-                class="portal-api-routing w-full font-mono text-[11px] font-medium text-[var(--atelier-ink-secondary)]"
-              >
-                {{ text('智能路由', 'Smart routing') }} · {{ routingCount(apiKey) }}
-              </span>
             </button>
+            <PortalRouteDetails :api-key="apiKey" :groups="groupsById" :rates="groupRates" />
             <GroupChangeIndicator :group="groupFor(apiKey)" />
           </td>
 
@@ -468,6 +461,8 @@ import { hasPlaintextApiKey, maskApiKey } from '@/utils/maskApiKey'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import type { APIKeyQueueItem } from '@/api/keys'
 import PortalKeyUsageLimits from './PortalKeyUsageLimits.vue'
+import PortalRouteDetails from './PortalRouteDetails.vue'
+import { keyRoute } from '@/utils/smartRouting'
 import type { ApiKey, Group } from '@/types'
 
 const props = withDefaults(
@@ -556,18 +551,20 @@ function usageFor(id: number) {
   return props.usageStats[String(id)]
 }
 
+const groupsById = computed(() => new Map(props.groups.map(group => [group.id, group])))
+const primaryGroups = computed(() => new Map(props.keys.map(key => {
+  const first = keyRoute(key).ids[0]
+  return [key.id, groupsById.value.get(first) ?? key.group]
+})))
+
 function groupFor(apiKey: ApiKey) {
-  return (apiKey.group_id == null ? undefined : props.groups.find((group) => group.id === apiKey.group_id)) || apiKey.group
+  return primaryGroups.value.get(apiKey.id)
 }
 
 function effectiveRateText(group: NonNullable<ReturnType<typeof groupFor>>) {
   const userRate = props.groupRates[group.id]
   const rateVal = userRate != null ? userRate : (group.rate_multiplier ?? 1)
   return `${rateVal}×`
-}
-
-function routingCount(apiKey: ApiKey) {
-  return apiKey.routing_group_ids?.length ?? 0
 }
 
 function groupLabel(apiKey: ApiKey) {

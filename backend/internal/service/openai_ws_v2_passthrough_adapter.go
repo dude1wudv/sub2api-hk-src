@@ -134,6 +134,7 @@ func openAIWSPassthroughPolicyModelFromSessionFrame(account *Account, payload []
 }
 
 type openAIWSPassthroughUsageMeta struct {
+	siwc                     atomic.Pointer[siwcRequest]
 	serviceTier              atomic.Pointer[string]
 	reasoningEffort          atomic.Pointer[string]
 	requestedReasoningEffort atomic.Pointer[string]
@@ -204,6 +205,8 @@ func (m *openAIWSPassthroughUsageMeta) storeTurnModels(requestModel string, upst
 	if m == nil {
 		return
 	}
+	req := parseSIWCRequest(upstreamPayload)
+	m.siwc.Store(&req)
 	requestModel = strings.TrimSpace(requestModel)
 	upstreamModel := strings.TrimSpace(gjson.GetBytes(upstreamPayload, "model").String())
 	if upstreamModel == "" {
@@ -1356,6 +1359,21 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				errCodeRaw, errTypeRaw, errMsgRaw := parseOpenAIWSErrorEventFields(payload)
+				switch eventType {
+				case "error", "response.failed", "response.completed", "response.done":
+					turnCtx := ctx
+					if req := usageMeta.siwc.Load(); req != nil {
+						turnCtx = context.WithValue(ctx, siwcRequestKey{}, *req)
+					}
+					if eventType == "response.completed" || eventType == "response.done" {
+						s.ObserveOpenAISIWCCapabilitySuccess(turnCtx, account)
+					} else if rejection := s.siwcStreamRejection(turnCtx, account, handshakeHeaders, payload); rejection != nil {
+						if completedTurns.Load() == 0 && !wroteDownstream && rejection.ShouldRetryNextAccount() {
+							return rejection
+						}
+						return nil
+					}
+				}
 				isPreOutputRateLimit := eventType == "error" && !wroteDownstream && isOpenAIWSRateLimitError(errCodeRaw, errTypeRaw, errMsgRaw)
 				if (eventType == "error" || eventType == "response.failed") && !failureAccountSideEffectsApplied && !isPreOutputRateLimit {
 					failureAccountSideEffectsApplied = s.handleOpenAIWSFailureAccountSideEffects(ctx, account, capturedSessionModel, handshakeHeaders, payload)

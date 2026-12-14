@@ -89,9 +89,16 @@ func adminUsageLogResponses(c *gin.Context, records []service.UsageLog) any {
 		}
 		return out
 	}
-	out := make([]dto.AdminUsageLog, 0, len(records))
+	type usageWithDiagnosis struct {
+		*dto.AdminUsageLog
+		ZeroOutputReason string `json:"zero_output_reason,omitempty"`
+	}
+	out := make([]usageWithDiagnosis, 0, len(records))
 	for i := range records {
-		out = append(out, *dto.UsageLogFromServiceAdmin(&records[i]))
+		out = append(out, usageWithDiagnosis{
+			AdminUsageLog:    dto.UsageLogFromServiceAdmin(&records[i]),
+			ZeroOutputReason: records[i].ZeroOutputReason(),
+		})
 	}
 	return out
 }

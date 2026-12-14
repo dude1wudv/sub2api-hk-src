@@ -10,6 +10,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRoutingRPMOverridesBatchPreservesZeroAndMissing(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	repo := NewUserGroupRateRepository(db).(*userGroupRateRepository)
+	mock.ExpectQuery(`SELECT group_id, rpm_override FROM user_group_rate_multipliers WHERE user_id = \$1 AND group_id = ANY\(\$2\) AND rpm_override IS NOT NULL`).
+		WithArgs(int64(7), "{3,2,1}").
+		WillReturnRows(sqlmock.NewRows([]string{"group_id", "rpm_override"}).AddRow(1, 0).AddRow(3, 25))
+	got, err := repo.GetRoutingRPMOverrides(t.Context(), 7, []int64{3, 2, 1})
+	require.NoError(t, err)
+	require.Zero(t, *got[1])
+	require.Nil(t, got[2])
+	require.Equal(t, 25, *got[3])
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestSyncGroupRateMultipliersCommitsInOneTransaction(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)

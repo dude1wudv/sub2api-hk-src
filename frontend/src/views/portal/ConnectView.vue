@@ -103,7 +103,7 @@
             </p>
           </div>
           <div class="connect-actions flex flex-wrap items-center gap-2 pt-1">
-            <MagpieImportButton v-if="selected && hasPlaintextApiKey(selected.key)" :api-key="selected" :secret="selected.key" primary />
+            <PortalMagpieImport v-if="selected && hasPlaintextApiKey(selected.key)" :api-key="selected" :secret="selected.key" primary />
             <RouterLink
               v-else-if="selected?.has_sealed_secret"
               :to="{ path: '/keys', query: { revealKey: selected.id } }"
@@ -199,7 +199,7 @@ import { useRoute } from 'vue-router'
 import { keysAPI } from '@/api'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
-import MagpieImportButton from '@/components/keys/MagpieImportButton.vue'
+import PortalMagpieImport from '@/components/portal/PortalMagpieImport.vue'
 import PortalPageHeader from '@/components/portal/PortalPageHeader.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { usePatrickApiBase } from '@/composables/usePatrickApiBase'

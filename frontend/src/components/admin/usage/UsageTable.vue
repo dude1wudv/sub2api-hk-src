@@ -218,6 +218,9 @@
         </template>
 
         <template #cell-tokens="{ row }">
+          <div v-if="row.output_tokens === 0 && row.zero_output_reason" class="mb-1 text-xs">
+            {{ t('admin.accounts.cacheStats.zero') }}（{{ t(`admin.accounts.cacheStats.reasons.${row.zero_output_reason}`) }}）
+          </div>
           <!-- 图片生成请求（仅按次计费时显示图片格式） -->
           <div v-if="isImageUsage(row)" class="flex min-w-0 flex-wrap items-center gap-1.5">
             <svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">

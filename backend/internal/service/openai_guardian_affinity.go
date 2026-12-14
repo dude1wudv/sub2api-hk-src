@@ -26,6 +26,10 @@ type openAIGuardianParentAffinity struct {
 // thread as a routing hint. The hint is resolved against the current group's
 // sticky-session namespace later; client headers never carry an account ID.
 func WithOpenAIGuardianParentAffinity(ctx context.Context, c *gin.Context, body []byte, requestedModel string) context.Context {
+	// WS ingress owns an independent context and schedules from its first frame.
+	if ctx != nil && c != nil && c.Request != nil && c.Request.Method == "GET" {
+		ctx = WithOpenAISIWCRequiredCapabilities(ctx, body)
+	}
 	if ctx == nil || c == nil || !strings.EqualFold(strings.TrimSpace(requestedModel), codexAutoReviewModel) {
 		return ctx
 	}

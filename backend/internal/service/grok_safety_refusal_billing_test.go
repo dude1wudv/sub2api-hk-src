@@ -79,6 +79,7 @@ func TestGrokSafetyRefusalChargesConfiguredBalanceFee(t *testing.T) {
 			require.Equal(t, 1, logs.calls)
 			require.InDelta(t, tt.want, logs.lastLog.ActualCost, 1e-9)
 			require.Zero(t, logs.lastLog.TotalTokens())
+			require.Equal(t, "refusal", logs.lastLog.ZeroOutputReason())
 			require.Equal(t, string(BillingModePerRequest), *logs.lastLog.BillingMode)
 		})
 	}

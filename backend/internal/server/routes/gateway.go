@@ -258,8 +258,7 @@ func RegisterGatewayRoutesWithRedis(
 		})
 	}
 
-	// Native DeepSeek tools are model-free JSON endpoints with fixed-group keys.
-	// Keep their error envelope and policy separate from model/composite routing.
+	// Native DeepSeek tools select by operation rather than a text model.
 	deepseekTools := r.Group("/v1/tools")
 	deepseekTools.Use(middleware.RequestBodyLimit(service.DeepSeekSuiteMaxUploadBytes), middleware.DeepSeekTTSWebSocketAuth, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), middleware.UsageInflight, requireGroupOpenAI)
 	deepseekTools.POST("/search", h.OpenAIGateway.DeepSeekSuiteTool)
@@ -295,7 +294,6 @@ func RegisterGatewayRoutesWithRedis(
 	gateway.Use(opsErrorLogger)
 	gateway.Use(endpointNorm)
 	gateway.Use(gin.HandlerFunc(apiKeyAuth), middleware.UsageInflight)
-	gateway.GET("/sub2api/billing", h.Gateway.KeyBillingInfo)
 	registerKeySelfServiceRoutes(gateway, h, redisClient)
 	gateway.Use(groupModelAllowlist)
 	gateway.Use(rejectConflictingFields)
@@ -454,7 +452,7 @@ func RegisterGatewayRoutesWithRedis(
 	gemini.Use(clientRequestID)
 	gemini.Use(opsErrorLogger)
 	gemini.Use(endpointNorm)
-	gemini.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg, notifiers...), middleware.UsageInflight)
+	gemini.Use(middleware.GoogleKeyAuthWithRouting(apiKeyService, subscriptionService, cfg, h.Gateway.GeminiRoutingGateway(), notifiers...), middleware.UsageInflight)
 	gemini.Use(groupModelAllowlist)
 	gemini.Use(rejectConflictingFields)
 	gemini.Use(compositeGeminiTarget)
@@ -629,7 +627,7 @@ func RegisterGatewayRoutesWithRedis(
 	antigravityV1Beta.Use(opsErrorLogger)
 	antigravityV1Beta.Use(endpointNorm)
 	antigravityV1Beta.Use(middleware.ForcePlatform(service.PlatformAntigravity))
-	antigravityV1Beta.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg, notifiers...), middleware.UsageInflight)
+	antigravityV1Beta.Use(middleware.GoogleKeyAuthWithRouting(apiKeyService, subscriptionService, cfg, h.Gateway.GeminiRoutingGateway(), notifiers...), middleware.UsageInflight)
 	antigravityV1Beta.Use(groupModelAllowlist)
 	antigravityV1Beta.Use(rejectConflictingFields)
 	antigravityV1Beta.Use(requireGroupGoogle)

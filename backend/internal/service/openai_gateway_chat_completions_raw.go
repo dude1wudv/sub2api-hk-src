@@ -403,6 +403,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				usageOnlyChunk := isOpenAIChatUsageOnlyStreamChunk(payload)
 				if u := extractCCStreamUsage(payload); u != nil {
 					usage = *u
+					if streamCacheBucketsOK {
+						setChatCacheWriteBuckets(&usage, streamCacheFiveMinute, streamCacheOneHour)
+					}
 				}
 				if firstTokenMs == nil && !usageOnlyChunk {
 					elapsed := int(time.Since(startTime).Milliseconds())
@@ -415,7 +418,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if streamCacheBucketsOK {
 			line = InjectChatCompletionCacheCreationIntoSSELine(line, streamCacheFiveMinute, streamCacheOneHour)
 		}
-
+		line = sanitizeChatUsageLine(line, true)
 		line = s.replaceModelInSSELine(line, upstreamModel, originalModel)
 		writeLine(line)
 		// 不逐行 flush：scanner 下次向上游读取前统一 flush（见 flushBeforeUpstreamRead）。
@@ -538,10 +541,7 @@ func extractCCStreamUsage(payload string) *OpenAIUsage {
 	if !usageResult.Exists() || !usageResult.IsObject() {
 		return nil
 	}
-	u, ok := openAIUsageFromGJSON(usageResult)
-	if !ok {
-		return nil
-	}
+	u := parseOpenAIUsage(usageResult, true)
 	return &u
 }
 
@@ -578,8 +578,11 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	}
 
 	var usage OpenAIUsage
-	if parsedUsage, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {
+	if parsedUsage, ok := extractOpenAIUsageFromPayload(respBody, true); ok {
 		usage = parsedUsage
+		if fiveMinute, oneHour, ok := ParseMSHCacheWriteBuckets(resp.Header); ok {
+			setChatCacheWriteBuckets(&usage, fiveMinute, oneHour)
+		}
 	}
 	responseModel := gjson.GetBytes(respBody, "model").String()
 	if requiresBillableGrokChatUsage(account, billingModel, upstreamModel, responseModel) && !hasBillableGrokChatUsage(usage) {
@@ -588,6 +591,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	}
 	respBody = applyRawChatCompletionsReasoningCompatResponse(account, respBody)
 	respBody = InjectChatCompletionCacheCreation(respBody, resp.Header)
+	respBody = sanitizeChatUsageJSON(respBody, true)
 	respBody = s.replaceModelInResponseBody(respBody, upstreamModel, originalModel)
 
 	if s.responseHeaderFilter != nil {

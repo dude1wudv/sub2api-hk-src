@@ -213,6 +213,8 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		fs = NewFailoverState(h.maxAccountSwitchesGemini, false)
 	}
 
+	var retries routeAccountRetries
+	defer retries.finish(c)
 	for {
 		if failoverClientGone(c) {
 			return
@@ -319,6 +321,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		var result *service.ForwardResult
 		setActualUpstreamEndpoint(c, "")
 		service.ClearActualOpenAIUpstreamEndpoint(c)
+		routeAttempt := beginRouteHTTPAttempt(c)
 		if account.UsesGeminiChatCompletions() {
 			if h.openAIGatewayService == nil {
 				h.chatCompletionsErrorResponse(c, http.StatusBadGateway, "upstream_error", "Chat Completions passthrough service is not configured")
@@ -349,6 +352,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			result, err = h.antigravityGatewayService.ForwardAsChatCompletions(c.Request.Context(), c, account, forwardBody, parsedReq)
 		} else {
 			result, err = h.gatewayService.ForwardAsChatCompletions(c.Request.Context(), c, account, forwardBody, parsedReq)
+		}
+		if !retries.pending(routeAttempt, err) {
+			routeAttempt.finishGateway(c, result, err)
 		}
 
 		if accountReleaseFunc != nil {
@@ -402,7 +408,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 					h.handleCCFailoverExhausted(c, failoverErr, true)
 					return
 				}
-				action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
+				action := fs.handleSettledFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 				switch action {
 				case FailoverContinue:
 					continue

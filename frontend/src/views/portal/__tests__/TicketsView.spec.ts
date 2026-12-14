@@ -128,7 +128,26 @@ describe('support tickets', () => {
     view.unmount()
   })
 
-  it('loads a protected attachment with the admin client and exposes the original', async () => {
+  it('pastes or drops one image while leaving plain text paste alone', async () => {
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:draft', revokeObjectURL: vi.fn() })
+    const { view } = await render('/tickets?ticket=7')
+    const file = new File(['png'], 'screen.png', { type: 'image/png' })
+    const textPaste = new Event('paste', { bubbles: true, cancelable: true })
+    view.get('textarea').element.dispatchEvent(textPaste)
+    expect(textPaste.defaultPrevented).toBe(false)
+    await view.get('textarea').trigger('paste', { clipboardData: { files: [file] } })
+    expect(view.get('figcaption').text()).toBe('screen.png')
+    await view.get('form').trigger('drop', { dataTransfer: { files: [file, file] } })
+    expect(view.get('[role="alert"]').text()).toContain('one image')
+    expect(view.get('figcaption').text()).toBe('screen.png')
+    const replacement = new File(['jpeg'], 'new.jpg', { type: 'image/jpeg' })
+    await view.get('form').trigger('drop', { dataTransfer: { files: [replacement] } })
+    await view.get('form').trigger('submit')
+    expect(mocks.client.reply).toHaveBeenCalledWith(7, expect.objectContaining({ image: replacement }))
+    view.unmount()
+  })
+
+  it('loads a protected attachment with the admin client and previews the original in place', async () => {
     const revoker = vi.fn()
     vi.stubGlobal('URL', Object.assign(class extends URL {}, {
       createObjectURL: () => 'blob:attachment', revokeObjectURL: revoker,
@@ -138,7 +157,13 @@ describe('support tickets', () => {
     await view.findAll('button').find(button => button.text() === 'View image')!.trigger('click')
     await flushPromises()
     expect(mocks.client.image).toHaveBeenCalledWith(7, 19, expect.any(AbortSignal))
-    expect(view.get('a[aria-label="Open original image in a new tab"]').attributes('href')).toBe('blob:attachment')
+    await view.get('[aria-label="Preview image"]').trigger('click')
+    await flushPromises()
+    const dialog = document.querySelector('dialog[open]')!
+    expect(dialog.querySelector('a[download]')?.getAttribute('href')).toBe('blob:attachment')
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await flushPromises()
+    expect(document.querySelector('dialog[open]')).toBeNull()
     expect(view.get('img[alt="Ticket image attachment"]').attributes('src')).toBe('blob:attachment')
     view.unmount()
     expect(revoker).toHaveBeenCalledWith('blob:attachment')

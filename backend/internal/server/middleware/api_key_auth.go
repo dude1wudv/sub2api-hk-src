@@ -214,6 +214,12 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		}
 		admissionCleanup := InstallAPIKeyAdmissionOwner(c, apiKeyService, apiKeyString, ip.GetSecurityClientIP(c, cfg.TrustForwardedIPForAPIKeyACL()), apiKey, false)
 		defer admissionCleanup()
+		if len(apiKey.RoutingGroupIDs) == 1 && apiKey.GroupID != nil && apiKey.RoutingGroupIDs[0] == *apiKey.GroupID {
+			// Older clients persisted a one-element route for a fixed binding.
+			fixed := *apiKey
+			fixed.RoutingGroupIDs = nil
+			apiKey = &fixed
+		}
 		if len(apiKey.RoutingGroupIDs) > 0 {
 			var gateway smartRoutingGateways
 			if len(gateways) > 0 {
@@ -225,6 +231,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				return
 			}
 			defer service.FinishSmartRouting(c.Request.Context())
+			defer service.ReleaseRequestRouteProbe(c.Request.Context())
 			SetOpsFallbackAPIKey(c, apiKey)
 		}
 		if abortIfAPIKeyGroupUnavailable(c, apiKey) {
@@ -268,9 +275,12 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		var subscription *service.UserSubscription
 		isSubscriptionType := apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
+		// A smart WebSocket's first frame selects the billing group. The
+		// handshake still checks credential status, expiry and key quota.
+		smartWS := len(apiKey.RoutingGroupIDs) > 0 && isResponsesWebSocketRoute(c)
 
 		// 倍率自省不需要订阅数据；/v1/usage 仍保留原有订阅读取行为。
-		if isSubscriptionType && subscriptionService != nil && !billingInfoRequest {
+		if isSubscriptionType && subscriptionService != nil && !billingInfoRequest && !smartWS {
 			sub, subErr := subscriptionService.GetActiveSubscription(
 				c.Request.Context(),
 				apiKey.User.ID,
@@ -334,7 +344,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 					AbortWithError(c, status, code, validateErr.Error())
 					return
 				}
-			} else if apiKey.TeamID == nil {
+			} else if apiKey.TeamID == nil && !smartWS {
 				// 非订阅模式 或 订阅模式但 subscriptionService 未注入：回退到余额检查
 				if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
 					if len(gateways) > 0 && gateways[0].balanceNotifier != nil {

@@ -163,6 +163,7 @@ type UsageLog struct {
 	InputTokensEstimated     bool
 	CacheReadTokensEstimated bool
 	UsageEstimationReason    string
+	ZeroOutputEvidence       string `json:"-"`
 	CacheCreationTokens      int
 	CacheReadTokens          int
 

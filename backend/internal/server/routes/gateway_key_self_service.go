@@ -1,8 +1,11 @@
 package routes
 
 import (
+	"net/http"
+
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
@@ -16,13 +19,28 @@ import (
 // purpose and like /v1/sub2api/billing: these requests carry no model, so the model allowlist and the composite
 // rewrite have nothing to decide, and requireGroupAnthropic must not refuse a key just because its group is not
 // an Anthropic one. Authentication still applies in full (key, owner, group state, IP rules); only the billing
-// checks are skipped, so an expired or exhausted key can still say so. The path list that tells authentication to
+// checks are skipped for key-scoped reads. The path list that tells authentication to
 // skip them is middleware.isKeySelfServicePath: a new endpoint here must be added there too.
 //
 // Each endpoint has its own per-key counter (see middleware.KeyInfoRateLimit).
 func registerKeySelfServiceRoutes(gateway *gin.RouterGroup, h *handler.Handlers, redisClient *redis.Client) {
-	gateway.GET("/sub2api/key", middleware.KeyInfoRateLimit(redisClient, "key"), h.Gateway.KeyInfo)
-	gateway.GET("/sub2api/groups", middleware.KeyInfoRateLimit(redisClient, "groups"), h.Gateway.KeyGroups)
-	gateway.GET("/sub2api/usage", middleware.KeyInfoRateLimit(redisClient, "usage"), h.Gateway.KeyUsage)
-	gateway.GET("/sub2api/account", middleware.KeyInfoRateLimit(redisClient, "account"), h.Gateway.KeyAccount)
+	register := func(endpoint string, handle gin.HandlerFunc, paths ...string) {
+		limit := middleware.KeyInfoRateLimit(redisClient, endpoint)
+		for _, path := range paths {
+			gateway.GET(path, limit, handle)
+		}
+	}
+	register("billing", h.Gateway.KeyBillingInfo, "/sub2api/billing", "/account/billing")
+	register("key", h.Gateway.KeyInfo, "/sub2api/key", "/account/key")
+	register("groups", h.Gateway.KeyGroups, "/sub2api/groups", "/account/groups")
+	register("usage", h.Gateway.KeyUsage, "/sub2api/usage", "/account/usage")
+	register("account", func(c *gin.Context) {
+		// KeyAccount checks the timestamp separately. A revoked expiry status
+		// must also block account-wide reads when no timestamp is present.
+		if key, ok := middleware.GetAPIKeyFromContext(c); ok && key.Status == service.StatusAPIKeyExpired {
+			middleware.AbortWithError(c, http.StatusUnauthorized, "API_KEY_EXPIRED", "API key has expired")
+			return
+		}
+		h.Gateway.KeyAccount(c)
+	}, "/sub2api/account", "/account", "/account/summary")
 }

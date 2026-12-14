@@ -161,44 +161,54 @@
           </div>
         </div>
 
-        <p v-if="form.smart" class="text-xs leading-relaxed text-[var(--atelier-ink-muted)]">
-          {{ text('点击下方分组添加候选，最多 10 个，按实际命中的分组计费。', 'Select up to 10 candidate groups; billing follows the serving group.') }}
+        <p v-if="form.smart && incompleteRoute" role="alert" class="text-xs text-[var(--atelier-err)]">
+          {{ text('分组列表不完整，请刷新后重试。', 'Some routing groups are missing. Refresh and try again.') }}
+        </p>
+        <p v-else-if="form.smart" class="text-xs leading-relaxed text-[var(--atelier-ink-muted)]">
+          {{ text('选一个分组时固定使用该组，选多个时按实际命中的分组计费。', 'One group uses fixed routing. With multiple groups, billing follows the serving group.') }}
         </p>
 
         <!-- Smart Routing Order List -->
         <div v-if="form.smart" class="key-routing space-y-2 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] p-3">
           <div class="flex items-center justify-between text-xs">
-            <h4 class="font-medium text-[var(--atelier-ink)]">{{ text('候选分组顺序', 'Routing order') }}</h4>
-            <span class="font-mono tabular-nums text-[var(--atelier-ink-muted)]">{{ form.routing.length }} / 10</span>
+            <h4 class="font-medium text-[var(--atelier-ink)]">{{ text(`已选 ${form.routing.length} 个分组`, `${form.routing.length} selected`) }}</h4>
+            <button
+              v-if="form.routing.length > 1"
+              type="button"
+              class="atelier-btn atelier-btn-ghost min-h-9 px-2 text-xs"
+              :aria-expanded="routesExpanded"
+              @click="routesExpanded = !routesExpanded"
+            >
+              {{ routesExpanded ? text('收起', 'Collapse') : text(`展开其余 ${form.routing.length - 1} 组`, `Show ${form.routing.length - 1} more`) }}
+              <Icon :name="routesExpanded ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
+            </button>
           </div>
           <ol v-if="form.routing.length" class="routing-order space-y-1.5">
             <li
-              v-for="(id, index) in form.routing"
+              v-for="({ id, group, available }, index) in visibleRoutes"
               :key="id"
               class="flex items-center gap-2 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-2.5 py-2 text-xs"
-              :class="{ 'border-[var(--atelier-err)]/35 bg-[var(--atelier-err-bg)]': !routingGroups.some(group => group.id === id) }"
+              :class="{ 'border-[var(--atelier-err)]/35 bg-[var(--atelier-err-bg)]': !available }"
             >
               <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--atelier-subtle)] font-mono text-[11px] font-semibold text-[var(--atelier-ink)]">
                 {{ index + 1 }}
               </span>
-              <BrandPlatformIcon
-                v-if="groups.find(group => group.id === id)"
-                :platform="groups.find(group => group.id === id)!.platform"
-                size="xs"
-              />
+              <BrandPlatformIcon v-if="group" :platform="group.platform" size="xs" />
               <div class="min-w-0 flex-1">
-                <strong class="block truncate font-medium text-[var(--atelier-ink)]">
-                  {{ groups.find(group => group.id === id)?.name || `#${id}` }}
+                <strong class="block font-medium text-[var(--atelier-ink)] [overflow-wrap:anywhere]">
+                  {{ group?.name || `#${id}` }}
                 </strong>
-                <small v-if="!routingGroups.some(group => group.id === id)" class="text-[11px] text-[var(--atelier-err)]">
+                <span v-if="group" class="mr-1.5 font-mono tabular-nums">{{ rate(group) }}×</span>
+                <small v-if="!available" class="text-[11px] text-[var(--atelier-err)]">
                   {{ text('不可用，请移除或替换', 'Unavailable — remove or replace') }}
                 </small>
-                <small v-else class="text-[11px] text-[var(--atelier-ink-muted)]">
+                <small v-else-if="form.routing.length > 1" class="text-[11px] text-[var(--atelier-ink-muted)]">
                   {{ index === 0 ? text('同分时首选', 'First when tied') : text('回退候选', 'Fallback group') }}
                 </small>
               </div>
-              <div class="flex shrink-0 items-center gap-0.5">
+              <div class="flex shrink-0 items-center gap-0.5 [&>button]:h-9 [&>button]:w-9 [&>button:focus-visible]:outline [&>button:focus-visible]:outline-[var(--atelier-focus)]">
                 <button
+                  v-if="routesExpanded && form.routing.length > 1"
                   type="button"
                   class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] disabled:opacity-30"
                   :disabled="index === 0"
@@ -206,6 +216,7 @@
                   @click="moveRouting(index, -1)"
                 >↑</button>
                 <button
+                  v-if="routesExpanded && form.routing.length > 1"
                   type="button"
                   class="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] disabled:opacity-30"
                   :disabled="index === form.routing.length - 1"
@@ -314,7 +325,7 @@
             class="key-group-card flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors"
             :class="isSelected(group.id) ? 'selected border-[var(--atelier-ink)] bg-[var(--atelier-selected-row)]' : 'border-[var(--atelier-border)] bg-[var(--atelier-surface)] hover:border-[var(--atelier-border-strong)] hover:bg-[var(--atelier-hover)]'"
             :aria-pressed="isSelected(group.id)"
-            :disabled="form.smart && (form.routing.includes(group.id) || form.routing.length >= 10)"
+            :disabled="group.status !== 'active' || (form.smart && form.routing.includes(group.id))"
             :data-group-id="group.id"
             @click="selectGroup(group.id)"
           >
@@ -582,6 +593,7 @@
           variant="primary"
           size="md"
           :loading="saving"
+          :disabled="form.smart && incompleteRoute"
           data-tour="key-form-submit"
         >
           {{ saving ? text('保存中…', 'Saving…') : editing ? text('保存修改', 'Save changes') : text('确认并创建', 'Create API key') }}
@@ -615,7 +627,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { userFacingError } from '@/utils/userFacingError'
 import { keysAPI } from '@/api/keys'
 import { useOnboardingStore } from '@/stores/onboarding'
-import { isSmartRoutingGroup } from '@/utils/smartRouting'
+import { isSmartRoutingGroup, keyRoute } from '@/utils/smartRouting'
 import { getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
 import { needsKeyVerification } from '@/utils/apiKeyVerification'
 import { isApiKeySealSupported, sealApiKey } from '@/utils/apikeySeal'
@@ -711,7 +723,7 @@ const normalizedRoot = computed(() => {
 })
 
 const createdGroupName = computed(() => {
-  const gid = createdKey.value?.group_id
+  const gid = createdKey.value && keyRoute(createdKey.value).ids[0]
   return props.groups.find((g) => g.id === gid)?.name || createdKey.value?.group?.name || ''
 })
 
@@ -799,6 +811,19 @@ function handleClose() {
 }
 
 const routingGroups = computed(() => props.groups.filter(isSmartRoutingGroup))
+const groupsById = computed(() => new Map(props.groups.map(group => [group.id, group])))
+const routesExpanded = ref(false)
+const incompleteRoute = computed(() => {
+  const route = keyRoute(props.editing ?? {})
+  return route.smart && (route.ids.length < 2 || route.ids.length < route.count)
+})
+const visibleRoutes = computed(() => {
+  const ids = routesExpanded.value ? form.routing : form.routing.slice(0, 1)
+  return ids.map(id => {
+    const group = groupsById.value.get(id)
+    return { id, group, available: group && isSmartRoutingGroup(group) }
+  })
+})
 const form = reactive({
   name: '',
   group: '',
@@ -934,6 +959,9 @@ watch(
       return
     }
     const key = props.editing
+    const route = keyRoute(key ?? {})
+    const initialGroup = key ? route.ids[0] : props.selectedGroup ?? props.groups.find(group => group.status === 'active')?.id
+    routesExpanded.value = false
     createdKey.value = null
     copiedSecret.value = false
     copiedSnippet.value = false
@@ -950,8 +978,8 @@ watch(
     expiryPreset.value = 'never'
     Object.assign(form, {
       name: key?.name || '',
-      group: String(key?.group_id ?? props.selectedGroup ?? ''),
-      smart: !!key?.routing_group_ids?.length,
+      group: String(initialGroup ?? ''),
+      smart: route.smart,
       quota: key?.quota || 0,
       concurrency: key?.concurrency_limit ?? 0,
       cacheTtl: key?.anthropic_cache_ttl_mode ?? 'inherit',
@@ -963,7 +991,7 @@ watch(
       allow: key?.ip_whitelist?.join('\n') || '',
       block: key?.ip_blacklist?.join('\n') || '',
       custom: '',
-      routing: [...(key?.routing_group_ids || [])],
+      routing: route.smart ? route.ids : [],
       resetQuota: false,
       resetRates: false
     })
@@ -978,9 +1006,11 @@ watch(
 
 function isSelected(id: number) { return form.smart ? form.routing.includes(id) : form.group === String(id) }
 function setMode(smart: boolean) {
+  if (smart === form.smart) return
   if (smart && !form.routing.length && routingGroups.value.some((group) => String(group.id) === form.group)) {
     form.routing = [Number(form.group)]
   }
+  if (!smart) form.group = String(form.routing[0] ?? '')
   form.smart = smart
   category.value = 'all'
   quickFilter.value = 'all'
@@ -989,11 +1019,13 @@ function setMode(smart: boolean) {
 
 function selectGroup(id: number) {
   if (form.smart) {
-    if (form.routing.length < 10 && !form.routing.includes(id) && routingGroups.value.some((group) => group.id === id)) {
+    if (!form.routing.includes(id) && routingGroups.value.some((group) => group.id === id)) {
       form.routing.push(id)
+      routesExpanded.value = true
     }
   } else {
     form.group = String(id)
+    form.routing = []
   }
   error.value = ''
 }
@@ -1008,13 +1040,19 @@ function moveRouting(index: number, direction: number) {
 
 async function submit() {
   if (saving.value || !form.name.trim()) return
-  const routing = form.smart ? [...form.routing] : []
-  if (form.smart && (!routing.length || routing.length > 10 || routing.some((id) => !routingGroups.value.some((group) => group.id === id)))) {
-    error.value = text('请选择 1–10 个支持智能路由的分组。', 'Select 1–10 groups that support smart routing.')
+  if (form.smart && incompleteRoute.value) return
+  const selected = form.smart ? form.routing : []
+  if (form.smart && (!selected.length || selected.some(id => {
+    const group = groupsById.value.get(id)
+    return !group || !isSmartRoutingGroup(group)
+  }))) {
+    routesExpanded.value = true
+    error.value = text('请选择可用的路由分组，移除已失效的分组。', 'Select available routing groups and remove unavailable ones.')
     return
   }
-  const groupId = routing[0] ?? (form.group ? Number(form.group) : null)
-  if (groupId === null || !props.groups.some((group) => group.id === groupId)) {
+  const routing = selected.length > 1 ? [...selected] : []
+  const groupId = selected[0] ?? Number(form.group)
+  if (groupsById.value.get(groupId)?.status !== 'active') {
     error.value = text('请选择可用的接入分组。', 'Select an available connection group.')
     return
   }

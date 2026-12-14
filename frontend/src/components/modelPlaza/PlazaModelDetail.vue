@@ -134,7 +134,7 @@
         </div>
       </details>
 
-      <details class="detail-disclosure">
+      <details :key="compareKey" class="detail-disclosure">
         <summary>{{ text('官方参考价', 'Official reference price') }}</summary>
         <p v-if="!officialRows.length" class="price-note">{{ text('暂无官方参考价', 'No official reference price available') }}</p>
         <template v-else>
@@ -239,19 +239,21 @@ const effortRates = computed(() => REASONING_EFFORT_LEVELS.flatMap(effort => {
 type TokenPrices = Pick<UserPricingInterval, 'input_price' | 'output_price' | 'cache_write_price' |
   'cache_write_1h_price' | 'cache_write_12h_price' | 'cache_read_price'>
 
-function tokenItems(prices: TokenPrices) {
+function tokenRows(tiers: { label: string; prices: TokenPrices }[]) {
   const cache = t('modelPlaza.table.cache')
   const write = t('modelPlaza.table.cacheWrite')
-  return [
-    { label: t('modelPlaza.table.input'), value: prices.input_price },
-    { label: t('modelPlaza.table.output'), value: prices.output_price },
-    ...([
-      [`${cache} ${write}`, prices.cache_write_price],
-      [`${cache} ${write} 1h`, prices.cache_write_1h_price],
-      [`${cache} ${write} 12h`, prices.cache_write_12h_price],
-      [`${cache} ${t('modelPlaza.table.cacheRead')}`, prices.cache_read_price]
-    ] as const).flatMap(([label, value]) => value == null ? [] : [{ label, value }])
-  ]
+  const columns = ([
+    ['input_price', t('modelPlaza.table.input')],
+    ['output_price', t('modelPlaza.table.output')],
+    ['cache_read_price', `${cache} ${t('modelPlaza.table.cacheRead')}`],
+    ['cache_write_price', `${cache} ${write}`],
+    ['cache_write_1h_price', `${cache} ${write} 1h`],
+    ['cache_write_12h_price', `${cache} ${write} 12h`],
+  ] as const).filter(([field], index) => index < 2 || tiers.some(({ prices }) => prices[field] != null))
+  return tiers.map(({ label, prices }) => ({
+    label,
+    items: columns.map(([field, label]) => ({ label, value: prices[field] ?? null })),
+  }))
 }
 
 function tierLabel(tier: UserPricingInterval) {
@@ -268,9 +270,9 @@ const saleRows = computed(() => {
   if (!pricing) return []
   if (token.value) {
     const tiers = tokenTiers(model.value)
-    return tiers.length
-      ? tiers.map(tier => ({ label: tierLabel(tier), items: tokenItems(tier) }))
-      : [{ label: '', items: tokenItems(pricing) }]
+    return tokenRows(tiers.length
+      ? tiers.map(tier => ({ label: tierLabel(tier), prices: tier }))
+      : [{ label: '', prices: pricing }])
   }
   const label = text('单价', 'Unit price')
   const tiers = (pricing.intervals ?? []).filter(tier => tier.per_request_price != null)
@@ -283,15 +285,15 @@ const officialRows = computed(() => {
   const prices = model.value.official_pricing
   if (!prices) return []
   const tiers = [...(prices.intervals ?? [])].sort((left, right) => left.min_tokens - right.min_tokens)
-  if (!tiers.length) return [{ label: '', items: tokenItems(prices) }]
+  if (!tiers.length) return tokenRows([{ label: '', prices }])
   const hasTierCache = tiers.some(tier =>
     [tier.cache_write_price, tier.cache_write_1h_price, tier.cache_write_12h_price, tier.cache_read_price]
       .some(value => value != null)
   )
-  return tiers.map(tier => ({
+  return tokenRows(tiers.map(tier => ({
     label: tierLabel(tier),
-    items: tokenItems(hasTierCache ? tier : { ...prices, input_price: tier.input_price, output_price: tier.output_price })
-  }))
+    prices: hasTierCache ? tier : { ...prices, input_price: tier.input_price, output_price: tier.output_price }
+  })))
 })
 </script>
 
@@ -325,9 +327,11 @@ button.offer-row:hover { background: var(--atelier-hover); }
 .offer-name svg { display: inline; vertical-align: middle; color: var(--atelier-accent); }
 .offer-metered { grid-column: span 2; }
 .price-block { margin-top: 16px; }
-.price-block dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.price-block + .price-block { border-top: 1px solid var(--atelier-border-subtle); padding-top: 12px; }
+.price-block dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 10px 12px; }
+.price-block dl > div { min-width: 0; display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 4px; }
 .price-block dd { margin-top: 4px; font: 500 14px/1.35 var(--font-mono); font-variant-numeric: tabular-nums; }
-.price-section .price-block dl > div:nth-child(-n+2) dd { font-size: 20px; font-weight: 600; }
+.price-section .price-block dl > div:nth-child(-n+2) dd { font-size: 18px; font-weight: 600; }
 .price-block dl > div:nth-child(n+3) dd { color: var(--atelier-ink-secondary); font-weight: 400; }
 .price-block h4 { margin-bottom: 8px; font-weight: 600; }
 .period { margin-top: 12px; }

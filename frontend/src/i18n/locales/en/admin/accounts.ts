@@ -1,5 +1,25 @@
 export default {
     accounts: {
+      cacheStats: {
+        title: 'Cache hits and zero output',
+        window: 'Cache & zero {window}',
+        request: 'Requests',
+        requestCount: 'Cache hits on {hits} / {total} requests',
+        tokenCount: 'Cached reads for {hits} / {total} input tokens',
+        formula: 'Total input includes fresh tokens, cache writes and reads. Estimates count requests with estimated input or cache reads.',
+        zero: 'Zero output',
+        estimated: '{count} estimated',
+        failed: 'Load failed, refresh to retry',
+        reasons: {
+          client_cancelled: 'Client cancelled',
+          upstream_truncated: 'Upstream stream interrupted',
+          upstream_timeout: 'Upstream timeout',
+          upstream_error: 'Upstream error',
+          refusal: 'Policy refusal',
+          media: 'Media output',
+          unknown: 'Unknown cause'
+        }
+      },
       "slowTTFT": {
   "title": "Slow first-output protection",
   "hint": "Streaming dialogue only. Either consecutive slow requests or slow requests within the window pauses new scheduling across all groups. In-flight requests continue.",

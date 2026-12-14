@@ -16,6 +16,14 @@
             @refresh="handleManualRefresh"
             @create="showCreate = true"
           >
+            <template v-if="isColumnVisible('cache_stats')" #before>
+              <Select
+                v-model="cacheMinutes"
+                class="w-40"
+                :aria-label="t('admin.accounts.cacheStats.title')"
+                :options="cacheWindows"
+              />
+            </template>
             <template #after>
               <!-- Auto Refresh Dropdown -->
               <div class="relative" ref="autoRefreshDropdownRef">
@@ -541,6 +549,10 @@
               </span>
             </button>
           </template>
+          <template #cell-cache_stats="{ row }">
+            <AccountCacheStatsCell v-if="cacheStats[row.id]" :stats="cacheStats[row.id]" />
+            <span v-else class="text-xs">{{ cacheFailed ? t('admin.accounts.cacheStats.failed') : '…' }}</span>
+          </template>
           <template #cell-today_stats="{ row }">
             <AccountTodayStatsCell
               :stats="todayStatsByAccountId[String(row.id)] ?? null"
@@ -754,6 +766,9 @@ import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
+import Select from '@/components/common/Select.vue'
+import AccountCacheStatsCell from '@/components/admin/account/AccountCacheStatsCell.vue'
+import type { AccountCacheStats } from '@/api/admin/accounts'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { CreateAccountModal, EditAccountModal, BulkEditAccountModal, SyncFromCrsModal, TempUnschedStatusModal } from '@/components/account'
@@ -1411,6 +1426,40 @@ const {
   }
 })
 
+const cacheMinutes = ref(5)
+const cacheWindows = computed(() => [5, 15, 60].map(value => ({
+  value,
+  label: t('admin.accounts.cacheStats.window', { window: value === 60 ? '1h' : `${value}m` })
+})))
+const cacheStats = ref<Record<string, AccountCacheStats>>({})
+const cacheFailed = ref(false)
+const cacheRefresh = ref(0)
+
+watch([
+  () => loading.value || pendingTodayStatsRefresh.value,
+  () => params.group,
+  () => isColumnVisible('cache_stats'),
+  cacheMinutes,
+  cacheRefresh
+], async ([isLoading, group, visible, minutes], _, onCleanup) => {
+  cacheStats.value = {}
+  cacheFailed.value = false
+  if (!visible || isLoading || !accounts.value.length) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const groupId = group === 'ungrouped' ? -1 : Number(group || 0)
+  try {
+    const result = await adminAPI.accounts.getBatchCacheStats(
+      accounts.value.map(row => row.id), groupId, minutes, controller.signal
+    )
+    if (!controller.signal.aborted) cacheStats.value = result
+  } catch (error) {
+    if (controller.signal.aborted) return
+    cacheFailed.value = true
+    console.error('Failed to load account cache stats:', error)
+  }
+})
+
 const {
   selectedSet,
   selectedIds: selIds,
@@ -1970,6 +2019,7 @@ const refreshAccountsIncrementally = async () => {
     }
     upstreamBillingNow.value = Date.now()
 
+    cacheRefresh.value++
     await refreshTodayStatsBatch()
   } catch (error) {
     console.error('Auto refresh failed:', error)
@@ -2289,6 +2339,7 @@ const allColumns = computed(() => {
     { key: 'capacity', label: t('admin.accounts.columns.capacity'), sortable: false },
     { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
     { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true },
+    { key: 'cache_stats', label: t('admin.accounts.cacheStats.title'), sortable: false },
     { key: 'today_stats', label: t('admin.accounts.columns.todayStats'), sortable: false }
   ]
   if (!authStore.isSimpleMode) {

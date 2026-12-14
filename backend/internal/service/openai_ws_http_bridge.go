@@ -432,6 +432,12 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	turn int,
 	writeClientMessage func([]byte) error,
 ) (turnResult *OpenAIForwardResult, turnErr error) {
+	ctx = WithOpenAISIWCRequiredCapabilities(ctx, payload)
+	defer func() {
+		if turnErr == nil && turnResult != nil && !turnResult.ClientDisconnect && turnResult.SucceededForScheduling() {
+			s.ObserveOpenAISIWCCapabilitySuccess(ctx, account)
+		}
+	}()
 	ctx, finishIncomplete := beginOpenAIIncompleteAttempt(ctx, c, payload)
 	defer func() {
 		finishIncomplete(&turnResult, &turnErr)
@@ -611,6 +617,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		_ = resp.Body.Close()
 		observeGrokSafetyRefusal(c, account, resp.StatusCode, respBody)
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
+		if rejection := s.siwcRejection(ctx, account, resp.StatusCode, resp.Header, respBody); rejection != nil {
+			return nil, rejection
+		}
 		if resp.StatusCode == http.StatusBadRequest &&
 			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent {
 			s.markOpenAIWSInvalidEncryptedContentLineageFromPayload(
@@ -862,6 +871,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		}
 		suppressClientMessage := officialOpenAIResponses && bareErrorPending && eventType != "response.failed"
 		if eventType == "error" || eventType == "response.failed" {
+			if rejection := s.siwcStreamRejection(ctx, account, resp.Header, upstreamMessage); rejection != nil && !wroteDownstream && !clientDisconnected {
+				return nil, rejection
+			}
 			errMessage := extractOpenAISSEErrorMessage(upstreamMessage)
 			if errMessage == "" {
 				errMessage = "upstream error event"
@@ -935,7 +947,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			}
 		}
 		if !clientDisconnected && !suppressClientMessage {
-			isKeepalive := eventType == "keepalive"
+			isKeepalive := openAIStreamEventIsKeepalive(eventType)
 			stageBeforeSemanticOutput := turn == 1 && account.Platform == PlatformOpenAI && !wroteDownstream
 			commitStagedMessages := !stageBeforeSemanticOutput ||
 				openAIStreamDataStartsClientOutput(string(clientMessage), eventType) ||

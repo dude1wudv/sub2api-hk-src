@@ -71,6 +71,19 @@ function render(apiKey = key(), props: Record<string, unknown> = {}) {
 describe('PortalApiKeyTable groups and mobile cards', () => {
   beforeEach(() => { mobile.value = false })
 
+  it.each([true, false])('shows remaining groups separately from editing on mobile=%s', async isMobile => {
+    mobile.value = isMobile
+    const wrapper = render(key({ routing_group_ids: [], group_ids: [7, 8, 9], route_mode: 'smart', route_group_count: 3 }), {
+      groups: [{ id: 8, name: 'Gemini', rate_multiplier: 2 }], groupRates: { 8: 0.5 },
+    })
+    await wrapper.get('.portal-api-routing').trigger('click')
+    expect(wrapper.get('ol').text()).toContain('Gemini')
+    expect(wrapper.get('ol').text()).toContain('0.5×')
+    expect(wrapper.get('ol').text()).toContain('#9')
+    expect(wrapper.emitted('edit')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('shows independent concurrency, queue length and quota warning progress', () => {
     const wrapper = render(key({ concurrency_limit: 2, quota: 10, quota_used: 8 }), {
       queueCounts: { 3: { id: 3, current_concurrency: 2, current_waiting: 4 } },

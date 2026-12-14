@@ -565,24 +565,15 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
-	if len(req.RoutingGroupIDs) > 0 {
-		if err := s.validateRoutingGroups(ctx, user, req.RoutingGroupIDs); err != nil {
-			return nil, err
-		}
-		req.GroupID = &req.RoutingGroupIDs[0]
+	group, err := s.bindingGroup(ctx, user, req.GroupID, req.RoutingGroupIDs)
+	if err != nil {
+		return nil, err
 	}
-
-	// 验证分组权限（如果指定了分组）
-	if req.GroupID != nil {
-		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
-		if err != nil {
-			return nil, fmt.Errorf("get group: %w", err)
-		}
-
-		// 检查用户是否可以绑定该分组
-		if !s.canUserBindGroup(ctx, user, group) {
-			return nil, ErrGroupNotAllowed
-		}
+	if group != nil {
+		req.GroupID = &group.ID
+	}
+	if len(req.RoutingGroupIDs) == 1 {
+		req.RoutingGroupIDs = nil
 	}
 
 	var key string
@@ -638,6 +629,7 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		PreserveManagedSecret: req.PreserveManagedSecret,
 		Name:                  html.EscapeString(req.Name),
 		GroupID:               req.GroupID,
+		Group:                 group,
 		RoutingGroupIDs:       append([]int64{}, req.RoutingGroupIDs...),
 		Status:                StatusActive,
 		IPWhitelist:           req.IPWhitelist,
@@ -899,42 +891,35 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		fields.Name = true
 	}
 
-	if req.RoutingGroupIDs != nil {
-		ids := append([]int64{}, (*req.RoutingGroupIDs)...)
-		user, err := s.userRepo.GetByID(ctx, userID)
-		if err != nil {
-			return nil, err
+	if req.RoutingGroupIDs != nil || req.GroupID != nil {
+		var ids []int64
+		if req.RoutingGroupIDs != nil {
+			ids = *req.RoutingGroupIDs
+			if len(ids) == 0 && req.GroupID == nil {
+				req.GroupID = apiKey.GroupID
+			}
+		} else if len(apiKey.RoutingGroupIDs) > 1 {
+			return nil, infraerrors.BadRequest("SMART_ROUTING_GROUP_CONFLICT", "Update routing_group_ids to change a smart routing key")
 		}
-		if err := s.validateRoutingGroups(ctx, user, ids); err != nil {
-			return nil, err
-		}
-		apiKey.RoutingGroupIDs = ids
-		fields.RoutingGroupIDs = true
-		if len(ids) > 0 {
-			req.GroupID = &ids[0]
-		}
-	} else if req.GroupID != nil && len(apiKey.RoutingGroupIDs) > 0 {
-		return nil, infraerrors.BadRequest("SMART_ROUTING_GROUP_CONFLICT", "Update routing_group_ids to change a smart routing key")
-	}
-
-	if req.GroupID != nil {
-		// 验证分组权限
 		user, err := s.userRepo.GetByID(ctx, userID)
 		if err != nil {
 			return nil, fmt.Errorf("get user: %w", err)
 		}
-
-		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
+		group, err := s.bindingGroup(ctx, user, req.GroupID, ids)
 		if err != nil {
-			return nil, fmt.Errorf("get group: %w", err)
+			return nil, err
 		}
-
-		if !s.canUserBindGroup(ctx, user, group) {
-			return nil, ErrGroupNotAllowed
+		if group != nil {
+			apiKey.Group, apiKey.GroupID = group, &group.ID
+			fields.GroupID = true
 		}
-
-		apiKey.GroupID = req.GroupID
-		fields.GroupID = true
+		if req.RoutingGroupIDs != nil || len(apiKey.RoutingGroupIDs) == 1 {
+			apiKey.RoutingGroupIDs = []int64{}
+			if len(ids) > 1 {
+				apiKey.RoutingGroupIDs = append([]int64{}, ids...)
+			}
+			fields.RoutingGroupIDs = true
+		}
 	}
 
 	if req.Status != nil {

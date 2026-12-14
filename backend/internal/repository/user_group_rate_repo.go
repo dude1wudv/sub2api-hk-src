@@ -196,6 +196,25 @@ func (r *userGroupRateRepository) GetByUserAndGroup(ctx context.Context, userID,
 	return &v, nil
 }
 
+func (r *userGroupRateRepository) GetRoutingRPMOverrides(ctx context.Context, userID int64, groupIDs []int64) (map[int64]*int, error) {
+	rows, err := sqlExecutorFromContext(ctx, r.sql).QueryContext(ctx, `SELECT group_id, rpm_override FROM user_group_rate_multipliers
+		WHERE user_id = $1 AND group_id = ANY($2) AND rpm_override IS NOT NULL`, userID, pq.Array(groupIDs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	overrides := make(map[int64]*int)
+	for rows.Next() {
+		var id int64
+		var rpm int
+		if err := rows.Scan(&id, &rpm); err != nil {
+			return nil, err
+		}
+		overrides[id] = &rpm
+	}
+	return overrides, rows.Err()
+}
+
 // GetRPMOverrideByUserAndGroup 获取用户在特定分组的 rpm_override（NULL 返回 nil）
 func (r *userGroupRateRepository) GetRPMOverrideByUserAndGroup(ctx context.Context, userID, groupID int64) (*int, error) {
 	query := `SELECT rpm_override FROM user_group_rate_multipliers WHERE user_id = $1 AND group_id = $2`

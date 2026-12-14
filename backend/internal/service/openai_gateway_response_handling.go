@@ -202,10 +202,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		intervalCh = intervalTimer.C
 	}
 
-	keepaliveInterval := time.Duration(0)
-	if s.cfg != nil && s.cfg.Gateway.StreamKeepaliveInterval > 0 {
-		keepaliveInterval = time.Duration(s.cfg.Gateway.StreamKeepaliveInterval) * time.Second
-	}
+	keepaliveInterval := ResolveStreamSSEKeepaliveOptions(s.cfg, StreamSSEKeepaliveProtocolOpenAIResponses).Interval
 	// 下游 keepalive 仅用于防止代理空闲断开
 	var keepaliveTicker *time.Ticker
 	if keepaliveInterval > 0 {
@@ -504,20 +501,11 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	// comment keepalive does: Codex resets its stream idle timer only on parsed
 	// SSE events, while the attempt's lifecycle events and account headers stay
 	// private until semantic output. The bytes do not count as client output.
-	keepaliveEventDirect := false
+	// Send only complete frames: an unfinished heartbeat must not absorb the
+	// next attempt's first event when the upstream disconnects mid-frame.
+	var pendingKeepalive strings.Builder
 	forwardsKeepaliveDirect := func(eventType string) bool {
 		return eventType == "keepalive" && stageFirstOutput && !firstOutputStage.closed && !failureDelivered && !suppressCurrentEvent
-	}
-	writeKeepaliveDirect := func(value string) {
-		if clientDisconnected {
-			return
-		}
-		n, err := w.Write([]byte(value))
-		recordOpenAIStreamKeepaliveBytes(c, n)
-		if err != nil {
-			clientDisconnected = true
-			logger.LegacyPrintf("service.openai_gateway", "Client disconnected during streaming, continuing to drain upstream for billing")
-		}
 	}
 	processSSELine := func(line string, queueDrained bool) {
 		if streamEarlyErr != nil {
@@ -528,22 +516,22 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			eventType = strings.TrimSpace(eventType)
 			suppressCurrentEvent = codexFailureTerminal && (eventType == "error" || (sawBareError && !sawResponseFailed && eventType != "response.failed"))
 			if forwardsKeepaliveDirect(eventType) {
-				keepaliveEventDirect = true
+				pendingKeepalive.WriteString(line + "\n")
 				eventInProgress = true
-				writeKeepaliveDirect(line + "\n")
 				return
 			}
 		}
 		// Extract data from SSE line (supports both "data: " and "data:" formats)
-		if data, ok := extractOpenAISSEDataLine(line); ok {
-			dataBytes := []byte(data)
-			eventType := effectiveOpenAISSEEventType(dataBytes, pendingSSEEventType)
-			if keepaliveEventDirect || forwardsKeepaliveDirect(eventType) {
-				keepaliveEventDirect = true
-				eventInProgress = true
-				writeKeepaliveDirect(line + "\n")
-				return
-			}
+		data, isData := extractOpenAISSEDataLine(line)
+		dataBytes := []byte(data)
+		eventType := effectiveOpenAISSEEventType(dataBytes, pendingSSEEventType)
+		if line != "" && (pendingKeepalive.Len() > 0 || (isData && forwardsKeepaliveDirect(eventType))) {
+			pendingKeepalive.WriteString(line + "\n")
+			eventInProgress = true
+			return
+		}
+		// Relay heartbeats in order, bypassing usage, response IDs and output tracking.
+		if isData && !openAIStreamEventIsKeepalive(eventType) {
 			if codexFailureTerminal && sawBareError && !sawResponseFailed &&
 				(eventType == "response.completed" || eventType == "response.done") {
 				// A later successful terminal is authoritative over a pending bare
@@ -797,14 +785,17 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		// A blank line dispatches a guarded event from the attempt-local stage.
 		if stageFirstOutput && line == "" {
 			pendingSSEEventType = ""
-			if keepaliveEventDirect {
-				keepaliveEventDirect = false
+			if pendingKeepalive.Len() > 0 {
 				eventInProgress = false
-				writeKeepaliveDirect("\n")
+				pendingKeepalive.WriteByte('\n')
 				if !clientDisconnected {
-					flusher.Flush()
+					if err := writeStreamSSEKeepalive(c, []byte(pendingKeepalive.String())); err != nil {
+						clientDisconnected = true
+						logger.LegacyPrintf("service.openai_gateway", "Client disconnected during streaming, continuing to drain upstream for billing")
+					}
 					lastDownstreamWriteAt = time.Now()
 				}
+				pendingKeepalive.Reset()
 				return
 			}
 			if suppressCurrentEvent {
@@ -1083,15 +1074,12 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if stageFirstOutput {
 				// Bypass attempt-local buffered frames. The stable SSE headers may be
 				// committed here, but account headers remain private until semantic output.
-				n, err := w.Write([]byte(":\n\n"))
-				recordOpenAIStreamKeepaliveBytes(c, n)
-				if err != nil {
+				if err := writeStreamSSEKeepalive(c, []byte(":\n\n")); err != nil {
 					clientDisconnected = true
 					closeOpenAIIncompleteClientBody(resp)
 					logger.LegacyPrintf("service.openai_gateway", "Client disconnected during streaming, closing upstream and retaining received usage")
 					continue
 				}
-				flusher.Flush()
 				lastDownstreamWriteAt = time.Now()
 				continue
 			}
@@ -1340,11 +1328,17 @@ func (s *OpenAIGatewayService) parseSSEUsageBytesWithType(data []byte, eventType
 	// Usage is absent from nearly every delta event. Avoid full JSON validation
 	// and four gjson path scans on that hot path while retaining progressive
 	// usage from compatible upstreams on any event type.
-	if !bytes.Contains(data, []byte(`"usage"`)) {
+	if !bytes.Contains(data, []byte(`"usage"`)) || openAIStreamEventIsKeepalive(effectiveOpenAISSEEventType(data, eventType)) {
 		return
 	}
 	parsedUsage, ok := extractOpenAIUsageFromJSONBytes(data)
 	if !ok {
+		return
+	}
+	// Chat usage 是累计快照，后续完整快照中的零也应覆盖旧值。
+	root := parseRawJSONView(data)
+	if isChatCompletionPayload(root, false) && root.Get("usage.prompt_tokens").Exists() && root.Get("usage.completion_tokens").Exists() {
+		*usage = parsedUsage
 		return
 	}
 	if openAIStreamEventTypeIsTerminal(effectiveOpenAISSEEventType(data, eventType)) {
@@ -1458,6 +1452,10 @@ func logOpenAISuccessMissingUsage(ctx context.Context, c *gin.Context, account *
 }
 
 func extractOpenAIUsageFromJSONBytes(body []byte) (OpenAIUsage, bool) {
+	return extractOpenAIUsageFromPayload(body, false)
+}
+
+func extractOpenAIUsageFromPayload(body []byte, rawChat bool) (OpenAIUsage, bool) {
 	if len(body) == 0 || !gjson.ValidBytes(body) {
 		return OpenAIUsage{}, false
 	}
@@ -1465,20 +1463,20 @@ func extractOpenAIUsageFromJSONBytes(body []byte) (OpenAIUsage, bool) {
 	// {"data":{"choices": [...], "usage": {...}}, "success":true}。
 	// 按优先级先保留原有路径，再尝试兼容层 data 包装，
 	// 避免同步请求能正常返回但用量被静默记录为 0。
-	candidates := []struct {
-		usagePath      string
-		imageUsagePath string
-	}{
-		{usagePath: "usage", imageUsagePath: "tool_usage.image_gen"},
-		{usagePath: "response.usage", imageUsagePath: "response.tool_usage.image_gen"},
-		{usagePath: "data.usage", imageUsagePath: "data.tool_usage.image_gen"},
-		{usagePath: "data.response.usage", imageUsagePath: "data.response.tool_usage.image_gen"},
-	}
-	for _, candidate := range candidates {
-		if usage, ok := openAIUsageFromGJSON(gjson.GetBytes(body, candidate.usagePath)); ok {
-			mergeHostedImageGenToolUsage(gjson.GetBytes(body, candidate.imageUsagePath), &usage)
-			return usage, true
+	root := parseRawJSONView(body)
+	for _, path := range []string{"", "response", "data", "data.response"} {
+		envelope := root
+		if path != "" {
+			envelope = root.Get(path)
 		}
+		value := envelope.Get("usage")
+		if !value.IsObject() {
+			continue
+		}
+		chat := (path == "" || path == "data") && isChatCompletionPayload(envelope, rawChat)
+		usage := parseOpenAIUsage(value, chat)
+		mergeHostedImageGenToolUsage(envelope.Get("tool_usage.image_gen"), &usage)
+		return usage, true
 	}
 	return OpenAIUsage{}, false
 }
@@ -1633,6 +1631,10 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 	if !value.Exists() || !value.IsObject() {
 		return OpenAIUsage{}, false
 	}
+	return parseOpenAIUsage(value, false), true
+}
+
+func parseOpenAIUsage(value gjson.Result, chat bool) OpenAIUsage {
 	inputTokens := value.Get("input_tokens").Int()
 	if inputTokens == 0 {
 		inputTokens = value.Get("prompt_tokens").Int()
@@ -1647,14 +1649,8 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 		value.Get("completion_tokens_details.reasoning_tokens"),
 		value.Get("output_tokens_details.reasoning_tokens"),
 	)), 0)
-	if reasoningTokens > 0 {
-		outputTokens = xai.IncludeIndependentReasoningTokens(
-			inputTokens, outputTokens, value.Get("total_tokens").Int(), int64(reasoningTokens),
-		)
-	}
 	cacheReadTokens := openAICacheReadTokensFromUsage(value)
 	cacheCreationTokens := openAICacheCreationTokensFromUsage(value)
-	cache30m, cache12h := openAICacheCreationTTLTokensFromUsage(value, cacheCreationTokens)
 	imageOutputTokens := value.Get("output_tokens_details.image_tokens").Int()
 	if imageOutputTokens == 0 {
 		imageOutputTokens = value.Get("completion_tokens_details.image_tokens").Int()
@@ -1666,6 +1662,24 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 		value.Get("input_tokens_details.image_tokens"),
 		value.Get("prompt_tokens_details.image_tokens"),
 	)
+	inputDetails, fallbackDetails := value.Get("input_tokens_details"), value.Get("prompt_tokens_details")
+	if chat {
+		inputDetails, fallbackDetails = fallbackDetails, inputDetails
+		completion := value.Get("completion_tokens_details")
+		inputTokens = int64(chatUsageCount(value.Get("prompt_tokens"), int(inputTokens)))
+		outputTokens = int64(chatUsageCount(value.Get("completion_tokens"), int(outputTokens)))
+		reasoningTokens = chatUsageCount(completion.Get("reasoning_tokens"), reasoningTokens)
+		imageInputTokens = chatUsageCount(inputDetails.Get("image_tokens"), imageInputTokens)
+		imageOutputTokens = int64(chatUsageCount(completion.Get("image_tokens"), int(imageOutputTokens)))
+		cacheReadTokens = chatUsageCount(inputDetails.Get("cached_tokens"), cacheReadTokens)
+		cacheCreationTokens = chatCacheWriteTokens(inputDetails, cacheCreationTokens)
+	}
+	if reasoningTokens > 0 {
+		outputTokens = xai.IncludeIndependentReasoningTokens(
+			inputTokens, outputTokens, value.Get("total_tokens").Int(), int64(reasoningTokens),
+		)
+	}
+	cache30m, cache12h := openAICacheCreationTTLTokensFromUsage(cacheCreationTokens, inputDetails, fallbackDetails)
 	return OpenAIUsage{
 		InputTokens:                 int(inputTokens),
 		ImageInputTokens:            imageInputTokens,
@@ -1675,7 +1689,7 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 		CacheCreation12hInputTokens: cache12h,
 		CacheReadInputTokens:        cacheReadTokens,
 		ImageOutputTokens:           int(imageOutputTokens),
-	}, true
+	}
 }
 
 func openAICacheReadTokensFromUsage(value gjson.Result) int {
@@ -1718,9 +1732,9 @@ func openAICacheCreationTokensFromUsage(value gjson.Result) int {
 
 // Only reported usage determines the lifetime. Missing, partial or inconsistent
 // details keep the aggregate's legacy price; request TTLs cannot prove writes.
-func openAICacheCreationTTLTokensFromUsage(value gjson.Result, aggregate int) (int, int) {
-	for _, path := range []string{"input_tokens_details", "prompt_tokens_details"} {
-		details := value.Get(path + ".cache_write_tokens_details")
+func openAICacheCreationTTLTokensFromUsage(aggregate int, primary, fallback gjson.Result) (int, int) {
+	for _, source := range []gjson.Result{primary, fallback} {
+		details := source.Get("cache_write_tokens_details")
 		if !details.Exists() {
 			continue
 		}

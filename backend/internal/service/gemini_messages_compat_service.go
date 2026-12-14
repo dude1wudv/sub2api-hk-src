@@ -1581,6 +1581,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	var firstTokenMs *int
 	clientDisconnect := false
 	streamFinished := false
+	var heartbeatOnly bool
 
 	if stream {
 		streamRes, err := s.handleNativeStreamingResponse(c, resp, startTime, isOAuth, account, requestID)
@@ -1591,6 +1592,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		firstTokenMs = streamRes.firstTokenMs
 		clientDisconnect = streamRes.clientDisconnect
 		streamFinished = streamRes.finished
+		heartbeatOnly = streamRes.heartbeatOnly
 	} else {
 		if useUpstreamStream {
 			var best geminiResponseSignal
@@ -1626,7 +1628,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	imageSize := normalizeOpenAIImageSizeTier(imageInputSize)
 	imageCount := resolveGeminiImageCount(c, originalModel, mappedModel)
 	// 客户端在收到结束分片前断开时只计已送达的图片。
-	if clientDisconnect && !streamFinished {
+	if heartbeatOnly || (clientDisconnect && !streamFinished) {
 		imageCount = observedGeminiImageOutputs(c)
 	}
 
@@ -2253,8 +2255,11 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	var seenToolJSON geminiTextDelta
 
 	reader := newBoundedSSELineReader(resp.Body, s.cfg)
+	opts := ResolveStreamSSEKeepaliveOptions(s.cfg, StreamSSEKeepaliveProtocolAnthropic)
+	readLine, stop := geminiStreamReader(c, resp.Body, reader, opts, 0, func() bool { return finishReason == "" })
+	defer stop()
 	for {
-		line, err := reader.ReadLineString()
+		line, err := readLine()
 		if err != nil && !errors.Is(err, io.EOF) {
 			if geminiStreamAbortedWithBillableOutput(c, err, &usage) {
 				logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] Client disconnected during messages stream, billing collected usage: %v", err)
@@ -2771,6 +2776,7 @@ func mergeCollectedTextParts(response map[string]any, textParts []string) map[st
 }
 
 type geminiNativeStreamResult struct {
+	heartbeatOnly    bool
 	usage            *ClaudeUsage
 	firstTokenMs     *int
 	clientDisconnect bool // 客户端在流式传输中途断开，结果为断开前已收集的部分
@@ -2911,6 +2917,15 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 }
 
 func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Context, resp *http.Response, startTime time.Time, isOAuth bool, account *Account, upstreamRequestID string) (*geminiNativeStreamResult, error) {
+	opts := ResolveStreamSSEKeepaliveOptions(s.cfg, StreamSSEKeepaliveProtocolGeminiNative)
+	var timeout time.Duration
+	if s.cfg != nil {
+		timeout = time.Duration(s.cfg.Gateway.StreamDataIntervalTimeout) * time.Second
+	}
+	return s.handleNativeStreamingResponseWithIntervals(c, resp, startTime, isOAuth, account, upstreamRequestID, timeout, opts.Interval)
+}
+
+func (s *GeminiMessagesCompatService) handleNativeStreamingResponseWithIntervals(c *gin.Context, resp *http.Response, startTime time.Time, isOAuth bool, account *Account, upstreamRequestID string, timeout, interval time.Duration) (*geminiNativeStreamResult, error) {
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Streaming Response Headers ==========")
 		for key, values := range resp.Header {
@@ -2953,86 +2968,140 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 	fallback := &geminiSSEFallbackBody{}
 	clientDisconnect := false
 	finished := false
-
+	terminal := false
+	midEvent := false
+	errorEvent := false
+	skipSeparator := false
+	heartbeatSeparator := false
+	isSSE := strings.EqualFold(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]), "text/event-stream")
+	if !isSSE || resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		interval, timeout = 0, 0
+	}
+	opts := StreamSSEKeepaliveOptions{Interval: interval, Payload: SSEKeepalivePayloadGeminiEmpty}
+	readLine, stop := geminiStreamReader(c, resp.Body, reader, opts, timeout, func() bool { return !midEvent && !terminal })
+	defer stop()
+	translateComment := downstreamRejectsSSEComments(c)
 	for {
-		line, err := reader.ReadLineString()
-		// 读错误时 line 是未以换行结尾的残行，不透传也不参与用量统计；EOF 时的末行完整有效。
-		if len(line) > 0 && (err == nil || errors.Is(err, io.EOF)) {
-			trimmed := strings.TrimRight(line, "\r\n")
-			if strings.HasPrefix(trimmed, "data:") {
-				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
-				// Keepalive / done markers
-				if payload == "" || payload == "[DONE]" {
-					_, _ = io.WriteString(c.Writer, line)
-					flusher.Flush()
-				} else {
-					var rawToWrite string
-					rawToWrite = payload
-
-					var rawBytes []byte
-					if isOAuth {
-						innerBytes, err := unwrapGeminiResponse([]byte(payload))
-						if err == nil {
-							rawToWrite = string(innerBytes)
-							rawBytes = innerBytes
-						}
-					} else {
-						rawBytes = []byte(payload)
-					}
-
-					sawDataEvent = true
-					if sig, ok := detectGeminiResponseSignal(rawBytes); ok && sig.Kind > best.Kind {
-						best = sig
-					}
-					if u := extractGeminiUsage(rawBytes); u != nil {
-						usage = u
-					}
-					observer.ObserveGemini(rawBytes)
-					observeGeminiImageOutputs(c, rawBytes)
-
-					if gjson.GetBytes(rawBytes, "candidates.0.finishReason").String() != "" {
-						finished = true
-					}
-
-					if firstTokenMs == nil {
-						ms := int(time.Since(startTime).Milliseconds())
-						firstTokenMs = &ms
-					}
-
-					if isOAuth {
-						// SSE format requires double newline (\n\n) to separate events
-						_, _ = fmt.Fprintf(c.Writer, "data: %s\n\n", rawToWrite)
-					} else {
-						// Pass-through for AI Studio responses.
-						_, _ = io.WriteString(c.Writer, line)
-					}
-					flusher.Flush()
+		line, err := readLine()
+		if err != nil && !errors.Is(err, io.EOF) {
+			if errors.Is(err, errGeminiStreamDataTimeout) {
+				if !c.Writer.Written() {
+					return nil, &UpstreamFailoverError{StatusCode: http.StatusGatewayTimeout, ResponseBody: []byte(`{"error":{"code":504,"message":"Upstream stream data interval timeout","status":"DEADLINE_EXCEEDED"}}`)}
 				}
-			} else {
-				if !sawDataEvent {
-					fallback.AddLine(trimmed)
-				}
-				_, _ = io.WriteString(c.Writer, line)
-				flusher.Flush()
+				writeGeminiNativeTimeout(c, midEvent)
 			}
-		}
-
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
 			if !geminiStreamAbortedWithBillableOutput(c, err, usage) {
 				return nil, err
 			}
 			clientDisconnect = true
-			logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] Client disconnected during native stream (account=%d), billing collected usage: %v", account.ID, err)
+			break
+		}
+		if len(line) > 0 {
+			trimmed := strings.TrimRight(line, "\r\n")
+			output := line
+			heartbeat := false
+			switch {
+			case !isSSE:
+				fallback.AddLine(trimmed)
+			case trimmed == "":
+				midEvent, errorEvent = false, false
+				heartbeat = heartbeatSeparator
+				heartbeatSeparator = false
+				if skipSeparator {
+					output = ""
+				}
+				skipSeparator = false
+			case strings.HasPrefix(trimmed, ":"):
+				heartbeat = true
+				if midEvent || terminal || interval > 0 {
+					output = ""
+				} else if translateComment {
+					output = string(SSEKeepalivePayloadGeminiEmpty)
+				}
+				skipSeparator = !midEvent && output != line
+			case strings.HasPrefix(trimmed, "data:"):
+				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
+				raw := unwrapIfNeeded(isOAuth, []byte(payload))
+				switch {
+				case payload == "[DONE]":
+					terminal = true
+				case !errorEvent && (payload == "" || isGeminiEmptyKeepalivePayload(raw)):
+					heartbeat = true
+					if terminal || midEvent {
+						output = ""
+						skipSeparator = !midEvent
+					} else {
+						output = string(SSEKeepalivePayloadGeminiEmpty)
+						if payload == "" && !translateComment && interval == 0 {
+							output = line
+						}
+						skipSeparator = output != line
+					}
+				default:
+					sawDataEvent = true
+					if sig, ok := detectGeminiResponseSignal(raw); ok && sig.Kind > best.Kind {
+						best = sig
+						terminal = true
+					}
+					if u := extractGeminiUsage(raw); u != nil {
+						usage = u
+					}
+					observer.ObserveGemini(raw)
+					observeGeminiImageOutputs(c, raw)
+					if gjson.GetBytes(raw, "candidates.0.finishReason").String() != "" {
+						finished, terminal = true, true
+					}
+					if firstTokenMs == nil {
+						ms := int(time.Since(startTime).Milliseconds())
+						firstTokenMs = &ms
+					}
+					midEvent = true
+					skipSeparator = false
+					if isOAuth {
+						output = "data: " + string(raw) + "\n\n"
+						skipSeparator = true
+					}
+				}
+			default:
+				midEvent = true
+				skipSeparator = false
+				if strings.HasPrefix(trimmed, "event:") {
+					errorEvent = strings.TrimSpace(strings.TrimPrefix(trimmed, "event:")) == "error"
+					if errorEvent {
+						terminal = true
+					}
+				}
+				if !sawDataEvent {
+					fallback.AddLine(trimmed)
+				}
+			}
+			if trimmed != "" && !midEvent {
+				heartbeatSeparator = heartbeat
+			}
+			if output != "" {
+				var writeErr error
+				if heartbeat {
+					writeErr = writeStreamSSEKeepalive(c, []byte(output))
+				} else {
+					_, writeErr = io.WriteString(c.Writer, output)
+					if writeErr == nil {
+						flusher.Flush()
+					}
+				}
+				if writeErr != nil {
+					clientDisconnect = true
+					break
+				}
+			}
+		}
+		if errors.Is(err, io.EOF) {
 			break
 		}
 	}
 
 	s.finalizeGeminiSSESignal(c, account, true, upstreamRequestID, best, sawDataEvent, fallback)
 
-	return &geminiNativeStreamResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnect, finished: finished}, nil
+	return &geminiNativeStreamResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnect, finished: finished, heartbeatOnly: isSSE && !sawDataEvent}, nil
 }
 
 // unwrapGeminiResponse 解包 Gemini OAuth 响应中的 response 字段
