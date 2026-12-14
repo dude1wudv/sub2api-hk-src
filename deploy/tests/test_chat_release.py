@@ -246,6 +246,44 @@ class ChatReleaseTests(unittest.TestCase):
             precise = '{"id":1,"created_at":"2026-11-14T00:00:00+00:00","actual_cost":999999999.00000001}'
             self.assertNotEqual(fingerprint(precise), fingerprint(precise.replace('.00000001', '.00000002')))
 
+    def test_release_rejects_bad_browser_cache_even_when_plain_asset_matches(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(release, 'RELEASES', Path(directory)):
+            worker = release.Release('a' * 40, 'b' * 40)
+            asset = 'assets/console-TeamsView-AbCd1234.js'
+            worker.manifest = {'assets': {'chat-app/index.html': release.digest(b'chat'),
+                                          asset: release.digest(b'module')}}
+            host = 'https://' + release.DOMAINS[0]
+
+            def fake_run(args):
+                url = args[-1]
+                body = b'<html>'
+                status = '200'
+                if url.endswith('/chat-app'):
+                    status = '308'
+                elif '/chat-app/' in url:
+                    body = b'chat'
+                elif url.endswith(asset):
+                    body = b'module'
+                    if '--header' in args:
+                        self.assertEqual(args[args.index('--header') + 1], 'Origin: ' + host)
+                        self.assertEqual(url, host + '/' + asset)
+                        status = '502'
+                elif '/api/' in url:
+                    status = '401'
+                elif '/internal/' in url:
+                    status = '404'
+                if url.endswith('missing-chat-release-proof.js'):
+                    status = '404'
+                (worker.audit / 'http.headers').write_text(
+                    'Location: /chat-app/\nX-Frame-Options: DENY\nX-Frame-Options: SAMEORIGIN\n'
+                    "Content-Security-Policy: frame-ancestors 'self'\n")
+                (worker.audit / 'http.body').write_bytes(body)
+                return status
+
+            worker.run = fake_run
+            with patch.object(worker, 'health_endpoints'), self.assertRaisesRegex(RuntimeError, 'HTTP status.*TeamsView'):
+                worker.health_and_assets()
+
     def test_chat_anonymous_auxiliary_probe_uses_post(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(release, 'RELEASES', Path(directory)):
             worker = release.Release('a' * 40, 'b' * 40)

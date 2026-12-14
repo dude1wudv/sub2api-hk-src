@@ -187,7 +187,8 @@ describe('workspace navigation feedback', () => {
     vi.advanceTimersByTime(50)
     expect(state.showContentSkeleton.value).toBe(true)
 
-    state.failRouteLoad()
+    state.failRouteLoad('/model-plaza?embedded=1')
+    expect(state.failedRouteHref.value).toBe('/model-plaza?embedded=1')
     expect(state.isLoading.value).toBe(false)
     expect(state.showContentSkeleton.value).toBe(false)
     expect(state.routeLoadFailed.value).toBe(true)
@@ -195,6 +196,7 @@ describe('workspace navigation feedback', () => {
     state.startNavigation()
     vi.advanceTimersByTime(150)
     expect(state.routeLoadFailed.value).toBe(false)
+    expect(state.failedRouteHref.value).toBeNull()
     expect(state.showContentSkeleton.value).toBe(false)
     state.endNavigation()
   })
