@@ -110,6 +110,10 @@ export default defineConfig(({ mode }) => {
     emptyOutDir: true,
     rollupOptions: {
       output: {
+        // Keep console bundles separate from the previous CDN keys, including unchanged chunks.
+        entryFileNames: 'assets/console-[name]-[hash].js',
+        chunkFileNames: 'assets/console-[name]-[hash].js',
+        assetFileNames: 'assets/console-[name]-[hash][extname]',
         manualChunks(id: string) {
           if (id.includes('/@stripe/stripe-js/')) {
             return 'vendor-stripe'

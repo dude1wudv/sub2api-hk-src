@@ -1135,7 +1135,7 @@ router.onError((error, to) => {
   console.error('Router error:', error)
   if (pendingNavigation !== to) return
   pendingNavigation = undefined
-  if (isRouteLoadError(error)) navigationLoading.failRouteLoad()
+  if (isRouteLoadError(error)) navigationLoading.failRouteLoad(router.options.history.createHref(to.fullPath))
   else navigationLoading.endNavigation()
 })
 

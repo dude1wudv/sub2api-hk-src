@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
 
-const { isLoading, routeLoadFailed } = useNavigationLoadingState()
+const { isLoading, routeLoadFailed, failedRouteHref } = useNavigationLoadingState()
 const { locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
 
@@ -15,6 +15,12 @@ const zh = computed(() => locale.value.startsWith('zh'))
 const isVisible = computed(() => isLoading.value)
 
 function reloadPage() {
+  // A failed dynamic import stays failed for this document. Reopen the requested page.
+  const target = failedRouteHref.value
+  if (target && target.startsWith('/') && new URL(target, location.origin).origin === location.origin) {
+    window.location.assign(target)
+    return
+  }
   window.location.reload()
 }
 </script>
@@ -38,9 +44,9 @@ function reloadPage() {
     role="alert"
     class="navigation-recovery flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 text-sm shadow-lg dark:border-dark-600 dark:bg-dark-800"
   >
-    <span>{{ zh ? '页面加载失败。网络恢复后可以刷新重试。' : 'The page failed to load. Reload once your connection is back.' }}</span>
+    <span>{{ zh ? '页面加载失败，请重新打开。' : 'The page failed to load. Try opening it again.' }}</span>
     <button class="btn btn-secondary btn-sm" type="button" @click="reloadPage">
-      {{ zh ? '刷新页面' : 'Reload page' }}
+      {{ zh ? '重新打开' : 'Try again' }}
     </button>
   </div>
 </template>

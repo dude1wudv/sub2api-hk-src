@@ -705,7 +705,7 @@ class Release:
             self.rollback()
             raise
 
-    def fetch(self, url, *, resolve=None, expected=200, method='GET'):
+    def fetch(self, url, *, resolve=None, expected=200, method='GET', origin=None):
         command = ['curl', '--silent', '--show-error', '--compressed',
                    '--connect-timeout', '8', '--max-time', '25',
                    '--retry', '2', '--retry-connrefused', '--retry-max-time', '30',
@@ -714,6 +714,8 @@ class Release:
             command.append('--retry-all-errors')
         if resolve:
             command += ['--resolve', resolve]
+        if origin:
+            command += ['--header', 'Origin: ' + origin]
         header = self.audit / 'http.headers'
         body = self.audit / 'http.body'
         status = self.run(command + ['-D', str(header), '-o', str(body), '-w', '%{http_code}', url])
@@ -746,8 +748,13 @@ class Release:
             for name, checksum in self.manifest['assets'].items():
                 if not (name.startswith('chat-app/') or name.startswith('assets/')):
                     continue
-                body, headers = self.fetch(host + '/' + urllib.parse.quote(name, safe='/'))
+                url = host + '/' + urllib.parse.quote(name, safe='/')
+                body, headers = self.fetch(url)
                 require(digest(body) == checksum, 'Embedded asset differs from candidate: ' + name)
+                # The CDN caches module requests with Origin separately from plain GETs.
+                if host != origin and name.startswith('assets/') and name.endswith(('.js', '.mjs', '.css')):
+                    module, _ = self.fetch(url, origin=host)
+                    require(digest(module) == checksum, 'Browser asset differs from candidate: ' + name)
                 if name.startswith('chat-app/'):
                     require('x-frame-options: sameorigin' in headers, 'Chat framing header missing')
                     csp = next((line for line in headers.splitlines() if line.startswith('content-security-policy:')), '')

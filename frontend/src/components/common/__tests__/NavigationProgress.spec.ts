@@ -13,7 +13,8 @@ const mockRouteLoadFailed = ref(false)
 vi.mock('@/composables/useNavigationLoading', () => ({
   useNavigationLoadingState: () => ({
     isLoading: mockIsLoading,
-    routeLoadFailed: mockRouteLoadFailed
+    routeLoadFailed: mockRouteLoadFailed,
+    failedRouteHref: ref('/model-plaza?embedded=1#prices')
   })
 }))
 
@@ -71,7 +72,15 @@ describe('NavigationProgress', () => {
     mockRouteLoadFailed.value = true
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.get('[role="alert"] button').text()).toBe('刷新页面')
+    expect(wrapper.get('[role="alert"] button').text()).toBe('重新打开')
+    const assign = vi.fn()
+    vi.stubGlobal('location', { origin: 'https://example.test', assign })
+    try {
+      await wrapper.get('[role="alert"] button').trigger('click')
+      expect(assign).toHaveBeenCalledWith('/model-plaza?embedded=1#prices')
+    } finally {
+      vi.unstubAllGlobals()
+    }
     wrapper.unmount()
   })
 

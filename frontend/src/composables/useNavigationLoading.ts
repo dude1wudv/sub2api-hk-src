@@ -25,7 +25,7 @@ export function useNavigationLoading() {
   // 是否应该显示加载指示器（考虑防闪烁逻辑）
   const shouldShowLoading = ref(false)
   const showContentSkeleton = ref(false)
-  const routeLoadFailed = ref(false)
+  const failedRouteHref = ref<string | null>(null)
   let contentTimer: ReturnType<typeof setTimeout> | undefined
 
   // 防闪烁延迟时间（毫秒）
@@ -54,7 +54,7 @@ export function useNavigationLoading() {
 
     // 延迟显示加载指示器，实现防闪烁
     clearTimer()
-    routeLoadFailed.value = false
+    failedRouteHref.value = null
     showLoadingTimer = setTimeout(() => {
       if (_isLoading.value) {
         shouldShowLoading.value = true
@@ -90,7 +90,7 @@ export function useNavigationLoading() {
    */
   const resetState = (): void => {
     endNavigation()
-    routeLoadFailed.value = false
+    failedRouteHref.value = null
   }
 
   /**
@@ -112,13 +112,14 @@ export function useNavigationLoading() {
   return {
     isLoading,
     showContentSkeleton: readonly(showContentSkeleton),
-    routeLoadFailed: readonly(routeLoadFailed),
+    routeLoadFailed: computed(() => failedRouteHref.value !== null),
+    failedRouteHref: readonly(failedRouteHref),
     isNavigating,
     startNavigation,
     endNavigation,
-    failRouteLoad() {
+    failRouteLoad(href = '') {
       endNavigation()
-      routeLoadFailed.value = true
+      failedRouteHref.value = href
     },
     cancelNavigation,
     resetState,
