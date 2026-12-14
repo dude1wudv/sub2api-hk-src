@@ -787,7 +787,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			pendingSSEEventType = ""
 			if pendingKeepalive.Len() > 0 {
 				eventInProgress = false
-				pendingKeepalive.WriteByte('\n')
+				_ = pendingKeepalive.WriteByte('\n')
 				if !clientDisconnected {
 					if err := writeStreamSSEKeepalive(c, []byte(pendingKeepalive.String())); err != nil {
 						clientDisconnected = true

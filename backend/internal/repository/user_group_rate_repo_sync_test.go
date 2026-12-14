@@ -14,7 +14,8 @@ func TestRoutingRPMOverridesBatchPreservesZeroAndMissing(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	repo := NewUserGroupRateRepository(db).(*userGroupRateRepository)
+	repo, ok := NewUserGroupRateRepository(db).(*userGroupRateRepository)
+	require.True(t, ok)
 	mock.ExpectQuery(`SELECT group_id, rpm_override FROM user_group_rate_multipliers WHERE user_id = \$1 AND group_id = ANY\(\$2\) AND rpm_override IS NOT NULL`).
 		WithArgs(int64(7), "{3,2,1}").
 		WillReturnRows(sqlmock.NewRows([]string{"group_id", "rpm_override"}).AddRow(1, 0).AddRow(3, 25))

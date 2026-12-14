@@ -368,7 +368,7 @@ func (r *usageLogRepository) GetAccountCacheStatsBatch(ctx context.Context, ids 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, requests, hits, estimated, input, creation, read int64
 		var zero bool

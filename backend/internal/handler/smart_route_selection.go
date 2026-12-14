@@ -110,7 +110,7 @@ func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billin
 				continue
 			}
 		} else if current.Group.Platform != candidate.Group.Platform &&
-			!(domain.UsesOpenAIGateway(current.Group.Platform) && domain.UsesOpenAIGateway(candidate.Group.Platform)) {
+			(!domain.UsesOpenAIGateway(current.Group.Platform) || !domain.UsesOpenAIGateway(candidate.Group.Platform)) {
 			continue
 		} else if binding.Accept != nil && !binding.Accept(candidate) {
 			continue

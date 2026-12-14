@@ -79,8 +79,8 @@ func sanitizeChatUsageSSEBody(body string) string {
 	start, offset := 0, 0
 	for line := range strings.SplitAfterSeq(body, "\n") {
 		if clean := sanitizeChatUsageLine(line, false); clean != line {
-			out.WriteString(body[start:offset])
-			out.WriteString(clean)
+			_, _ = out.WriteString(body[start:offset])
+			_, _ = out.WriteString(clean)
 			start = offset + len(line)
 		}
 		offset += len(line)
@@ -88,7 +88,7 @@ func sanitizeChatUsageSSEBody(body string) string {
 	if start == 0 {
 		return body
 	}
-	out.WriteString(body[start:])
+	_, _ = out.WriteString(body[start:])
 	return out.String()
 }
 

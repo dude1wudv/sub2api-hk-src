@@ -179,7 +179,12 @@ func TestOpenAIResponsesWebSocket_SmartRouteOwnerAndSlotRelease(t *testing.T) {
 			return true, nil
 		},
 		acquireUserSlotFn: func(ctx context.Context, _ int64, _ int, _ string) (bool, error) {
-			selected.Store(ctx.Value(ctxkey.Group).(*service.Group).ID)
+			group, ok := ctx.Value(ctxkey.Group).(*service.Group)
+			if !ok || group == nil {
+				t.Error("missing billing group at slot acquisition")
+				return false, nil
+			}
+			selected.Store(group.ID)
 			return false, nil
 		},
 	}
@@ -222,7 +227,7 @@ func TestOpenAIResponsesWebSocket_SmartRouteOwnerAndSlotRelease(t *testing.T) {
 	defer cancel()
 	conn, _, err := coderws.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+"/backend-api/codex/responses", nil)
 	require.NoError(t, err)
-	defer conn.CloseNow()
+	defer func() { _ = conn.CloseNow() }()
 	require.NoError(t, conn.Write(ctx, coderws.MessageText, []byte(tc.secondPayload)))
 	_, _, err = conn.Read(ctx)
 	require.Equal(t, coderws.StatusTryAgainLater, coderws.CloseStatus(err))
