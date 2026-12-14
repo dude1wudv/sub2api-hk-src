@@ -58,6 +58,10 @@ type APIKey struct {
 	ConcurrencyLimit      int        `json:"concurrency_limit"`
 	CurrentWaiting        int        `json:"current_waiting"`
 	RoutingGroupIDs       []int64    `json:"routing_group_ids"`
+	GroupIDs              []int64    `json:"group_ids"`
+	RouteMode             string     `json:"route_mode"`
+	RouteGroupCount       int        `json:"route_group_count"`
+	IsSmartRouting        bool       `json:"is_smart_routing"`
 	ID                    int64      `json:"id"`
 	UserID                int64      `json:"user_id"`
 	Key                   string     `json:"key"`

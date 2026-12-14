@@ -14,8 +14,8 @@ import (
 )
 
 // KeyInfoRateLimitPerMinute is how many times one API key may call EACH key self-service endpoint
-// (/v1/sub2api/key, /groups, /usage, /account) per minute; every endpoint has its own counter, so a status bar that
-// polls all four every few seconds stays far below it, while a loop that polls as fast as it can does not get to turn a
+// per minute. Aliases share the same counter, so a status bar that
+// polls every few seconds stays far below it, while a loop that polls as fast as it can does not get to turn a
 // read-only endpoint into database load.
 const KeyInfoRateLimitPerMinute = 30
 
@@ -77,12 +77,12 @@ func keyInfoRateLimit(limiter panelRateLimitAllower, limit int, endpoint string)
 
 // isKeySelfServicePath reports whether path is one of the endpoints an API key uses to read information about
 // itself. They skip balance/subscription enforcement and reading them must not count as "the key was used"
-// (a status poll would otherwise keep refreshing last_used_at and hide real activity). Expired keys are always
-// rejected in base authentication before reaching these endpoints, and quota-exhausted keys are denied
+// (a status poll would otherwise keep refreshing last_used_at and hide real activity). Quota-exhausted keys are denied
 // account-wide /v1/sub2api/account while remaining allowed on key-scoped self-service endpoints (/key, /usage).
 func isKeySelfServicePath(path string) bool {
 	switch path {
-	case "/v1/sub2api/billing", "/v1/sub2api/key", "/v1/sub2api/groups", "/v1/sub2api/usage", "/v1/sub2api/account":
+	case "/v1/sub2api/billing", "/v1/sub2api/key", "/v1/sub2api/groups", "/v1/sub2api/usage", "/v1/sub2api/account",
+		"/v1/account/billing", "/v1/account/key", "/v1/account/groups", "/v1/account/usage", "/v1/account", "/v1/account/summary":
 		return true
 	}
 	return false

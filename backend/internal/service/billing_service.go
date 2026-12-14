@@ -1826,6 +1826,20 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 		pricingAt = timezone.Now()
 	}
 
+	// 区间价已包含上下文分层。仅跨档时，按相同用量和 HK 计费规则比较首档实付金额。
+	applyLongCtx := len(resolved.Intervals) == 0 && contextTierPricingEnabled && !input.DisableModelLongContextPricing
+	breakdown := s.intervalTokenCost(resolved, input, pricing, pricingAt, applyLongCtx)
+	if len(resolved.Intervals) > 0 && pricingContext > 1 && breakdown.ActualCost > 0 &&
+		FindMatchingInterval(resolved.Intervals, pricingContext) != FindMatchingInterval(resolved.Intervals, 1) {
+		if base := input.Resolver.GetIntervalPricing(resolved, 1); base != nil {
+			first := s.intervalTokenCost(resolved, input, base, pricingAt, false)
+			breakdown.LongContextBillingApplied = breakdown.ActualCost > first.ActualCost
+		}
+	}
+	return breakdown, nil
+}
+
+func (s *BillingService) intervalTokenCost(resolved *ResolvedPricing, input CostInput, pricing *ModelPricing, pricingAt time.Time, applyLongCtx bool) *CostBreakdown {
 	// 默认价卡（Source=LiteLLM）应用 DeepSeek 官方价强制覆盖（幂等，GetModelPricing
 	// 内部已强制过）；分组/渠道自定义定价保留运营者配置，不强制覆盖官方价。
 	pricing = s.applyModelSpecificPricingPolicyEx(input.Model, pricing, resolved.Source == PricingSourceLiteLLM, pricingAt)
@@ -1851,13 +1865,10 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 		}
 	}
 
-	// 官方长上下文阶梯仅在无区间定价时应用（区间定价已包含上下文分层）。
-	applyLongCtx := len(resolved.Intervals) == 0 && contextTierPricingEnabled && !input.DisableModelLongContextPricing
-
 	breakdown := s.computeTokenBreakdown(pricing, input.Tokens, input.RateMultiplier, input.ServiceTier, applyLongCtx)
 	applyCostBreakdownMultiplier(breakdown, resolvedChannelTimeMultiplier(resolved, input.PricingAt))
 	applyCostBreakdownMultiplier(breakdown, reasoningEffortBillingMultiplier(input.ReasoningEffort, pricing.ReasoningEffortMultipliers))
-	return breakdown, nil
+	return breakdown
 }
 
 // pricingForBillingPlatform uses the actual upstream account platform for aliases

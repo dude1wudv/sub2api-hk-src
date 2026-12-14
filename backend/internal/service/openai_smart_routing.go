@@ -9,6 +9,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 )
 
 // SmartRoutingModels is deliberately a catalog, not the permissive passthrough
@@ -26,17 +27,24 @@ func smartRoutingAccountModels(account *Account) []string {
 	if len(account.GetModelMapping()) == 0 && account.Platform == PlatformAnthropic {
 		models = append(models, claude.DefaultModelIDs()...)
 	}
+	if len(account.GetModelMapping()) == 0 && account.IsGrok() {
+		models = append(models, xai.DefaultModelIDs()...)
+	}
 	return models
 }
 
 func smartRoutingAccountClaims(account *Account, model string) bool {
+	if account == nil || model == "" {
+		return false
+	}
 	for _, id := range smartRoutingAccountModels(account) {
 		if id == model || normalizeRequestedModelForLookup(account.Platform, model) == id ||
 			(account.Platform == PlatformAnthropic && claude.NormalizeModelID(model) == claude.NormalizeModelID(id)) {
 			return true
 		}
 	}
-	return false
+	platform, known := DetectModelPlatform(model)
+	return known && platform == account.Platform && len(account.GetModelMapping()) == 0 && account.IsModelSupported(model)
 }
 
 func (s *OpenAIGatewayService) SmartRoutingModels(ctx context.Context, key *APIKey) ([]string, error) {
@@ -66,7 +74,10 @@ func (s *OpenAIGatewayService) SmartRoutingAvailable(ctx context.Context, key *A
 	}
 	ctx = context.WithValue(ctx, ctxkey.Group, key.Group)
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
-	mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, model)
+	mapping, restricted := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, model)
+	if restricted {
+		return false, nil
+	}
 	forwardModel := model
 	if mapping.Mapped {
 		forwardModel = mapping.MappedModel
@@ -95,7 +106,43 @@ func (s *OpenAIGatewayService) SmartRoutingAvailable(ctx context.Context, key *A
 	return false, nil
 }
 
+// Image requests, including asynchronous edits, and tools acquire their
+// slots in their own handlers. Check schedulable capabilities without holding
+// a second slot across body validation or handing a reservation to a worker.
+func (s *OpenAIGatewayService) SmartEndpointAvailable(ctx context.Context, key *APIKey, platform, model, tool string, capability OpenAIEndpointCapability, image OpenAIImagesCapability) (bool, error) {
+	ctx = context.WithValue(ctx, ctxkey.Group, key.Group)
+	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
+	if image != "" && isGeminiCompatibleImageModel(model) {
+		image = OpenAIImagesCapabilityAPIKey
+	}
+	accounts, err := s.listSchedulableAccounts(ctx, key.GroupID, platform)
+	if err != nil {
+		return false, err
+	}
+	checkUpstream := model != "" && s.needsUpstreamChannelRestrictionCheck(ctx, key.GroupID)
+	for i := range accounts {
+		account := &accounts[i]
+		if checkUpstream && s.isUpstreamModelRestrictedByChannel(ctx, key.Group.ID, account, model, false) {
+			continue
+		}
+		if tool != "" {
+			if account.Platform == platform && account.IsSchedulable() && account.DeepSeekSuiteAllowed(key.GroupID, tool) {
+				return true, nil
+			}
+			continue
+		}
+		if !account.SupportsOpenAIImageCapability(image) {
+			continue
+		}
+		if isOpenAICompatibleAccountEligibleForRequestBeforeProfit(ctx, account, platform, model, false, capability) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 type smartRoutingSelectionContextKey struct{}
+
 type smartRoutingSelection struct {
 	selection *AccountSelectionResult
 	groupID   int64
@@ -110,11 +157,9 @@ func (s *OpenAIGatewayService) PrepareSmartRouting(ctx context.Context, key *API
 	ctx = context.WithValue(ctx, ctxkey.UserID, key.UserID)
 	ctx = context.WithValue(ctx, ctxkey.Group, key.Group)
 	ctx = WithSmartRouting(ctx)
-	mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, model)
+	// The routing middleware already applied the public channel mapping and
+	// any Messages dispatch override. Resolve the scheduler model only once.
 	forwardModel := model
-	if mapping.Mapped {
-		forwardModel = mapping.MappedModel
-	}
 	ctx = WithOpenAIForwardModel(ctx, forwardModel, compact)
 	ctx, _ = s.WithOpenAIRequestPricingContext(ctx, key.GroupID)
 	selection, _, err := s.SelectAccountWithSchedulerForCapability(ctx, key.GroupID, previousID, SmartRoutingSessionHashFromContext(ctx), forwardModel, nil, OpenAIUpstreamTransportAny, capability, compact, false, true, key.Group.Platform)

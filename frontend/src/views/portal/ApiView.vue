@@ -137,7 +137,7 @@
           <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" class="min-h-9" @click="importToCcs(lastCreated)">
             {{ t('keys.importToCcSwitch') }}
           </UiButton>
-          <MagpieImportButton v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" class="min-h-9" />
+          <PortalMagpieImport v-if="hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" class="min-h-9" />
           <button
             type="button"
             class="atelier-btn atelier-btn-ghost h-11 w-11 p-0"
@@ -583,7 +583,7 @@
       @sealed="loadKeys"
     >
       <template #created-actions>
-        <MagpieImportButton v-if="lastCreated && hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" />
+        <PortalMagpieImport v-if="lastCreated && hasPlaintextApiKey(lastCreated.key)" :api-key="lastCreated" :secret="lastCreated.key" />
       </template>
     </PortalKeyForm>
 
@@ -608,7 +608,7 @@
           <UiButton v-if="!hideCcsImport" variant="secondary" size="sm" @click="importToCcs({ ...revealTarget, key: revealPlaintext })">
             {{ t('keys.importToCcSwitch') }}
           </UiButton>
-          <MagpieImportButton :api-key="revealTarget" :secret="revealPlaintext" />
+          <PortalMagpieImport :api-key="revealTarget" :secret="revealPlaintext" />
         </div>
       </div>
 
@@ -779,7 +779,7 @@ import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenu
 import { UiButton, UiSelect } from '@/ui'
 import Icon from '@/components/icons/Icon.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
-import MagpieImportButton from '@/components/keys/MagpieImportButton.vue'
+import PortalMagpieImport from '@/components/portal/PortalMagpieImport.vue'
 import PortalApiKeyTable from '@/components/portal/PortalApiKeyTable.vue'
 import PortalApiExamples from '@/components/portal/PortalApiExamples.vue'
 import PortalApiBulkForm from '@/components/portal/PortalApiBulkForm.vue'
@@ -1623,14 +1623,14 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.api-workspace :deep([data-test='edit-group'] > .tabular-nums),
-.api-workspace :deep(.portal-api-routing) {
+.api-workspace :deep([data-test='edit-group'] > .tabular-nums) {
   grid-column: 1 / -1;
   padding: 0;
   background: transparent;
   font-size: 12px;
 }
 
+.rates-unavailable :deep(.route-rate),
 .rates-unavailable :deep([data-test='edit-group'] > .tabular-nums),
 .rates-unavailable :deep(.portal-api-cards [data-test='edit-group'] .whitespace-normal ~ span) {
   display: none;

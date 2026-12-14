@@ -677,6 +677,10 @@ readLoop:
 
 		if eventType == "error" || eventType == "response.failed" {
 			markOpenAICyberPolicyEvent(c, message, http.StatusOK, usage)
+			if rejection := s.siwcStreamRejection(ctx, account, lease.HandshakeHeaders(), message); rejection != nil && !wroteDownstream && !clientDisconnected {
+				lease.MarkBroken()
+				return nil, rejection
+			}
 		}
 
 		if eventType == "error" {

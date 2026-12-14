@@ -89,6 +89,132 @@ type smartRoutingGroupRepoForTest struct {
 	groups map[int64]*Group
 }
 
+type smartRoutingBatchGroupRepoForTest struct {
+	GroupRepository
+	groups map[int64]*Group
+	calls  int
+}
+
+func (s *smartRoutingBatchGroupRepoForTest) GetRoutingGroups(_ context.Context, ids []int64) (map[int64]*Group, error) {
+	s.calls++
+	out := make(map[int64]*Group, len(ids))
+	for _, id := range ids {
+		if group := s.groups[id]; group != nil {
+			out[id] = group
+		}
+	}
+	return out, nil
+}
+
+type routingBatchSubscriptions struct {
+	UserSubscriptionRepository
+	calls int
+}
+
+func (s *routingBatchSubscriptions) ListActiveByUserID(context.Context, int64) ([]UserSubscription, error) {
+	s.calls++
+	return []UserSubscription{{GroupID: 7}}, nil
+}
+
+type routingBatchRates struct {
+	UserGroupRateRepository
+	calls int
+}
+
+func (r *routingBatchRates) GetRoutingRPMOverrides(_ context.Context, _ int64, ids []int64) (map[int64]*int, error) {
+	r.calls++
+	return map[int64]*int{ids[0]: new(0), ids[1]: new(25)}, nil
+}
+
+func TestSmartRoutingKeysSupportsMoreThanTenGroupsWithOneBatchLookup(t *testing.T) {
+	groups := make(map[int64]*Group, 12)
+	ids := make([]int64, 12)
+	for i := range ids {
+		id := int64(12 - i)
+		ids[i] = id
+		groups[id] = &Group{ID: id, Name: "group", Platform: PlatformOpenAI, Status: StatusActive}
+	}
+	groups[1].Platform, groups[2].Platform, groups[3].Platform = PlatformGemini, PlatformAntigravity, PlatformComposite
+	groups[7].SubscriptionType = SubscriptionTypeSubscription
+	user := &User{ID: 7, Status: StatusActive, AllowedGroups: ids, RestrictPublicGroups: true}
+	repo := &smartRoutingBatchGroupRepoForTest{groups: groups}
+	subs, rates := &routingBatchSubscriptions{}, &routingBatchRates{}
+	keys, cache := newCreateLimitStubs()
+	svc := newCreateLimitService(keys, cache, 0, 0)
+	svc.userRepo, svc.groupRepo = &smartRoutingUserRepoForTest{user: user}, repo
+	svc.userSubRepo, svc.userGroupRateRepo = subs, rates
+	key, err := svc.Create(t.Context(), user.ID, CreateAPIKeyRequest{Name: "ordered", RoutingGroupIDs: ids})
+	require.NoError(t, err)
+	require.Equal(t, ids, key.RoutingGroupIDs)
+	require.Equal(t, ids[0], *key.GroupID)
+	require.Equal(t, 1, repo.calls)
+	require.Equal(t, 1, subs.calls)
+	got, err := svc.SmartRoutingKeys(t.Context(), key)
+	require.NoError(t, err)
+	require.Len(t, got, 12)
+	require.Equal(t, 2, repo.calls)
+	require.Equal(t, 2, subs.calls)
+	require.Equal(t, 1, rates.calls)
+	for i := range got {
+		require.Equal(t, ids[i], *got[i].GroupID)
+	}
+	require.Zero(t, *got[0].User.UserGroupRPMOverride)
+	require.Equal(t, 25, *got[1].User.UserGroupRPMOverride)
+	require.Nil(t, got[2].User.UserGroupRPMOverride)
+	require.Nil(t, user.UserGroupRPMOverride)
+
+	user.AllowedGroups = ids[1:]
+	groups[11].SubscriptionType = SubscriptionTypeSubscription
+	groups[10].Status = StatusDisabled
+	delete(groups, 9)
+	got, err = svc.SmartRoutingKeys(t.Context(), key)
+	require.NoError(t, err)
+	require.Len(t, got, 8)
+	require.Equal(t, int64(8), *got[0].GroupID)
+	_, err = svc.Create(t.Context(), user.ID, CreateAPIKeyRequest{Name: "revoked", RoutingGroupIDs: ids})
+	require.ErrorIs(t, err, ErrGroupNotAllowed)
+}
+
+func TestAPIKeyUpdate_LegacySingleAndSmartBindings(t *testing.T) {
+	old := &Group{ID: 8, Platform: PlatformOpenAI, Status: StatusActive}
+	next := &Group{ID: 9, Platform: PlatformGemini, Status: StatusActive}
+	fixedOnly := &Group{ID: 10, Platform: "fixed-only", Status: StatusActive}
+	for _, tc := range []struct {
+		name   string
+		before []int64
+		req    UpdateAPIKeyRequest
+		want   *Group
+		routes []int64
+	}{
+		{"legacy change", []int64{8}, UpdateAPIKeyRequest{GroupID: &next.ID}, next, nil},
+		{"single alias", []int64{8, 9}, UpdateAPIKeyRequest{RoutingGroupIDs: &[]int64{10}}, fixedOnly, nil},
+		{"clear", []int64{8, 9}, UpdateAPIKeyRequest{RoutingGroupIDs: &[]int64{}}, old, nil},
+		{"reorder", []int64{8, 9}, UpdateAPIKeyRequest{RoutingGroupIDs: &[]int64{9, 8}}, next, []int64{9, 8}},
+		{"ambiguous", []int64{8, 9}, UpdateAPIKeyRequest{GroupID: &next.ID}, nil, nil},
+		{"duplicate", nil, UpdateAPIKeyRequest{RoutingGroupIDs: &[]int64{8, 8}}, nil, nil},
+		{"unsupported", nil, UpdateAPIKeyRequest{RoutingGroupIDs: &[]int64{8, 10}}, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, keys := newUpdateFieldsAPIKeyService(&APIKey{ID: 1, UserID: 7, GroupID: &old.ID, Group: old, RoutingGroupIDs: tc.before})
+			svc.userRepo = &smartRoutingUserRepoForTest{user: &User{ID: 7, Status: StatusActive}}
+			groups := &smartRoutingBatchGroupRepoForTest{groups: map[int64]*Group{8: old, 9: next, 10: fixedOnly}}
+			svc.groupRepo = groups
+			got, err := svc.Update(t.Context(), 1, 7, tc.req)
+			if tc.want == nil {
+				require.Error(t, err)
+				require.Empty(t, keys.updateFields)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want.ID, *got.GroupID)
+			require.Same(t, tc.want, got.Group)
+			require.Equal(t, append([]int64{}, tc.routes...), got.RoutingGroupIDs)
+			require.Equal(t, []APIKeyUpdateFields{{GroupID: true, RoutingGroupIDs: true}}, keys.updateFields)
+			require.Equal(t, 1, groups.calls)
+		})
+	}
+}
+
 func (s *smartRoutingGroupRepoForTest) GetByID(_ context.Context, id int64) (*Group, error) {
 	group, ok := s.groups[id]
 	if !ok {

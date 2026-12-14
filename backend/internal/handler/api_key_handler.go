@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -234,6 +235,34 @@ func (h *APIKeyHandler) GetByID(c *gin.Context) {
 	response.Success(c, out)
 }
 
+// Team requests embed the base structs and bind their own group_ids.
+type personalKeyCreateRequest struct {
+	CreateAPIKeyRequest
+	GroupIDs *[]int64 `json:"group_ids"`
+}
+
+type personalKeyUpdateRequest struct {
+	UpdateAPIKeyRequest
+	GroupIDs *[]int64 `json:"group_ids"`
+}
+
+// A missing list on update leaves the binding alone. An explicit empty list
+// switches to the fixed group. Both spellings describe the same ordered list.
+func keyRouteIDs(primary *int64, local, alias *[]int64) (*[]int64, error) {
+	if alias != nil {
+		// A fixed-key response contains group_ids:[id], routing_group_ids:[].
+		fixed := local != nil && len(*local) == 0 && len(*alias) == 1 && primary != nil && *primary == (*alias)[0]
+		if local != nil && !fixed && !slices.Equal(*local, *alias) {
+			return nil, errors.New("group_ids and routing_group_ids must match")
+		}
+		local = alias
+	}
+	if local != nil && len(*local) > 0 && primary != nil && *primary != (*local)[0] {
+		return nil, errors.New("group_id must match the first routing group")
+	}
+	return local, nil
+}
+
 // Create handles creating a new API key
 // POST /api/v1/api-keys
 func (h *APIKeyHandler) Create(c *gin.Context) {
@@ -243,14 +272,26 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		return
 	}
 
-	var req CreateAPIKeyRequest
+	var req personalKeyCreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if err := validateAPIKeyCreateRequest(req); err != nil {
+	if err := validateAPIKeyCreateRequest(req.CreateAPIKeyRequest); err != nil {
 		response.BadRequest(c, "Invalid request: numeric limits must be finite and non-negative, and expires_in_days must be greater than zero")
 		return
+	}
+	var local *[]int64
+	if req.RoutingGroupIDs != nil {
+		local = &req.RoutingGroupIDs
+	}
+	ids, err := keyRouteIDs(req.GroupID, local, req.GroupIDs)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	if ids != nil {
+		req.RoutingGroupIDs = *ids
 	}
 
 	if h.verificationService != nil {
@@ -289,7 +330,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 
 	// Exclude ephemeral verification credentials from idempotency payload hash.
-	idempotencyReq := req
+	idempotencyReq := req.CreateAPIKeyRequest
 	idempotencyReq.Verification = nil
 
 	c.Header("Cache-Control", "no-store")
@@ -317,13 +358,18 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		return
 	}
 
-	var req UpdateAPIKeyRequest
+	var req personalKeyUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if err := validateAPIKeyUpdateRequest(req); err != nil {
+	if err := validateAPIKeyUpdateRequest(req.UpdateAPIKeyRequest); err != nil {
 		response.BadRequest(c, "Invalid request: numeric limits must be finite and non-negative")
+		return
+	}
+	req.RoutingGroupIDs, err = keyRouteIDs(req.GroupID, req.RoutingGroupIDs, req.GroupIDs)
+	if err != nil {
+		response.BadRequest(c, err.Error())
 		return
 	}
 

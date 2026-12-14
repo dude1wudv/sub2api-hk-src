@@ -1,5 +1,25 @@
 export default {
     accounts: {
+      cacheStats: {
+        title: '缓存命中率与零输出',
+        window: '缓存与零输出 {window}',
+        request: '请求',
+        requestCount: '缓存命中 {hits} / {total} 次请求',
+        tokenCount: '缓存读取 {hits} / {total} 个输入 Token',
+        formula: '输入总量包含普通输入、缓存写入和读取。估算标记涵盖输入或缓存读取含估算值的请求。',
+        zero: '零输出',
+        estimated: '含估算 {count} 笔',
+        failed: '加载失败，请刷新',
+        reasons: {
+          client_cancelled: '客户端取消',
+          upstream_truncated: '上游断流',
+          upstream_timeout: '上游超时',
+          upstream_error: '上游错误',
+          refusal: '策略拒答',
+          media: '媒体产出',
+          unknown: '原因未知'
+        }
+      },
       "slowTTFT": {
   "title": "慢首字保护",
   "hint": "仅统计流式对话。连续慢请求或窗口内累计慢请求任一达标，即暂停此账号在所有分组的新调度；不会中断正在执行的请求。",

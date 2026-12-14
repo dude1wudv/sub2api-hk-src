@@ -309,6 +309,7 @@ func TestGoogleAPIKeyAuthNotifiesOnlyUserBalanceRejection(t *testing.T) {
 		{name: "key expired", keyStatus: service.StatusAPIKeyExpired, want: 403, googleStatus: "PERMISSION_DENIED", message: "API key 已过期"},
 		{name: "group disabled", groupStatus: service.StatusDisabled, want: 403, googleStatus: "PERMISSION_DENIED"},
 		{name: "subscription missing", subscriptionType: service.SubscriptionTypeSubscription, want: 403, googleStatus: "PERMISSION_DENIED", message: "No active subscription found for this group"},
+		{name: "subscription read error", subscriptionType: service.SubscriptionTypeSubscription, want: 503, googleStatus: "UNAVAILABLE", message: "Unable to load group subscription"},
 		{name: "subscription quota", subscriptionType: service.SubscriptionTypeSubscription, subscribed: true, want: 429, googleStatus: "RESOURCE_EXHAUSTED", message: "daily usage limit exceeded"},
 		{name: "simple mode", runMode: config.RunModeSimple, want: 200},
 	} {
@@ -333,6 +334,9 @@ func TestGoogleAPIKeyAuthNotifiesOnlyUserBalanceRejection(t *testing.T) {
 				return &clone, nil
 			}}, nil, nil, nil, nil, nil, cfg)
 			subRepo := fakeGoogleSubscriptionRepo{getActive: func(context.Context, int64, int64) (*service.UserSubscription, error) {
+				if tt.name == "subscription read error" {
+					return nil, errors.New("subscription store offline")
+				}
 				if !tt.subscribed {
 					return nil, service.ErrSubscriptionNotFound
 				}

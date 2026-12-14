@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"math"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -21,8 +20,8 @@ import (
 //     - that group cannot supply an account for this request,
 //     - this request has already failed upstream once (failover retry), or
 //     - the monitor shows that group failing most of its requests (< 50% success).
-//  3. Scoring and binding only reorder the candidates. Authorization, allowlists,
-//     platform fit, and billing admission remain enforced per candidate.
+//  3. Live failures demote cooling groups and put this request's failed groups
+//     last. Only the holder of a half-open probe may try that group.
 const (
 	routeWeightSuccess  = 0.30
 	routeWeightCache    = 0.20
@@ -44,6 +43,7 @@ type RouteGroupBindingCache interface {
 
 type routeGroupDeps struct {
 	quality  map[int64]GroupRouteQualitySnapshot
+	health   *routeGroupHealth
 	bindings RouteGroupBindingCache
 	ttl      time.Duration
 	group    func(id int64) *Group
@@ -251,7 +251,6 @@ func moveGroupToFront(ids []int64, id int64) []int64 {
 }
 
 type routeSessionContextKey struct{}
-type routeUpstreamFailureFlagKey struct{}
 
 // WithRouteSessionHash carries the client's session hash down to group selection.
 func WithRouteSessionHash(ctx context.Context, sessionHash string) context.Context {
@@ -274,38 +273,6 @@ func RouteSessionHashFromContext(ctx context.Context) string {
 	return hash
 }
 
-// EnsureRequestUpstreamFailureTracker installs a per-request flag so failover
-// retries can signal planRouteGroups to re-evaluate sticky group bindings.
-func EnsureRequestUpstreamFailureTracker(ctx context.Context) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if _, ok := ctx.Value(routeUpstreamFailureFlagKey{}).(*atomic.Bool); ok {
-		return ctx
-	}
-	return context.WithValue(ctx, routeUpstreamFailureFlagKey{}, &atomic.Bool{})
-}
-
-// MarkRequestUpstreamFailure records that an upstream attempt failed during this request.
-func MarkRequestUpstreamFailure(ctx context.Context) {
-	if ctx == nil {
-		return
-	}
-	if flag, ok := ctx.Value(routeUpstreamFailureFlagKey{}).(*atomic.Bool); ok && flag != nil {
-		flag.Store(true)
-	}
-}
-
-func requestHasUpstreamFailure(ctx context.Context) bool {
-	if ctx == nil {
-		return false
-	}
-	if flag, ok := ctx.Value(routeUpstreamFailureFlagKey{}).(*atomic.Bool); ok && flag != nil && flag.Load() {
-		return true
-	}
-	return false
-}
-
 func orderSmartRoutingCandidates(
 	ctx context.Context,
 	deps routeGroupDeps,
@@ -313,9 +280,6 @@ func orderSmartRoutingCandidates(
 	candidates []*APIKey,
 	model, sessionHash string,
 ) ([]*APIKey, func(groupID int64)) {
-	if len(candidates) < 2 {
-		return candidates, func(int64) {}
-	}
 	ids := make([]int64, 0, len(candidates))
 	byID := make(map[int64]*APIKey, len(candidates))
 	groupMap := make(map[int64]*Group, len(candidates))
@@ -333,7 +297,7 @@ func orderSmartRoutingCandidates(
 			groupMap[id] = cand.Group
 		}
 	}
-	if len(ids) < 2 {
+	if len(ids) == 0 {
 		return candidates, func(int64) {}
 	}
 	baseLookup := deps.group
@@ -347,14 +311,18 @@ func orderSmartRoutingCandidates(
 		return nil
 	}
 	plan := planRouteGroups(ctx, deps, apiKey, ids, model, sessionHash)
+	// Even a single eligible group can be recovering or have a live probe.
+	order, selected := planRequestRoutes(ctx, deps.health, plan.Order, normalizeRouteModel(model))
 	ordered := make([]*APIKey, 0, len(plan.Order))
-	for _, id := range plan.Order {
+	for _, id := range order {
 		if cand := byID[id]; cand != nil {
 			ordered = append(ordered, cand)
 		}
 	}
 	return ordered, func(chosenGroupID int64) {
-		plan.remember(ctx, chosenGroupID)
+		if selected(chosenGroupID) {
+			plan.remember(ctx, chosenGroupID)
+		}
 	}
 }
 
@@ -371,6 +339,7 @@ func (s *GatewayService) PlanSmartRoutingCandidates(
 	}
 	deps := routeGroupDeps{
 		quality: s.groupRouteQualityCache().Current(ctx),
+		health:  defaultRouteHealth,
 		ttl:     stickySessionTTL,
 		rate: func(userID, groupID int64, groupDefault float64) float64 {
 			if apiKey != nil && apiKey.TeamID != nil && *apiKey.TeamID > 0 {
@@ -402,6 +371,7 @@ func (s *OpenAIGatewayService) PlanSmartRoutingCandidates(
 	}
 	deps := routeGroupDeps{
 		quality: DefaultGroupRouteQualityCache().Current(ctx),
+		health:  defaultRouteHealth,
 		ttl:     ttl,
 		rate: func(userID, groupID int64, groupDefault float64) float64 {
 			if apiKey != nil && apiKey.TeamID != nil && *apiKey.TeamID > 0 {

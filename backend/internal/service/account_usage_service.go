@@ -86,6 +86,49 @@ type accountWindowStatsBatchReader interface {
 	GetAccountWindowStatsBatch(ctx context.Context, accountIDs []int64, startTime time.Time) (map[int64]*usagestats.AccountStats, error)
 }
 
+type AccountCacheStats struct {
+	Requests            int64            `json:"requests"`
+	CacheHitRequests    int64            `json:"cache_hit_requests"`
+	InputTokens         int64            `json:"input_tokens"`
+	CacheCreationTokens int64            `json:"cache_creation_tokens"`
+	CacheReadTokens     int64            `json:"cache_read_tokens"`
+	EstimatedRequests   int64            `json:"estimated_requests"`
+	RequestHitRate      *float64         `json:"request_hit_rate"`
+	CacheRate           *float64         `json:"cache_rate"`
+	ZeroOutputTotal     int64            `json:"zero_output_total"`
+	ZeroOutputByReason  map[string]int64 `json:"zero_output_by_reason"`
+}
+
+type accountCacheStatsReader interface {
+	GetAccountCacheStatsBatch(ctx context.Context, ids []int64, groupID int64, start, end time.Time) (map[int64]*AccountCacheStats, error)
+}
+
+func (s *AccountUsageService) GetBatchCacheStats(ctx context.Context, ids []int64, groupID int64, minutes int) (map[int64]*AccountCacheStats, error) {
+	if adminaccess.RestrictedFromContext(ctx) != nil {
+		return nil, fmt.Errorf("account diagnostics require full admin access")
+	}
+	reader, ok := s.usageLogRepo.(accountCacheStatsReader)
+	if !ok {
+		return nil, fmt.Errorf("account cache stats unavailable")
+	}
+	end := time.Now()
+	stats, err := reader.GetAccountCacheStatsBatch(ctx, ids, groupID, end.Add(-time.Duration(minutes)*time.Minute), end)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range stats {
+		if row.Requests > 0 {
+			rate := float64(row.CacheHitRequests) / float64(row.Requests)
+			row.RequestHitRate = &rate
+		}
+		if total := row.InputTokens + row.CacheCreationTokens + row.CacheReadTokens; total > 0 {
+			rate := float64(row.CacheReadTokens) / float64(total)
+			row.CacheRate = &rate
+		}
+	}
+	return stats, nil
+}
+
 // accountUpstreamErrorStatsReader 读取 ops_error_logs 中按账号归属的上游错误次数。
 type accountUpstreamErrorStatsReader interface {
 	GetAccountUpstreamErrorCountsBatch(ctx context.Context, accountIDs []int64, startTime time.Time) (map[int64]int64, error)

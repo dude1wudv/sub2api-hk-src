@@ -26,7 +26,8 @@ import (
 func deepSeekSuiteKey(c *gin.Context) (*service.APIKey, bool) {
 	key, ok := middleware2.GetAPIKeyFromContext(c)
 	return key, ok && key != nil && key.User != nil && key.GroupID != nil && key.Group != nil &&
-		len(key.RoutingGroupIDs) == 0 && (key.Group.Platform == service.PlatformOpenAI || key.Group.Platform == service.PlatformDeepseek)
+		(len(key.RoutingGroupIDs) == 0 || strings.HasPrefix(c.FullPath(), "/v1/tools/")) &&
+		(key.Group.Platform == service.PlatformOpenAI || key.Group.Platform == service.PlatformDeepseek)
 }
 
 // TryDeepSeekSuiteConversation runs after the normal gateway group/model
@@ -97,7 +98,7 @@ func (h *OpenAIGatewayHandler) handleDeepSeekSuite(c *gin.Context, kind string, 
 	started := time.Now()
 	key, ok := deepSeekSuiteKey(c)
 	if !ok {
-		h.errorResponse(c, 404, "not_found_error", "A supported fixed-group API key is required")
+		h.errorResponse(c, 404, "not_found_error", "An API key with a compatible DeepSeek tools group is required")
 		return
 	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
@@ -273,7 +274,9 @@ func (h *OpenAIGatewayHandler) handleDeepSeekSuite(c *gin.Context, kind string, 
 		streamStarted = true
 		record.Result, err = h.gatewayService.ForwardDeepSeekTTSWebSocket(ctx, c, key, account, op, audit)
 	} else {
+		routeAttempt := beginRouteHTTPAttempt(c)
 		record.Result, payload, err = h.gatewayService.ForwardDeepSeekSuite(ctx, c, key, account, input, op)
+		routeAttempt.finishDeepSeek(c, record.Result, err, op.Status)
 	}
 	forwardErr := err
 	persist, stopPersist := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -305,6 +308,24 @@ func (h *OpenAIGatewayHandler) handleDeepSeekSuite(c *gin.Context, kind string, 
 			c.Data(200, "application/json", payload)
 		}
 	}
+}
+
+func (a routeHTTPAttempt) finishDeepSeek(c *gin.Context, result *service.OpenAIForwardResult, err error, operationStatus string) {
+	// Before sending, ForwardDeepSeekSuite marks local errors as failed.
+	// After sending, even a 4xx/5xx can return a usage result and nil error.
+	if result == nil && operationStatus == "failed" {
+		service.ReleaseRequestRouteProbe(c.Request.Context())
+		return
+	}
+	status := c.Writer.Status()
+	if result != nil && status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusTooManyRequests {
+		service.ReleaseRequestRouteProbe(c.Request.Context())
+		return
+	}
+	if !errors.Is(err, context.Canceled) && (status >= http.StatusInternalServerError || status == http.StatusTooManyRequests || (result == nil && err != nil)) {
+		err = &service.UpstreamFailoverError{StatusCode: status}
+	}
+	a.finishOpenAI(c, result, err, false)
 }
 
 func (h *OpenAIGatewayHandler) DeepSeekTTSWebSocket(c *gin.Context) {

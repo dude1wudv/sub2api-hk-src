@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	middleware "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -17,9 +18,8 @@ import (
 // uncommitted attempt.
 type smartRouteGateway interface {
 	inflightReservationEstimator
-	ResolveChannelMappingAndRestrict(context.Context, *int64, string) (service.ChannelMappingResult, bool)
+	SmartRouteMapping(context.Context, *int64, string) (service.ChannelMappingResult, bool)
 	RebindSmartRoutingProfitContext(context.Context, *service.APIKey) context.Context
-	SmartRoutingModels(context.Context, *service.APIKey) ([]string, error)
 	PlanSmartRoutingCandidates(context.Context, *service.APIKey, []*service.APIKey, string, string) ([]*service.APIKey, func(groupID int64))
 }
 
@@ -75,9 +75,11 @@ func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billin
 		return nil, service.OpenAIAccountScheduleDecision{}, err
 	}
 	sessionHash := extractSmartRouteSessionHash(c, binding.Body)
+	c.Request = c.Request.WithContext(service.EnsureRequestUpstreamFailureTracker(c.Request.Context()))
 	rememberGroup := func(int64) {}
 	if gateway != nil {
 		candidates, rememberGroup = gateway.PlanSmartRoutingCandidates(c.Request.Context(), current, candidates, binding.Model, sessionHash)
+		defer rememberGroup(0)
 	}
 	// Billing eligibility increments RPM. Charge admission once per group, not
 	// once per account retry; the handler already checked the original group.
@@ -91,19 +93,37 @@ func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billin
 		}
 		c.Set(checkedKey, checked)
 	}
+	publicModel := clientRequestedModel(c, binding.Model)
+	imageIntent := service.IsExplicitImageGenerationIntent(c.Request.URL.Path, binding.Model, binding.Body)
 	var lastErr error
 	for _, candidate := range candidates {
 		if err := c.Request.Context().Err(); err != nil {
 			return nil, service.OpenAIAccountScheduleDecision{}, err
 		}
-		if binding.Accept != nil && !binding.Accept(candidate) {
+		// Composite aliases are resolved against one group's route table. A
+		// rewritten model must never leak into another group's scheduler.
+		if current.Group == nil || current.GroupID == nil || candidate.Group == nil || candidate.GroupID == nil {
 			continue
 		}
-		if !candidate.Group.ModelAllowlist.Allows(binding.Model) {
+		if current.Group.Platform == service.PlatformComposite || candidate.Group.Platform == service.PlatformComposite {
+			if *candidate.GroupID != *current.GroupID {
+				continue
+			}
+		} else if current.Group.Platform != candidate.Group.Platform &&
+			(!domain.UsesOpenAIGateway(current.Group.Platform) || !domain.UsesOpenAIGateway(candidate.Group.Platform)) {
+			continue
+		} else if binding.Accept != nil && !binding.Accept(candidate) {
+			continue
+		}
+		if imageIntent && (!service.GroupAllowsImageGeneration(candidate.Group) ||
+			(candidate.Group.Platform != service.PlatformOpenAI && candidate.Group.Platform != service.PlatformComposite)) {
+			continue
+		}
+		if !candidate.Group.ModelAllowlist.Allows(publicModel) {
 			continue
 		}
 		ctx := gateway.RebindSmartRoutingProfitContext(c.Request.Context(), candidate)
-		mapping, restricted := gateway.ResolveChannelMappingAndRestrict(ctx, candidate.GroupID, binding.Model)
+		mapping, restricted := gateway.SmartRouteMapping(ctx, candidate.GroupID, binding.Model)
 		if restricted {
 			continue
 		}
@@ -114,20 +134,8 @@ func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billin
 		if binding.ResolveModel != nil {
 			model = binding.ResolveModel(candidate, mapping)
 		}
-		models, catalogErr := gateway.SmartRoutingModels(ctx, candidate)
-		if catalogErr != nil {
-			return nil, service.OpenAIAccountScheduleDecision{}, catalogErr
-		}
-		claimed := false
-		for _, id := range models {
-			if strings.EqualFold(id, model) {
-				claimed = true
-				break
-			}
-		}
-		if !claimed {
-			continue
-		}
+		// The scheduler checks the hydrated account's mapping, retirement
+		// and capabilities. A display catalog can omit aliases and new models.
 		subscription, subErr := keys.ResolveSmartRoutingSubscription(ctx, candidate)
 		if subErr != nil {
 			lastErr = subErr

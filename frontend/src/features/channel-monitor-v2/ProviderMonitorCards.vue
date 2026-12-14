@@ -60,14 +60,30 @@
             </UiButton>
             <span v-else>{{ text('所选时段', 'Selected range') }}</span>
           </div>
-          <div v-if="entry.pulse.length" class="flex gap-0.5" aria-hidden="true">
-            <span
-              v-for="cell in entry.pulse"
+          <div
+            v-if="entry.pulse.length"
+            class="flex"
+            role="group"
+            :aria-label="text('历史指标，左右键切换时段', 'History, use left and right arrows to change interval')"
+            @keydown.left.prevent="step(-1)"
+            @keydown.right.prevent="step(1)"
+          >
+            <button
+              v-for="(cell, index) in entry.pulse"
               :key="cell.start"
-              class="h-2 min-w-0 flex-1 rounded-sm"
-              :class="colors[cell.health]"
-              :title="`${formatTime(cell.start)} · ${healthLabel(cell.health)}`"
-            />
+              type="button"
+              class="flex h-9 min-w-0 flex-1 items-center px-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]"
+              :tabindex="index === entry.pulse.length - 1 ? 0 : -1"
+              :aria-label="`${formatTime(cell.start)} ${healthLabel(cell.health)}`"
+              :aria-describedby="active?.cell === cell ? tooltipId : undefined"
+              @mouseenter="show(cell, $event)"
+              @mouseleave="dismissHover"
+              @focus="show(cell, $event)"
+              @blur="dismiss"
+              @click="toggle(cell, $event)"
+            >
+              <span class="w-full rounded-sm" :class="[colors[cell.health], active?.cell === cell ? 'h-6' : 'h-3']" />
+            </button>
           </div>
         </article>
       </div>
@@ -76,12 +92,34 @@
   <p v-else class="atelier-surface p-5 text-sm text-[var(--atelier-ink-secondary)]">
     {{ t('channelMonitorV2.matrix.emptyTitle') }}
   </p>
+  <Teleport to="body">
+    <div
+      v-if="active"
+      :id="tooltipId"
+      role="tooltip"
+      class="atelier-surface pointer-events-none fixed z-50 space-y-2 p-3 text-xs text-[var(--atelier-ink)]"
+      :style="active.style"
+    >
+      <p class="flex flex-wrap justify-between gap-1">
+        <span>{{ formatTime(active.cell.start) }}</span>
+        <span>{{ healthLabel(active.cell.health) }}</span>
+      </p>
+      <dl v-if="active.cell.bucket" class="space-y-1">
+        <div v-for="metric in historyMetrics" :key="metric.label" class="flex justify-between gap-2">
+          <dt class="text-[var(--atelier-ink-secondary)]">{{ metric.label }}</dt>
+          <dd class="font-mono tabular-nums">{{ metric.value }}</dd>
+        </div>
+      </dl>
+      <p v-else>{{ text('此时段暂无数据', 'No data for this interval') }}</p>
+    </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef, useId, watch, type CSSProperties } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import type { HealthState, MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
+import type { HealthState, MonitorCoverage, MonitorMatrixBucket, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import GroupWatchBellButton from '@/components/monitor/GroupWatchBellButton.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { EXTERNAL_QUALITY_MODELS } from '@/constants/channelMonitor'
@@ -145,7 +183,7 @@ const slotStarts = computed(() => {
 function cardEntry(row: MonitorMatrixRow) {
   const metrics = row.metrics
   const samples = row.health.overall !== 'unknown' || row.health.score != null
-  const statuses = new Map(row.buckets.map((bucket) => [Date.parse(bucket.bucket_start), bucket.health.overall]))
+  const buckets = new Map(row.buckets.map(bucket => [Date.parse(bucket.bucket_start), bucket]))
   return {
     row,
     quality: row.platform === 'openai' && row.group_id != null && qualitySet.value.has(row.group_id) &&
@@ -155,7 +193,10 @@ function cardEntry(row: MonitorMatrixRow) {
       { label: t('channelMonitorV2.metrics.ttft'), value: formatMonitorMs(metrics.ttft.p50_ms) },
       { label: t('channelMonitorV2.metrics.cacheRate'), value: samples ? formatMonitorPercent(metrics.cache_rate) : '—' },
     ],
-    pulse: slotStarts.value.map((start) => ({ start, health: statuses.get(start) ?? 'unknown' })),
+    pulse: slotStarts.value.map((start): HistoryCell => {
+      const bucket = buckets.get(start)
+      return { start, bucket, health: bucket?.health.overall ?? 'unknown' }
+    }),
   }
 }
 
@@ -170,4 +211,61 @@ const sections = computed(() => {
     .sort(([first], [second]) => Number(second === 'openai') - Number(first === 'openai'))
     .map(([platform, entries]) => ({ platform, entries }))
 })
+
+type HistoryCell = { start: number; bucket?: MonitorMatrixBucket; health: HealthState }
+const tooltipId = useId()
+const active = shallowRef<{
+  cell: HistoryCell
+  anchor: HTMLElement
+  pinned: boolean
+  style: CSSProperties
+}>()
+const historyMetrics = computed(() => {
+  const bucket = active.value?.cell.bucket
+  if (!bucket) return []
+  const { metrics, health } = bucket
+  // Public responses redact request and token counts, but retain rates.
+  const samples = health.overall !== 'unknown' || health.score != null ||
+    metrics.ttft.p50_ms != null || metrics.error_rate > 0 || metrics.cache_rate > 0
+  return [
+    { label: text('可用率', 'Availability'), value: samples ? formatMonitorPercent(1 - metrics.error_rate) : '—' },
+    { label: t('channelMonitorV2.metrics.cacheRate'), value: samples ? formatMonitorPercent(metrics.cache_rate) : '—' },
+    { label: text('首字延迟（中位数）', 'Median TTFT'), value: formatMonitorMs(metrics.ttft.p50_ms) },
+  ]
+})
+
+function show(cell: HistoryCell, event: Event, pinned = false) {
+  const anchor = event.currentTarget as HTMLElement
+  if (!pinned && active.value?.pinned && active.value.anchor === anchor) return
+  const rect = anchor.getBoundingClientRect()
+  const width = Math.min(240, window.innerWidth - 24)
+  const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12))
+  const position = rect.top >= 150 ? { bottom: `${window.innerHeight - rect.top + 4}px` } : { top: `${rect.bottom + 4}px` }
+  active.value = { anchor, cell, pinned, style: { width: `${width}px`, left: `${left}px`, ...position } }
+}
+
+function toggle(cell: HistoryCell, event: Event) {
+  if (active.value?.cell === cell && active.value.pinned) dismiss()
+  else show(cell, event, true)
+}
+
+function step(direction: number) {
+  const button = document.activeElement
+  const next = direction > 0 ? button?.nextElementSibling : button?.previousElementSibling
+  if (next instanceof HTMLButtonElement) next.focus({ preventScroll: true })
+}
+
+function dismiss() { active.value = undefined }
+function dismissHover() {
+  if (!active.value?.pinned && active.value?.anchor !== document.activeElement) dismiss()
+}
+watch(sections, dismiss)
+useEventListener(document, 'keydown', event => {
+  if (event.key === 'Escape') dismiss()
+})
+useEventListener(document, 'pointerdown', event => {
+  if (!active.value?.anchor.contains(event.target as Node)) dismiss()
+})
+useEventListener(window, 'scroll', dismiss, true)
+useEventListener(window, 'resize', dismiss)
 </script>

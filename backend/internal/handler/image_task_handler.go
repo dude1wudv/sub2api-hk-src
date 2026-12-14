@@ -61,6 +61,9 @@ func (h *AsyncImageHandler) Submit(c *gin.Context) {
 	platform := ""
 	if apiKey.Group != nil {
 		platform = apiKey.Group.Platform
+		if platform == service.PlatformComposite {
+			platform, _ = service.ResolvedTargetPlatformFromContext(c.Request.Context())
+		}
 	}
 	if platform != service.PlatformOpenAI && platform != service.PlatformGrok {
 		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", "Images API is not supported for this platform")

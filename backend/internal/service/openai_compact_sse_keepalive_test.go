@@ -428,3 +428,21 @@ func TestOpenAICompactKeepaliveAdjustedWrittenSize_NestedKeepalives(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, len("real-output"), OpenAICompactKeepaliveAdjustedWrittenSize(c))
 }
+
+func TestStreamSSEKeepaliveGatedProtocols(t *testing.T) {
+	for _, payload := range [][]byte{SSEKeepalivePayloadComment, SSEKeepalivePayloadAnthropicPing, SSEKeepalivePayloadGeminiEmpty} {
+		c, rec := newCompactBridgeTestContext(t, false)
+		stop := StartStreamSSEKeepalive(c, StreamSSEKeepaliveOptions{Interval: time.Hour, Payload: payload, GateUntilUpstream: true})
+		k := keepaliveInstance(t, c)
+		require.True(t, k.beat())
+		require.False(t, c.Writer.Written())
+		require.False(t, StopOpenAICompactSSEKeepaliveCommitted(c))
+		stop()
+		stop = StartStreamSSEKeepalive(c, StreamSSEKeepaliveOptions{Interval: time.Hour, Payload: payload, GateUntilUpstream: true})
+		ArmOpenAIStreamSSEKeepalive(c)
+		require.True(t, keepaliveInstance(t, c).beat())
+		require.Equal(t, string(payload), rec.Body.String())
+		require.Equal(t, -1, OpenAICompactKeepaliveAdjustedWrittenSize(c))
+		stop()
+	}
+}

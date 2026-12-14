@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from './client'
+import { keyRoute } from '@/utils/smartRouting'
 import type {
   ApiKey,
   ApiKeyCreateVerificationMode,
@@ -58,6 +59,14 @@ export async function getById(id: number): Promise<ApiKey> {
   return data
 }
 
+function routingPayload(ids: number[]) {
+  const { ids: ordered, smart } = keyRoute({ routing_group_ids: ids })
+  return {
+    ...(ordered.length ? { group_id: ordered[0] } : {}),
+    routing_group_ids: smart ? ordered : [],
+  }
+}
+
 /**
  * Create new API key
  * @param name - Key name
@@ -91,10 +100,10 @@ export async function create(
   const payload: CreateApiKeyRequest = { name }
   if (anthropicCacheTtlMode && anthropicCacheTtlMode !== 'inherit') payload.anthropic_cache_ttl_mode = anthropicCacheTtlMode
   if (concurrencyLimit !== undefined) payload.concurrency_limit = concurrencyLimit
-  if (routingGroupIds !== undefined) payload.routing_group_ids = routingGroupIds
   if (groupId !== undefined) {
     payload.group_id = groupId
   }
+  if (routingGroupIds !== undefined) Object.assign(payload, routingPayload(routingGroupIds))
   if (customKey) {
     payload.custom_key = customKey
   }
@@ -134,7 +143,10 @@ export async function create(
  * @returns Updated API key
  */
 export async function update(id: number, updates: UpdateApiKeyRequest): Promise<ApiKey> {
-  const { data } = await apiClient.put<ApiKey>(`/keys/${id}`, updates)
+  const payload = updates.routing_group_ids
+    ? { ...updates, ...routingPayload(updates.routing_group_ids) }
+    : updates
+  const { data } = await apiClient.put<ApiKey>(`/keys/${id}`, payload)
   return data
 }
 

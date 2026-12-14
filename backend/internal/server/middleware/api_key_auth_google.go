@@ -1,13 +1,18 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/googleapi"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -23,6 +28,10 @@ func APIKeyAuthGoogle(apiKeyService *service.APIKeyService, cfg *config.Config, 
 //
 // It is intended for Gemini native endpoints (/v1beta) to match Gemini SDK expectations.
 func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config, notifiers ...InsufficientBalanceNotifier) gin.HandlerFunc {
+	return GoogleKeyAuthWithRouting(apiKeyService, subscriptionService, cfg, nil, notifiers...)
+}
+
+func GoogleKeyAuthWithRouting(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config, gateway *service.GatewayService, notifiers ...InsufficientBalanceNotifier) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if rejectInvalidAuthAbuse(c, apiKeyService) {
 			abortWithGoogleError(c, 429, "Too many invalid authentication attempts; retry later")
@@ -119,9 +128,28 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			abortWithGoogleError(c, 401, "User account is not active")
 			return
 		}
+		if !authorizeTeamKey(c, apiKeyService, apiKey, cfg, false, true) {
+			return
+		}
+		admissionCleanup := InstallAPIKeyAdmissionOwner(c, apiKeyService, apiKeyString, ip.GetSecurityClientIP(c, cfg.TrustForwardedIPForAPIKeyACL()), apiKey, true)
+		defer admissionCleanup()
+		if len(apiKey.RoutingGroupIDs) == 1 && apiKey.GroupID != nil && apiKey.RoutingGroupIDs[0] == *apiKey.GroupID {
+			fixed := *apiKey
+			fixed.RoutingGroupIDs = nil
+			apiKey = &fixed
+		}
+		if len(apiKey.RoutingGroupIDs) > 0 {
+			var routed bool
+			apiKey, routed = resolveGeminiRoutingKey(c, apiKeyService, gateway, apiKey)
+			if !routed {
+				return
+			}
+			defer service.ReleaseRequestRouteProbe(c.Request.Context())
+			SetOpsFallbackAPIKey(c, apiKey)
+		}
 		// 请求头覆写变量（{{user_id}} 等）的取值来源，与 APIKeyAuth 保持一致。
-		c.Request = c.Request.WithContext(service.WithHeaderOverrideRequestScope(
-			c.Request.Context(), apiKey.User.ID, apiKey.ID, apiKey.GroupID))
+		ctx := context.WithValue(c.Request.Context(), ctxkey.UserID, apiKey.User.ID)
+		c.Request = c.Request.WithContext(service.WithHeaderOverrideRequestScope(ctx, apiKey.User.ID, apiKey.ID, apiKey.GroupID))
 		if code, message, ok := validateAPIKeyGroupAvailable(apiKey); !ok {
 			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonAPIKeyGroupUnavailable)
 			if code == "GROUP_DELETED" {
@@ -140,12 +168,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			return
 		}
 
-		if !authorizeTeamKey(c, apiKeyService, apiKey, cfg, false, true) {
-			return
-		}
 		// 简易模式：跳过余额和订阅检查
-		admissionCleanup := InstallAPIKeyAdmissionOwner(c, apiKeyService, apiKeyString, ip.GetSecurityClientIP(c, cfg.TrustForwardedIPForAPIKeyACL()), apiKey, true)
-		defer admissionCleanup()
 		charityRes, charityAborted := checkCharityAPIKeyAdmission(c, apiKey, cfg, false, true)
 		if charityAborted {
 			return
@@ -193,8 +216,12 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				apiKey.User.ID,
 				apiKey.Group.ID,
 			)
-			if err != nil {
+			if errors.Is(err, service.ErrSubscriptionNotFound) {
 				abortWithGoogleError(c, 403, "No active subscription found for this group")
+				return
+			}
+			if err != nil {
+				abortWithGoogleError(c, 503, "Unable to load group subscription")
 				return
 			}
 
@@ -242,9 +269,124 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 	}
 }
 
-// extractAPIKeyForGoogle extracts API key for Google/Gemini endpoints.
+func resolveGeminiRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway *service.GatewayService, key *service.APIKey) (*service.APIKey, bool) {
+	const fixedCache = "Explicit context caching requires a fixed Gemini group"
+	if strings.HasPrefix(c.Request.URL.Path, "/v1beta/cachedContents") {
+		abortWithGoogleError(c, 400, fixedCache)
+		return nil, false
+	}
+	if gateway == nil {
+		abortWithGoogleError(c, 503, "Gemini routing is unavailable")
+		return nil, false
+	}
+	model := groupModelAllowlistModelFromParams(c)
+	var body []byte
+	if c.Request.Method == http.MethodPost {
+		var err error
+		body, err = httputil.ReadRequestBodyWithPrealloc(c.Request)
+		if err != nil {
+			status := http.StatusBadRequest
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			abortWithGoogleError(c, status, "Unable to read request body")
+			return nil, false
+		}
+		requestmodel.ResetRequestBody(c.Request, body)
+		if ref, err := service.FindGeminiCachedContentReference(body); err != nil || ref != nil {
+			abortWithGoogleError(c, 400, fixedCache)
+			return nil, false
+		}
+	}
+	ctx := c.Request.Context()
+	candidates, err := keys.SmartRoutingKeys(ctx, key)
+	if errors.Is(err, service.ErrInsufficientPerms) || (err == nil && len(candidates) == 0) {
+		abortWithGoogleError(c, 403, "No accessible routing groups")
+		return nil, false
+	}
+	if err != nil {
+		abortWithGoogleError(c, 503, "Unable to load routing groups")
+		return nil, false
+	}
+	var remember func(int64)
+	if c.Request.Method == http.MethodPost {
+		ctx = service.EnsureRequestUpstreamFailureTracker(ctx)
+		candidates, remember = gateway.PlanSmartRoutingCandidates(ctx, key, candidates, model, service.GenerateGeminiContentSessionHash(key.ID, model, body))
+		defer remember(0)
+	}
+	forced, _ := GetForcePlatformFromContext(c)
+	var selected *service.APIKey
+	var models []string
+	list := c.Request.Method == http.MethodGet && model == ""
+	allowed := false
+	for _, candidate := range candidates {
+		group := candidate.Group
+		if group.Platform != service.PlatformGemini && group.Platform != service.PlatformAntigravity && group.Platform != service.PlatformComposite {
+			continue
+		}
+		if forced != "" && group.Platform != forced && group.Platform != service.PlatformComposite {
+			continue
+		}
+		if !list && !group.ModelAllowlist.Allows(model) {
+			continue
+		}
+		allowed = true
+		routeCtx := ctx
+		if group.Platform == service.PlatformComposite && !list {
+			decision, err := gateway.ResolveSmartComposite(ctx, group.ID, model, service.CompositeRouteEndpointGemini)
+			if err != nil {
+				abortWithGoogleError(c, 503, "Unable to resolve Gemini route")
+				return nil, false
+			}
+			if !decision.Matched || (forced != "" && forced != decision.TargetPlatform) {
+				continue
+			}
+			routeCtx = service.WithCompositeRouteDecision(ctx, decision)
+		}
+		if body != nil && !strings.HasSuffix(c.Param("modelAction"), ":countTokens") && service.GeminiImageGenerationDenied(group, body, model) {
+			continue
+		}
+		ids, err := gateway.SmartGeminiModels(routeCtx, candidate, model)
+		if err != nil {
+			abortWithGoogleError(c, 503, "Unable to load Gemini models")
+			return nil, false
+		}
+		if list {
+			models = append(models, ids...)
+			if selected == nil || len(models) == len(ids) && len(ids) > 0 {
+				selected = candidate
+			}
+			continue
+		}
+		if len(ids) > 0 {
+			selected, ctx = candidate, routeCtx
+			if remember != nil {
+				remember(group.ID)
+			}
+			break
+		}
+	}
+	if selected == nil {
+		if !allowed || c.Request.Method == http.MethodGet {
+			abortWithGoogleError(c, 404, "Gemini model not found")
+			return nil, false
+		}
+		abortWithGoogleError(c, 503, "No accessible Gemini group serves this model")
+		return nil, false
+	}
+	if selected.Group.Platform == service.PlatformAntigravity {
+		ctx = context.WithValue(ctx, ctxkey.ForcePlatform, service.PlatformAntigravity)
+		c.Set(string(ContextKeyForcePlatform), service.PlatformAntigravity)
+	}
+	if list {
+		ctx = service.WithSmartRoutingModels(ctx, models)
+	}
+	c.Request = c.Request.WithContext(ctx)
+	return selected, true
+}
+
 // Priority: x-goog-api-key > Authorization: Bearer > x-api-key > query key
-// This allows OpenClaw and other clients using Bearer auth to work with Gemini endpoints.
 func extractAPIKeyForGoogle(c *gin.Context) string {
 	// 1) preferred: Gemini native header
 	if k := strings.TrimSpace(c.GetHeader("x-goog-api-key")); k != "" {

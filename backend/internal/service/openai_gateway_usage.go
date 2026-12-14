@@ -445,6 +445,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		InputTokensEstimated:     result.Usage.InputTokensEstimated,
 		CacheReadTokensEstimated: result.Usage.CacheReadTokensEstimated,
 		UsageEstimationReason:    result.Usage.UsageEstimationReason,
+		ZeroOutputEvidence:       zeroOutputEvidence(result.Usage.OutputTokens, result.ClientDisconnect, result.GrokSafetyRefusal),
 		CacheCreationTokens:      tokens.CacheCreationTokens,
 		CacheCreation5mTokens:    result.Usage.CacheCreation5mTokens,
 		CacheCreation1hTokens:    result.Usage.CacheCreation1hTokens,

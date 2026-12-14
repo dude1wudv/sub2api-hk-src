@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/gemini"
 )
 
 // Anthropic groups may include mixed-scheduling Antigravity accounts. Only
@@ -42,6 +44,17 @@ func gatewaySmartRoutingAccountClaims(account *Account, model string) bool {
 
 func (s *GatewayService) SmartRoutingModels(ctx context.Context, key *APIKey) ([]string, error) {
 	ctx = context.WithValue(ctx, ctxkey.Group, key.Group)
+	if key.Group.Platform == PlatformComposite {
+		models, err := s.GetCompositeRouteModels(ctx, key.GroupID, CompositeRouteEndpointAny, false)
+		if err != nil {
+			return nil, err
+		}
+		models = append(models, s.GetAvailableModels(ctx, key.GroupID, "")...)
+		return key.Group.ModelAllowlist.FilterForListing(dedupeAndSortModelIDs(models)), nil
+	}
+	if key.Group.Platform == PlatformGemini || key.Group.Platform == PlatformAntigravity {
+		return s.SmartGeminiModels(ctx, key)
+	}
 	accounts, _, err := s.listSchedulableAccounts(ctx, key.GroupID, PlatformAnthropic, false)
 	if err != nil {
 		return nil, err
@@ -55,6 +68,147 @@ func (s *GatewayService) SmartRoutingModels(ctx context.Context, key *APIKey) ([
 		}
 	}
 	return dedupeAndSortModelIDs(models), nil
+}
+
+func (s *GatewayService) ResolveSmartComposite(ctx context.Context, groupID int64, model, endpoint string) (CompositeRouteDecision, error) {
+	return s.compositeResolver.Resolve(ctx, groupID, model, endpoint)
+}
+
+func (s *GatewayService) SmartPlatformAvailable(ctx context.Context, key *APIKey, platform, model string) bool {
+	ctx = context.WithValue(ctx, ctxkey.Group, key.Group)
+	public, ok := RequestedPublicModelFromContext(ctx)
+	if !ok {
+		public = model
+	}
+	if !key.Group.ModelAllowlist.Allows(public) {
+		return false
+	}
+	mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, model)
+	model = mapping.MappedModel
+	if s.checkChannelPricingRestriction(ctx, key.GroupID, model) {
+		return false
+	}
+	accounts, _, err := s.listSchedulableAccounts(ctx, key.GroupID, platform, false)
+	if err != nil {
+		slog.WarnContext(ctx, "smart_route.accounts_failed", "group_id", key.Group.ID, "error", err)
+		return false
+	}
+	checkUpstream := s.needsUpstreamChannelRestrictionCheck(ctx, key.GroupID)
+	for i := range accounts {
+		account := &accounts[i]
+		if checkUpstream && s.isUpstreamModelRestrictedByChannel(ctx, key.Group.ID, account, model) {
+			continue
+		}
+		if (platform == PlatformGemini || platform == PlatformAntigravity) && !smartRoutingAccountClaims(account, model) {
+			continue
+		}
+		if account.IsSchedulableForModelWithContext(ctx, model) && s.isModelSupportedByAccountWithContext(ctx, account, model) {
+			return true
+		}
+	}
+	return false
+}
+
+// 有指定模型时只检查该公开名，复用列表的权限、渠道和账号映射规则。
+func (s *GatewayService) SmartGeminiModels(ctx context.Context, key *APIKey, requested ...string) ([]string, error) {
+	group := key.Group
+	ctx = context.WithValue(ctx, ctxkey.Group, group)
+	forced, _ := ctx.Value(ctxkey.ForcePlatform).(string)
+	platforms := []string{group.Platform}
+	if group.Platform == PlatformComposite {
+		platforms = []string{PlatformGemini, PlatformAntigravity}
+		if target, ok := ResolvedTargetPlatformFromContext(ctx); ok {
+			platforms = []string{target}
+		}
+	}
+	var channel *channelLookup
+	var err error
+	if s.channelService != nil {
+		channel, err = s.channelService.lookupGroupChannel(ctx, group.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	list := len(requested) == 0 || requested[0] == ""
+	ids := requested
+	if list && group.Platform == PlatformComposite {
+		ids, err = s.GetCompositeRouteModels(ctx, key.GroupID, CompositeRouteEndpointGemini, false)
+		if err != nil {
+			return nil, err
+		}
+	}
+	byPlatform := make(map[string][]Account)
+	for _, platform := range platforms {
+		if (platform != PlatformGemini && platform != PlatformAntigravity) || (forced != "" && forced != platform) {
+			continue
+		}
+		accounts, _, err := s.listSchedulableAccounts(ctx, key.GroupID, platform, forced != "")
+		if err != nil {
+			return nil, err
+		}
+		byPlatform[platform] = accounts
+		if !list {
+			continue
+		}
+		if channel != nil {
+			for alias := range channel.channel.ModelMapping[platform] {
+				ids = append(ids, alias)
+			}
+		}
+		for i := range accounts {
+			account := &accounts[i]
+			ids = append(ids, smartRoutingAccountModels(account)...)
+			if account.Platform == PlatformGemini && len(account.GetModelMapping()) == 0 {
+				for _, model := range gemini.DefaultModels() {
+					ids = append(ids, strings.TrimPrefix(model.Name, "models/"))
+				}
+			}
+		}
+	}
+	var available []string
+	for _, public := range dedupeAndSortModelIDs(ids) {
+		if !IsSafeGeminiModelPathSegment(public) || !group.ModelAllowlist.Allows(public) {
+			continue
+		}
+		routeCtx, platform, model := ctx, group.Platform, public
+		if group.Platform == PlatformComposite {
+			if list {
+				decision, err := s.ResolveSmartComposite(ctx, group.ID, public, CompositeRouteEndpointGemini)
+				if err != nil {
+					return nil, err
+				}
+				routeCtx = WithCompositeRouteDecision(ctx, decision)
+			}
+			platform, _ = ResolvedTargetPlatformFromContext(routeCtx)
+			model, _ = ResolvedUpstreamModelFromContext(routeCtx)
+		}
+		if channel != nil {
+			channel.platform = platform
+			mapping := resolveMapping(channel, group.ID, model)
+			billingModel := billingModelForRestriction(mapping.BillingModelSource, model, mapping.MappedModel)
+			if billingModel != "" && checkRestricted(channel, group.ID, billingModel) {
+				continue
+			}
+			model = mapping.MappedModel
+		}
+		for i := range byPlatform[platform] {
+			account := &byPlatform[platform][i]
+			if !account.IsSchedulableForModelWithContext(routeCtx, model) || !smartRoutingAccountClaims(account, model) ||
+				!s.isModelSupportedByAccountWithContext(routeCtx, account, model) {
+				continue
+			}
+			upstream := resolveAccountUpstreamModel(account, model)
+			if target, known := DetectModelPlatform(upstream); (known || account.Platform == PlatformAntigravity) && target != PlatformGemini {
+				continue
+			}
+			if channel != nil && channel.channel.BillingModelSource == BillingModelSourceUpstream && checkRestricted(channel, group.ID, upstream) {
+				continue
+			}
+			available = append(available, public)
+			break
+		}
+	}
+	return available, nil
 }
 
 // smartRoutingSessionHashContextKey carries the request-level affinity chosen
@@ -77,8 +231,8 @@ func SmartRoutingSessionHashFromContext(ctx context.Context) string {
 // session limits. Count-tokens selects an account without acquiring a generation
 // slot. The handler consumes this selection once; retries stay in this group.
 func (s *GatewayService) PrepareSmartRouting(ctx context.Context, key *APIKey, parsed *ParsedRequest, countTokens bool) (context.Context, bool, error) {
-	if !key.Group.ModelAllowlist.Allows(parsed.Model) ||
-		(key.Group.ClaudeCodeOnly && !IsClaudeCodeClient(ctx)) {
+	// The middleware checks the public model before applying a channel alias.
+	if key.Group.ClaudeCodeOnly && !IsClaudeCodeClient(ctx) {
 		return ctx, false, nil
 	}
 	ctx = context.WithValue(ctx, ctxkey.UserID, key.UserID)

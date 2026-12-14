@@ -269,6 +269,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			forwardBody = h.gatewayService.ReplaceModelInBody(body, channelMapping.MappedModel)
 		}
 		writerSizeBeforeForward := c.Writer.Size()
+		routeAttempt := beginRouteHTTPAttempt(c)
 		result, err := func() (*service.OpenAIForwardResult, error) {
 			defer func() {
 				if accountReleaseFunc != nil {
@@ -282,6 +283,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			cyberBlockBodyChat = body
 		}
 		refusal := service.GrokSafetyRefusalUsage(c, reqModel, reqStream)
+		routeAttempt.finishOpenAI(c, result, err, refusal != nil)
 		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil && refusal == nil, cyberBlockBodyChat, clientRequestedUsageFields(c, channelMapping, reqModel, ""), service.HashUsageRequestPayload(body))
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()

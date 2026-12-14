@@ -149,6 +149,8 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 		}
 	}()
 
+	var retries routeAccountRetries
+	defer retries.finish(c)
 	// First attempt + up to 3 failover accounts (max 4 total).
 	for attempt := 0; attempt < 4; attempt++ {
 		selected, selectErr := h.gatewayService.SelectAccountWithLoadAwareness(
@@ -188,12 +190,14 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 		account = selected.Account
 		accountReleaseFunc = release
 
+		routeAttempt := beginRouteHTTPAttempt(c)
 		if isXSearch {
 			nativeResp, providerName, err = h.doGrokNativeXSearch(c.Request.Context(), c, account, req, searchModel, maxResults)
 		} else {
 			nativeResp, providerName, err = h.doGrokNativeWebSearch(c.Request.Context(), c, account, req.Query, maxResults, searchModel)
 		}
-		if err == nil {
+		if !retries.pending(routeAttempt, err) {
+			routeAttempt.finish(c, nativeResp != nil, err)
 			break
 		}
 		var failoverErr *service.UpstreamFailoverError

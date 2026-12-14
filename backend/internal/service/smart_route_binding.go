@@ -16,6 +16,7 @@ func (s *APIKeyService) ResolveSmartRoutingSubscription(ctx context.Context, key
 }
 
 func ContextWithSmartRoutingGroup(ctx context.Context, key *APIKey) context.Context {
+	ctx = WithHeaderOverrideRequestScope(ctx, key.UserID, key.ID, key.GroupID)
 	ctx = context.WithValue(ctx, ctxkey.Group, key.Group)
 	ctx = context.WithValue(ctx, ctxkey.UserID, key.UserID)
 	// A rejected attempt must not leave a released reservation attached to the
@@ -34,4 +35,23 @@ func (s *OpenAIGatewayService) RebindSmartRoutingProfitContext(ctx context.Conte
 
 func (s *GatewayService) RebindSmartRoutingProfitContext(ctx context.Context, key *APIKey) context.Context {
 	return s.withGatewayProfitControlGate(ContextWithSmartRoutingGroup(ctx, key), key.GroupID)
+}
+
+// Preflight uses the public model for requested pricing and the resolved
+// alias for channel pricing. Upstream pricing is checked per account.
+func (s *ChannelService) smartRouteMapping(ctx context.Context, groupID *int64, model string) (ChannelMappingResult, bool) {
+	if s == nil || groupID == nil {
+		return ChannelMappingResult{MappedModel: model}, false
+	}
+	mapping := s.ResolveChannelMapping(ctx, *groupID, model)
+	billingModel := billingModelForRestriction(mapping.BillingModelSource, model, mapping.MappedModel)
+	return mapping, billingModel != "" && s.IsModelRestricted(ctx, *groupID, billingModel)
+}
+
+func (s *OpenAIGatewayService) SmartRouteMapping(ctx context.Context, groupID *int64, model string) (ChannelMappingResult, bool) {
+	return s.channelService.smartRouteMapping(ctx, groupID, model)
+}
+
+func (s *GatewayService) SmartRouteMapping(ctx context.Context, groupID *int64, model string) (ChannelMappingResult, bool) {
+	return s.channelService.smartRouteMapping(ctx, groupID, model)
 }

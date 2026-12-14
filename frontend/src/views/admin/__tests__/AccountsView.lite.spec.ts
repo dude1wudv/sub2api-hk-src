@@ -13,6 +13,7 @@ const {
   listWithEtag,
   getById,
   getBatchTodayStats,
+  getBatchCacheStats,
   getBatchUsage,
   getUpstreamBillingProbeSettings,
   getSummary,
@@ -30,6 +31,7 @@ const {
   listWithEtag: vi.fn(),
   getById: vi.fn(),
   getBatchTodayStats: vi.fn(),
+  getBatchCacheStats: vi.fn(),
   getBatchUsage: vi.fn(),
   getUpstreamBillingProbeSettings: vi.fn(),
   getSummary: vi.fn(),
@@ -51,6 +53,7 @@ vi.mock('@/api/admin', () => ({
       getById,
       listWithEtag,
       getBatchTodayStats,
+      getBatchCacheStats,
       getBatchUsage,
       getUpstreamBillingProbeSettings,
       getSummary,
@@ -92,6 +95,7 @@ const DataTableStub = defineComponent({
       <template v-if="!loading"><div v-for="row in data" :key="row.id" :data-account-name="row.name">
         <slot name="cell-name" :row="row" :value="row.name" />
         <slot name="cell-groups" :row="row" />
+        <slot name="cell-cache_stats" :row="row" />
         <slot name="cell-schedulable" :row="row" />
         <slot name="cell-usage" :row="row" />
         <slot name="cell-actions" :row="row" />
@@ -128,7 +132,7 @@ function mountView(stubActionMenu = true, realUsageCell = false) {
         AppLayout: { template: '<div><slot /></div>' },
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: DataTableStub,
-        AccountTableActions: { template: `<div><button data-test="manual-refresh" @click="$emit('refresh')">refresh</button><button data-test="open-create" @click="$emit('create')">create</button><slot name="after" /></div>` },
+        AccountTableActions: { template: `<div><slot name="before" /><button data-test="manual-refresh" @click="$emit('refresh')">refresh</button><button data-test="open-create" @click="$emit('create')">create</button><slot name="after" /></div>` },
         AccountTableFilters: true,
         AccountBulkActionsBar: true,
         Pagination: true,
@@ -191,6 +195,7 @@ describe('admin AccountsView lite account list', () => {
     listWithEtag.mockReset().mockResolvedValue({ notModified: true, etag: 'compact-etag', data: null })
     getById.mockReset().mockResolvedValue(fullAccount)
     getBatchTodayStats.mockReset().mockResolvedValue({ stats: {} })
+    getBatchCacheStats.mockReset().mockResolvedValue({})
     getBatchUsage.mockReset().mockResolvedValue({ usage: { '42': { five_hour: { utilization: 21 }, seven_day: { utilization: 31 } } }, errors: {} })
     getUpstreamBillingProbeSettings.mockReset().mockResolvedValue({ enabled: true })
     getSummary.mockReset().mockResolvedValue({ total: 0, available: 0, proxy_distribution: [] })
@@ -362,6 +367,38 @@ describe('admin AccountsView lite account list', () => {
     await vi.advanceTimersByTimeAsync(6000)
     await flushPromises()
     expect(getBatchUsage).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('batches visible accounts and discards stale cache windows after a group change', async () => {
+    let finish!: (result: object) => void
+    getBatchCacheStats.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = mountView()
+    await flushPromises()
+    expect(getBatchCacheStats).toHaveBeenCalledTimes(1)
+    expect(getBatchCacheStats).toHaveBeenCalledWith([42], 0, 5, expect.any(AbortSignal))
+    const stats = { requests: 4, estimated_requests: 1, request_hit_rate: 0.5, cache_rate: 0, zero_output_total: 2 }
+    getBatchCacheStats.mockResolvedValue({ 42: stats })
+    const filters = wrapper.findComponent({ name: 'AccountTableFilters' })
+    filters.vm.$emit('update:filters', { group: '7' })
+    filters.vm.$emit('change')
+    await flushPromises()
+    expect(getBatchCacheStats.mock.calls[0][3].aborted).toBe(true)
+    expect(getBatchCacheStats).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(getBatchCacheStats).toHaveBeenCalledTimes(2))
+    expect(getBatchCacheStats).toHaveBeenLastCalledWith([42], 7, 5, expect.any(AbortSignal))
+    const select = wrapper.findComponent({ name: 'Select' })
+    for (const minutes of [15, 60]) {
+      select.vm.$emit('update:modelValue', minutes)
+      await flushPromises()
+      expect(getBatchCacheStats).toHaveBeenLastCalledWith([42], 7, minutes, expect.any(AbortSignal))
+    }
+    finish({ 42: { ...stats, cache_rate: 1 } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Token 0.0%')
+    expect(wrapper.text()).toContain('50.0%')
+    expect(wrapper.text()).toContain('admin.accounts.cacheStats.estimated (1)')
+    expect(wrapper.text()).toContain('2/4')
     wrapper.unmount()
   })
 

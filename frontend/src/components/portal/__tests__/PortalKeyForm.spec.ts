@@ -22,7 +22,7 @@ vi.mock('vue-i18n', async () => {
 const groups = [
   { id: 3, name: 'Standard group', description: 'Reliable coding', platform: 'openai', status: 'active', rate_multiplier: 2 },
   { id: 7, name: 'Smart route group', description: 'Large context', platform: 'anthropic', status: 'active', rate_multiplier: 3 },
-  { id: 9, name: 'Unsupported group', platform: 'gemini', status: 'active', rate_multiplier: 1 },
+  { id: 9, name: 'Gemini group', platform: 'gemini', status: 'active', rate_multiplier: 1 },
   { id: 11, name: 'Inactive group', platform: 'openai', status: 'inactive', rate_multiplier: 1 },
 ] as any
 const editing = { id: 42, name: 'Production key', group_id: 3, quota: 18, expires_at: '2030-03-04T12:30:00.000Z', rate_limit_5h: 4, rate_limit_1d: 5, rate_limit_7d: 6, ip_whitelist: ['192.0.2.1', '198.51.100.0/24'], ip_blacklist: ['203.0.113.7'], routing_group_ids: [] } as any
@@ -82,6 +82,7 @@ describe('PortalKeyForm', () => {
   })
   it('uses searchable group cards, description search and provider filters with user-specific rates', async () => {
     const wrapper = render({ groupRates: { 3: 0.8 } })
+    expect(wrapper.get('[data-group-id="3"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-group-id="3"]').text()).toContain('0.8×')
     expect(wrapper.get('[data-group-id="3"]').text()).toContain('Your rate')
     expect(wrapper.findComponent(UiSelect).exists()).toBe(true)
@@ -109,19 +110,20 @@ describe('PortalKeyForm', () => {
     wrapper.unmount()
   })
   it('keeps stale routing candidates visible, rejects saving them, then allows removal and replacement', async () => {
-    const wrapper = render({ editing: { ...editing, routing_group_ids: [9] } })
-    expect(wrapper.get('.routing-order').text()).toContain('Unsupported group')
+    const wrapper = render({ editing: { ...editing, routing_group_ids: [11, 7] } })
+    expect(wrapper.get('.routing-order').text()).toContain('Inactive group')
     expect(wrapper.get('.routing-order').text()).toContain('Unavailable')
-    expect(wrapper.findAll('.key-group-card').map(card => card.attributes('data-group-id'))).toEqual(['3', '7'])
+    expect(wrapper.findAll('.key-group-card').map(card => card.attributes('data-group-id'))).toEqual(['3', '7', '9'])
     await wrapper.get('form').trigger('submit'); await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toContain('Select 1–10 groups')
+    expect(wrapper.get('[role="alert"]').text()).toContain('remove unavailable ones')
     expect(update).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="Remove group 1"]').trigger('click')
     await wrapper.get('[aria-label="Remove group 1"]').trigger('click')
     await wrapper.get('form').trigger('submit')
     expect(update).not.toHaveBeenCalled()
     await wrapper.get('[data-group-id="7"]').trigger('click')
     await wrapper.get('form').trigger('submit'); await flushPromises()
-    expect(update).toHaveBeenCalledWith(42, expect.objectContaining({ group_id: 7, routing_group_ids: [7] }))
+    expect(update).toHaveBeenCalledWith(42, expect.objectContaining({ group_id: 7, routing_group_ids: [] }))
     wrapper.unmount()
   })
   it('initializes routes from the fixed group, preserves order and explicitly switches back to fixed mode', async () => {
@@ -135,7 +137,7 @@ describe('PortalKeyForm', () => {
     expect(update).toHaveBeenLastCalledWith(42, expect.objectContaining({ group_id: 7, routing_group_ids: [7, 3] }))
     await wrapper.findAll('.key-mode button')[0].trigger('click')
     await wrapper.get('form').trigger('submit'); await flushPromises()
-    expect(update).toHaveBeenLastCalledWith(42, expect.objectContaining({ group_id: 3, routing_group_ids: [] }))
+    expect(update).toHaveBeenLastCalledWith(42, expect.objectContaining({ group_id: 7, routing_group_ids: [] }))
     wrapper.unmount()
   })
   it('sends reset flags only when opted in and clears them when reopening', async () => {
@@ -151,16 +153,33 @@ describe('PortalKeyForm', () => {
     expect((reopenedResetInputs[1].element as HTMLInputElement).checked).toBe(false)
     wrapper.unmount()
   })
-  it('does not add duplicate candidates or exceed ten candidates', async () => {
-    const manyGroups = Array.from({ length: 11 }, (_, index) => ({ ...groups[0], id: index + 1, name: `Group ${index + 1}` }))
+  it('expands an ordered receipt and displays the effective rate for each group', async () => {
+    const wrapper = render({
+      editing: { ...editing, group_ids: [7, 3, 9], route_mode: 'smart', route_group_count: 3 },
+      groupRates: { 7: 0.8 },
+    })
+    expect(wrapper.findAll('.routing-order li')).toHaveLength(1)
+    expect(wrapper.get('.routing-order').text()).toContain('0.8×')
+    await wrapper.get('.key-routing [aria-expanded=false]').trigger('click')
+    expect(wrapper.findAll('.routing-order li')).toHaveLength(3)
+    await wrapper.get('[aria-label="Move group 3 up"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(update).toHaveBeenCalledWith(42, expect.objectContaining({ group_id: 7, routing_group_ids: [7, 9, 3] }))
+    wrapper.unmount()
+  })
+  it('allows more than ten distinct active groups across platforms', async () => {
+    const manyGroups = Array.from({ length: 11 }, (_, index) => ({
+      ...groups[0], id: index + 1, name: `Group ${index + 1}`,
+      platform: ['gemini', 'antigravity', 'composite'][index] ?? 'openai',
+    }))
     const wrapper = render({ groups: manyGroups })
+    await wrapper.get('[data-test="key-name"]').setValue('Smart')
     await wrapper.findAll('.key-mode button')[1].trigger('click')
-    for (let id = 1; id <= 10; id++) await wrapper.get(`[data-group-id="${id}"]`).trigger('click')
-    expect(wrapper.findAll('.routing-order li')).toHaveLength(10)
+    for (let id = 1; id <= 11; id++) await wrapper.get(`[data-group-id="${id}"]`).trigger('click')
+    expect(wrapper.findAll('.routing-order li')).toHaveLength(11)
     expect(wrapper.get('[data-group-id="1"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-group-id="11"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('[aria-label="Remove group 1"]').trigger('click')
-    expect(wrapper.get('[data-group-id="11"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    expect(create.mock.calls[0][8]).toEqual(manyGroups.map(group => group.id))
     wrapper.unmount()
   })
   it('creates through the existing API contract and prevents duplicate saves', async () => {

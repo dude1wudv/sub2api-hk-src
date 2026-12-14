@@ -3,10 +3,12 @@
 package repository
 
 import (
-	"github.com/Wei-Shaw/sub2api/internal/service"
-	"github.com/stretchr/testify/require"
+	"database/sql"
 	"strings"
 	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUsageLogInputEstimationAllInsertPaths(t *testing.T) {
@@ -25,7 +27,7 @@ func TestUsageLogInputEstimationAllInsertPaths(t *testing.T) {
 		require.Equal(t, 3, strings.Count(query, column), column+" must appear in CTE, INSERT and SELECT")
 	}
 	absent := prepareUsageLogInsert(&service.UsageLog{})
-	require.Equal(t, []any{false, false, false, "", nil}, absent.args[len(absent.args)-5:])
+	require.Equal(t, []any{false, false, false, "", sql.NullString{}, nil}, absent.args[len(absent.args)-6:])
 }
 
 func TestChatAuxiliaryUsageAllInsertPaths(t *testing.T) {

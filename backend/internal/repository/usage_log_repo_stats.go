@@ -334,6 +334,65 @@ func (r *usageLogRepository) GetAccountWindowStats(ctx context.Context, accountI
 	return stats, nil
 }
 
+// GetAccountCacheStatsBatch groups zero-output rows by their evidence so both
+// the admin list and this summary use the same classifier, including old logs.
+func (r *usageLogRepository) GetAccountCacheStatsBatch(ctx context.Context, ids []int64, groupID int64, start, end time.Time) (map[int64]*service.AccountCacheStats, error) {
+	stats := make(map[int64]*service.AccountCacheStats, len(ids))
+	for _, id := range ids {
+		stats[id] = &service.AccountCacheStats{ZeroOutputByReason: make(map[string]int64)}
+	}
+	if len(ids) == 0 {
+		return stats, nil
+	}
+	query := `
+		SELECT account_id, output_tokens = 0,
+			CASE WHEN output_tokens = 0 THEN request_type ELSE 0 END,
+			output_tokens = 0 AND stream, output_tokens = 0 AND openai_ws_mode,
+			output_tokens = 0 AND (image_count > 0 OR image_output_tokens > 0 OR video_count > 0),
+			CASE WHEN output_tokens = 0 THEN COALESCE(zero_output_evidence, '') ELSE '' END,
+			CASE WHEN output_tokens = 0 THEN usage_estimation_reason ELSE '' END,
+			COUNT(*), COUNT(*) FILTER (WHERE cache_read_tokens > 0),
+			COUNT(*) FILTER (WHERE input_tokens_estimated OR cache_read_tokens_estimated),
+			SUM(GREATEST(input_tokens, 0)), SUM(GREATEST(cache_creation_tokens, 0)), SUM(GREATEST(cache_read_tokens, 0))
+		FROM usage_logs
+		WHERE account_id = ANY($1) AND created_at >= $2 AND created_at < $3`
+	args := []any{pq.Array(ids), start, end}
+	switch {
+	case groupID == service.AccountListGroupUngrouped:
+		query += ` AND group_id IS NULL`
+	case groupID > 0:
+		query += ` AND group_id = $4`
+		args = append(args, groupID)
+	}
+	rows, err := r.sql.QueryContext(ctx, query+` GROUP BY 1,2,3,4,5,6,7,8`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, requests, hits, estimated, input, creation, read int64
+		var zero bool
+		var signals service.ZeroOutputSignals
+		if err := rows.Scan(&id, &zero, &signals.RequestType, &signals.Stream, &signals.WS,
+			&signals.Media, &signals.Evidence, &signals.EstimationReason,
+			&requests, &hits, &estimated, &input, &creation, &read); err != nil {
+			return nil, err
+		}
+		row := stats[id]
+		row.Requests += requests
+		row.CacheHitRequests += hits
+		row.EstimatedRequests += estimated
+		row.InputTokens += input
+		row.CacheCreationTokens += creation
+		row.CacheReadTokens += read
+		if zero {
+			row.ZeroOutputTotal += requests
+			row.ZeroOutputByReason[signals.Reason()] += requests
+		}
+	}
+	return stats, rows.Err()
+}
+
 // GetAccountWindowStatsBatch 批量获取同一窗口起点下多个账号的统计数据。
 // 返回 map[accountID]*AccountStats，未命中的账号会返回零值统计，便于上层直接复用。
 func (r *usageLogRepository) GetAccountWindowStatsBatch(ctx context.Context, accountIDs []int64, startTime time.Time) (map[int64]*usagestats.AccountStats, error) {

@@ -781,6 +781,9 @@ export interface ApiKey {
   current_concurrency_status?: 'available' | 'unavailable' | 'unsupported'
   current_concurrency_updated_at?: string
   routing_group_ids?: number[]
+  group_ids?: number[]
+  route_mode?: 'none' | 'single' | 'smart'
+  route_group_count?: number
   id: number
   user_id: number
   key: string

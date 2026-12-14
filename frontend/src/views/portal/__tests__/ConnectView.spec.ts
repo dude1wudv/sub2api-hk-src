@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   getById: vi.fn(),
   copy: vi.fn(),
+  openMagpie: vi.fn(),
 }))
 
 vi.mock('vue-router', async importOriginal => ({
@@ -17,9 +18,13 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'en' } }) }))
 vi.mock('@/api', () => ({ keysAPI: { list: mocks.list, getById: mocks.getById } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ siteName: 'HK' }) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: mocks.copy }) }))
+vi.mock('@/utils/magpieImport', async importOriginal => ({
+  ...await importOriginal<typeof import('@/utils/magpieImport')>(),
+  openMagpie: mocks.openMagpie,
+}))
 
 function render() {
-  return mount(ConnectView, { global: { stubs: { RouterLink: RouterLinkStub, MagpieImportButton: true, Select: true, Icon: true } } })
+  return mount(ConnectView, { global: { stubs: { RouterLink: RouterLinkStub, Select: true, Icon: true } } })
 }
 
 describe('client connection workspace', () => {
@@ -28,6 +33,31 @@ describe('client connection workspace', () => {
     mocks.route.params.client = 'magpie'
     mocks.route.query = {}
     mocks.list.mockResolvedValue({ items: [] })
+  })
+
+  it('offers another attempt after a foreground timeout and cancels it on blur', async () => {
+    mocks.list.mockResolvedValue({ items: [{ id: 3, key: 'fixture-only', status: 'active', name: 'demo', group: { platform: 'openai' } }] })
+    vi.useFakeTimers()
+    const wrapper = render()
+    try {
+      await flushPromises()
+      const launch = wrapper.findAll('button').find(button => button.text() === 'Add to Magpie')!
+      await launch.trigger('click')
+      expect(mocks.openMagpie).toHaveBeenCalledOnce()
+      expect(wrapper.text()).not.toContain('to retry')
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(wrapper.text()).toContain('to retry')
+      const manual = wrapper.findAll('a').find(link => link.text() === 'Configure manually')!
+      expect(manual.attributes('href')).not.toContain('fixture-only')
+      await launch.trigger('click')
+      expect(mocks.openMagpie).toHaveBeenCalledTimes(2)
+      window.dispatchEvent(new Event('blur'))
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(wrapper.text()).not.toContain('to retry')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('keeps sealed key import and quota plugin actions in separate sections', async () => {

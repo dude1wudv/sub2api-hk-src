@@ -200,6 +200,25 @@ async function openUsageDetails(wrapper: VueWrapper, testId: string) {
   return { trigger, tooltip: tooltipFor(trigger) }
 }
 
+it('shows zero-output diagnosis for both token and media rows', () => {
+  const wrapper = mount(UsageTable, {
+    props: {
+      data: [
+        { ...baseImageRow, output_tokens: 0, zero_output_reason: 'media' },
+        { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 0, zero_output_reason: 'unknown' },
+        { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 1, zero_output_reason: 'refusal' }
+      ],
+      loading: false,
+      columns: []
+    },
+    global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } }
+  })
+  expect(wrapper.text()).toContain('cacheStats.reasons.media')
+  expect(wrapper.text()).toContain('cacheStats.reasons.unknown')
+  expect(wrapper.text()).not.toContain('cacheStats.reasons.refusal')
+  wrapper.unmount()
+})
+
 describe('admin UsageTable TPS metrics', () => {
   it.each([
     { tokens: 120, first: 1597, duration: 1997, stage: '300.0 tok/s', overall: '60.1 tok/s' },

@@ -262,6 +262,18 @@ func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service
 	return nil
 }
 
+func (r *groupRepository) GetRoutingGroups(ctx context.Context, ids []int64) (map[int64]*service.Group, error) {
+	rows, err := clientFromContext(ctx, r.client).Group.Query().Where(group.IDIn(ids...)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups := make(map[int64]*service.Group, len(rows))
+	for _, row := range rows {
+		groups[row.ID] = groupEntityToService(row)
+	}
+	return groups, nil
+}
+
 func (r *groupRepository) GetByID(ctx context.Context, id int64) (*service.Group, error) {
 	out, err := r.GetByIDLite(ctx, id)
 	if err != nil {

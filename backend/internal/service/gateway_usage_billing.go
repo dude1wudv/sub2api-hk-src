@@ -1599,6 +1599,7 @@ func (s *GatewayService) buildRecordUsageLog(
 		InputTokensEstimated:     result.Usage.InputTokensEstimated,
 		CacheReadTokensEstimated: result.Usage.CacheReadTokensEstimated,
 		UsageEstimationReason:    result.Usage.UsageEstimationReason,
+		ZeroOutputEvidence:       zeroOutputEvidence(result.Usage.OutputTokens, result.ClientDisconnect, false),
 		CacheCreationTokens:      result.Usage.CacheCreationInputTokens,
 		CacheReadTokens:          result.Usage.CacheReadInputTokens,
 		CacheCreation5mTokens:    result.Usage.CacheCreation5mTokens,

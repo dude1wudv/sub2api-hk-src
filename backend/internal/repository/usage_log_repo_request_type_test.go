@@ -116,6 +116,7 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			false,            // input_tokens_estimated
 			false,            // cache_read_tokens_estimated
 			"",               // usage_estimation_reason
+			nil,              // zero_output_evidence
 			nil,              // chat_auxiliary_usage
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(99), createdAt))
@@ -225,6 +226,7 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			false,            // input_tokens_estimated
 			false,            // cache_read_tokens_estimated
 			"",               // usage_estimation_reason
+			nil,              // zero_output_evidence
 			nil,              // chat_auxiliary_usage
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(100), createdAt))
@@ -1003,6 +1005,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			false,            // input_tokens_estimated
 			false,            // cache_read_tokens_estimated
 			"",               // usage_estimation_reason
+			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
 		}})
 		require.NoError(t, err)
@@ -1098,6 +1101,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			false,            // input_tokens_estimated
 			false,            // cache_read_tokens_estimated
 			"",               // usage_estimation_reason
+			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
 		}})
 		require.NoError(t, err)
@@ -1175,6 +1179,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			false,            // input_tokens_estimated
 			false,            // cache_read_tokens_estimated
 			"",               // usage_estimation_reason
+			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
 		}})
 		require.NoError(t, err)
@@ -1253,6 +1258,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			false,            // input_tokens_estimated
 			false,            // cache_read_tokens_estimated
 			"",               // usage_estimation_reason
+			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
 		}})
 		require.NoError(t, err)

@@ -309,3 +309,23 @@ func TestGatewayHandlerKeyBillingInfoSharesBillingResolverCacheByPlatform(t *tes
 		})
 	}
 }
+
+func TestRoutingBillingInfoKeepsOrderedRatesAndPeakFields(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, timezone.Location())
+	first := &service.Group{ID: 7, Name: "first", Platform: service.PlatformOpenAI, Status: service.StatusActive, RateMultiplier: 2}
+	second := &service.Group{ID: 8, Name: "second", Platform: service.PlatformGemini, Status: service.StatusActive, RateMultiplier: 3}
+	first.SubscriptionType = service.SubscriptionTypeSubscription
+	first.PeakRateEnabled, first.PeakStart, first.PeakEnd, first.PeakRateMultiplier = true, "11:00", "13:00", 3
+	third := &service.Group{ID: 9, RateMultiplier: 4}
+	got := routingBillingInfo([]*service.Group{first, second, third}, map[int64]float64{7: 0.5, 9: 0}, now)
+	require.Len(t, got.Groups, 3)
+	require.Equal(t, []int64{7, 8}, []int64{got.Groups[0].ID, got.Groups[1].ID})
+	require.Equal(t, 0.5, got.Groups[0].ResolvedRateMultiplier)
+	require.Equal(t, 3.0, got.Groups[1].ResolvedRateMultiplier)
+	require.Zero(t, *got.Groups[2].UserRateMultiplier)
+	require.Zero(t, got.Groups[2].EffectiveRateMultiplier)
+	require.True(t, got.Groups[0].Primary)
+	require.False(t, got.Groups[1].Primary)
+	require.Equal(t, 1.5, got.EffectiveRateMultiplier)
+	require.Equal(t, got.EffectiveRateMultiplier, got.Groups[0].EffectiveRateMultiplier)
+}
