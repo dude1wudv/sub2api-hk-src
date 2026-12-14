@@ -159,7 +159,7 @@ func TestGeminiNativeStreamingHeartbeatOnly(t *testing.T) {
 
 func TestGeminiNativeStreamingTimeoutBeforeCommit(t *testing.T) {
 	pr, pw := io.Pipe()
-	defer pw.Close()
+	defer func() { _ = pw.Close() }()
 	c, _ := newGeminiNativeTestContext(t)
 	svc := &GeminiMessagesCompatService{}
 	resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: pr}
@@ -174,7 +174,7 @@ func TestGeminiNativeStreamingTimeoutBeforeCommit(t *testing.T) {
 func TestGeminiNativeStreamingUpstreamCommentsDoNotStarveHeartbeat(t *testing.T) {
 	pr, pw := io.Pipe()
 	go func() {
-		defer pw.Close()
+		defer func() { _ = pw.Close() }()
 		for i := 0; i < 12; i++ {
 			if _, err := io.WriteString(pw, ": comment\n\n"); err != nil {
 				return

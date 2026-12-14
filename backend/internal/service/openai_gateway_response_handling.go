@@ -516,7 +516,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			eventType = strings.TrimSpace(eventType)
 			suppressCurrentEvent = codexFailureTerminal && (eventType == "error" || (sawBareError && !sawResponseFailed && eventType != "response.failed"))
 			if forwardsKeepaliveDirect(eventType) {
-				pendingKeepalive.WriteString(line + "\n")
+				_, _ = pendingKeepalive.WriteString(line + "\n")
 				eventInProgress = true
 				return
 			}
@@ -526,7 +526,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		dataBytes := []byte(data)
 		eventType := effectiveOpenAISSEEventType(dataBytes, pendingSSEEventType)
 		if line != "" && (pendingKeepalive.Len() > 0 || (isData && forwardsKeepaliveDirect(eventType))) {
-			pendingKeepalive.WriteString(line + "\n")
+			_, _ = pendingKeepalive.WriteString(line + "\n")
 			eventInProgress = true
 			return
 		}
