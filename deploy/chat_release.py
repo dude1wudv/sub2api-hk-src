@@ -385,7 +385,8 @@ class Release:
                 row = json.loads(line, parse_float=Decimal)
                 # Forward migrations add nullable snapshots. An absent
                 # column and its new NULL value have the same historical meaning.
-                for column in ('chat_auxiliary_usage', 'downstream_rate_multiplier', 'downstream_cost', 'team_id'):
+                for column in ('chat_auxiliary_usage', 'downstream_rate_multiplier', 'downstream_cost',
+                               'team_id', 'zero_output_evidence'):
                     if row.get(column) is None:
                         row.pop(column, None)
                 # PostgreSQL JSONB emits deterministic key order. Decimal repr
