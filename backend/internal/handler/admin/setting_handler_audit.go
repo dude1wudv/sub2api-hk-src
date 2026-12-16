@@ -491,6 +491,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if !reflect.DeepEqual(before.GatewayReasoningEffortDefault, after.GatewayReasoningEffortDefault) {
 		changed = append(changed, service.SettingKeyGatewayReasoningEffortDefault)
 	}
+	if before.CodexReasoningXHighCompatEnabled != after.CodexReasoningXHighCompatEnabled {
+		changed = append(changed, service.SettingKeyCodexReasoningXHighCompatEnabled)
+	}
 	if before.AntigravityUserAgentVersion != after.AntigravityUserAgentVersion {
 		changed = append(changed, "antigravity_user_agent_version")
 	}

@@ -247,6 +247,7 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyRewriteMessageCacheControl:                         strconv.FormatBool(s.defaultRewriteMessageCacheControl()),
 		SettingKeyEnableClientDatelineNormalization:                  "true",
 		SettingKeyGatewayReasoningEffortDefault:                      `{"enabled":false,"rules":[]}`,
+		SettingKeyCodexReasoningXHighCompatEnabled:                   "true",
 		SettingKeyAntigravityUserAgentVersion:                        "",
 		SettingKeyOpenAICodexUserAgent:                               "",
 		SettingKeyOpenAICodexClientVersion:                           "",
@@ -907,6 +908,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	if cfg, err := ParseReasoningEffortDefaultConfig(settings[SettingKeyGatewayReasoningEffortDefault]); err == nil {
 		result.GatewayReasoningEffortDefault = cfg
 	}
+	result.CodexReasoningXHighCompatEnabled = settings[SettingKeyCodexReasoningXHighCompatEnabled] != "false"
 	result.AntigravityUserAgentVersion = antigravity.NormalizeUserAgentVersion(settings[SettingKeyAntigravityUserAgentVersion])
 	result.OpenAICodexUserAgent = strings.TrimSpace(settings[SettingKeyOpenAICodexUserAgent])
 	result.OpenAICodexClientVersion = NormalizeCodexClientVersion(settings[SettingKeyOpenAICodexClientVersion])

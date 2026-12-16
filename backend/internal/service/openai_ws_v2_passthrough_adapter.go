@@ -701,6 +701,14 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		firstClientMessage = liteFirstMessage
 	}
 	originalFirstClientMessage := firstClientMessage
+	var firstWorkflow string
+	if account.IsOpenAI() && s.settingService.IsCodexReasoningXHighCompatEnabled(ctx) {
+		var err error
+		firstClientMessage, firstWorkflow, err = NormalizeCodexReasoning(firstClientMessage, gjson.GetBytes(firstClientMessage, "model").Str, c.GetHeader(openAIWSTurnMetadataHeader))
+		if err != nil {
+			return NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", err)
+		}
+	}
 	if hooks != nil {
 		model := strings.TrimSpace(gjson.GetBytes(firstClientMessage, "model").String())
 		if model == "" {
@@ -765,7 +773,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	if capturedSessionModel != "" && capturedSessionModel != strings.TrimSpace(gjson.GetBytes(firstClientMessage, "model").String()) {
 		firstClientMessage = s.ReplaceModelInBody(firstClientMessage, capturedSessionModel)
 	}
-	if next, policyErr := enforceOpenAIWSGPT63PersistentCeiling(firstClientMessage, firstNonEmpty(capturedSessionModel, initialRequestModel), hooks); policyErr != nil {
+	if next, policyErr := s.applyMappedWSReasoning(ctx, account, firstClientMessage, firstNonEmpty(capturedSessionModel, initialRequestModel), hooks); policyErr != nil {
 		return NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
 	} else {
 		firstClientMessage = next
@@ -832,6 +840,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	// goroutine）之间同步当前 turn 的 usage metadata。
 	usageMeta.initFromFirstFrame(firstClientMessage, capturedSessionModel)
 	usageMeta.captureRequestedReasoningEffort(originalFirstClientMessage, capturedSessionModel)
+	if firstWorkflow != "" {
+		usageMeta.requestedReasoningEffort.Store(&firstWorkflow)
+	}
 	if hooks != nil {
 		usageMeta.reasoningEffortSource.Store(optionalTrimmedStringPtr(hooks.ReasoningEffortSource))
 	}
@@ -1038,7 +1049,15 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			}
 			responsesLite := isResponseCreate && isOpenAIResponsesLiteWebSocketPayload(payload)
 			reasoningEffortSource := ""
+			var workflow string
 			if isResponseCreate {
+				if account.IsOpenAI() && s.settingService.IsCodexReasoningXHighCompatEnabled(ctx) {
+					var err error
+					payload, workflow, err = NormalizeCodexReasoning(payload, usageMeta.requestModelForFrame(payload), "")
+					if err != nil {
+						return payload, nil, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", err)
+					}
+				}
 				if normalized, compatibilityChanged, normalizeErr := normalizeOpenAIResponsesWebSocketCompatibilityBodyWithConfig(s.cfg, payload, account, responsesLite); normalizeErr != nil {
 					return payload, nil, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", normalizeErr)
 				} else if compatibilityChanged {
@@ -1092,6 +1111,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					payload = next
 				}
 				usageMeta.captureRequestedReasoningEffort(originalResponseCreate)
+				if workflow != "" {
+					usageMeta.requestedReasoningEffort.Store(&workflow)
+				}
 			}
 			turnNo := int(completedTurns.Load()) + 1
 			if turnNo < 2 {
@@ -1151,7 +1173,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				payload = s.ReplaceModelInBody(payload, model)
 			}
 			if isResponseCreate {
-				if next, policyErr := enforceOpenAIWSGPT63PersistentCeiling(payload, model, hooks); policyErr != nil {
+				if next, policyErr := s.applyMappedWSReasoning(ctx, account, payload, model, hooks); policyErr != nil {
 					return payload, nil, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
 				} else {
 					payload = next
