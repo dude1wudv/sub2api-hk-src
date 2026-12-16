@@ -27,14 +27,67 @@ import (
 func TestOpenAIResponsesUsageReportsConfigurationUpdateEffort(t *testing.T) {
 	const input = `[{"role":"user","content":"hello"},{"type":"configuration_update","reasoning":{"effort":"high"}}]`
 	const body = `{"model":"gpt-6.1-sol","input":` + input + `,"reasoning":{"effort":"medium"}}`
+	out, usage := forwardEffortTestRequest(t, body, false)
+	require.Equal(t, "medium", gjson.GetBytes(out, "reasoning.effort").String())
+	require.JSONEq(t, input, gjson.GetBytes(out, "input").Raw)
+	log := dto.UsageLogFromService(usage)
+	require.NotNil(t, log.ReasoningEffort)
+	require.Equal(t, "high", *log.ReasoningEffort)
+}
+
+func TestCodexReasoningCompatHTTP(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		const body = `{"model":"gpt-6.3-astra","input":"hi","reasoning":{"effort":"disabled","context":"all_turns"},"client_metadata":{"x-codex-turn-metadata":"{\"reasoning_effort\":\"persistent\",\"turn_id\":\"abc\"}"}}`
+		out, usage := forwardEffortTestRequest(t, body, passthrough)
+		require.Equal(t, "xhigh", gjson.GetBytes(out, "reasoning.effort").Str)
+		require.Equal(t, "all_turns", gjson.GetBytes(out, "reasoning.context").Str)
+		require.JSONEq(t, `{"reasoning_effort":"xhigh","turn_id":"abc"}`, gjson.GetBytes(out, "client_metadata.x-codex-turn-metadata").Str)
+		require.Equal(t, "persistent", *usage.RequestedReasoningEffort)
+		require.Equal(t, "xhigh", *usage.ReasoningEffort)
+	}
+}
+
+func TestCodexReasoningCompatGroupAndSwitch(t *testing.T) {
+	const body = `{"model":"gpt-6.3-astra","messages":[],"reasoning_effort":"ultra"}`
+	c, _ := newAstraProFailoverContext(t, body)
+	key, _ := middleware.GetAPIKeyFromContext(c)
+	key.Group.MaxReasoningEffort = "high"
+	got, source, err := applyReasoningEffortDefaultForRequest(c, nil, []byte(body), "chat", service.PlatformOpenAI, "gpt-6.3-astra")
+	require.NoError(t, err)
+	require.Equal(t, service.ReasoningEffortSourceExplicit, source)
+	require.Equal(t, "xhigh", gjson.GetBytes(got, "reasoning_effort").Str)
+	capped, changed, err := applyOpenAIReasoningEffortPolicyForRequest(c, key, got)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "high", gjson.GetBytes(capped, "reasoning_effort").Str)
+	require.Equal(t, "ultra", *service.RequestedReasoningEffortFromContext(c.Request.Context()))
+	key.Group.MaxReasoningEffortOverLimit = service.ReasoningEffortOverLimitDeny
+	_, _, err = applyOpenAIReasoningEffortPolicyForRequest(c, key, got)
+	require.True(t, service.IsReasoningEffortPolicyDenied(err))
+	t.Cleanup(service.ResetGatewayForwardingSettingsCacheForUnitTest())
+	settings := service.NewSettingService(&settingHandlerPublicRepoStub{values: map[string]string{service.SettingKeyCodexReasoningXHighCompatEnabled: "false"}}, &config.Config{})
+	for _, tc := range []struct {
+		platform string
+		settings *service.SettingService
+	}{{service.PlatformOpenAI, settings}, {service.PlatformGrok, nil}} {
+		ctx, _ := newAstraProFailoverContext(t, body)
+		out, _, err := applyReasoningEffortDefaultForRequest(ctx, tc.settings, []byte(body), "chat", tc.platform, "gpt-6.3-astra")
+		require.NoError(t, err)
+		require.Equal(t, body, string(out))
+	}
+}
+
+func forwardEffortTestRequest(t *testing.T, body string, passthrough bool) ([]byte, *service.UsageLog) {
+	t.Helper()
 	upstream := newAstraProCapturedUpstream(&http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(`{"id":"resp_effort","model":"gpt-6.1-sol","status":"completed","output":[],"usage":{"input_tokens":10,"output_tokens":1}}`)),
+		Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"id":"resp_effort","model":%q,"status":"completed","output":[],"usage":{"input_tokens":10,"output_tokens":1}}`, gjson.Get(body, "model").Str))),
 	})
 	account := service.Account{
 		ID: 1, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
 		Status: service.StatusActive, Schedulable: true, Credentials: map[string]any{"api_key": "test-key"},
+		Extra: map[string]any{"openai_passthrough": passthrough},
 	}
 	usageRepo := &openAIWSUsageHandlerUsageLogRepoStub{created: make(chan *service.UsageLog, 1)}
 	cfg := &config.Config{RunMode: config.RunModeSimple}
@@ -53,12 +106,8 @@ func TestOpenAIResponsesUsageReportsConfigurationUpdateEffort(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	_, _, bodies := upstream.snapshot()
 	require.Len(t, bodies, 1)
-	require.Equal(t, "medium", gjson.GetBytes(bodies[0], "reasoning.effort").String())
-	require.JSONEq(t, input, gjson.GetBytes(bodies[0], "input").Raw)
 	require.Len(t, usageRepo.created, 1)
-	log := dto.UsageLogFromService(<-usageRepo.created)
-	require.NotNil(t, log.ReasoningEffort)
-	require.Equal(t, "high", *log.ReasoningEffort)
+	return bodies[0], <-usageRepo.created
 }
 
 type compatEffortPolicyUpstream struct {

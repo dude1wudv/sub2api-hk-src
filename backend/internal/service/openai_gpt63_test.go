@@ -364,8 +364,15 @@ func TestGPT63WebSocketResolvedModel(t *testing.T) {
 func TestGPT63NativeResponsesOutbound(t *testing.T) {
 	const dated = "gpt-6.3-astra-2026-12-11"
 	for _, route := range []string{"native", "relay", "passthrough"} {
-		for _, effort := range []string{"none", "minimal", "high", "disabled"} {
-			t.Run(route+"/"+effort, func(t *testing.T) {
+		for _, tc := range []struct {
+			effort, want string
+			compatOff    bool
+		}{
+			{"none", "", false}, {"minimal", "", false}, {"high", "high", false},
+			{"disabled", "xhigh", false}, {"disabled", "disabled", true},
+		} {
+			effort := tc.effort
+			t.Run(fmt.Sprintf("%s/%s/compat=%t", route, effort, !tc.compatOff), func(t *testing.T) {
 				account := rawChatCompletionsTestAccount()
 				model := dated
 				switch route {
@@ -380,6 +387,10 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				body := []byte(fmt.Sprintf(`{"model":%q,"input":"hi","reasoning":{"effort":%q},"temperature":0.4,"top_p":0.8,"logprobs":true,"top_logprobs":2,"include":["message.output_text.logprobs","reasoning.encrypted_content"]}`, model, effort))
 				capture := &httpUpstreamRecorder{err: errors.New("capture outbound request")}
 				gateway := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: capture}
+				if tc.compatOff {
+					resetGatewayForwardingSettingsCacheForTest(t)
+					gateway.settingService = NewSettingService(&gatewayTTLSettingRepo{data: map[string]string{SettingKeyCodexReasoningXHighCompatEnabled: "false"}}, gateway.cfg)
+				}
 				request := adaptiveProtocolTestContext("/v1/responses", body)
 				_, err := gateway.Forward(context.Background(), request, account, body)
 				if effort == "none" || effort == "minimal" {
@@ -392,7 +403,7 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				var outbound map[string]any
 				require.NoError(t, json.Unmarshal(capture.lastBody, &outbound))
 				require.Equal(t, dated, outbound["model"])
-				require.Equal(t, effort, outbound["reasoning"].(map[string]any)["effort"])
+				require.Equal(t, tc.want, outbound["reasoning"].(map[string]any)["effort"])
 				require.Equal(t, []any{"reasoning.encrypted_content"}, outbound["include"])
 				for _, key := range []string{"temperature", "top_p", "logprobs", "top_logprobs"} {
 					require.NotContains(t, outbound, key)

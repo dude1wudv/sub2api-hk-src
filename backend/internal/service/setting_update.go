@@ -514,6 +514,7 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 		return nil, fmt.Errorf("marshal gateway reasoning default: %w", err)
 	}
 	updates[SettingKeyGatewayReasoningEffortDefault] = string(defaultReasoningJSON)
+	updates[SettingKeyCodexReasoningXHighCompatEnabled] = strconv.FormatBool(settings.CodexReasoningXHighCompatEnabled)
 	updates[SettingKeyOpenAICodexClientVersion] = NormalizeCodexClientVersion(settings.OpenAICodexClientVersion)
 	updates[SettingKeyOpenAICodexVersionAutoSyncEnabled] = strconv.FormatBool(settings.OpenAICodexVersionAutoSyncEnabled)
 	// SettingKeyOpenAICodexClientVersionSynced 由自动同步任务独占写入，此处不得覆盖，
@@ -755,6 +756,7 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 		rewriteMessageCacheControl:       settings.RewriteMessageCacheControl,
 		clientDatelineNormalization:      settings.EnableClientDatelineNormalization,
 		reasoningEffortDefault:           settings.GatewayReasoningEffortDefault,
+		codexReasoningXHighCompatEnabled: settings.CodexReasoningXHighCompatEnabled,
 		expiresAt:                        time.Now().Add(gatewayForwardingCacheTTL).UnixNano(),
 	})
 	s.storeBillingPreauthorizationRuntime(BillingPreauthorizationRuntimeSettings{

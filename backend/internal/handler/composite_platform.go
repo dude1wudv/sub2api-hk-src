@@ -154,6 +154,15 @@ func stampForwardReasoningEffortSource(result *service.ForwardResult, c *gin.Con
 }
 
 func applyReasoningEffortDefaultForRequest(c *gin.Context, settingService *service.SettingService, body []byte, inboundProtocol, platform, model string) ([]byte, string, error) {
+	var workflow string
+	if platform == service.PlatformOpenAI && (inboundProtocol == "responses" || inboundProtocol == "chat") &&
+		settingService.IsCodexReasoningXHighCompatEnabled(c.Request.Context()) {
+		var err error
+		body, workflow, err = service.NormalizeCodexReasoning(body, model, c.GetHeader("X-Codex-Turn-Metadata"))
+		if err != nil {
+			return body, "", err
+		}
+	}
 	cfg := service.ReasoningEffortDefaultConfig{}
 	if settingService != nil {
 		cfg = settingService.GetGatewayReasoningEffortDefault(c.Request.Context())
@@ -163,7 +172,9 @@ func applyReasoningEffortDefaultForRequest(c *gin.Context, settingService *servi
 		return body, "", err
 	}
 	c.Request = c.Request.WithContext(service.WithReasoningEffortSource(c.Request.Context(), source))
-	if source != service.ReasoningEffortSourceDefault {
+	if workflow != "" {
+		c.Request = c.Request.WithContext(service.WithRequestedReasoningEffort(c.Request.Context(), workflow))
+	} else if source != service.ReasoningEffortSourceDefault {
 		bindRequestedReasoningEffort(c, body, model)
 	}
 	return updated, source, nil
@@ -171,7 +182,8 @@ func applyReasoningEffortDefaultForRequest(c *gin.Context, settingService *servi
 
 func applyOpenAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.APIKey, body []byte) ([]byte, bool, error) {
 	maxEffort, mappings, overLimit, ok := openAIReasoningEffortPolicyForRequest(c, apiKey)
-	if service.ReasoningEffortSourceFromContext(c.Request.Context()) != service.ReasoningEffortSourceDefault {
+	if service.ReasoningEffortSourceFromContext(c.Request.Context()) != service.ReasoningEffortSourceDefault &&
+		service.RequestedReasoningEffortFromContext(c.Request.Context()) == nil {
 		bindRequestedReasoningEffort(c, body, strings.TrimSpace(gjson.GetBytes(body, "model").String()))
 	}
 	if !ok {
