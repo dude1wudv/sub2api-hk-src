@@ -40,6 +40,31 @@ func TestUpstreamProbeRetryAndResponseOrigin(t *testing.T) {
 	require.NotNil(t, probe.FirstByteMs())
 }
 
+type dispatchTestTransport struct{ http.RoundTripper }
+
+func (t dispatchTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.RoundTripper.RoundTrip(TraceUpstreamDispatch(req))
+}
+
+func TestUpstreamTimingTransportKeepsOrigin(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer upstream.Close()
+	var probe UpstreamProbe
+	client := upstream.Client()
+	client.Transport = dispatchTestTransport{client.Transport}
+	req, err := http.NewRequestWithContext(probe.WithContext(context.Background()), http.MethodGet, upstream.URL, nil)
+	require.NoError(t, err)
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	_, err = io.Copy(io.Discard, resp.Body)
+	require.NoError(t, err)
+	require.NotNil(t, probe.FirstByteMs())
+	require.Same(t, probe.latest.Load(), responseDispatch(resp))
+}
+
 type slowFirstFlush struct {
 	gin.ResponseWriter
 	entered time.Time
@@ -145,4 +170,16 @@ func TestUpstreamTimingSchedulerAndProtection(t *testing.T) {
 	s.ObserveUsageFirstToken(context.Background(), slowTTFTUsageLog("b", invalid), repo.account.SlowTTFTConfig())
 	_, samples := cache.snapshot()
 	require.Equal(t, []bool{false}, samples)
+}
+
+func TestUpstreamTimingBufferedJSON(t *testing.T) {
+	req := TraceUpstreamDispatch(httptest.NewRequest(http.MethodPost, "/v1/responses", nil))
+	resp := &http.Response{Request: req}
+	observeBufferedJSON(resp, []byte(`{"usage":{"output_tokens":1},"output":[]}`))
+	require.Nil(t, bufferedFirstToken(resp))
+	observeBufferedJSON(resp, []byte(`{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]}`))
+	first := bufferedFirstToken(resp)
+	require.NotNil(t, first)
+	observeBufferedJSON(resp, []byte(`{"choices":[{"message":{"content":"late"}}]}`))
+	require.Same(t, first, bufferedFirstToken(resp))
 }

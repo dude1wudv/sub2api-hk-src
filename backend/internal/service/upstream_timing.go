@@ -46,7 +46,7 @@ func (p *UpstreamProbe) FirstByteMs() *int {
 	return nil
 }
 
-// TraceUpstreamDispatch starts at the HTTP client boundary, after selecting
+// TraceUpstreamDispatch starts at the HTTP transport boundary, after selecting
 // the account and preparing the request. Keep the timestamp on the response's
 // own request so independent attempts cannot share their TTFT origin.
 func TraceUpstreamDispatch(req *http.Request) *http.Request {

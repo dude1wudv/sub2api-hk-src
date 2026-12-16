@@ -168,6 +168,8 @@ func TestMigrationsRunner_IsIdempotent_AndSchemaIsUpToDate(t *testing.T) {
 	require.NoError(t, tx.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM schema_migrations").Scan(&applied))
 	require.Equal(t, candidateMigrationCount, applied, "expected the complete merged migration set")
 	requireColumn(t, tx, "usage_logs", "zero_output_evidence", "text", 0, true)
+	requireColumn(t, tx, "usage_logs", "upstream_first_byte_ms", "integer", 0, true)
+	requireColumn(t, tx, "usage_logs", "downstream_write_ms", "integer", 0, true)
 
 	// users: columns required by repository queries
 	requireColumn(t, tx, "users", "username", "character varying", 100, false)

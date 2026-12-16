@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -263,11 +264,17 @@ func TestHTTPUpstreamDoFallsBackToOfficialGrokAPIOnCLIAccessDenied(t *testing.T)
 
 	payload := []byte(`{"model":"grok-4.5","input":"hello"}`)
 	var calls int
+	var probe service.UpstreamProbe
 	var fallbackBody []byte
 	var fallbackHeaders http.Header
 	svc.clients[cacheKey] = &upstreamClientEntry{
 		client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			calls++
+			trace := httptrace.ContextClientTrace(req.Context())
+			require.NotNil(t, trace)
+			require.Nil(t, probe.FirstByteMs(), "each transport attempt starts with a fresh clock")
+			trace.GotFirstResponseByte()
+			require.NotNil(t, probe.FirstByteMs())
 			body, err := io.ReadAll(req.Body)
 			require.NoError(t, err)
 			if calls == 1 {
@@ -301,7 +308,7 @@ func TestHTTPUpstreamDoFallsBackToOfficialGrokAPIOnCLIAccessDenied(t *testing.T)
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Bearer oauth-token")
 
-	resp, err := svc.Do(req, "", accountID, 1)
+	resp, err := svc.Do(req.WithContext(probe.WithContext(req.Context())), "", accountID, 1)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	responseBody, err := io.ReadAll(resp.Body)

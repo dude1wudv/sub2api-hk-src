@@ -74,7 +74,7 @@ describe('portal usage calculations', () => {
       return [old[index], measured[index]]
     }
     expect(values('First token basis')).toEqual(['"Original"', '"Upstream"'])
-    expect(values('Upstream first byte ms')).toEqual(['""', '"50"'])
+    expect(values('First upstream response ms')).toEqual(['""', '"50"'])
     expect(values('Gateway write and flush ms')).toEqual(['""', '"0"'])
     expect(values('Legacy output stage estimate (tok/s)')).toEqual(['"20"', '""'])
     expect(values('Average output TPS')).toEqual(['"16"', '"16"'])

@@ -38,7 +38,7 @@ func TestForwardTimingAttemptIsolation(t *testing.T) {
 	require.NoError(t, err)
 	resp, err := upstream.Client().Do(service.TraceUpstreamDispatch(req))
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, err = io.Copy(c.Writer, resp.Body)
 	require.NoError(t, err)
 	_, err = c.Writer.WriteString("ok")

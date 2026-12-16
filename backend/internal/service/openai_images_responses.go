@@ -1384,12 +1384,12 @@ func (t *openAIImagesBufferedTiming) Write(p []byte) (int, error) {
 	for len(p) > 0 && t.firstAt.IsZero() {
 		line, rest, complete := bytes.Cut(p, []byte{'\n'})
 		if !complete {
-			t.partial.Write(line)
+			_, _ = t.partial.Write(line)
 			t.partialAt = at
 			break
 		}
 		if t.partial.Len() != 0 {
-			t.partial.Write(line)
+			_, _ = t.partial.Write(line)
 			line = t.partial.Bytes()
 		}
 		if bytes.HasPrefix(line, []byte("data:")) {

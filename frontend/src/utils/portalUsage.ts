@@ -180,8 +180,8 @@ export function usageLogsCsv(rows: UsageLog[], english = false): string {
   const headers = english ? ['Time', 'Request ID', 'API Key', 'Group', 'Model', 'Request type', 'Billing mode', 'Billing source', 'Reasoning effort', 'Inbound endpoint', 'IP', 'Input tokens', 'Output tokens', 'Estimated output', 'Cache read tokens', 'Cache write tokens', '5m cache write', '1h cache write', 'Cache hit rate %', 'Legacy output stage estimate (tok/s)', 'Average output TPS', 'Billed cost USD', 'Standard cost USD', 'Rate multiplier', 'First token ms', 'Duration ms', 'Image count', 'Image size', 'Image input tokens', 'Image output tokens', 'User-Agent'] : ['时间', '请求 ID', 'API Key', '分组', '模型', '请求类型', '计费模式', '扣费方式', '推理强度', '入站端点', 'IP', '输入 Token', '输出 Token', '输出估算', '缓存读取 Token', '缓存写入 Token', '5m 缓存写入', '1h 缓存写入', '缓存命中率 %', '原口径输出阶段估算 tok/s', '平均 TPS', '实际扣费 USD', '标准费用 USD', '计费倍率', '首字 ms', '总耗时 ms', '图片数量', '图片尺寸', '图片输入 Token', '图片输出 Token', 'User-Agent']
   headers.push(...(english ? ['Estimated input', 'Estimated cache discount', 'Estimation reason'] : ['输入估算', '缓存优惠估算', '估算原因']))
   headers.push(...(english
-    ? ['First token basis', 'Upstream first byte ms', 'Gateway write and flush ms']
-    : ['首字口径', '上游首字节 ms', '网关写出与刷新累计 ms']))
+    ? ['First token basis', 'First upstream response ms', 'Gateway write and flush ms']
+    : ['首字口径', '上游首包 ms', '网关写出与刷新累计 ms']))
   const values = rows.map(row => [
     row.created_at, row.request_id, row.api_key?.name || '', row.group?.name || '', row.model, usageRowRequestLabel(row, english), usageBillingLabel(row, english), row.billing_type === 1 ? english ? 'Subscription' : '订阅' : english ? 'Balance' : '余额', row.reasoning_effort || '', row.inbound_endpoint || '', row.ip_address || '',
     row.input_tokens, row.output_tokens, row.output_tokens_estimated ? english ? 'Yes' : '是' : english ? 'No' : '否', row.cache_read_tokens, row.cache_creation_tokens, row.cache_creation_5m_tokens, row.cache_creation_1h_tokens,
