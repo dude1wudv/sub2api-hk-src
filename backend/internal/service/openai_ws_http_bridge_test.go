@@ -890,6 +890,16 @@ func (r *openAIWSRetryBody) Read(p []byte) (int, error) {
 
 func TestProxyOpenAIWSHTTPBridgeTurnRetriesRejectedFieldBeforeClientOutput(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	t.Run("incremental output", func(t *testing.T) {
+		checkOpenAIWSBridgeRetryTiming(t, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n")
+	})
+	t.Run("terminal replay only", func(t *testing.T) {
+		checkOpenAIWSBridgeRetryTiming(t, "")
+	})
+}
+
+func checkOpenAIWSBridgeRetryTiming(t *testing.T, delta string) {
+	t.Helper()
 
 	rejected := &openAIWSRetryBody{Reader: strings.NewReader(`{"error":{"type":"invalid_request_error","code":"invalid_parameter","param":"truncation","message":"Unsupported parameter: truncation"}}`)}
 	upstream := &httpUpstreamSequenceRecorder{responses: []*http.Response{
@@ -901,7 +911,7 @@ func TestProxyOpenAIWSHTTPBridgeTurnRetriesRejectedFieldBeforeClientOutput(t *te
 		{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
-			Body: io.NopCloser(strings.NewReader(
+			Body: io.NopCloser(strings.NewReader(delta +
 				"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_retry\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"hi\"}]}],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
 			)),
 		},
@@ -925,14 +935,21 @@ func TestProxyOpenAIWSHTTPBridgeTurnRetriesRejectedFieldBeforeClientOutput(t *te
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.NotNil(t, result.FirstTokenMs)
-	require.GreaterOrEqual(t, result.Duration-time.Duration(*result.FirstTokenMs)*time.Millisecond, rejected.elapsed)
 	require.Equal(t, 2, upstream.callCount)
 	require.Len(t, upstream.bodies, 2)
 	require.True(t, gjson.GetBytes(upstream.bodies[0], "truncation").Exists())
 	require.False(t, gjson.GetBytes(upstream.bodies[1], "truncation").Exists())
-	require.Len(t, writes, 1)
-	require.Equal(t, "response.completed", gjson.GetBytes(writes[0], "type").String())
+	require.Equal(t, 1, result.Usage.OutputTokens)
+	if delta == "" {
+		require.Nil(t, result.FirstTokenMs)
+		require.Len(t, writes, 1)
+	} else {
+		require.NotNil(t, result.FirstTokenMs)
+		require.GreaterOrEqual(t, result.Duration-time.Duration(*result.FirstTokenMs)*time.Millisecond, rejected.elapsed)
+		require.Len(t, writes, 2)
+		require.Equal(t, "response.output_text.delta", gjson.GetBytes(writes[0], "type").String())
+	}
+	require.Equal(t, "response.completed", gjson.GetBytes(writes[len(writes)-1], "type").String())
 }
 
 func TestProxyOpenAIWSHTTPBridgeTurnSSEErrorFailoverSafety(t *testing.T) {
