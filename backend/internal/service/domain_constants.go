@@ -712,6 +712,8 @@ const (
 	// SettingKeyGatewayReasoningEffortDefault stores capability-checked
 	// protocol defaults as JSON. Disabled by default.
 	SettingKeyGatewayReasoningEffortDefault = "gateway_reasoning_effort_default"
+	// SettingKeyCodexReasoningXHighCompatEnabled 控制 Codex 推理强度 xhigh 兼容处理，默认开启。
+	SettingKeyCodexReasoningXHighCompatEnabled = "codex_reasoning_xhigh_compat_enabled"
 	// SettingKeyAntigravityUserAgentVersion Antigravity 上游 User-Agent 版本号（空值使用环境变量/默认值）
 	SettingKeyAntigravityUserAgentVersion = "antigravity_user_agent_version"
 	// SettingKeyOpenAICodexUserAgent OpenAI Codex 完整 User-Agent（空值使用内置默认）

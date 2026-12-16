@@ -257,6 +257,7 @@ type UpdateSettingsRequest struct {
 	RewriteMessageCacheControl             *bool                                 `json:"rewrite_message_cache_control"`
 	EnableClientDatelineNormalization      *bool                                 `json:"enable_client_dateline_normalization"`
 	GatewayReasoningEffortDefault          *service.ReasoningEffortDefaultConfig `json:"gateway_reasoning_effort_default"`
+	CodexReasoningXHighCompatEnabled       *bool                                 `json:"codex_reasoning_xhigh_compat_enabled"`
 	AntigravityUserAgentVersion            *string                               `json:"antigravity_user_agent_version"`
 	OpenAICodexUserAgent                   *string                               `json:"openai_codex_user_agent"`
 	OpenAICodexClientVersion               *string                               `json:"openai_codex_client_version"`
@@ -1796,6 +1797,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.GatewayReasoningEffortDefault
 		}(),
+		CodexReasoningXHighCompatEnabled: boolValueOrDefault(req.CodexReasoningXHighCompatEnabled, previousSettings.CodexReasoningXHighCompatEnabled),
 		AntigravityUserAgentVersion: func() string {
 			if req.AntigravityUserAgentVersion != nil {
 				return *req.AntigravityUserAgentVersion
@@ -2394,6 +2396,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		RewriteMessageCacheControl:                             updatedSettings.RewriteMessageCacheControl,
 		EnableClientDatelineNormalization:                      updatedSettings.EnableClientDatelineNormalization,
 		GatewayReasoningEffortDefault:                          updatedSettings.GatewayReasoningEffortDefault,
+		CodexReasoningXHighCompatEnabled:                       updatedSettings.CodexReasoningXHighCompatEnabled,
 		AntigravityUserAgentVersion:                            updatedSettings.AntigravityUserAgentVersion,
 		OpenAICodexUserAgent:                                   updatedSettings.OpenAICodexUserAgent,
 		OpenAICodexClientVersion:                               updatedSettings.OpenAICodexClientVersion,
