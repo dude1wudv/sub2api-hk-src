@@ -379,6 +379,7 @@ func TestDownstreamService_SinceIsolationAndWhitelistMapping(t *testing.T) {
 	beforeSince := since.Add(-30 * time.Minute)
 	afterSince := since.Add(30 * time.Minute)
 	dc := 0.45
+	firstByte, write := 45, 0
 
 	usageRepo := &testDownstreamUsageLogRepo{
 		logs: map[int64]*UsageLog{
@@ -388,6 +389,7 @@ func TestDownstreamService_SinceIsolationAndWhitelistMapping(t *testing.T) {
 				ID: 3, UserID: 7, APIKeyID: 10, CreatedAt: afterSince, Model: "upstream-secret-model",
 				RequestedModel: "claude-sonnet-4-5", TotalCost: 0.30, ActualCost: 0.05,
 				InputCost: 0.20, OutputCost: 0.10, DownstreamCost: &dc,
+				UpstreamFirstByteMs: &firstByte, DownstreamWriteMs: &write,
 			},
 		},
 		listLogs: []UsageLog{
@@ -395,6 +397,7 @@ func TestDownstreamService_SinceIsolationAndWhitelistMapping(t *testing.T) {
 				ID: 3, UserID: 7, APIKeyID: 10, CreatedAt: afterSince, Model: "upstream-secret-model",
 				RequestedModel: "claude-sonnet-4-5", TotalCost: 0.30, ActualCost: 0.05,
 				InputCost: 0.20, OutputCost: 0.10, DownstreamCost: &dc,
+				UpstreamFirstByteMs: &firstByte, DownstreamWriteMs: &write,
 			},
 		},
 	}
@@ -421,6 +424,8 @@ func TestDownstreamService_SinceIsolationAndWhitelistMapping(t *testing.T) {
 	item, err := svc.GetLogDetail(ctx, key, 3)
 	require.NoError(t, err)
 	require.Equal(t, "claude-sonnet-4-5", item.Model)
+	require.Equal(t, &firstByte, item.UpstreamFirstByteMs)
+	require.Equal(t, &write, item.DownstreamWriteMs)
 	require.InDelta(t, 0.45, item.Cost, 1e-9)
 	require.InDelta(t, 0.30, item.InputCost, 1e-9)
 	require.InDelta(t, 0.15, item.OutputCost, 1e-9)
@@ -429,6 +434,8 @@ func TestDownstreamService_SinceIsolationAndWhitelistMapping(t *testing.T) {
 	page, err := svc.ListLogs(ctx, key, pagination.PaginationParams{Page: 1, PageSize: 20}, usagestats.UsageLogFilters{})
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
+	require.Equal(t, &firstByte, page.Items[0].UpstreamFirstByteMs)
+	require.Equal(t, &write, page.Items[0].DownstreamWriteMs)
 	require.NotNil(t, usageRepo.lastFilters.StartTime)
 	require.True(t, !usageRepo.lastFilters.StartTime.Before(since))
 

@@ -27,7 +27,9 @@ func TestUsageLogInputEstimationAllInsertPaths(t *testing.T) {
 		require.Equal(t, 3, strings.Count(query, column), column+" must appear in CTE, INSERT and SELECT")
 	}
 	absent := prepareUsageLogInsert(&service.UsageLog{})
-	require.Equal(t, []any{false, false, false, "", sql.NullString{}, nil}, absent.args[len(absent.args)-6:])
+	start := usageLogInsertArgIndex(t, "output_tokens_estimated")
+	end := usageLogInsertArgIndex(t, "chat_auxiliary_usage")
+	require.Equal(t, []any{false, false, false, "", sql.NullString{}, nil}, absent.args[start:end+1])
 }
 
 func TestChatAuxiliaryUsageAllInsertPaths(t *testing.T) {
@@ -35,13 +37,13 @@ func TestChatAuxiliaryUsageAllInsertPaths(t *testing.T) {
 	metadata := &service.ChatAuxiliaryUsage{PriceBasis: service.ChatAuxiliaryPriceBasis, Provider: "deepseek", Items: []service.ChatAuxiliaryUsageItem{{Kind: "ocr", Quantity: &quantity, Unit: "page", UnitPrice: "0.0015", PriceQuantity: 1, ChargedCost: "0.00300000", MeteringStatus: "confirmed", QuantitySource: "provider_usage"}}}
 	prepared := prepareUsageLogInsert(&service.UsageLog{ChatAuxiliaryUsage: metadata})
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
-	require.Equal(t, "jsonb", usageLogInsertArgTypes[len(usageLogInsertArgTypes)-1])
-	require.Equal(t, nullChatAuxiliaryUsageJSON(metadata), prepared.args[len(prepared.args)-1])
+	idx := usageLogInsertArgIndex(t, "chat_auxiliary_usage")
+	require.Equal(t, "jsonb", usageLogInsertArgTypes[idx])
+	require.Equal(t, nullChatAuxiliaryUsageJSON(metadata), prepared.args[idx])
 	key := usageLogBatchKey("auxiliary", 1)
 	batch, _ := buildUsageLogBatchInsertQuery([]string{key}, map[string]usageLogInsertPrepared{key: prepared})
 	bestEffort, _ := buildUsageLogBestEffortInsertQuery([]usageLogInsertPrepared{prepared})
 	for _, query := range []string{batch, bestEffort} {
 		require.Equal(t, 3, strings.Count(query, "chat_auxiliary_usage"))
 	}
-	require.True(t, strings.HasSuffix(usageLogSelectColumns, ", chat_auxiliary_usage"))
 }

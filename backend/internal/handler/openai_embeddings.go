@@ -213,7 +213,7 @@ func (h *OpenAIGatewayHandler) Embeddings(c *gin.Context) {
 					accountReleaseFunc()
 				}
 			}()
-			return h.gatewayService.ForwardEmbeddings(c.Request.Context(), c, account, forwardBody, "")
+			return h.gatewayService.ForwardEmbeddings(routeAttempt.withTiming(c.Request.Context()), c, account, forwardBody, "")
 		}()
 		if !retries.pending(routeAttempt, err) {
 			routeAttempt.finishOpenAI(c, result, err, false)

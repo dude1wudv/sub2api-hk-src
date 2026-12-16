@@ -234,6 +234,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 		imageOutputSizes = streamResult.imageOutputSizes
 	} else {
 		nonStreamResult, err := s.handleNonStreamingResponse(ctx, resp, c, account, originalModel, upstreamModel)
+		firstTokenMs = bufferedFirstToken(resp)
 		if err != nil {
 			return nil, err
 		}

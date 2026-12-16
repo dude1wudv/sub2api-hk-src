@@ -277,6 +277,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 		clientDisconnect = streamResult.clientDisconnect
 	} else {
 		usage, err = s.handleNonStreamingResponseAnthropicAPIKeyPassthrough(ctx, resp, c, account)
+		firstTokenMs = bufferedFirstToken(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -444,8 +445,9 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	scanner.Split(newBoundedSSESplit(s.cfg, maxLineSize, nil))
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 	events := make(chan scanEvent, 16)
 	done := make(chan struct{})
@@ -466,7 +468,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			if !sendEvent(scanEvent{readAt: time.Now(), line: scanner.Text()}) {
 				return
 			}
 		}
@@ -662,9 +664,8 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					pendingTerminalHeader = false
 					pendingTerminalHasData = false
 				}
-				if firstTokenMs == nil && trimmed != "" && trimmed != "[DONE]" {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
+				if firstTokenMs == nil && completeDataLine && validUpstreamOutput(streamEventBytes(trimmed)) {
+					firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
 				}
 				parseSSEUsagePassthrough(data, usage)
 				outputUsage.ApplyFallback(usage)
@@ -1013,6 +1014,7 @@ func (s *GatewayService) handleNonStreamingResponseAnthropicAPIKeyPassthrough(
 	if err != nil {
 		return nil, err
 	}
+	observeBufferedJSON(resp, body)
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)

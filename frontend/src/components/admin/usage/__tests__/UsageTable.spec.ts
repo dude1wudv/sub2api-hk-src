@@ -220,6 +220,32 @@ it('shows zero-output diagnosis for both token and media rows', () => {
 })
 
 describe('admin UsageTable TPS metrics', () => {
+  it('shows measured timings on hover and uses only total duration for average TPS', async () => {
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [{ ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 100,
+          duration_ms: 2_000, first_token_ms: 1_500, upstream_first_byte_ms: 90, downstream_write_ms: 7 }],
+        loading: false,
+        columns: [],
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true } },
+    })
+    try {
+      const trigger = wrapper.get('[data-testid="usage-timing"]')
+      expect(trigger.text()).toContain('usage.upstreamFirstToken')
+      expect(trigger.text()).toContain('50.0 tok/s')
+      expect(wrapper.text()).not.toContain('200.0 tok/s')
+      trigger.element.parentElement!.dispatchEvent(new MouseEvent('mouseenter'))
+      await flushPromises()
+      expect(trigger.attributes('aria-expanded')).toBe('true')
+      const dialog = document.getElementById(trigger.attributes('aria-controls'))!
+      expect(Array.from(dialog.querySelectorAll('dd'), el => el.textContent)).toEqual(['90 ms', '1500 ms', '7 ms', '2000 ms'])
+      expect(dialog.textContent).toContain('usage.timingWriteHint')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it.each([
     { tokens: 120, first: 1597, duration: 1997, stage: '300.0 tok/s', overall: '60.1 tok/s' },
     { tokens: 51, first: 1913, duration: 2073, stage: '318.8 tok/s', overall: '24.6 tok/s' },

@@ -832,7 +832,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		routeAttempt := beginRouteHTTPAttempt(c)
 		if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
 			result, err = h.antigravityGatewayService.ForwardGemini(
-				requestCtx,
+				routeAttempt.withTiming(requestCtx),
 				c,
 				account,
 				modelName,
@@ -843,7 +843,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				service.WithForwardGeminiSession(sessionGroupID, sessionKey),
 			)
 		} else {
-			result, err = h.geminiCompatService.ForwardNative(requestCtx, c, account, modelName, action, stream, body)
+			result, err = h.geminiCompatService.ForwardNative(routeAttempt.withTiming(requestCtx), c, account, modelName, action, stream, body)
 		}
 		if !retries.pending(routeAttempt, err) {
 			routeAttempt.finishGateway(c, result, err)

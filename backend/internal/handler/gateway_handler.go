@@ -535,7 +535,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			routeAttempt := beginRouteHTTPAttempt(c)
 			if account.Platform == service.PlatformAntigravity {
 				result, err = h.antigravityGatewayService.ForwardGemini(
-					requestCtx,
+					routeAttempt.withTiming(requestCtx),
 					c,
 					account,
 					reqModel,
@@ -546,7 +546,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					service.WithForwardGeminiSession(derefGroupID(apiKey.GroupID), sessionKey),
 				)
 			} else {
-				result, err = h.geminiCompatService.Forward(requestCtx, c, account, body)
+				result, err = h.geminiCompatService.Forward(routeAttempt.withTiming(requestCtx), c, account, body)
 			}
 			if !retries.pending(routeAttempt, err) {
 				routeAttempt.finishGateway(c, result, err)
@@ -988,9 +988,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			writerSizeBeforeForward := c.Writer.Size()
 			routeAttempt := beginRouteHTTPAttempt(c)
 			if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
-				result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, hasBoundSession)
+				result, err = h.antigravityGatewayService.Forward(routeAttempt.withTiming(requestCtx), c, account, attemptBody, hasBoundSession)
 			} else {
-				result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
+				result, err = h.gatewayService.Forward(routeAttempt.withTiming(requestCtx), c, account, attemptParsedReq)
 			}
 			routeAttempt.finishGateway(c, result, err)
 

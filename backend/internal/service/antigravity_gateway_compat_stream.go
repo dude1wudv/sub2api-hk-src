@@ -102,8 +102,9 @@ func (a *antigravityResponsesStreamAdapter) emitResponseEvent(event apicompat.Re
 }
 
 type antigravityCompatScanEvent struct {
-	line string
-	err  error
+	readAt time.Time
+	line   string
+	err    error
 }
 
 type antigravityCompatStreamSession struct {
@@ -235,8 +236,6 @@ func (s *antigravityCompatStreamSession) emitOrBuffer(event apicompat.AnthropicS
 	}
 
 	s.meaningfulData = true
-	ms := int(time.Since(s.startTime).Milliseconds())
-	s.firstTokenMs = &ms
 	for i := range s.pendingEvents {
 		s.adapter.Emit(&s.pendingEvents[i], s.writer)
 	}
@@ -295,7 +294,7 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStream(
 }
 
 // handleAntigravityCompatStreamAfterHeaders starts reading an upstream HTTP 200 SSE
-// stream while keeping startTime for TTFT measurement and anchoring the pre-content
+// stream while keeping startTime for keepalives and anchoring the pre-content
 // deadline at response-header arrival rather than request start.
 func (s *AntigravityGatewayService) handleAntigravityCompatStreamAfterHeaders(
 	c *gin.Context,
@@ -401,7 +400,10 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithTiming(
 				return s.handleAntigravityCompatReadError(c, session, event.err, maxLineSize, prefix)
 			}
 			resetAntigravityCompatTimer(timeoutTimer, timeout)
-			s.observeAntigravityGeminiSSELine(c, event.line)
+			raw := s.observeAntigravityGeminiSSELine(c, event.line)
+			if session.firstTokenMs == nil && validUpstreamOutput(raw) {
+				session.firstTokenMs = upstreamFirstToken(resp, startTime, event.readAt)
+			}
 			session.consume(event.line)
 
 		case <-timeoutCh:
@@ -474,7 +476,7 @@ func (s *AntigravityGatewayService) startAntigravityCompatScanner(
 			}
 		}
 		for scanner.Scan() {
-			if !send(antigravityCompatScanEvent{line: scanner.Text()}) {
+			if !send(antigravityCompatScanEvent{readAt: time.Now(), line: scanner.Text()}) {
 				return
 			}
 		}

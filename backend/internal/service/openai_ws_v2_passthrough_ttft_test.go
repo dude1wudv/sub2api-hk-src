@@ -16,7 +16,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-type openAIWSTTFTModeTestEvent struct {
+type openAIWSTTFTTestEvent struct {
 	delay   time.Duration
 	payload string
 }
@@ -24,13 +24,13 @@ type openAIWSTTFTModeTestEvent struct {
 // Start each scripted turn only after its response.create reaches the upstream.
 // Otherwise the reader can consume the next turn's delays while the client is
 // still handling the previous response, before that turn's TTFT clock starts.
-type openAIWSTTFTModeConn struct {
+type openAIWSTTFTConn struct {
 	*openAIWSCaptureConn
 	requests chan struct{}
 	nextTurn bool
 }
 
-func (c *openAIWSTTFTModeConn) WriteJSON(ctx context.Context, value any) error {
+func (c *openAIWSTTFTConn) WriteJSON(ctx context.Context, value any) error {
 	if err := c.openAIWSCaptureConn.WriteJSON(ctx, value); err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func (c *openAIWSTTFTModeConn) WriteJSON(ctx context.Context, value any) error {
 	return nil
 }
 
-func (c *openAIWSTTFTModeConn) ReadMessage(ctx context.Context) ([]byte, error) {
+func (c *openAIWSTTFTConn) ReadMessage(ctx context.Context) ([]byte, error) {
 	if c.nextTurn {
 		select {
 		case <-c.requests:
@@ -61,81 +61,42 @@ func (c *openAIWSTTFTModeConn) ReadMessage(ctx context.Context) ([]byte, error) 
 	return payload, err
 }
 
-func (c *openAIWSTTFTModeConn) ReadFrame(ctx context.Context) (coderws.MessageType, []byte, error) {
+func (c *openAIWSTTFTConn) ReadFrame(ctx context.Context) (coderws.MessageType, []byte, error) {
 	payload, err := c.ReadMessage(ctx)
 	return coderws.MessageText, payload, err
 }
 
-func (c *openAIWSTTFTModeConn) WriteFrame(ctx context.Context, _ coderws.MessageType, payload []byte) error {
+func (c *openAIWSTTFTConn) WriteFrame(ctx context.Context, _ coderws.MessageType, payload []byte) error {
 	return c.WriteJSON(ctx, json.RawMessage(payload))
 }
 
-// openAIWSTTFTModeTestTurn replays a reasoning turn: the reasoning item is
+// openAIWSTTFTTestTurn replays a reasoning turn: the reasoning item is
 // announced shortly after the out-of-band codex.* frame, the first delta only
 // arrives after the reasoning ends.
-func openAIWSTTFTModeTestTurn(responseID string, startDelay, reasoningDelay time.Duration) []openAIWSTTFTModeTestEvent {
-	return []openAIWSTTFTModeTestEvent{
+func openAIWSTTFTTestTurn(responseID string, startDelay, reasoningDelay time.Duration) []openAIWSTTFTTestEvent {
+	return []openAIWSTTFTTestEvent{
 		{startDelay, `{"type":"response.created","response":{"id":"` + responseID + `","model":"gpt-5.4"}}`},
 		{0, `{"type":"codex.rate_limits","rate_limits":{"primary":{"used_percent":1}}}`},
 		{0, `{"type":"response.in_progress","response":{"id":"` + responseID + `"}}`},
 		{300 * time.Millisecond, `{"type":"response.output_item.added","output_index":0,"item":{"id":"rs_` + responseID + `","type":"reasoning","summary":[]}}`},
+		{0, `{"type":"response.output_text.delta","delta":""}`},
 		{reasoningDelay, `{"type":"response.output_text.delta","output_index":1,"delta":"Hi"}`},
 		{0, `{"type":"response.completed","response":{"id":"` + responseID + `","model":"gpt-5.4","usage":{"input_tokens":3,"output_tokens":2}}}`},
 	}
 }
 
-// openAIWSTTFTModeHTTPExpectedMs is the first-token time the SSE path would
-// report for the same events: the delay up to the first event that
-// openAIStreamDataStartsTTFT accepts. codex.* frames only exist on WebSocket.
-func openAIWSTTFTModeHTTPExpectedMs(t *testing.T, events []openAIWSTTFTModeTestEvent, mode string) time.Duration {
-	t.Helper()
-	var elapsed time.Duration
-	for _, event := range events {
-		elapsed += event.delay
-		eventType := gjson.Get(event.payload, "type").String()
-		if strings.HasPrefix(eventType, "codex.") {
-			continue
-		}
-		if openAIStreamDataStartsTTFT(event.payload, eventType, false, mode) {
-			return elapsed
-		}
-	}
-	t.Fatalf("no first-token event for mode %s", mode)
-	return 0
-}
-
-func TestOpenAIWSPassthroughFirstTokenFollowsTTFTMode(t *testing.T) {
-	for _, mode := range []string{OpenAITTFTModeSemantic, OpenAITTFTModeVisible} {
-		t.Run(mode, func(t *testing.T) {
-			for _, client := range []struct {
-				name  string
-				delay time.Duration
-			}{{"immediate", 0}, {"delayed", 75 * time.Millisecond}} {
-				t.Run(client.name, func(t *testing.T) {
-					runOpenAIWSPassthroughTTFTModeCase(t, mode, client.delay)
-				})
-			}
-		})
-	}
-}
-
-func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string, clientDelay time.Duration) {
+func TestOpenAIWSPassthroughFirstTokenUsesUpstreamOutput(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{openAITTFTMode: mode, expiresAt: time.Now().Add(time.Minute).UnixNano()})
-	t.Cleanup(func() {
-		gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{openAITTFTMode: OpenAITTFTModeSemantic, expiresAt: time.Now().Add(time.Minute).UnixNano()})
-	})
-
 	const reasoningDelay = 600 * time.Millisecond
 	const tolerance = 250 * time.Millisecond
 	// Retain an upstream response delay on the second turn as well as the
 	// request gate, so both turns still check the full SSE timing rule.
-	turns := [][]openAIWSTTFTModeTestEvent{
-		openAIWSTTFTModeTestTurn("resp_ttft_1", 0, reasoningDelay),
-		openAIWSTTFTModeTestTurn("resp_ttft_2", 200*time.Millisecond, reasoningDelay),
+	turns := [][]openAIWSTTFTTestEvent{
+		openAIWSTTFTTestTurn("resp_ttft_1", 0, reasoningDelay),
+		openAIWSTTFTTestTurn("resp_ttft_2", 200*time.Millisecond, reasoningDelay),
 	}
 
-	upstreamConn := &openAIWSTTFTModeConn{
+	upstreamConn := &openAIWSTTFTConn{
 		openAIWSCaptureConn: &openAIWSCaptureConn{},
 		requests:            make(chan struct{}, 1),
 		nextTurn:            true,
@@ -168,7 +129,7 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string, clientDelay t
 		openaiWSPassthroughDialer: &openAIWSSingleConnDialer{conn: upstreamConn},
 	}
 	account := &Account{
-		ID: 454, Name: "openai-ws-ttft-mode", Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+		ID: 454, Name: "openai-ws-ttft", Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
 		Status: StatusActive, Schedulable: true, Concurrency: 1,
 		Credentials: map[string]any{"api_key": "sk-test"},
 		Extra:       map[string]any{"openai_apikey_responses_websockets_v2_mode": OpenAIWSIngressModePassthrough},
@@ -176,6 +137,7 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string, clientDelay t
 
 	resultCh := make(chan *OpenAIForwardResult, len(turns))
 	hooks := &OpenAIWSIngressHooks{
+		InitialTurnStartedAt: time.Now().Add(-10 * time.Second),
 		AfterTurn: func(_ int, result *OpenAIForwardResult, turnErr error) {
 			if turnErr == nil && result != nil {
 				resultCh <- result
@@ -209,7 +171,7 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string, clientDelay t
 	request := []byte(`{"type":"response.create","model":"gpt-5.4","input":"hi"}`)
 	for i, turn := range turns {
 		if i > 0 {
-			time.Sleep(clientDelay)
+			time.Sleep(75 * time.Millisecond)
 		}
 		writeCtx, cancelWrite := context.WithTimeout(context.Background(), 3*time.Second)
 		require.NoError(t, clientConn.Write(writeCtx, coderws.MessageText, request))
@@ -230,11 +192,13 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string, clientDelay t
 		case <-time.After(5 * time.Second):
 			t.Fatalf("turn %d result was not reported", i+1)
 		}
-		expected := openAIWSTTFTModeHTTPExpectedMs(t, turn, mode)
+		expected := turn[0].delay + 300*time.Millisecond + reasoningDelay
 		require.NotNil(t, result.FirstTokenMs, "turn %d must record first token", i+1)
+		require.NotNil(t, result.UpstreamFirstByteMs)
+		require.LessOrEqual(t, *result.UpstreamFirstByteMs, *result.FirstTokenMs)
 		got := time.Duration(*result.FirstTokenMs) * time.Millisecond
 		require.GreaterOrEqual(t, got, expected, "turn %d first token must not precede the SSE first-token event", i+1)
-		require.Less(t, got, expected+tolerance, "turn %d first token must match the SSE rule for mode %s", i+1, mode)
+		require.Less(t, got, expected+tolerance, "turn %d must only include its own upstream attempt", i+1)
 	}
 	_ = clientConn.Close(coderws.StatusNormalClosure, "done")
 }

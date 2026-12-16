@@ -7,7 +7,7 @@ import Icon from '@/components/icons/Icon.vue'
 import {
   isTokenUsage, usageBillingLabel, usageBillingMode,
   formatUsageNumber, formatUsageRate,
-  usageOutputStageRate, usageEstimates,
+  hasUpstreamTiming, usageOutputStageRate, usageEstimates,
 } from '@/utils/portalUsage'
 
 const props = defineProps<{ row: UsageLog }>()
@@ -41,7 +41,9 @@ function compact(value: number) {
       <span v-if="hitRate !== null" class="usage-cache-rate" data-testid="usage-cache-hit-rate-badge" :title="t('usage.cacheReadRateFormula')">
         {{ t('usage.cacheHitRate') }} {{ hitRate }}%
       </span>
-      <span class="usage-output-rate" :title="copy('输出阶段速率 = 输出 Token / (总耗时 − 首字耗时)', 'Output stage rate = output tokens / (duration - first token)')">{{ copy('输出阶段', 'Output stage') }} {{ formatUsageRate(usageOutputStageRate(row)) }}</span>
+      <span v-if="!hasUpstreamTiming(row)" class="usage-output-rate" :title="t('usage.outputTpsFormula')">
+        {{ t('usage.outputTpsShort') }} {{ formatUsageRate(usageOutputStageRate(row)) }}
+      </span>
     </div>
     <small v-for="estimate in usageEstimates(row)" :key="estimate.id" class="usage-estimate-note">{{ t(estimate.hint) }}</small>
     <small v-if="usageBillingMode(row) === 'per_request'">{{ copy('按次计费', 'Billed per request') }}</small>

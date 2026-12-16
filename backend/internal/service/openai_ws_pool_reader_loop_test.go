@@ -200,6 +200,22 @@ func TestOpenAIWSConnReaderLoop_DeliversMessagesInOrder(t *testing.T) {
 	}
 }
 
+func TestOpenAIWSConnReaderLoop_TimestampsBeforeDequeue(t *testing.T) {
+	fake := newOpenAIWSReaderLoopFakeConn()
+	conn := newOpenAIWSConn("rl_time", 1, fake, nil)
+	defer conn.close()
+	require.True(t, conn.tryAcquire())
+	start := time.Now()
+	fake.messages <- []byte("first")
+	require.Eventually(t, conn.readerLoopPending, time.Second, time.Millisecond)
+	queued := time.Now()
+	frame, err := conn.readFrameWithContextTimeout(context.Background(), time.Second)
+	require.NoError(t, err)
+	require.Equal(t, "first", string(frame.payload))
+	require.False(t, frame.readAt.Before(start))
+	require.False(t, frame.readAt.After(queued))
+}
+
 func TestOpenAIWSConnReaderLoop_ReadTimeoutClosesConn(t *testing.T) {
 	fake := newOpenAIWSReaderLoopFakeConn()
 	conn := newOpenAIWSConn("rl_timeout", 1, fake, nil)

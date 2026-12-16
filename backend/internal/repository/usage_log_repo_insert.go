@@ -101,6 +101,8 @@ var usageLogInsertArgTypes = [...]string{
 	"text",        // usage_estimation_reason
 	"text",        // zero_output_evidence
 	"jsonb",       // chat_auxiliary_usage
+	"integer",     // upstream_first_byte_ms
+	"integer",     // downstream_write_ms
 }
 
 const (
@@ -316,7 +318,9 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 			cache_read_tokens_estimated,
 			usage_estimation_reason,
 			zero_output_evidence,
-			chat_auxiliary_usage
+			chat_auxiliary_usage,
+			upstream_first_byte_ms,
+			downstream_write_ms
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9,
 			$10, $11,
@@ -324,7 +328,7 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 			$16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25,
 			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71, $72
-			, $73, $74, $75, $76, $77
+			, $73, $74, $75, $76, $77, $78, $79
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 		RETURNING id, created_at
@@ -792,11 +796,12 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			cache_read_tokens_estimated,
 			usage_estimation_reason,
 			zero_output_evidence,
-			chat_auxiliary_usage
+			chat_auxiliary_usage,
+			upstream_first_byte_ms,
+			downstream_write_ms
 		) AS (VALUES `)
 
-	// Each batch row prepends the synthetic input_index before the 60
-	// usage-log column values.
+	// Each batch row prepends input_idx to the usage-log column values.
 	args := make([]any, 0, len(keys)*(len(usageLogInsertArgTypes)+1))
 	argPos := 1
 	for idx, key := range keys {
@@ -902,7 +907,9 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				cache_read_tokens_estimated,
 				usage_estimation_reason,
 				zero_output_evidence,
-				chat_auxiliary_usage
+				chat_auxiliary_usage,
+				upstream_first_byte_ms,
+				downstream_write_ms
 			)
 			SELECT
 				user_id,
@@ -981,7 +988,9 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				cache_read_tokens_estimated,
 				usage_estimation_reason,
 				zero_output_evidence,
-				chat_auxiliary_usage
+				chat_auxiliary_usage,
+				upstream_first_byte_ms,
+				downstream_write_ms
 			FROM input
 			ON CONFLICT (request_id, api_key_id) DO NOTHING
 			RETURNING request_id, api_key_id, id, created_at
@@ -1100,7 +1109,9 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_read_tokens_estimated,
 			usage_estimation_reason,
 			zero_output_evidence,
-			chat_auxiliary_usage
+			chat_auxiliary_usage,
+			upstream_first_byte_ms,
+			downstream_write_ms
 		) AS (VALUES `)
 
 	args := make([]any, 0, len(preparedList)*len(usageLogInsertArgTypes))
@@ -1205,7 +1216,9 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_read_tokens_estimated,
 			usage_estimation_reason,
 			zero_output_evidence,
-			chat_auxiliary_usage
+			chat_auxiliary_usage,
+			upstream_first_byte_ms,
+			downstream_write_ms
 		)
 		SELECT
 			user_id,
@@ -1284,7 +1297,9 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_read_tokens_estimated,
 			usage_estimation_reason,
 			zero_output_evidence,
-			chat_auxiliary_usage
+			chat_auxiliary_usage,
+			upstream_first_byte_ms,
+			downstream_write_ms
 		FROM input
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 	`)
@@ -1371,7 +1386,9 @@ func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared 
 			cache_read_tokens_estimated,
 			usage_estimation_reason,
 			zero_output_evidence,
-			chat_auxiliary_usage
+			chat_auxiliary_usage,
+			upstream_first_byte_ms,
+			downstream_write_ms
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9,
 			$10, $11,
@@ -1379,7 +1396,7 @@ func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared 
 			$16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25,
 			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71, $72
-			, $73, $74, $75, $76, $77
+			, $73, $74, $75, $76, $77, $78, $79
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 	`, prepared.args...)
@@ -1521,6 +1538,8 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 			log.UsageEstimationReason,
 			sql.NullString{String: log.ZeroOutputEvidence, Valid: log.ZeroOutputEvidence != ""},
 			nullChatAuxiliaryUsageJSON(log.ChatAuxiliaryUsage),
+			nullInt(log.UpstreamFirstByteMs),
+			nullInt(log.DownstreamWriteMs),
 		},
 	}
 }

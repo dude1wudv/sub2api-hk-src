@@ -53,9 +53,13 @@ func TestUsageLogOutputTokensEstimatedMigrationAndRoundTrip(t *testing.T) {
 	require.False(t, historical.CacheReadTokensEstimated)
 	require.Empty(t, historical.UsageEstimationReason)
 	require.Nil(t, historical.ChatAuxiliaryUsage)
+	require.Nil(t, historical.UpstreamFirstByteMs)
+	require.Nil(t, historical.DownstreamWriteMs)
 
 	requestID := uuid.NewString()
+	firstByte, write := 83, 0
 	estimated := &service.UsageLog{
+		UpstreamFirstByteMs: &firstByte, DownstreamWriteMs: &write,
 		UserID: user.ID, APIKeyID: apiKey.ID, AccountID: account.ID,
 		RequestID: requestID, Model: "claude-sonnet-4", OutputTokens: 17,
 		OutputTokensEstimated: true, InputTokensEstimated: true, CacheReadTokensEstimated: true, UsageEstimationReason: "client_cancelled", CreatedAt: time.Now().UTC(),
@@ -72,6 +76,8 @@ func TestUsageLogOutputTokensEstimatedMigrationAndRoundTrip(t *testing.T) {
 	require.True(t, stored.CacheReadTokensEstimated)
 	require.Equal(t, "client_cancelled", stored.UsageEstimationReason)
 	require.Equal(t, estimated.ChatAuxiliaryUsage, stored.ChatAuxiliaryUsage)
+	require.Equal(t, estimated.UpstreamFirstByteMs, stored.UpstreamFirstByteMs)
+	require.Equal(t, estimated.DownstreamWriteMs, stored.DownstreamWriteMs)
 
 	duplicate := &service.UsageLog{
 		UserID: user.ID, APIKeyID: apiKey.ID, AccountID: account.ID,

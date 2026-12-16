@@ -67,6 +67,7 @@ func trackUsageInflight(c *gin.Context) func() {
 	fillUsageInflightDisplay(c, &snap)
 
 	state := &usageInflightWriteState{ginCtx: c, requestCtx: c.Request.Context(), snap: snap, done: make(chan struct{})}
+	c.Request = c.Request.WithContext(service.WithUsageInflightTiming(c.Request.Context(), state.observeUpstream))
 	c.Writer = &usageInflightWriter{ResponseWriter: c.Writer, state: state}
 	// Requests that complete in under one second never touch Redis.
 	timer := time.AfterFunc(time.Second, func() {
@@ -197,20 +198,21 @@ func usageInflightInputTokens(c *gin.Context) int {
 }
 
 type usageInflightWriteState struct {
-	ginCtx      *gin.Context
-	requestCtx  context.Context
-	snap        service.UsageInflightSnapshot
-	ssePending  string
-	sseSkipping bool
-	bytes       int
-	first       *int
-	done        chan struct{}
-	doneOnce    sync.Once
-	closed      bool
-	persisted   bool
-	gen         atomic.Int64
-	pending     atomic.Bool
-	mu          sync.Mutex
+	ginCtx       *gin.Context
+	requestCtx   context.Context
+	snap         service.UsageInflightSnapshot
+	ssePending   string
+	sseSkipping  bool
+	bytes        int
+	dispatchedAt time.Time
+	first        *int
+	done         chan struct{}
+	doneOnce     sync.Once
+	closed       bool
+	persisted    bool
+	gen          atomic.Int64
+	pending      atomic.Bool
+	mu           sync.Mutex
 }
 
 // note 只在请求 goroutine 里调。header 也只能在这里读：定时器 goroutine 读它，
@@ -224,7 +226,6 @@ func (s *usageInflightWriteState) note(data []byte, header http.Header) {
 		s.snap.Stream = true
 	}
 	n := len(data)
-	semantic := false
 	if s.snap.Stream {
 		n = 0
 		for _, part := range strings.SplitAfter(string(data), "\n") {
@@ -245,22 +246,23 @@ func (s *usageInflightWriteState) note(data []byte, header http.Header) {
 				s.sseSkipping = false
 			}
 		}
-		semantic = n > 0
 	}
-	flushFirst := false
-	// Only a recognized model-content delta establishes semantic first-token time.
-	// JSON responses and unknown stream frames do not reveal their actual TTFT.
-	if semantic && s.first == nil {
-		ms := int(time.Since(s.snap.StartedAt).Milliseconds())
-		if ms < 0 {
-			ms = 0
-		}
-		s.first = &ms
-		flushFirst = s.persisted
-	}
+	// Downstream content is only an estimate of output volume. It may be
+	// buffered, rewritten or delayed by the client.
 	s.bytes += n
 	s.mu.Unlock()
-	if flushFirst {
+}
+
+func (s *usageInflightWriteState) observeUpstream(sent time.Time, first *int) {
+	s.mu.Lock()
+	if s.closed || sent.Before(s.dispatchedAt) || (sent.Equal(s.dispatchedAt) && s.first != nil) {
+		s.mu.Unlock()
+		return
+	}
+	refresh := s.persisted && (s.first != nil || first != nil)
+	s.dispatchedAt, s.first = sent, first
+	s.mu.Unlock()
+	if refresh {
 		s.refresh()
 	}
 }

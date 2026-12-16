@@ -22,24 +22,26 @@ type antigravityStreamResult struct {
 	clientDisconnect bool // 客户端是否在流式传输过程中断开
 }
 
-func (s *AntigravityGatewayService) observeAntigravityGeminiSSELine(c *gin.Context, line string) {
+func (s *AntigravityGatewayService) observeAntigravityGeminiSSELine(c *gin.Context, line string) []byte {
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)
 	}
 	trimmed := strings.TrimSpace(line)
 	if !strings.HasPrefix(trimmed, "data:") {
-		return
+		return nil
 	}
 	payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
 	if payload == "" || payload == "[DONE]" {
-		return
+		return nil
 	}
 	// Observe the original payload: ObserveGemini supports both the v1internal
 	// wrapper and direct Gemini response shapes. The main stream handler will
 	// unwrap the same line for business processing, so unwrapping here would be
 	// duplicate work on every SSE event.
-	observer.ObserveGemini([]byte(payload))
+	raw := []byte(payload)
+	observer.ObserveGemini(raw)
+	return raw
 }
 
 // antigravityClientWriter 封装流式响应的客户端写入，自动检测断开并标记。
@@ -151,8 +153,9 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 	var firstTokenMs *int
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 	// 独立 goroutine 读取上游，避免读取阻塞影响超时处理
 	events := make(chan scanEvent, 16)
@@ -176,8 +179,9 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			readAt := time.Now()
+			atomic.StoreInt64(&lastReadAt, readAt.UnixNano())
+			if !sendEvent(scanEvent{readAt: readAt, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -263,7 +267,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 			lastDataAt = time.Now()
 
 			line := ev.line
-			s.observeAntigravityGeminiSSELine(c, line)
+			raw := s.observeAntigravityGeminiSSELine(c, line)
 			trimmed := strings.TrimRight(line, "\r\n")
 			if strings.HasPrefix(trimmed, "data:") {
 				needsEventSeparator = false
@@ -274,7 +278,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 				}
 
 				// 解包 v1internal 响应
-				inner, parseErr := s.unwrapV1InternalResponse([]byte(payload))
+				inner, parseErr := s.unwrapV1InternalResponse(raw)
 				if parseErr == nil && inner != nil {
 					payload = string(inner)
 				}
@@ -300,9 +304,8 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 					}
 				}
 
-				if firstTokenMs == nil {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
+				if firstTokenMs == nil && validUpstreamOutput(raw) {
+					firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
 				}
 
 				cw.Fprintf("data: %s\n\n", payload)
@@ -376,8 +379,9 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	var collectedParts []map[string]any // 收集所有 parts（text、thinking、functionCall、inlineData 等）
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 
 	// 独立 goroutine 读取上游，避免读取阻塞影响超时处理
@@ -403,8 +407,9 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			readAt := time.Now()
+			atomic.StoreInt64(&lastReadAt, readAt.UnixNano())
+			if !sendEvent(scanEvent{readAt: readAt, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -447,7 +452,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 			}
 
 			line := ev.line
-			s.observeAntigravityGeminiSSELine(c, line)
+			raw := s.observeAntigravityGeminiSSELine(c, line)
 			trimmed := strings.TrimRight(line, "\r\n")
 
 			if !strings.HasPrefix(trimmed, "data:") {
@@ -460,7 +465,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 			}
 
 			// 解包 v1internal 响应
-			inner, parseErr := s.unwrapV1InternalResponse([]byte(payload))
+			inner, parseErr := s.unwrapV1InternalResponse(raw)
 			if parseErr != nil {
 				continue
 			}
@@ -471,9 +476,8 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 			}
 
 			// 记录首 token 时间
-			if firstTokenMs == nil {
-				ms := int(time.Since(startTime).Milliseconds())
-				firstTokenMs = &ms
+			if firstTokenMs == nil && validUpstreamOutput(raw) {
+				firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
 			}
 
 			last = parsed
@@ -796,8 +800,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 	var meaningfulResponse bool
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 
 	// 独立 goroutine 读取上游，避免读取阻塞影响超时处理
@@ -823,8 +828,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			readAt := time.Now()
+			atomic.StoreInt64(&lastReadAt, readAt.UnixNano())
+			if !sendEvent(scanEvent{readAt: readAt, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -879,7 +885,8 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			}
 
 			// 解包 v1internal 响应
-			inner, parseErr := s.unwrapV1InternalResponse([]byte(payload))
+			raw := []byte(payload)
+			inner, parseErr := s.unwrapV1InternalResponse(raw)
 			if parseErr != nil {
 				continue
 			}
@@ -907,10 +914,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(c *gin.Context, 
 			}
 			if len(parts) > 0 || strings.TrimSpace(extractGeminiFinishReason(parsed)) != "" {
 				meaningfulResponse = true
-				if firstTokenMs == nil {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
-				}
+			}
+			if firstTokenMs == nil && validUpstreamOutput(raw) {
+				firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
 			}
 
 		case <-intervalCh:
@@ -1036,8 +1042,9 @@ func (s *AntigravityGatewayService) handleClaudeStreamingResponse(c *gin.Context
 	}
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 	// 独立 goroutine 读取上游，避免读取阻塞影响超时处理
 	events := make(chan scanEvent, 16)
@@ -1061,8 +1068,9 @@ func (s *AntigravityGatewayService) handleClaudeStreamingResponse(c *gin.Context
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			readAt := time.Now()
+			atomic.StoreInt64(&lastReadAt, readAt.UnixNano())
+			if !sendEvent(scanEvent{readAt: readAt, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -1159,15 +1167,14 @@ func (s *AntigravityGatewayService) handleClaudeStreamingResponse(c *gin.Context
 			}
 
 			lastDataAt = time.Now()
-			s.observeAntigravityGeminiSSELine(c, ev.line)
+			raw := s.observeAntigravityGeminiSSELine(c, ev.line)
+			if firstTokenMs == nil && validUpstreamOutput(raw) {
+				firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
+			}
 
 			// 处理 SSE 行，转换为 Claude 格式
 			claudeEvents := processor.ProcessLine(strings.TrimRight(ev.line, "\r\n"))
 			if len(claudeEvents) > 0 {
-				if firstTokenMs == nil {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
-				}
 				cw.Write(claudeEvents)
 			}
 

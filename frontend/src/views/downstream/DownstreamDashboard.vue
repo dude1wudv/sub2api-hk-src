@@ -376,7 +376,7 @@
                 <th class="px-3 py-2.5 font-medium">{{ copy('方式', 'Type') }}</th>
                 <th class="px-3 py-2.5 text-right font-medium">{{ copy('输入 / 输出', 'In / Out') }}</th>
                 <th class="px-3 py-2.5 text-right font-medium">{{ copy('缓存命中', 'Cache') }}</th>
-                <th class="px-3 py-2.5 text-right font-medium">{{ copy('耗时 / 首字', 'Latency') }}</th>
+                <th class="px-3 py-2.5 text-right font-medium">{{ copy('耗时', 'Latency') }}</th>
                 <th class="px-3 py-2.5 font-medium">{{ copy('来源 IP', 'Client IP') }}</th>
                 <th class="px-3 py-2.5 text-right font-medium">{{ copy('费用', 'Cost') }}</th>
                 <th class="py-2.5 pl-3 text-right font-medium">{{ copy('操作', 'Action') }}</th>
@@ -392,7 +392,18 @@
                 <td class="px-3 py-2.5 whitespace-nowrap">{{ requestTypeLabel(row) }}</td>
                 <td class="px-3 py-2.5 text-right whitespace-nowrap font-mono">{{ row.input_tokens.toLocaleString() }} / {{ row.output_tokens.toLocaleString() }}</td>
                 <td class="px-3 py-2.5 text-right whitespace-nowrap font-mono text-emerald-700 dark:text-emerald-400">{{ row.cache_read_tokens.toLocaleString() }}</td>
-                <td class="px-3 py-2.5 text-right whitespace-nowrap font-mono">{{ row.duration_ms != null ? `${(row.duration_ms / 1000).toFixed(2)}s` : '—' }} / {{ row.first_token_ms != null ? `${row.first_token_ms}ms` : '—' }}</td>
+                <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                  <UsageTimingTooltip v-slot="{ firstLabel }" :row="row" show-rate>
+                    <span class="grid grid-cols-[max-content_auto] gap-x-2 gap-y-1 tabular-nums">
+                      <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
+                      <span class="text-right">{{ formatUsageDuration(row.first_token_ms) }}</span>
+                      <span>{{ copy('总耗时', 'Total') }}</span>
+                      <span class="text-right">{{ formatUsageDuration(row.duration_ms) }}</span>
+                      <span>{{ copy('平均 TPS', 'Avg TPS') }}</span>
+                      <span class="text-right">{{ formatUsageOutputRate(row) }}</span>
+                    </span>
+                  </UsageTimingTooltip>
+                </td>
                 <td class="px-3 py-2.5 whitespace-nowrap font-mono text-slate-500 dark:text-slate-400">{{ row.ip_address || '—' }}</td>
                 <td class="px-3 py-2.5 text-right whitespace-nowrap font-mono font-semibold text-slate-900 dark:text-slate-100">{{ money(row.cost, 6) }}</td>
                 <td class="py-2.5 pl-3 text-right whitespace-nowrap">
@@ -486,6 +497,9 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Filler, type ChartOptions } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import { UiSelect, type UiSelectOption } from '@/ui'
+import { formatUsageOutputRate } from '@/utils/latencyHealth'
+import UsageTimingTooltip from '@/components/usage/UsageTimingTooltip.vue'
+import { formatUsageDuration } from '@/utils/portalUsage'
 import Icon from '@/components/icons/Icon.vue'
 import { validUsageDate } from '@/views/portal/usageRoute'
 import {

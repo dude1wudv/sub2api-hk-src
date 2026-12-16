@@ -197,7 +197,7 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 			if accountRelease != nil {
 				defer accountRelease()
 			}
-			return h.gatewayService.ForwardAlphaSearch(c.Request.Context(), c, account, forwardBody)
+			return h.gatewayService.ForwardAlphaSearch(routeAttempt.withTiming(c.Request.Context()), c, account, forwardBody)
 		}()
 		if !retries.pending(routeAttempt, err) {
 			routeAttempt.finishOpenAI(c, result, err, false)

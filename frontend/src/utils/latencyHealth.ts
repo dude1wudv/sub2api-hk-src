@@ -1,3 +1,4 @@
+import type { DownstreamUsageLog } from '@/api/downstream'
 import type { UsageLog } from '@/types'
 
 /**
@@ -71,7 +72,7 @@ export const LATENCY_BAR_TO_CLASSES: Record<LatencySeverity, string> = {
 }
 
 // 与运维 Token 请求统计一致：使用完整耗时，输出可能包含推理 Token。
-type OutputRateRow = Pick<UsageLog,
+type OutputRateRow = Pick<UsageLog | DownstreamUsageLog,
   'output_tokens' | 'duration_ms' | 'image_count' | 'image_output_tokens' | 'billing_mode' | 'request_type'
 >
 

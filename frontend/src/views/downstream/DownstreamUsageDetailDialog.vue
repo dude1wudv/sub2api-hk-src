@@ -124,15 +124,13 @@
           <section>
             <h4 class="mb-2.5 text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">{{ copy('性能与客户端', 'Performance & client') }}</h4>
             <dl class="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 p-3.5 text-xs sm:grid-cols-3 dark:border-slate-800">
-              <div>
-                <dt class="text-slate-500 dark:text-slate-400">{{ copy('首字 / 总耗时', 'TTFT / Duration') }}</dt>
-                <dd class="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
-                  {{ log.first_token_ms != null ? `${log.first_token_ms}ms` : '—' }} / {{ log.duration_ms != null ? `${(log.duration_ms / 1000).toFixed(2)}s` : '—' }}
-                </dd>
+              <div class="sm:col-span-3">
+                <dt class="mb-2 font-medium">{{ copy('耗时明细', 'Timing details') }}</dt>
+                <dd><UsageTimingDetails :row="log" /></dd>
               </div>
               <div>
-                <dt class="text-slate-500 dark:text-slate-400">{{ copy('生成速度', 'Output TPS') }}</dt>
-                <dd class="mt-0.5 font-mono text-slate-900 dark:text-slate-100">{{ outputTps }}</dd>
+                <dt class="text-slate-500 dark:text-slate-400">{{ copy('平均 TPS', 'Avg TPS') }}</dt>
+                <dd class="mt-0.5 font-mono text-slate-900 dark:text-slate-100">{{ formatUsageOutputRate(log) }}</dd>
               </div>
               <div>
                 <dt class="text-slate-500 dark:text-slate-400">{{ copy('客户端 IP', 'Client IP') }}</dt>
@@ -158,6 +156,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { formatUsageOutputRate } from '@/utils/latencyHealth'
+import UsageTimingDetails from '@/components/usage/UsageTimingDetails.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { DownstreamUsageLog } from '@/api/downstream'
 
@@ -184,13 +184,6 @@ const cacheHitRate = computed(() => {
   const denom = log.input_tokens + log.cache_read_tokens
   if (denom <= 0) return '0.0'
   return ((log.cache_read_tokens / denom) * 100).toFixed(1)
-})
-
-const outputTps = computed(() => {
-  const log = props.log
-  if (!log || !log.output_tokens || !log.duration_ms || log.duration_ms <= 0) return '—'
-  const sec = log.duration_ms / 1000
-  return `${(log.output_tokens / sec).toFixed(1)} tok/s`
 })
 
 function formatRequestType(log: DownstreamUsageLog): string {

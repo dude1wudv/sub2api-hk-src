@@ -168,6 +168,8 @@ export interface DownstreamUsageLog {
   image_output_cost: number
   duration_ms?: number | null
   first_token_ms?: number | null
+  upstream_first_byte_ms?: number | null
+  downstream_write_ms?: number | null
   ip_address?: string | null
   user_agent?: string | null
 }

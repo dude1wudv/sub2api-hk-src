@@ -1492,6 +1492,7 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 	clock.Store(firstTurnAt.UnixNano())
 
 	turns := make(chan RelayTurnResult, 2)
+	live := make(chan int, 4)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan struct{})
@@ -1503,8 +1504,14 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 			upstreamConn,
 			[]byte(`{"type":"response.create","model":"gpt-5.3-codex","input":[]}`),
 			RelayOptions{
-				FirstTurnStartedAt: firstTurnAt,
-				Now:                func() time.Time { return time.Unix(0, clock.Load()).UTC() },
+				OnFirstToken:          func(_ time.Time, ms *int) { live <- *ms },
+				FirstTurnStartedAt:    firstTurnAt.Add(-5 * time.Second),
+				TakeNextTurnStartedAt: func() time.Time { return secondTurnAt.Add(-5 * time.Second) },
+				BeforeWriteClient: func(_ coderws.MessageType, _ []byte, _ bool) error {
+					clock.Add(int64(50 * time.Millisecond))
+					return nil
+				},
+				Now: func() time.Time { return time.Unix(0, clock.Load()).UTC() },
 				OnTurnComplete: func(current RelayTurnResult) {
 					turns <- current
 				},
@@ -1546,12 +1553,14 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 	require.Eventually(t, func() bool { return len(upstreamConn.Writes()) == 2 }, time.Second, time.Millisecond)
 	secondTurn := sendTurn("resp_second", secondTurnAt)
 
+	require.Len(t, live, 2)
 	for _, turn := range []RelayTurnResult{firstTurn, secondTurn} {
 		require.NotNil(t, turn.FirstTokenMs, "turn %s must record its own first token", turn.RequestID)
 		require.Equal(t, 700, *turn.FirstTokenMs, "turn %s first token is measured from its own start", turn.RequestID)
-		require.Equal(t, 2*time.Second, turn.Duration)
+		require.Equal(t, *turn.FirstTokenMs, <-live)
+		require.Equal(t, 7050*time.Millisecond, turn.Duration)
 	}
-	require.Equal(t, secondTurnAt, secondTurn.StartedAt)
+	require.Equal(t, secondTurnAt.Add(-5*time.Second), secondTurn.StartedAt)
 
 	cancel()
 	select {
@@ -1561,7 +1570,7 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 	}
 }
 
-func TestRelay_IsFirstTokenEventDecidesEveryTurnFirstToken(t *testing.T) {
+func TestRelay_MeasuresOnlyValidOutputPerTurn(t *testing.T) {
 	t.Parallel()
 
 	clientConn := newPassthroughTestFrameConn(nil, false)
@@ -1585,10 +1594,6 @@ func TestRelay_IsFirstTokenEventDecidesEveryTurnFirstToken(t *testing.T) {
 			RelayOptions{
 				FirstTurnStartedAt: firstTurnAt,
 				Now:                func() time.Time { return time.Unix(0, clock.Load()).UTC() },
-				// Accept everything after response.created, including terminal events.
-				IsFirstTokenEvent: func(eventType string, _ []byte) bool {
-					return eventType != "response.created"
-				},
 				OnTurnComplete: func(current RelayTurnResult) {
 					turns <- current
 				},
@@ -1619,7 +1624,7 @@ func TestRelay_IsFirstTokenEventDecidesEveryTurnFirstToken(t *testing.T) {
 	sendUpstream(firstTurnAt.Add(2*time.Second), `{"type":"response.completed","response":{"id":"resp_first","usage":{"input_tokens":1,"output_tokens":2}}}`)
 	firstTurn := waitTurn("resp_first")
 	require.NotNil(t, firstTurn.FirstTokenMs)
-	require.Equal(t, 300, *firstTurn.FirstTokenMs, "the injected rule picks the first-token event")
+	require.Equal(t, 900, *firstTurn.FirstTokenMs, "skip empty reasoning metadata")
 
 	clock.Store(secondTurnAt.UnixNano())
 	clientConn.readCh <- passthroughTestFrame{
@@ -1630,7 +1635,7 @@ func TestRelay_IsFirstTokenEventDecidesEveryTurnFirstToken(t *testing.T) {
 	sendUpstream(secondTurnAt.Add(100*time.Millisecond), `{"type":"response.created","response":{"id":"resp_second"}}`)
 	sendUpstream(secondTurnAt.Add(2*time.Second), `{"type":"response.completed","response":{"id":"resp_second","usage":{"input_tokens":1,"output_tokens":0}}}`)
 	secondTurn := waitTurn("resp_second")
-	require.Nil(t, secondTurn.FirstTokenMs, "terminal events never mark the first token")
+	require.Nil(t, secondTurn.FirstTokenMs, "a usage-only response has no output")
 
 	cancel()
 	select {

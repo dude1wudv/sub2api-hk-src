@@ -960,10 +960,12 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	if !ok {
 		return errors.New("openai ws passthrough upstream connection does not support frame relay")
 	}
-	upstreamFrameConn = &slowTTFTFrameConn{FrameConn: upstreamFrameConn, ctx: ctx, protection: s.rateLimitService, accountID: account.ID}
 	var incompleteTurn openAIWSIncompleteTurn
 	var incompleteClientGone atomic.Bool
-	upstreamFrameConn = &openAIWSIncompleteFrameConn{FrameConn: upstreamFrameConn, turn: &incompleteTurn}
+	// Record socket timestamps inside admission and deadline checks. The write
+	// lock also pairs a fast reply with its successful response.create.
+	timedConn := &openAIWSIncompleteFrameConn{FrameConn: upstreamFrameConn, turn: &incompleteTurn}
+	upstreamFrameConn = &slowTTFTFrameConn{FrameConn: timedConn, ctx: ctx, protection: s.rateLimitService, accountID: account.ID}
 	relayUpstreamFrameConn := &openAIWSPassthroughFirstOutputFrameConn{
 		inner:             upstreamFrameConn,
 		activeReadTimeout: s.openAIWSPassthroughIdleTimeout(),
@@ -1219,7 +1221,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			cancel()
 		},
 	}
-	upstreamFirstMessageSent := false
 	firstWriteCtx, cancelFirstWrite := context.WithTimeout(ctx, s.openAIWSWriteTimeout())
 	firstWriteErr := relayUpstreamFrameConn.WriteFrame(firstWriteCtx, coderws.MessageText, firstClientMessage)
 	cancelFirstWrite()
@@ -1230,7 +1231,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			false,
 		)
 	}
-	upstreamFirstMessageSent = true
 
 	readNextClientFrame := func(readCtx context.Context, conn openaiwsv2.FrameConn) (coderws.MessageType, []byte, error) {
 		for {
@@ -1258,9 +1258,12 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		UpstreamConn:       relayUpstreamFrameConn,
 		FirstClientMessage: firstClientMessage,
 		Options: openaiwsv2.RelayOptions{
-			WriteTimeout:       s.openAIWSWriteTimeout(),
-			FirstTurnStartedAt: firstTurnStartedAt,
-			IsFirstTokenEvent:  openAIWSFirstTokenEventFunc(s.openAITTFTMode(ctx)),
+			WriteTimeout:        s.openAIWSWriteTimeout(),
+			FirstTurnStartedAt:  firstTurnStartedAt,
+			UpstreamFrameTiming: timedConn.frameTiming,
+			OnFirstToken: func(sent time.Time, ms *int) {
+				ReportUsageInflightTiming(ctx, sent, ms)
+			},
 			TakeNextTurnStartedAt: func() time.Time {
 				startedAt := acceptedTurnStartedAt.Swap(nil)
 				if startedAt == nil {
@@ -1273,7 +1276,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			// terminate a healthy active upstream turn.
 			IdleTimeout:                     0,
 			FirstMessageType:                coderws.MessageText,
-			FirstMessageSent:                upstreamFirstMessageSent,
+			FirstMessageSent:                true,
 			StartClientAfterFirstDownstream: false,
 			StopUpstreamOnClientDisconnect:  true,
 			ReadClientFrame:                 readNextClientFrame,
@@ -1316,6 +1319,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					ResponseHeaders:               cloneHeader(handshakeHeaders),
 					Duration:                      turn.Duration,
 					FirstTokenMs:                  turn.FirstTokenMs,
+					HTTPForwardTiming:             HTTPForwardTiming{UpstreamFirstByteMs: timedConn.firstFrame()},
 				}
 				logOpenAIWSV2Passthrough(
 					"relay_turn_completed account_id=%d turn=%d request_id=%s terminal_event=%s turn_requested_model=%s turn_upstream_model=%s duration_ms=%d first_token_ms=%d input_tokens=%d output_tokens=%d cache_read_tokens=%d",
@@ -1442,6 +1446,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	if incompleteTurn.Active() {
 		turnRequestModel, turnUpstreamModel := usageMeta.turnModels(relayResult.RequestModel)
 		partial := &OpenAIForwardResult{Model: turnRequestModel, UpstreamModel: openAIWSDifferentModel(turnRequestModel, turnUpstreamModel), Stream: true, OpenAIWSMode: true, ResponseHeaders: cloneHeader(handshakeHeaders), ServiceTier: usageMeta.serviceTier.Load(), ReasoningEffort: usageMeta.reasoningEffort.Load(), RequestedReasoningEffort: usageMeta.requestedReasoningEffort.Load(), ReasoningEffortSource: usageMeta.reasoningEffortSource.Load(), Duration: relayResult.Duration, FirstTokenMs: relayResult.FirstTokenMs}
+		partial.UpstreamFirstByteMs = timedConn.firstFrame()
 		var partialErr error
 		if relayExit != nil {
 			partialErr = relayExit.Err
@@ -1498,6 +1503,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		ResponseHeaders:               cloneHeader(handshakeHeaders),
 		Duration:                      relayResult.Duration,
 		FirstTokenMs:                  relayResult.FirstTokenMs,
+		HTTPForwardTiming:             HTTPForwardTiming{UpstreamFirstByteMs: timedConn.firstFrame()},
 	}
 
 	turnCount := int(completedTurns.Load())
@@ -1699,18 +1705,6 @@ func relayErrorText(err error) string {
 		return ""
 	}
 	return err.Error()
-}
-
-// openAIWSFirstTokenEventFunc applies the configured TTFT mode to WebSocket
-// events so they report first-token time on the same basis as SSE streams.
-// codex.* frames are WebSocket-only out-of-band events, not model output.
-func openAIWSFirstTokenEventFunc(mode string) func(eventType string, message []byte) bool {
-	return func(eventType string, message []byte) bool {
-		if strings.HasPrefix(strings.TrimSpace(eventType), "codex.") {
-			return false
-		}
-		return openAIStreamDataStartsTTFT(string(message), eventType, false, mode)
-	}
 }
 
 func openAIWSFirstTokenMsForLog(firstTokenMs *int) int {

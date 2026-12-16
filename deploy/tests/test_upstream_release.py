@@ -25,8 +25,9 @@ class UpstreamReleaseTests(unittest.TestCase):
         }
         before = {name: value for name, value in candidate.items()
                   if name not in release.UPSTREAM_MIGRATIONS}
-        self.assertEqual(len(before), 392)
+        self.assertEqual(len(before), 393)
         self.assertIn('388_usage_zero_output_evidence.sql', before)
+        self.assertIn('389_usage_upstream_timing.sql', before)
         self.assertEqual(
             release.upstream_migration_allowlist(before, candidate),
             release.UPSTREAM_MIGRATIONS,

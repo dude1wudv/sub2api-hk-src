@@ -1358,27 +1358,85 @@ func boundedJSONNonNegativeInt(value gjson.Result) (int, bool) {
 	return parsed, true
 }
 
+// OAuth returns SSE even for a buffered Images request. Observe the body as
+// it arrives, retaining only the current event until the first output. The
+// original reader still enforces its body limit and owns all read errors.
+type openAIImagesBufferedTiming struct {
+	partial   bytes.Buffer
+	partialAt time.Time
+	event     openAISSEDataAccumulator
+	dataAt    time.Time
+	firstAt   time.Time
+}
+
+func (t *openAIImagesBufferedTiming) observe(payload []byte) {
+	if t.firstAt.IsZero() && validUpstreamOutput(payload) {
+		t.firstAt = t.dataAt
+	}
+}
+
+func (t *openAIImagesBufferedTiming) Write(p []byte) (int, error) {
+	n := len(p)
+	if !t.firstAt.IsZero() || n == 0 {
+		return n, nil
+	}
+	at := time.Now()
+	for len(p) > 0 && t.firstAt.IsZero() {
+		line, rest, complete := bytes.Cut(p, []byte{'\n'})
+		if !complete {
+			_, _ = t.partial.Write(line)
+			t.partialAt = at
+			break
+		}
+		if t.partial.Len() != 0 {
+			_, _ = t.partial.Write(line)
+			line = t.partial.Bytes()
+		}
+		if bytes.HasPrefix(line, []byte("data:")) {
+			t.dataAt = at
+		}
+		t.event.AddLine(string(line), t.observe)
+		t.partial = bytes.Buffer{}
+		p = rest
+	}
+	return n, nil
+}
+
+func (t *openAIImagesBufferedTiming) finish() time.Time {
+	if t.partial.Len() > 0 {
+		if bytes.HasPrefix(t.partial.Bytes(), []byte("data:")) {
+			t.dataAt = t.partialAt
+		}
+		t.event.AddLine(t.partial.String(), t.observe)
+	}
+	t.event.Flush(t.observe)
+	return t.firstAt
+}
+
 func (s *OpenAIGatewayService) handleOpenAIImagesOAuthNonStreamingResponse(
 	resp *http.Response,
 	c *gin.Context,
 	responseFormat string,
 	fallbackModel string,
-) (OpenAIUsage, int, []string, error) {
-	body, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
+	startTime time.Time,
+) (OpenAIUsage, int, []string, *int, error) {
+	var timing openAIImagesBufferedTiming
+	body, err := ReadUpstreamResponseBody(io.TeeReader(resp.Body, &timing), s.cfg, c, openAITooLargeError)
 	if err != nil {
 		if shouldClassifyOpenAIUpstreamStreamReadError(err, c.Request.Context()) {
 			err = newOpenAIUpstreamStreamReadError(err)
 		}
-		return OpenAIUsage{}, 0, nil, err
+		return OpenAIUsage{}, 0, nil, nil, err
 	}
 
+	firstTokenMs := upstreamFirstToken(resp, startTime, timing.finish())
 	var usage OpenAIUsage
 	forEachOpenAISSEDataPayload(string(body), func(data []byte) {
 		s.parseOpenAIImagesSSEUsageBytes(data, &usage)
 	})
 	results, createdAt, usageRaw, firstMeta, _, err := collectOpenAIImagesFromResponsesBody(body)
 	if err != nil {
-		return OpenAIUsage{}, 0, nil, err
+		return OpenAIUsage{}, 0, nil, nil, err
 	}
 	if len(results) == 0 {
 		if upstreamErr := extractOpenAIImagesUpstreamError(body); upstreamErr != nil {
@@ -1386,14 +1444,14 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthNonStreamingResponse(
 			if !IsOpenAIImagesRetryableUpstreamError(upstreamErr) {
 				writeOpenAIImagesUpstreamErrorResponse(c, upstreamErr)
 			}
-			return OpenAIUsage{}, 0, nil, upstreamErr
+			return OpenAIUsage{}, 0, nil, nil, upstreamErr
 		}
 		if textFallbackErr := openAIImagesTextFallbackError(body); textFallbackErr != nil {
 			setOpsUpstreamError(c, textFallbackErr.clientStatusCode(), textFallbackErr.clientMessage(), summarizeOpenAIImagesNoOutputBody(body))
 			if !IsOpenAIImagesRetryableUpstreamError(textFallbackErr) {
 				writeOpenAIImagesUpstreamErrorResponse(c, textFallbackErr)
 			}
-			return OpenAIUsage{}, 0, nil, textFallbackErr
+			return OpenAIUsage{}, 0, nil, nil, textFallbackErr
 		}
 		// 真空响应：既无图也无文字输出。它保持短暂可重试语义，优先同账号重试。
 		// (B) 真空响应：记录上游诊断摘要到 ops（last_event/status/model/body 片段）便于
@@ -1402,7 +1460,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthNonStreamingResponse(
 		// 由 handler 自然换账号 failover（switchCount 上限保护），既提高成功率又不无谓
 		// 消耗其它账号配额。
 		setOpsUpstreamError(c, http.StatusBadGateway, "upstream did not return image output", summarizeOpenAIImagesNoOutputBody(body))
-		return OpenAIUsage{}, 0, nil, &UpstreamFailoverError{
+		return OpenAIUsage{}, 0, nil, nil, &UpstreamFailoverError{
 			StatusCode:             http.StatusBadGateway,
 			ResponseBody:           body,
 			RetryableOnSameAccount: true,
@@ -1414,11 +1472,11 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthNonStreamingResponse(
 
 	responseBody, err := buildOpenAIImagesAPIResponse(results, createdAt, usageRaw, firstMeta, responseFormat)
 	if err != nil {
-		return OpenAIUsage{}, 0, nil, err
+		return OpenAIUsage{}, 0, nil, nil, err
 	}
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	c.Data(resp.StatusCode, "application/json; charset=utf-8", responseBody)
-	return usage, len(results), openAIResponsesImageResultSizes(results), nil
+	return usage, len(results), openAIResponsesImageResultSizes(results), firstTokenMs, nil
 }
 
 func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
@@ -1468,6 +1526,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 	clientDisconnected := false
 	lastDownstreamWriteAt := time.Now()
 	var sseData openAISSEDataAccumulator
+	var dataAt time.Time
 	var processDataErr error
 	processDataDone := false
 	writerSizeBeforeResponse := OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
@@ -1476,9 +1535,8 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 		if processDataDone || processDataErr != nil {
 			return
 		}
-		if firstTokenMs == nil {
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
+		if firstTokenMs == nil && validUpstreamOutput(dataBytes) {
+			firstTokenMs = upstreamFirstToken(resp, startTime, dataAt)
 		}
 		s.parseOpenAIImagesSSEUsageBytes(dataBytes, &usage)
 		if !gjson.ValidBytes(dataBytes) {
@@ -1605,9 +1663,12 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 		}
 	}
 
-	processLine := func(line []byte) (bool, error) {
+	processLine := func(line []byte, at time.Time) (bool, error) {
 		if len(line) == 0 {
 			return false, nil
+		}
+		if bytes.HasPrefix(line, []byte("data:")) {
+			dataAt = at
 		}
 		sseData.AddLine(string(line), processData)
 		if processDataErr != nil {
@@ -1665,7 +1726,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 				_ = resp.Body.Close()
 				return usage, imageCount, imageOutputSizes, firstTokenMs, err
 			}
-			done, processErr := processLine(line)
+			done, processErr := processLine(line, time.Now())
 			if processErr != nil {
 				return usage, imageCount, imageOutputSizes, firstTokenMs, processErr
 			}
@@ -1699,6 +1760,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 	}
 
 	type readEvent struct {
+		at   time.Time
 		line []byte
 		err  error
 	}
@@ -1725,10 +1787,11 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 		for {
 			line, err := reader.ReadLine()
 			if len(line) > 0 {
-				atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			}
-			if len(line) > 0 && !sendEvent(readEvent{line: line}) {
-				return
+				at := time.Now()
+				atomic.StoreInt64(&lastReadAt, at.UnixNano())
+				if !sendEvent(readEvent{line: line, at: at}) {
+					return
+				}
 			}
 			if err == io.EOF {
 				return
@@ -1794,7 +1857,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 				}
 				return usage, imageCount, imageOutputSizes, firstTokenMs, ev.err
 			}
-			done, processErr := processLine(ev.line)
+			done, processErr := processLine(ev.line, ev.at)
 			if processErr != nil {
 				return usage, imageCount, imageOutputSizes, firstTokenMs, processErr
 			}
@@ -2026,9 +2089,9 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 		}
 	} else {
 		if direct {
-			usage, imageCount, imageOutputSizes, err = s.handleCodexDirectImagesNonStreamingResponse(resp, c, parsed)
+			usage, imageCount, imageOutputSizes, firstTokenMs, err = s.handleCodexDirectImagesNonStreamingResponse(resp, c, parsed, startTime)
 		} else {
-			usage, imageCount, imageOutputSizes, err = s.handleOpenAIImagesOAuthNonStreamingResponse(resp, c, parsed.ResponseFormat, requestModel)
+			usage, imageCount, imageOutputSizes, firstTokenMs, err = s.handleOpenAIImagesOAuthNonStreamingResponse(resp, c, parsed.ResponseFormat, requestModel, startTime)
 		}
 		if err != nil {
 			return nil, s.handleOpenAIImagesOAuthResponseError(

@@ -95,6 +95,7 @@ func TestNativeAnthropicPassthroughRecordsOutputConfigEffort(t *testing.T) {
 		adaptiveProtocolTestContext("/v1/messages", body), nativeAnthropicTestAccount(), body, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	require.NotNil(t, result.FirstTokenMs)
 	require.NotNil(t, result.ReasoningEffort)
 	require.Equal(t, "low", *result.ReasoningEffort)
 }

@@ -42,7 +42,9 @@ return {untilms,reason}
 // Epoch-scoped keys prevent old in-flight callbacks from resetting newer
 // counters. Superseded epochs expire naturally; clearing requires no Redis write.
 func slowTTFTKeys(id int64, generation string) []string {
-	s := strconv.FormatInt(id, 10) + ":" + generation
+	// Let samples measured with the previous clock expire independently.
+	// Existing database pauses retain their original expiry.
+	s := "upstream:" + strconv.FormatInt(id, 10) + ":" + generation
 	return []string{"slow_ttft:state:" + s, "slow_ttft:window:" + s, slowTTFTPausePrefix + s, "slow_ttft:seen:" + s}
 }
 func (c *tempUnschedCache) ObserveSlowTTFT(ctx context.Context, id int64, cfg service.SlowTTFTConfig, attempt string, slow bool) (service.SlowTTFTObservation, error) {

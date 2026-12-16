@@ -825,7 +825,6 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 
 	var usage OpenAIUsage
 	var imageCount int
-	var firstTokenMs *int
 	if parsed.Stream && isEventStreamResponse(resp.Header) {
 		streamUsage, streamCount, streamSizes, ttft, err := s.handleOpenAIImagesStreamingResponse(resp, c, startTime, nil)
 		if err != nil {
@@ -852,7 +851,6 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 		usage = streamUsage
 		imageCount = resolveBillableImageCount(streamCount, 0, imageCountBillingEnabled(getAPIKeyFromContext(c)))
 		imageOutputSizes := streamSizes
-		firstTokenMs = ttft
 		return &OpenAIForwardResult{
 			RequestID:        resp.Header.Get("x-request-id"),
 			UpstreamHeaders:  resp.Header,
@@ -862,7 +860,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 			Stream:           parsed.Stream,
 			ResponseHeaders:  resp.Header.Clone(),
 			Duration:         time.Since(startTime),
-			FirstTokenMs:     firstTokenMs,
+			FirstTokenMs:     ttft,
 			ImageEndpoint:    true,
 			ImageCount:       imageCount,
 			ImageSize:        parsed.SizeTier,
@@ -870,7 +868,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 			ImageOutputSizes: imageOutputSizes,
 		}, nil
 	} else {
-		nonStreamUsage, nonStreamCount, nonStreamSizes, err := s.handleOpenAIImagesNonStreamingResponse(upstreamCtx, resp, c, account, parsed)
+		nonStreamUsage, nonStreamCount, nonStreamSizes, firstTokenMs, err := s.handleOpenAIImagesNonStreamingResponse(upstreamCtx, resp, c, account, parsed, startTime)
 		if err != nil {
 			return nil, err
 		}
@@ -1047,11 +1045,13 @@ func (s *OpenAIGatewayService) handleOpenAIImagesNonStreamingResponse(
 	c *gin.Context,
 	account *Account,
 	parsed *OpenAIImagesRequest,
-) (OpenAIUsage, int, []string, error) {
+	startTime time.Time,
+) (OpenAIUsage, int, []string, *int, error) {
 	body, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err != nil {
-		return OpenAIUsage{}, 0, nil, err
+		return OpenAIUsage{}, 0, nil, nil, err
 	}
+	firstTokenMs := openAICompatJSONFirstToken(resp, startTime, body)
 	body = s.backfillOpenAIImagesB64JSON(ctx, account, parsed, body)
 	responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	contentType := "application/json"
@@ -1063,7 +1063,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesNonStreamingResponse(
 	c.Data(resp.StatusCode, contentType, body)
 
 	usage, _ := extractOpenAIUsageFromJSONBytes(body)
-	return usage, extractOpenAIImageCountFromJSONBytes(body), collectOpenAIResponseImageOutputSizesFromJSONBytes(body), nil
+	return usage, extractOpenAIImageCountFromJSONBytes(body), collectOpenAIResponseImageOutputSizesFromJSONBytes(body), firstTokenMs, nil
 }
 
 func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
@@ -1091,11 +1091,13 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 	clientDisconnected := false
 	lastDownstreamWriteAt := time.Now()
 	var fallbackBody bytes.Buffer
+	var fallbackAt time.Time
 	fallbackBytes := int64(0)
 	fallbackLimit := resolveUpstreamResponseReadLimit(s.cfg)
 	seenSSEData := false
 	fallbackTooLarge := false
 	var sseData openAISSEDataAccumulator
+	var dataAt time.Time
 	// Keep raw passthrough frames until their delimiter so a rejected event is
 	// never completed downstream by the gateway's own error frame. These strings
 	// share storage with sseData and are bounded by the same SSE event limits.
@@ -1137,6 +1139,9 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 	processSSEData := func(dataBytes []byte) {
 		if streamErr != nil {
 			return
+		}
+		if firstTokenMs == nil && validUpstreamOutput(dataBytes) {
+			firstTokenMs = upstreamFirstToken(resp, startTime, dataAt)
 		}
 		seenSSEData = true
 		fallbackBody.Reset()
@@ -1202,13 +1207,9 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 		sseData.Flush(processSSEData)
 	}
 
-	processLine := func(line []byte) {
+	processLine := func(line []byte, at time.Time) {
 		if len(line) == 0 {
 			return
-		}
-		if firstTokenMs == nil {
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
 		}
 		rawLine := string(line)
 		trimmedLine := strings.TrimRight(rawLine, "\r\n")
@@ -1218,11 +1219,16 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 				flushRawEvent()
 			}
 		}
-		if _, ok := extractOpenAISSEDataLine(trimmedLine); ok || strings.TrimSpace(trimmedLine) == "" {
+		_, isData := extractOpenAISSEDataLine(trimmedLine)
+		if isData {
+			dataAt = at
+		}
+		if isData || strings.TrimSpace(trimmedLine) == "" {
 			sseData.AddLine(trimmedLine, processSSEData)
 			return
 		}
 		if !seenSSEData && !fallbackTooLarge {
+			fallbackAt = at
 			fallbackBytes += int64(len(line))
 			if fallbackBytes <= fallbackLimit {
 				_, _ = fallbackBody.Write(line)
@@ -1240,6 +1246,9 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 		body := bytes.TrimSpace(fallbackBody.Bytes())
 		if len(body) == 0 {
 			return
+		}
+		if firstTokenMs == nil && validUpstreamOutput(body) {
+			firstTokenMs = upstreamFirstToken(resp, startTime, fallbackAt)
 		}
 		if direct != nil {
 			// Codex edits can return a complete JSON image despite stream=true.
@@ -1277,7 +1286,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 				_ = resp.Body.Close()
 				return usage, imageCounter.Count(), imageCounter.Sizes(), firstTokenMs, err
 			}
-			processLine(line)
+			processLine(line, time.Now())
 			if err == io.EOF {
 				break
 			}
@@ -1292,6 +1301,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 	}
 
 	type readEvent struct {
+		at   time.Time
 		line []byte
 		err  error
 	}
@@ -1318,10 +1328,11 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 		for {
 			line, err := reader.ReadLine()
 			if len(line) > 0 {
-				atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			}
-			if len(line) > 0 && !sendEvent(readEvent{line: line}) {
-				return
+				at := time.Now()
+				atomic.StoreInt64(&lastReadAt, at.UnixNano())
+				if !sendEvent(readEvent{line: line, at: at}) {
+					return
+				}
 			}
 			if err == io.EOF {
 				return
@@ -1375,7 +1386,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 				flushSSEEvent()
 				return usage, imageCounter.Count(), imageCounter.Sizes(), firstTokenMs, ev.err
 			}
-			processLine(ev.line)
+			processLine(ev.line, ev.at)
 		case <-intervalCh:
 			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
 			if time.Since(lastRead) < streamInterval {

@@ -57,6 +57,29 @@ describe('portal usage calculations', () => {
     expect(usageCacheRate(usage({ input_tokens: 0, cache_creation_tokens: 0, cache_read_tokens: 0 }))).toBeNull()
   })
 
+  it('keeps average TPS and skips mixed-origin stage rates for either timing field', () => {
+    for (const fields of [{ upstream_first_byte_ms: 0 }, { downstream_write_ms: 0 }, { upstream_first_byte_ms: 8, downstream_write_ms: 4 }]) {
+      const measured = usage(fields)
+      expect(usageOutputRate(measured)).toBe(16)
+      expect(usageOutputStageRate(measured)).toBeNull()
+    }
+    expect(usageOutputStageRate(usage({ upstream_first_byte_ms: null, downstream_write_ms: null }))).toBe(20)
+  })
+
+  it('exports the timing basis, missing values and measured zero without mixing stage rates', () => {
+    const csv = usageLogsCsv([usage(), usage({ upstream_first_byte_ms: 50, downstream_write_ms: 0 })], true)
+    const [headers, old, measured] = csv.split('\r\n').map(line => line.split(','))
+    const values = (name: string) => {
+      const index = headers.indexOf('"' + name + '"')
+      return [old[index], measured[index]]
+    }
+    expect(values('First token basis')).toEqual(['"Original"', '"Upstream"'])
+    expect(values('First upstream response ms')).toEqual(['""', '"50"'])
+    expect(values('Gateway write and flush ms')).toEqual(['""', '"0"'])
+    expect(values('Legacy output stage estimate (tok/s)')).toEqual(['"20"', '""'])
+    expect(values('Average output TPS')).toEqual(['"16"', '"16"'])
+  })
+
   it('uses total duration for output TPS and post-first-token duration for stage TPS', () => {
     expect(usageOutputStageRate(usage())).toBe(20)
     expect(usageOutputRate(usage())).toBe(16)

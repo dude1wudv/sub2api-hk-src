@@ -120,6 +120,15 @@ class ChatReleaseTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             release.migration_allowlist(before, {**before, migration: 'modified'})
 
+    def test_usage_upstream_timing_requires_exact_checksum(self):
+        migration = '389_usage_upstream_timing.sql'
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration
+        before = {'388_usage_zero_output_evidence.sql': 'previous'}
+        added = {migration: release.migration_checksum(source.read_bytes())}
+        self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, migration: 'modified'})
+
     def test_grok_fee_migration_is_allowed_for_webhook_release(self):
         migration = '354_group_grok_moderation_refusal_price.sql'
         source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration
@@ -232,7 +241,8 @@ class ChatReleaseTests(unittest.TestCase):
             row = {'id': 1, 'created_at': '2026-11-14T00:00:00+00:00', 'actual_cost': 0.5, 'old_nullable': None}
             baseline = fingerprint(row)
             null_snapshots = {'chat_auxiliary_usage': None, 'downstream_rate_multiplier': None,
-                              'downstream_cost': None, 'team_id': None, 'zero_output_evidence': None}
+                              'downstream_cost': None, 'team_id': None, 'zero_output_evidence': None,
+                              'upstream_first_byte_ms': None, 'downstream_write_ms': None}
             self.assertEqual(baseline, fingerprint({**row, **null_snapshots}))
             for changed in ({**row, 'actual_cost': 0.6},
                             {**row, 'chat_auxiliary_usage': {'kind': 'tts'}},
@@ -240,6 +250,8 @@ class ChatReleaseTests(unittest.TestCase):
                             {**row, 'downstream_cost': 0},
                             {**row, 'team_id': 1},
                             {**row, 'zero_output_evidence': {'source': 'stream'}},
+                            {**row, 'upstream_first_byte_ms': 0},
+                            {**row, 'downstream_write_ms': 1234},
                             {**row, 'unexpected_column': None},
                             {key: value for key, value in row.items() if key != 'old_nullable'}):
                 self.assertNotEqual(baseline, fingerprint(changed))

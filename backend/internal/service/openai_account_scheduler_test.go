@@ -3446,9 +3446,11 @@ func TestOpenAIAccountRuntimeStats_ReportAndSnapshot(t *testing.T) {
 	stats := newOpenAIAccountRuntimeStats()
 	stats.report(1001, true, nil)
 	firstTTFT := 100
-	stats.report(1001, false, &firstTTFT)
+	stats.report(1001, true, &firstTTFT)
 	secondTTFT := 200
-	stats.report(1001, false, &secondTTFT)
+	stats.report(1001, true, &secondTTFT)
+	stats.report(1001, false, nil)
+	stats.report(1001, false, nil)
 
 	errorRate, ttft, hasTTFT := stats.snapshot(1001)
 	require.True(t, hasTTFT)

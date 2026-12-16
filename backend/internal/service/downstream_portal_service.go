@@ -173,6 +173,8 @@ type DownstreamUsageLog struct {
 	ImageOutputCost          float64        `json:"image_output_cost"`
 	DurationMs               *int           `json:"duration_ms,omitempty"`
 	FirstTokenMs             *int           `json:"first_token_ms,omitempty"`
+	UpstreamFirstByteMs      *int           `json:"upstream_first_byte_ms,omitempty"`
+	DownstreamWriteMs        *int           `json:"downstream_write_ms,omitempty"`
 	IPAddress                *string        `json:"ip_address,omitempty"`
 	UserAgent                *string        `json:"user_agent,omitempty"`
 }
@@ -890,6 +892,8 @@ func toDownstreamUsageLog(u *UsageLog, fallbackMultiplier float64) DownstreamUsa
 		ImageOutputCost:          u.ImageOutputCost * scale,
 		DurationMs:               u.DurationMs,
 		FirstTokenMs:             u.FirstTokenMs,
+		UpstreamFirstByteMs:      u.UpstreamFirstByteMs,
+		DownstreamWriteMs:        u.DownstreamWriteMs,
 		IPAddress:                u.IPAddress,
 		UserAgent:                u.UserAgent,
 	}

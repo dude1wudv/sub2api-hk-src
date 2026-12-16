@@ -8,6 +8,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestUsageLogFromService_Timing(t *testing.T) {
+	t.Parallel()
+	firstByte, write := 51, 0
+	log := &service.UsageLog{UpstreamFirstByteMs: &firstByte, DownstreamWriteMs: &write}
+	for _, record := range []any{UsageLogFromService(log), UsageLogFromServiceAdmin(log)} {
+		data, err := json.Marshal(record)
+		require.NoError(t, err)
+		require.Contains(t, string(data), `"upstream_first_byte_ms":51`)
+		require.Contains(t, string(data), `"downstream_write_ms":0`)
+	}
+	historical, err := json.Marshal(UsageLogFromService(&service.UsageLog{}))
+	require.NoError(t, err)
+	require.Contains(t, string(historical), `"upstream_first_byte_ms":null`)
+	require.Contains(t, string(historical), `"downstream_write_ms":null`)
+}
+
 func TestUsageLogFromService_IncludesOpenAIWSMode(t *testing.T) {
 	t.Parallel()
 

@@ -123,7 +123,17 @@ export function usageEstimationReasonKey(row: UsageLog): string | null {
   return reasons[row.usage_estimation_reason || ''] || null
 }
 
+export type UsageTiming = Partial<Pick<UsageLog,
+  'duration_ms' | 'first_token_ms' | 'upstream_first_byte_ms' | 'downstream_write_ms'
+>>
+
+export function hasUpstreamTiming(row: UsageTiming): boolean {
+  return row.upstream_first_byte_ms != null || row.downstream_write_ms != null
+}
+
 export function usageOutputStageRate(row: UsageLog): number | null {
+  // Upstream TTFT starts at dispatch. Subtracting it from total duration would include pre-dispatch work.
+  if (hasUpstreamTiming(row)) return null
   const { duration_ms: duration, first_token_ms: firstToken } = row
   if (duration == null || firstToken == null || !Number.isFinite(firstToken) || firstToken < 0 || firstToken >= duration) return null
   return usageOutputRate({ ...row, duration_ms: duration - firstToken })
@@ -167,8 +177,11 @@ export function escapeUsageCsv(value: unknown): string {
 }
 
 export function usageLogsCsv(rows: UsageLog[], english = false): string {
-  const headers = english ? ['Time', 'Request ID', 'API Key', 'Group', 'Model', 'Request type', 'Billing mode', 'Billing source', 'Reasoning effort', 'Inbound endpoint', 'IP', 'Input tokens', 'Output tokens', 'Estimated output', 'Cache read tokens', 'Cache write tokens', '5m cache write', '1h cache write', 'Cache hit rate %', 'Output stage tok/s', 'Output TPS', 'Billed cost USD', 'Standard cost USD', 'Rate multiplier', 'First token ms', 'Duration ms', 'Image count', 'Image size', 'Image input tokens', 'Image output tokens', 'User-Agent'] : ['时间', '请求 ID', 'API Key', '分组', '模型', '请求类型', '计费模式', '扣费方式', '推理强度', '入站端点', 'IP', '输入 Token', '输出 Token', '输出估算', '缓存读取 Token', '缓存写入 Token', '5m 缓存写入', '1h 缓存写入', '缓存命中率 %', '输出阶段 tok/s', '输出 TPS', '实际扣费 USD', '标准费用 USD', '计费倍率', '首字 ms', '总耗时 ms', '图片数量', '图片尺寸', '图片输入 Token', '图片输出 Token', 'User-Agent']
+  const headers = english ? ['Time', 'Request ID', 'API Key', 'Group', 'Model', 'Request type', 'Billing mode', 'Billing source', 'Reasoning effort', 'Inbound endpoint', 'IP', 'Input tokens', 'Output tokens', 'Estimated output', 'Cache read tokens', 'Cache write tokens', '5m cache write', '1h cache write', 'Cache hit rate %', 'Legacy output stage estimate (tok/s)', 'Average output TPS', 'Billed cost USD', 'Standard cost USD', 'Rate multiplier', 'First token ms', 'Duration ms', 'Image count', 'Image size', 'Image input tokens', 'Image output tokens', 'User-Agent'] : ['时间', '请求 ID', 'API Key', '分组', '模型', '请求类型', '计费模式', '扣费方式', '推理强度', '入站端点', 'IP', '输入 Token', '输出 Token', '输出估算', '缓存读取 Token', '缓存写入 Token', '5m 缓存写入', '1h 缓存写入', '缓存命中率 %', '原口径输出阶段估算 tok/s', '平均 TPS', '实际扣费 USD', '标准费用 USD', '计费倍率', '首字 ms', '总耗时 ms', '图片数量', '图片尺寸', '图片输入 Token', '图片输出 Token', 'User-Agent']
   headers.push(...(english ? ['Estimated input', 'Estimated cache discount', 'Estimation reason'] : ['输入估算', '缓存优惠估算', '估算原因']))
+  headers.push(...(english
+    ? ['First token basis', 'First upstream response ms', 'Gateway write and flush ms']
+    : ['首字口径', '上游首包 ms', '网关写出与刷新累计 ms']))
   const values = rows.map(row => [
     row.created_at, row.request_id, row.api_key?.name || '', row.group?.name || '', row.model, usageRowRequestLabel(row, english), usageBillingLabel(row, english), row.billing_type === 1 ? english ? 'Subscription' : '订阅' : english ? 'Balance' : '余额', row.reasoning_effort || '', row.inbound_endpoint || '', row.ip_address || '',
     row.input_tokens, row.output_tokens, row.output_tokens_estimated ? english ? 'Yes' : '是' : english ? 'No' : '否', row.cache_read_tokens, row.cache_creation_tokens, row.cache_creation_5m_tokens, row.cache_creation_1h_tokens,
@@ -176,6 +189,8 @@ export function usageLogsCsv(rows: UsageLog[], english = false): string {
     row.image_count, row.image_size || '', row.image_input_tokens, row.image_output_tokens, row.user_agent || '',
     row.input_tokens_estimated ? english ? 'Yes' : '是' : english ? 'No' : '否',
     row.cache_read_tokens_estimated ? english ? 'Yes' : '是' : english ? 'No' : '否', row.usage_estimation_reason || '',
+    hasUpstreamTiming(row) ? (english ? 'Upstream' : '上游') : (english ? 'Original' : '原口径'),
+    row.upstream_first_byte_ms, row.downstream_write_ms,
   ])
   return '\uFEFF' + [headers, ...values].map(row => row.map(escapeUsageCsv).join(',')).join('\r\n')
 }

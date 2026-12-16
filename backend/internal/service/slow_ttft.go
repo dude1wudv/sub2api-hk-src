@@ -75,19 +75,33 @@ type SlowTTFTRepository interface {
 	ClearSlowTTFTPause(context.Context, int64) error
 }
 
+// schedulingTTFT keeps buffered responses and media out of the dialogue
+// latency signal, even if their upstream protocol provides a timestamp.
+func schedulingTTFT(first *int, stream, ws bool, images, videos int) *int {
+	if first == nil || *first < 0 || (!stream && !ws) || images > 0 || videos > 0 {
+		return nil
+	}
+	return first
+}
+
+func (r *OpenAIForwardResult) SchedulingFirstTokenMs() *int {
+	if r == nil {
+		return nil
+	}
+	return schedulingTTFT(r.FirstTokenMs, r.Stream, r.OpenAIWSMode, r.ImageCount, r.VideoCount)
+}
+
 // ObserveUsageFirstToken samples the protection from the same first_token_ms
 // that the usage record shows. Only streamed dialogue with a measured first
 // token counts; non-stream, media and cyber-blocked records carry no sample.
 // cfg is the immutable policy used by the admitted request (or WebSocket turn).
 // ctx must keep the request values so the scheduling-group exemption applies.
 func (s *RateLimitService) ObserveUsageFirstToken(ctx context.Context, log *UsageLog, cfg SlowTTFTConfig) {
-	if s == nil || log == nil || log.FirstTokenMs == nil || log.AccountID <= 0 {
+	if s == nil || log == nil || log.AccountID <= 0 || log.RequestType == RequestTypeCyberBlocked {
 		return
 	}
-	if !log.Stream && !log.OpenAIWSMode {
-		return
-	}
-	if log.ImageCount > 0 || log.VideoCount > 0 || log.RequestType == RequestTypeCyberBlocked {
+	first := schedulingTTFT(log.FirstTokenMs, log.Stream, log.OpenAIWSMode, log.ImageCount, log.VideoCount)
+	if first == nil {
 		return
 	}
 	if !cfg.Enabled || cfg.ThresholdSeconds < 1 {
@@ -122,7 +136,7 @@ func (s *RateLimitService) ObserveUsageFirstToken(ctx context.Context, log *Usag
 	if log.RequestID == "" {
 		attempt = generateRequestID()
 	}
-	slow := *log.FirstTokenMs > cfg.ThresholdSeconds*1000
+	slow := *first > cfg.ThresholdSeconds*1000
 	result, err := cache.ObserveSlowTTFT(bg, account.ID, cfg, attempt, slow)
 	if err != nil {
 		slog.Warn("slow_ttft_observation_failed", "account_id", account.ID, "error", err)

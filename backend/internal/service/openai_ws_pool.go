@@ -238,11 +238,22 @@ func (l *openAIWSConnLease) ReadMessageContext(ctx context.Context) ([]byte, err
 }
 
 func (l *openAIWSConnLease) ReadMessageWithContextTimeout(ctx context.Context, timeout time.Duration) ([]byte, error) {
+	frame, err := l.readFrameWithContextTimeout(ctx, timeout)
+	return frame.payload, err
+}
+
+// Keep the socket read time even when a slow downstream delays dequeueing.
+type openAIWSReadFrame struct {
+	payload []byte
+	readAt  time.Time
+}
+
+func (l *openAIWSConnLease) readFrameWithContextTimeout(ctx context.Context, timeout time.Duration) (openAIWSReadFrame, error) {
 	conn, err := l.activeConn()
 	if err != nil {
-		return nil, err
+		return openAIWSReadFrame{}, err
 	}
-	return conn.readMessageWithContextTimeout(ctx, timeout)
+	return conn.readFrameWithContextTimeout(ctx, timeout)
 }
 
 func (l *openAIWSConnLease) PingWithTimeout(timeout time.Duration) error {
@@ -301,7 +312,7 @@ type openAIWSConn struct {
 
 	// readerLoopResults 非 nil 表示池为该连接常驻了读循环：coder/websocket 只在
 	// 阻塞读期间应答上游 ping，空闲连接没有读循环会被上游按保活超时关闭。
-	readerLoopResults    chan []byte
+	readerLoopResults    chan openAIWSReadFrame
 	readerLoopErrMu      sync.Mutex
 	readerLoopErr        error
 	readerLoopPeerClosed atomic.Bool
@@ -329,7 +340,7 @@ func newOpenAIWSConn(id string, _ int64, ws openAIWSClientConn, handshakeHeaders
 	conn.createdAtNano.Store(now.UnixNano())
 	conn.lastUsedNano.Store(now.UnixNano())
 	if capable, ok := ws.(openAIWSReaderLoopCapable); ok && capable.RequiresReaderLoop() {
-		conn.readerLoopResults = make(chan []byte, 1)
+		conn.readerLoopResults = make(chan openAIWSReadFrame, 1)
 		go conn.runReaderLoop()
 	}
 	return conn
@@ -339,6 +350,7 @@ func (c *openAIWSConn) runReaderLoop() {
 	defer close(c.readerLoopResults)
 	for {
 		payload, err := c.ws.ReadMessage(context.Background())
+		readAt := time.Now()
 		if err != nil {
 			c.readerLoopErrMu.Lock()
 			c.readerLoopErr = err
@@ -373,7 +385,7 @@ func (c *openAIWSConn) runReaderLoop() {
 			return
 		}
 		select {
-		case c.readerLoopResults <- payload:
+		case c.readerLoopResults <- openAIWSReadFrame{payload: payload, readAt: readAt}:
 		case <-c.closedCh:
 			return
 		}
@@ -426,8 +438,8 @@ func (c *openAIWSConn) leaseTokenUsable() bool {
 		// 只记事件类型，不记报文原文，避免模型输出进日志。
 		eventType := ""
 		select {
-		case payload := <-c.readerLoopResults:
-			eventType = effectiveOpenAISSEEventType(payload, "")
+		case frame := <-c.readerLoopResults:
+			eventType = effectiveOpenAISSEEventType(frame.payload, "")
 		default:
 		}
 		logOpenAIWSModeWarn(
@@ -618,14 +630,19 @@ func (c *openAIWSConn) readMessageWithTimeout(timeout time.Duration) ([]byte, er
 }
 
 func (c *openAIWSConn) readMessageWithContextTimeout(parent context.Context, timeout time.Duration) ([]byte, error) {
+	frame, err := c.readFrameWithContextTimeout(parent, timeout)
+	return frame.payload, err
+}
+
+func (c *openAIWSConn) readFrameWithContextTimeout(parent context.Context, timeout time.Duration) (openAIWSReadFrame, error) {
 	if c == nil {
-		return nil, errOpenAIWSConnClosed
+		return openAIWSReadFrame{}, errOpenAIWSConnClosed
 	}
 	// 有读循环时连接关闭后缓冲里可能还有未取走的消息，交给 readMessage 先排空再报错。
 	if c.readerLoopResults == nil {
 		select {
 		case <-c.closedCh:
-			return nil, errOpenAIWSConnClosed
+			return openAIWSReadFrame{}, errOpenAIWSConnClosed
 		default:
 		}
 	}
@@ -634,18 +651,23 @@ func (c *openAIWSConn) readMessageWithContextTimeout(parent context.Context, tim
 		parent = context.Background()
 	}
 	if timeout <= 0 {
-		return c.readMessage(parent)
+		return c.readFrame(parent)
 	}
 	readCtx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	return c.readMessage(readCtx)
+	return c.readFrame(readCtx)
 }
 
 func (c *openAIWSConn) readMessage(readCtx context.Context) ([]byte, error) {
+	frame, err := c.readFrame(readCtx)
+	return frame.payload, err
+}
+
+func (c *openAIWSConn) readFrame(readCtx context.Context) (openAIWSReadFrame, error) {
 	c.readMu.Lock()
 	defer c.readMu.Unlock()
 	if c.ws == nil {
-		return nil, errOpenAIWSConnClosed
+		return openAIWSReadFrame{}, errOpenAIWSConnClosed
 	}
 	if readCtx == nil {
 		readCtx = context.Background()
@@ -653,23 +675,24 @@ func (c *openAIWSConn) readMessage(readCtx context.Context) ([]byte, error) {
 	if c.readerLoopResults == nil {
 		payload, err := c.ws.ReadMessage(readCtx)
 		if err != nil {
-			return nil, err
+			return openAIWSReadFrame{}, err
 		}
+		frame := openAIWSReadFrame{payload: payload, readAt: time.Now()}
 		c.touch()
-		return payload, nil
+		return frame, nil
 	}
 	select {
-	case payload, ok := <-c.readerLoopResults:
+	case frame, ok := <-c.readerLoopResults:
 		if !ok {
-			return nil, c.readerLoopError()
+			return openAIWSReadFrame{}, c.readerLoopError()
 		}
 		c.touch()
-		return payload, nil
+		return frame, nil
 	case <-readCtx.Done():
 		// 与库在 ctx 取消时切断连接的语义一致：读超时后消息边界已不可信，且对端多半
 		// 已不响应，直接切断而不做关闭握手。
 		c.abort()
-		return nil, readCtx.Err()
+		return openAIWSReadFrame{}, readCtx.Err()
 	}
 }
 

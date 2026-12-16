@@ -6,6 +6,7 @@ import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 import type { UsageLog } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 import ModelIcon from '@/components/common/ModelIcon.vue'
+import UsageTimingTooltip from '@/components/usage/UsageTimingTooltip.vue'
 import PortalUsageTokens from '@/components/portal/PortalUsageTokens.vue'
 import { firstTokenSeverity, durationSeverity, type LatencySeverity } from '@/utils/latencyHealth'
 import {
@@ -62,11 +63,13 @@ function latencyColor(ms: number | null | undefined, first = false) {
         <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
         <small v-if="row.long_context_billing_applied">{{ copy('长上下文计费', 'Long-context pricing') }}</small>
       </div>
-      <div v-if="shown('latency')" class="usage-card-latency">
-        <span>{{ copy('首字', 'First token') }} <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b></span>
-        <span>{{ copy('总耗时', 'Duration') }} <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b></span>
-        <span v-if="isTokenUsage(row)" :title="t('usage.outputTpsHint')">{{ copy('输出 TPS', 'Output TPS') }} <b>{{ formatUsageRate(usageOutputRate(row)) }}</b></span>
-      </div>
+      <UsageTimingTooltip v-if="shown('latency')" v-slot="{ firstLabel }" :row="row" :show-rate="isTokenUsage(row)">
+        <span class="usage-card-latency">
+          <span><span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span> <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b></span>
+          <span>{{ copy('总耗时', 'Duration') }} <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b></span>
+          <span v-if="isTokenUsage(row)" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }} <b>{{ formatUsageRate(usageOutputRate(row)) }}</b></span>
+        </span>
+      </UsageTimingTooltip>
       <dl v-if="extras.length" class="usage-card-extra">
         <div v-for="column in extras" :key="column.key">
           <dt>{{ usageColumnLabel(column.key, !zh) }}</dt>
@@ -127,19 +130,18 @@ function latencyColor(ms: number | null | undefined, first = false) {
               <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
               <small v-if="row.long_context_billing_applied">{{ copy('长上下文计费', 'Long-context pricing') }}</small>
             </template>
-            <div
-              v-else-if="column.key === 'latency'"
-              class="usage-latency-values"
-            >
-              <span>{{ copy('首字', 'First token') }}</span>
-              <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b>
-              <span>{{ copy('总耗时', 'Duration') }}</span>
-              <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b>
-              <template v-if="isTokenUsage(row)">
-                <span :title="t('usage.outputTpsHint')">{{ copy('输出 TPS', 'Output TPS') }}</span>
-                <b>{{ formatUsageRate(usageOutputRate(row)) }}</b>
-              </template>
-            </div>
+            <UsageTimingTooltip v-else-if="column.key === 'latency'" v-slot="{ firstLabel }" :row="row" :show-rate="isTokenUsage(row)">
+              <span class="usage-latency-values">
+                <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
+                <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b>
+                <span>{{ copy('总耗时', 'Duration') }}</span>
+                <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b>
+                <template v-if="isTokenUsage(row)">
+                  <span :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }}</span>
+                  <b>{{ formatUsageRate(usageOutputRate(row)) }}</b>
+                </template>
+              </span>
+            </UsageTimingTooltip>
             <span v-else-if="column.key === 'api_key'" class="usage-key-name">{{ row.api_key?.name || `#${row.api_key_id}` }}</span>
             <span v-else-if="column.key === 'group'" class="usage-group-tag">{{ row.group?.name || (row.group_id ? `#${row.group_id}` : '—') }}</span>
             <code v-else-if="column.key === 'endpoint'" class="usage-long-text" :title="row.inbound_endpoint || ''">{{ row.inbound_endpoint || '—' }}</code>

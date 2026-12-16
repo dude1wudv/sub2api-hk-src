@@ -5406,27 +5406,6 @@
                   </p>
                 </div>
 
-              <!-- OpenAI Responses 首 token 统计 -->
-              <div class="border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2">
-                <label
-                  for="openai-ttft-mode"
-                  class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.gatewayForwarding.openaiTTFTMode") }}
-                </label>
-                <div class="mt-2" data-testid="openai-ttft-mode">
-                  <UiSelect
-                    id="openai-ttft-mode"
-                    :model-value="form.openai_ttft_mode"
-                    :options="openaiTTFTModeOptions"
-                    @update:model-value="form.openai_ttft_mode = String($event ?? 'semantic') as any"
-                  />
-                </div>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.gatewayForwarding.openaiTTFTModeHint") }}
-                </p>
-              </div>
-
               <!-- Fingerprint Unification -->
               <div class="flex items-center justify-between">
                 <div>
@@ -10080,7 +10059,6 @@ const form = reactive<SettingsForm>({
   openai_advanced_scheduler_weight_previous_response: "",
   openai_advanced_scheduler_weight_session_sticky: "",
   // Gateway forwarding behavior
-  openai_ttft_mode: "semantic",
   enable_fingerprint_unification: true,
   enable_metadata_passthrough: false,
   enable_cch_signing: false,
@@ -11744,8 +11722,6 @@ async function saveSettings() {
       min_claude_code_version: form.min_claude_code_version,
       max_claude_code_version: form.max_claude_code_version,
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
-      openai_ttft_mode:
-        form.openai_ttft_mode === "visible" ? "visible" : "semantic",
       enable_fingerprint_unification: form.enable_fingerprint_unification,
       enable_metadata_passthrough: form.enable_metadata_passthrough,
       enable_cch_signing: form.enable_cch_signing,
@@ -13422,11 +13398,6 @@ const grokDefaultBaseURLModeOptions = computed<UiSelectOption[]>(() => [
   { value: "us-east-1", label: t("admin.settings.gatewayForwarding.grokBaseURLModeUSEast1") },
   { value: "us-west-2", label: t("admin.settings.gatewayForwarding.grokBaseURLModeUSWest2") },
   { value: "eu-west-1", label: t("admin.settings.gatewayForwarding.grokBaseURLModeEUWest1") },
-]);
-
-const openaiTTFTModeOptions = computed<UiSelectOption[]>(() => [
-  { value: "semantic", label: t("admin.settings.gatewayForwarding.openaiTTFTModeSemantic") },
-  { value: "visible", label: t("admin.settings.gatewayForwarding.openaiTTFTModeVisible") },
 ]);
 
 const customMenuVisibilityOptions = computed<UiSelectOption[]>(() => [

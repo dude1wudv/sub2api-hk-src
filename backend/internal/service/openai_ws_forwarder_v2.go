@@ -345,6 +345,8 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	if s.rateLimitService != nil && s.rateLimitService.SlowTTFTPaused(ctx, account.ID) {
 		return nil, ErrNoAvailableAccounts
 	}
+	upstreamStart := time.Now()
+	ReportUsageInflightTiming(ctx, upstreamStart, nil)
 	if err := lease.WriteJSONWithContextTimeout(ctx, payload, s.openAIWSWriteTimeout()); err != nil {
 		lease.MarkBroken()
 		logOpenAIWSModeInfo(
@@ -369,7 +371,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 
 	usage := &OpenAIUsage{}
 	imageCounter := newOpenAIImageOutputCounter()
-	var firstTokenMs *int
+	var firstTokenMs, firstFrameMs *int
 	clientWriteFailed := false
 	var incomplete openAIWSIncompleteTurn
 	requestBytes, _ := json.Marshal(payload)
@@ -382,6 +384,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			forwardResult = &OpenAIForwardResult{Model: originalModel, UpstreamModel: mappedModel, Stream: reqStream, OpenAIWSMode: true, Duration: time.Since(startTime), ResponseHeaders: lease.HandshakeHeaders(), Usage: *usage, ServiceTier: extractOpenAIServiceTier(reqBody), ReasoningEffort: extractOpenAIReasoningEffort(reqBody, mappedModel, originalModel)}
 		}
 		forwardResult.FirstTokenMs = firstTokenMs
+		forwardResult.UpstreamFirstByteMs = firstFrameMs
 		forwardResult.ImageCount = imageCounter.Count()
 		forwardResult.ImageOutputSizes = imageCounter.Sizes()
 		forwardResult.UpstreamResponseModel = responseModelObserver.Model()
@@ -537,6 +540,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 
 	// Cancellation ends the turn immediately; retain only frames already read.
 	var pendingJSONDocuments [][]byte
+	var readAt time.Time
 
 readLoop:
 	for {
@@ -550,7 +554,11 @@ readLoop:
 			message = pendingJSONDocuments[0]
 			pendingJSONDocuments = pendingJSONDocuments[1:]
 		} else {
-			message, readErr = lease.ReadMessageWithContextTimeout(ctx, readTimeout)
+			frame, err := lease.readFrameWithContextTimeout(ctx, readTimeout)
+			message, readAt, readErr = frame.payload, frame.readAt, err
+			if readErr == nil && firstFrameMs == nil {
+				firstFrameMs = upstreamFirstToken(nil, upstreamStart, readAt)
+			}
 			if readErr == nil {
 				if documents, repaired := splitOpenAIConcatenatedJSONDocuments(message); repaired {
 					logOpenAIWSModeInfo(
@@ -641,9 +649,9 @@ readLoop:
 		if isTerminalEvent {
 			terminalEventCount++
 		}
-		if firstTokenMs == nil && isTokenEvent {
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
+		if firstTokenMs == nil && openAIStreamDataStartsVisibleOutput(string(message), eventType) {
+			firstTokenMs = upstreamFirstToken(nil, upstreamStart, readAt)
+			ReportUsageInflightTiming(ctx, upstreamStart, firstTokenMs)
 		}
 		if debugEnabled && shouldLogOpenAIWSEvent(eventCount, eventType) {
 			logOpenAIWSModeDebug(
@@ -755,7 +763,7 @@ readLoop:
 		if reqStream {
 			// 在首个 token 前先缓冲事件（如 response.created），
 			// 以便上游早期断连时仍可安全回退到 HTTP，不给下游发送半截流。
-			shouldBuffer := firstTokenMs == nil && !isTokenEvent && !isTerminalEvent
+			shouldBuffer := tokenEventCount == 0 && !isTerminalEvent
 			if shouldBuffer {
 				buffered := make([]byte, len(message))
 				copy(buffered, message)

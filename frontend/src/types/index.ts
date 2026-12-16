@@ -2014,6 +2014,8 @@ export interface UsageLog {
   native_compaction_v2: boolean
   duration_ms: number | null
   first_token_ms: number | null
+  upstream_first_byte_ms?: number | null
+  downstream_write_ms?: number | null
 
   // 图片生成字段
   image_count: number
