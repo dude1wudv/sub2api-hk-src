@@ -40,6 +40,28 @@ func TestCodexReasoningCompat(t *testing.T) {
 	require.Equal(t, body, got)
 }
 
+func TestCodexReasoningPersistentUpdate(t *testing.T) {
+	const model = "gpt-6.3-astra"
+	const update = `{"type":"configuration_update","reasoning":{"effort":null,"experimental":{"persistent":{"deadline":"24h"}}}}`
+	const low = `{"type":"configuration_update","reasoning":{"effort":"low"}}`
+	const extra = `{"type":"configuration_update","text":{"verbosity":"low"}}`
+	body := []byte(`{"input":[` + low + `,` + update + `,` + extra + `]}`)
+	got, name, err := NormalizeCodexReasoning(body, model, "")
+	require.NoError(t, err)
+	require.Equal(t, "persistent", name)
+	require.JSONEq(t, `{"input":[`+low+`,{"type":"configuration_update","reasoning":{"effort":"xhigh"}},`+extra+`]}`, string(got))
+	capped, changed, err := ApplyReasoningEffortPolicy(got, "high", nil, "")
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "high", latestResponsesInputEffort(capped))
+
+	history := []byte(`{"input":[` + update + `,` + low + `]}`)
+	got, name, err = NormalizeCodexReasoning(history, model, "")
+	require.NoError(t, err)
+	require.Empty(t, name)
+	require.Equal(t, history, got)
+}
+
 func TestCodexReasoningMappedPersistent(t *testing.T) {
 	const model = "gpt-6.3-astra"
 	body := []byte(`{"model":"public","reasoning":{"effort":"low"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]}`)

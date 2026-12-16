@@ -1986,7 +1986,12 @@ func activeReasoningUpdate(input gjson.Result, accept func(string) bool) (int, s
 	var latest string
 	input.ForEach(func(_, item gjson.Result) bool {
 		if item.Get("type").Str == responsesConfigurationUpdate {
-			if effort := strings.TrimSpace(item.Get("reasoning.effort").Str); effort != "" && (accept == nil || accept(effort)) {
+			effort := strings.TrimSpace(item.Get("reasoning.effort").Str)
+			// Responses can select Persistent with an omitted or null effort.
+			if effort == "" && item.Get("reasoning.experimental.persistent").IsObject() {
+				effort = "persistent"
+			}
+			if effort != "" && (accept == nil || accept(effort)) {
 				last = index
 				latest = effort
 			}

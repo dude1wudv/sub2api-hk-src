@@ -661,7 +661,7 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 			return body, false, &ReasoningEffortOverLimitError{Requested: "persistent", Max: canonicalMax}
 		}
 		var err error
-		result, err = replacePersistentReasoning(result, canonicalMax)
+		result, err = replacePersistentReasoning(result, "reasoning", canonicalMax)
 		if err != nil {
 			return body, false, err
 		}

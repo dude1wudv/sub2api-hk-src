@@ -109,7 +109,7 @@ func NormalizeCodexReasoning(body []byte, model, header string) ([]byte, string,
 	}
 	if view.Get("reasoning.experimental.persistent").IsObject() {
 		workflow = "persistent"
-		out, err = replacePersistentReasoning(out, "xhigh")
+		out, err = replacePersistentReasoning(out, "reasoning", "xhigh")
 		if err != nil {
 			return body, "", err
 		}
@@ -117,7 +117,12 @@ func NormalizeCodexReasoning(body []byte, model, header string) ([]byte, string,
 	if update >= 0 {
 		workflow = codexEffortWorkflow(latest, model, selection)
 		if workflow != "" && latest != "xhigh" {
-			out, err = sjson.SetBytes(out, fmt.Sprintf("input.%d.reasoning.effort", update), "xhigh")
+			path := fmt.Sprintf("input.%d.reasoning", update)
+			if workflow == "persistent" && view.Get(path+".experimental.persistent").IsObject() {
+				out, err = replacePersistentReasoning(out, path, "xhigh")
+			} else {
+				out, err = sjson.SetBytes(out, path+".effort", "xhigh")
+			}
 			if err != nil {
 				return body, "", err
 			}
@@ -136,16 +141,16 @@ func NormalizeCodexReasoning(body []byte, model, header string) ([]byte, string,
 	return out, workflow, nil
 }
 
-func replacePersistentReasoning(body []byte, effort string) ([]byte, error) {
-	path := "reasoning.experimental.persistent"
-	if len(gjson.GetBytes(body, "reasoning.experimental").Map()) == 1 {
-		path = "reasoning.experimental"
+func replacePersistentReasoning(body []byte, reasoningPath, effort string) ([]byte, error) {
+	path := reasoningPath + ".experimental"
+	if len(gjson.GetBytes(body, path).Map()) > 1 {
+		path += ".persistent"
 	}
 	out, err := sjson.DeleteBytes(body, path)
 	if err != nil {
 		return body, err
 	}
-	return sjson.SetBytes(out, "reasoning.effort", effort)
+	return sjson.SetBytes(out, reasoningPath+".effort", effort)
 }
 
 func (s *OpenAIGatewayService) normalizeCodexTurnHeader(ctx context.Context, account *Account, headers http.Header) error {
