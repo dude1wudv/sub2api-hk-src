@@ -191,3 +191,30 @@ func TestUpstreamTimingBufferedJSON(t *testing.T) {
 	observeBufferedJSON(resp, []byte(`{"choices":[{"message":{"content":"late"}}]}`))
 	require.Same(t, first, bufferedFirstToken(resp))
 }
+
+func TestUpstreamTimingEndOfStreamSamples(t *testing.T) {
+	for _, tc := range []struct {
+		first, duration int
+		keep            bool
+	}{
+		{79766, 80008, false}, {80008, 80008, false}, {80009, 80008, false},
+		{79008, 80008, false}, {79007, 80008, true},
+		{9800, 10000, false}, {9799, 10000, true}, {9800, 9999, true},
+		{5900, 9190, true}, {0, 10000, true}, {0, 0, true},
+	} {
+		got := ReliableFirstTokenMs(&tc.first, tc.duration)
+		require.Equal(t, tc.keep, got != nil, "first=%d duration=%d", tc.first, tc.duration)
+	}
+
+	first, total, packet := 79766, 80008, 24442
+	result := &OpenAIForwardResult{FirstTokenMs: &first, Stream: true, Duration: time.Duration(total) * time.Millisecond}
+	require.Nil(t, result.SchedulingFirstTokenMs())
+	svc, repo, cache := slowTTFTTestService(true)
+	log := slowTTFTUsageLog("late", first)
+	log.DurationMs, log.UpstreamFirstByteMs = &total, &packet
+	svc.ObserveUsageFirstToken(context.Background(), log, repo.account.SlowTTFTConfig())
+	_, samples := cache.snapshot()
+	require.Empty(t, samples)
+	require.Equal(t, 24442, *log.UpstreamFirstByteMs)
+	require.Equal(t, 80008, *log.DurationMs)
+}

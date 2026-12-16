@@ -556,6 +556,7 @@ body {
 }
 
 .desk-table {
+  --desk-table-edge: clamp(12px, 1.15vw, 18px);
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
@@ -566,6 +567,14 @@ body {
   border-bottom: 1px solid var(--atelier-border);
   padding: 12px;
   vertical-align: middle;
+}
+
+/* Keep the outer columns aligned even when a table uses compact cell padding. */
+.desk-table > :is(thead, tbody, tfoot) > tr > :is(th, td):first-child {
+  padding-inline-start: var(--desk-table-edge);
+}
+.desk-table > :is(thead, tbody, tfoot) > tr > :is(th, td):last-child {
+  padding-inline-end: var(--desk-table-edge);
 }
 
 .desk-table th {

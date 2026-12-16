@@ -7,11 +7,12 @@ import type { UsageLog } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import UsageTimingTooltip from '@/components/usage/UsageTimingTooltip.vue'
+import PortalUsageEffort from './PortalUsageEffort.vue'
 import PortalUsageTokens from '@/components/portal/PortalUsageTokens.vue'
 import { firstTokenSeverity, durationSeverity, type LatencySeverity } from '@/utils/latencyHealth'
 import {
-  portalUsageColumns, type PortalUsageColumnKey, isTokenUsage, usageBillingLabel, usageColumnLabel,
-  formatUsageMoney, formatUsageDuration, formatUsageRate, usageOutputRate, usageRowRequestLabel,
+  portalUsageColumns, type PortalUsageColumnKey, usageBillingLabel, usageColumnLabel,
+  formatUsageMoney, formatUsageDuration, formatUsageRate, usageRowRequestLabel,
 } from '@/utils/portalUsage'
 const props = defineProps<{ rows: UsageLog[]; columns: PortalUsageColumnKey[]; sortBy: string; sortOrder: 'asc' | 'desc' }>()
 const { locale, t } = useI18n()
@@ -54,7 +55,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
       <small v-if="shown('type') && row.native_compaction_v2">{{ copy('原生压缩', 'Native compaction') }}</small>
       <div v-if="shown('created_at')" class="usage-card-time">
         <time :datetime="row.created_at">{{ date(row.created_at) }} {{ time(row.created_at) }}</time>
-        <button type="button" class="usage-detail-link" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button>
+        <button type="button" class="usage-detail-link" @click="emit('detail', row)">{{ copy('详情', 'Details') }}<Icon name="chevronRight" size="xs" aria-hidden="true" /></button>
       </div>
       <PortalUsageTokens v-if="shown('tokens')" :row="row" @detail="emit('detail', $event)" />
       <div v-if="shown('cost')" class="usage-card-cost">
@@ -63,11 +64,11 @@ function latencyColor(ms: number | null | undefined, first = false) {
         <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
         <small v-if="row.long_context_billing_applied">{{ copy('长上下文计费', 'Long-context pricing') }}</small>
       </div>
-      <UsageTimingTooltip v-if="shown('latency')" v-slot="{ firstLabel }" :row="row" :show-rate="isTokenUsage(row)">
-        <span class="usage-card-latency">
-          <span><span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span> <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b></span>
-          <span>{{ copy('总耗时', 'Duration') }} <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b></span>
-          <span v-if="isTokenUsage(row)" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }} <b>{{ formatUsageRate(usageOutputRate(row)) }}</b></span>
+      <UsageTimingTooltip v-if="shown('latency')" v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
+        <span class="usage-card-latency" :style="{ '--latency-color': latencyColor(firstMs ?? row.duration_ms, firstMs != null) }">
+          <span v-if="firstMs != null"><span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span> <b :style="{ color: latencyColor(firstMs, true) }">{{ formatUsageDuration(firstMs) }}</b></span>
+          <span><span :class="{ 'underline decoration-dotted underline-offset-4': firstMs == null }">{{ copy('总耗时', 'Duration') }}</span> <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b></span>
+          <span v-if="averageRate != null" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }} <b>{{ formatUsageRate(averageRate) }}</b></span>
         </span>
       </UsageTimingTooltip>
       <dl v-if="extras.length" class="usage-card-extra">
@@ -78,7 +79,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
             <template v-else-if="column.key === 'group'">{{ row.group?.name || (row.group_id ? `#${row.group_id}` : '—') }}</template>
             <template v-else-if="column.key === 'endpoint'">{{ row.inbound_endpoint || '—' }}</template>
             <template v-else-if="column.key === 'ip_address'">{{ row.ip_address || '—' }}</template>
-            <template v-else-if="column.key === 'reasoning_effort'">{{ row.reasoning_effort || '—' }}</template>
+              <PortalUsageEffort v-else-if="column.key === 'reasoning_effort'" :effort="row.reasoning_effort" />
             <template v-else-if="column.key === 'billing_mode'">{{ usageBillingLabel(row, !zh) }} · {{ row.billing_type === 1 ? copy('订阅', 'Subscription') : copy('余额', 'Balance') }}</template>
             <template v-else-if="column.key === 'user_agent'">{{ row.user_agent || '—' }}</template>
           </dd>
@@ -108,7 +109,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
           <td v-for="column in visible" :key="column.key" :class="`usage-${column.key}`">
             <template v-if="column.key === 'created_at'">
               <time :datetime="row.created_at">{{ date(row.created_at) }}<small>{{ time(row.created_at) }}</small></time>
-              <button type="button" class="usage-detail-link" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button>
+              <button type="button" class="usage-detail-link" @click="emit('detail', row)">{{ copy('详情', 'Details') }}<Icon name="chevronRight" size="xs" aria-hidden="true" /></button>
             </template>
             <template v-else-if="column.key === 'type'">
               <span class="usage-badge" :class="`usage-request-${row.request_type || (row.stream ? 'stream' : 'sync')}`">
@@ -130,15 +131,17 @@ function latencyColor(ms: number | null | undefined, first = false) {
               <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
               <small v-if="row.long_context_billing_applied">{{ copy('长上下文计费', 'Long-context pricing') }}</small>
             </template>
-            <UsageTimingTooltip v-else-if="column.key === 'latency'" v-slot="{ firstLabel }" :row="row" :show-rate="isTokenUsage(row)">
-              <span class="usage-latency-values">
-                <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
-                <b :style="{ color: latencyColor(row.first_token_ms, true) }">{{ formatUsageDuration(row.first_token_ms) }}</b>
-                <span>{{ copy('总耗时', 'Duration') }}</span>
+            <UsageTimingTooltip v-else-if="column.key === 'latency'" v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
+              <span class="usage-latency-values" :style="{ '--latency-color': latencyColor(firstMs ?? row.duration_ms, firstMs != null) }">
+                <template v-if="firstMs != null">
+                  <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
+                  <b :style="{ color: latencyColor(firstMs, true) }">{{ formatUsageDuration(firstMs) }}</b>
+                </template>
+                <span :class="{ 'underline decoration-dotted underline-offset-4': firstMs == null }">{{ copy('总耗时', 'Duration') }}</span>
                 <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b>
-                <template v-if="isTokenUsage(row)">
+                <template v-if="averageRate != null">
                   <span :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }}</span>
-                  <b>{{ formatUsageRate(usageOutputRate(row)) }}</b>
+                  <b>{{ formatUsageRate(averageRate) }}</b>
                 </template>
               </span>
             </UsageTimingTooltip>
@@ -146,7 +149,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
             <span v-else-if="column.key === 'group'" class="usage-group-tag">{{ row.group?.name || (row.group_id ? `#${row.group_id}` : '—') }}</span>
             <code v-else-if="column.key === 'endpoint'" class="usage-long-text" :title="row.inbound_endpoint || ''">{{ row.inbound_endpoint || '—' }}</code>
             <template v-else-if="column.key === 'ip_address'">{{ row.ip_address || '—' }}</template>
-            <template v-else-if="column.key === 'reasoning_effort'">{{ row.reasoning_effort || '—' }}</template>
+            <PortalUsageEffort v-else-if="column.key === 'reasoning_effort'" :effort="row.reasoning_effort" />
             <template v-else-if="column.key === 'billing_mode'">
               <span class="usage-badge">{{ usageBillingLabel(row, !zh) }}</span>
               <small>{{ row.billing_type === 1 ? copy('订阅', 'Subscription') : copy('余额', 'Balance') }}</small>
@@ -164,8 +167,6 @@ function latencyColor(ms: number | null | undefined, first = false) {
 .usage-table { width: max-content; min-width: 100%; white-space: nowrap; }
 .usage-table th { font-size: 12px; font-weight: 500; text-align: left; }
 .usage-table td { padding: 12px; vertical-align: middle; font-size: 14px; }
-.usage-table :is(th,td):first-child { padding-left: 0; }
-.usage-table :is(th,td):last-child { padding-right: 0; }
 .usage-table, .usage-cards { font-variant-numeric: tabular-nums; }
 button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
 .usage-record-row + .usage-record-row { border-top: 1px solid var(--atelier-border); }
@@ -176,13 +177,13 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-sort:focus-visible, .usage-detail-link:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
 .usage-sort > svg { color: var(--atelier-ink-secondary); }
 .usage-table small, .usage-card small { display: block; font-size: 12px; color: var(--atelier-ink-secondary); margin-top: 4px; line-height: 1.45; }
-.usage-detail-link { display: inline-block; margin-top: 4px; color: var(--atelier-ink-secondary); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; cursor: pointer; }
-.usage-detail-link:hover { color: var(--atelier-accent); }
+.usage-detail-link { display: inline-flex; align-items: center; gap: 2px; margin-top: 4px; color: var(--atelier-info); font-size: 12px; font-weight: 500; cursor: pointer; }
+.usage-detail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .usage-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--atelier-ink-secondary); }
 .usage-model-text { display: block; max-width: 16rem; white-space: normal; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 14px; font-weight: 500; }
 .usage-model-name { display: flex; align-items: flex-start; gap: 8px; }
 .usage-model-name :deep(svg), .usage-model-name :deep(.model-icon-fallback) { flex-shrink: 0; }
-.usage-actual-cost { font: 600 14px/1.5 var(--font-mono); color: var(--atelier-ink); }
+.usage-actual-cost { font: 600 14px/1.5 var(--font-mono); color: var(--atelier-ok); }
 .usage-table .usage-cost, .usage-table .usage-created_at, .usage-card-time { font-variant-numeric: tabular-nums; }
 .usage-table .usage-cost { text-align: right; }
 .usage-table .usage-standard-cost, .usage-card .usage-standard-cost { color: var(--atelier-ink-secondary); font-variant-numeric: tabular-nums; }
@@ -193,20 +194,31 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-empty { height: 170px; text-align: center; color: var(--atelier-ink-secondary); }
 .usage-cards { display:grid; gap:12px; }
 .usage-card-sort { display:flex; flex-wrap:wrap; gap:8px 16px; }
-.usage-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 0; border-top: 1px solid var(--atelier-border); }
+.usage-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border: 1px solid var(--atelier-border); border-radius: 12px; background: var(--atelier-surface); }
 .usage-card-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:8px 12px; }
 .usage-card .usage-model-name { min-width:0; flex:1 1 auto; }
 .usage-card .usage-model-text { min-width:0; max-width:none; }
 .usage-card-time { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--atelier-ink-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
 .usage-card-time .usage-detail-link { margin-top:0; }
 .usage-card-cost { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px; }
-.usage-card-latency { display:flex; flex-wrap:wrap; gap:8px 12px; font-size:12px; }
+.usage-card-latency { display:flex; flex-wrap:wrap; gap:8px 14px; font-size:12px; }
+.usage-card-latency > span { display:grid; gap:2px; }
+.usage-card-latency > span > b { display:block; }
 .usage-card-latency span { color:var(--atelier-ink-secondary); }
 .usage-card-latency b { color:var(--atelier-ink); font-weight:600; font-variant-numeric:tabular-nums; }
-.usage-card-extra { display:grid; gap:8px; margin:0; }
+.usage-card-extra { display:grid; gap:6px; margin:0; padding-top:10px; border-top:1px solid var(--atelier-border); }
 .usage-card-extra div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; }
 .usage-card-extra dt { color:var(--atelier-ink-secondary); font-size:12px; }
 .usage-card-extra dd { margin:0; overflow-wrap:anywhere; font-size:12px; }
 .usage-card-extra .usage-key-name { max-width: none; font-size: 0.875rem; }
 .usage-cards .usage-empty { display:grid; place-items:center; margin:0;  }
+.usage-latency-values, .usage-card-latency {
+  border-inline-start: 3px solid var(--latency-color);
+  padding-inline-start: 10px;
+}
+.usage-key-name { font-weight: 500; }
+.usage-group-tag { color: var(--atelier-info); font-size: 13px; }
+.usage-badge { padding: 3px 7px; border-radius: 5px; background: var(--atelier-subtle); }
+.usage-request-stream, .usage-request-ws_v2 { color: var(--atelier-info); background: var(--atelier-info-bg); }
+.usage-card .usage-detail-link { min-height: 32px; margin: -6px 0; }
 </style>

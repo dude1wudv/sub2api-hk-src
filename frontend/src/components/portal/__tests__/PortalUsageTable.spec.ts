@@ -8,7 +8,9 @@ vi.mock('@vueuse/core', () => ({ useMediaQuery: () => mobile }))
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
   const { ref } = await import('vue')
-  return { ...actual, useI18n: () => ({ locale: ref('en-US'), t: (key: string) => key }) }
+  const { default: zh } = await import('@/i18n/locales/zh/dashboard')
+  const t = (key: string) => key === 'usage.upstreamFirstByte' ? zh.usage.upstreamFirstByte : key
+  return { ...actual, useI18n: () => ({ locale: ref('en-US'), t }) }
 })
 
 function row(first_token_ms: number | null, duration_ms: number | null) {
@@ -45,23 +47,58 @@ describe('PortalUsageTable latency states', () => {
     })
     try {
       const trigger = wrapper.get('[data-testid="usage-timing"]')
-      expect(trigger.text()).toContain('usage.upstreamFirstToken')
+      expect(trigger.text()).not.toMatch(/上游首包|FirstToken|1\.00s|—/)
+      expect(trigger.text()).toContain('4.00s')
       expect(trigger.text()).toContain('5.0 tok/s')
-      expect(wrapper.find('.usage-output-rate').exists()).toBe(false)
+      expect(wrapper.get('.usage-output-rate').text()).toContain('6.7 tok/s')
       expect(trigger.attributes('aria-expanded')).toBe('false')
       if (isMobile) trigger.element.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
       else await trigger.trigger('keydown', { key: 'ArrowDown' })
       await flushPromises()
       expect(trigger.attributes('aria-expanded')).toBe('true')
       const dialog = document.getElementById(trigger.attributes('aria-controls'))!
-      expect(Array.from(dialog.querySelectorAll('dd'), el => el.textContent)).toEqual(['—', '1000 ms', '0 ms', '4000 ms'])
+      expect(Array.from(dialog.querySelectorAll('dd'), el => el.textContent)).toEqual(['—', '1000 ms', '0 ms', '4000 ms', '5.0 tok/s', '6.7 tok/s'])
+      expect(dialog.textContent).toContain('usage.upstreamFirstToken')
       expect(dialog.textContent).toContain('usage.timingWriteHint')
       expect(dialog.textContent).toContain('usage.outputTpsHint')
+      expect(dialog.textContent).toContain('usage.outputTpsFormula')
       if (!isMobile) expect(document.activeElement).toBe(dialog)
       dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       await flushPromises()
       expect(trigger.attributes('aria-expanded')).toBe('false')
       expect(document.activeElement).toBe(trigger.element)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each([false, true])('shows upstream first response without inventing a first token or stage estimate (mobile=%s)', async isMobile => {
+    mobile.value = isMobile
+    const wrapper = mount(PortalUsageTable, {
+      props: {
+        rows: [{ ...row(null, 80_008), upstream_first_byte_ms: 24_442, downstream_write_ms: 0 }, { ...row(null, 700), output_tokens: 0 }],
+        columns: ['latency', 'tokens'], sortBy: 'created_at', sortOrder: 'desc',
+      },
+    })
+    try {
+      const [measured, historical] = wrapper.findAll('[data-testid="usage-timing"]')
+      expect(measured.text()).toMatch(/上游首包\s*24\.44s/)
+      expect(measured.text()).toContain('1m 20s')
+      expect(measured.get('b').element.style.color).toBe('rgb(var(--text-warn))')
+      expect(measured.text()).not.toMatch(/FirstToken|—/)
+      expect(historical.text()).toMatch(/^Duration\s*700ms$/)
+      expect(wrapper.find('.usage-output-rate').exists()).toBe(false)
+      await measured.trigger('click')
+      await flushPromises()
+      const dialog = document.getElementById(measured.attributes('aria-controls'))!
+      expect(dialog.textContent).toContain('usage.timingFirstByteHint')
+      expect(dialog.textContent).toContain('24442 ms')
+      expect(dialog.textContent).not.toMatch(/FirstToken|outputPhaseTps|outputTpsFormula/)
+      await historical.trigger('keydown', { key: 'ArrowDown' })
+      await flushPromises()
+      const old = document.getElementById(historical.attributes('aria-controls'))!
+      expect(old.textContent).toContain('700 ms')
+      expect(old.textContent).not.toMatch(/FirstToken|outputPhaseTps|outputTpsFormula|timingLegacyHint/)
     } finally {
       wrapper.unmount()
     }
@@ -77,6 +114,7 @@ describe('PortalUsageTable latency states', () => {
     try {
       const trigger = wrapper.get('[data-testid="usage-timing"]')
       expect(trigger.text()).toContain('usage.latencyFirstToken')
+      expect(trigger.text()).not.toContain('上游首包')
       await trigger.trigger('focusin')
       await flushPromises()
       const dialog = document.getElementById(trigger.attributes('aria-controls'))!
@@ -159,16 +197,17 @@ describe('PortalUsageTable latency states', () => {
   it('preserves the four latency health thresholds and a neutral state for missing values', () => {
     const wrapper = mount(PortalUsageTable, {
       props: {
-        rows: [row(5_000, 30_000), row(10_000, 60_000), row(30_000, 180_000), row(60_000, 300_000), row(null, null)],
+        rows: [row(5_000, 30_000), row(10_000, 60_000), row(30_000, 180_000), row(60_000, 300_000), row(null, null)].map(item => ({ ...item, output_tokens: 0 })),
         columns: ['latency'] as any,
         sortBy: 'created_at',
         sortOrder: 'desc',
       },
     })
-    const firstColors = wrapper.findAll('.usage-latency-values > b:nth-of-type(1)').map(node => node.element.style.color)
-    const durationColors = wrapper.findAll('.usage-latency-values > b:nth-of-type(2)').map(node => node.element.style.color)
+    const cells = wrapper.findAll('.usage-latency-values')
+    const firstColors = cells.slice(0, 4).map(cell => cell.get('b').element.style.color)
+    const durationColors = cells.map(cell => cell.get('b:last-of-type').element.style.color)
 
-    expect(firstColors).toEqual(['rgb(var(--text-ok))', 'rgb(var(--text-warn))', 'rgb(var(--text-warn))', 'rgb(var(--text-err))', 'rgb(var(--ink-3))'])
+    expect(firstColors).toEqual(['rgb(var(--text-ok))', 'rgb(var(--text-warn))', 'rgb(var(--text-warn))', 'rgb(var(--text-err))'])
     expect(durationColors).toEqual(['rgb(var(--text-ok))', 'rgb(var(--text-warn))', 'rgb(var(--text-warn))', 'rgb(var(--text-err))', 'rgb(var(--ink-3))'])
     wrapper.unmount()
   })

@@ -501,7 +501,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	usageLog.OpenAIWSMode = result.OpenAIWSMode
 	usageLog.DurationMs = &durationMs
-	usageLog.FirstTokenMs = result.FirstTokenMs
+	usageLog.FirstTokenMs = ReliableFirstTokenMs(result.FirstTokenMs, durationMs)
 	usageLog.UpstreamFirstByteMs = result.UpstreamFirstByteMs
 	usageLog.DownstreamWriteMs = result.DownstreamWriteMs
 	usageLog.CreatedAt = time.Now()

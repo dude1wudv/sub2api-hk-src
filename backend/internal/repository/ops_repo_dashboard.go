@@ -871,9 +871,12 @@ SELECT
   AVG(first_token_ms) FILTER (WHERE first_token_ms IS NOT NULL) AS ttft_avg,
   MAX(first_token_ms) AS ttft_max,
   COUNT(first_token_ms) AS ttft_sample_count
-FROM usage_logs ul
-` + join + `
-` + where
+FROM (
+  SELECT ul.duration_ms, ` + usageFirstTokenSQL + ` AS first_token_ms
+  FROM usage_logs ul
+  ` + join + `
+  ` + where + `
+) AS timing`
 
 	var dP50, dP90, dP95, dP99 sql.NullFloat64
 	var dAvg sql.NullFloat64

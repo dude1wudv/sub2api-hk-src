@@ -393,14 +393,22 @@
                 <td class="px-3 py-2.5 text-right whitespace-nowrap font-mono">{{ row.input_tokens.toLocaleString() }} / {{ row.output_tokens.toLocaleString() }}</td>
                 <td class="px-3 py-2.5 text-right whitespace-nowrap font-mono text-emerald-700 dark:text-emerald-400">{{ row.cache_read_tokens.toLocaleString() }}</td>
                 <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                  <UsageTimingTooltip v-slot="{ firstLabel }" :row="row" show-rate>
+                  <UsageTimingTooltip v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
                     <span class="grid grid-cols-[max-content_auto] gap-x-2 gap-y-1 tabular-nums">
-                      <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
-                      <span class="text-right">{{ formatUsageDuration(row.first_token_ms) }}</span>
-                      <span>{{ copy('总耗时', 'Total') }}</span>
+                      <template v-if="firstMs != null">
+                        <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
+                        <span class="text-right">{{ formatUsageDuration(firstMs) }}</span>
+                      </template>
+                      <span :class="{ 'underline decoration-dotted underline-offset-4': firstMs == null }">{{ copy('总耗时', 'Total') }}</span>
                       <span class="text-right">{{ formatUsageDuration(row.duration_ms) }}</span>
-                      <span>{{ copy('平均 TPS', 'Avg TPS') }}</span>
-                      <span class="text-right">{{ formatUsageOutputRate(row) }}</span>
+                      <template v-if="averageRate != null">
+                        <span>{{ copy('平均 TPS', 'Avg TPS') }}</span>
+                        <span class="text-right">{{ formatUsageRate(averageRate) }}</span>
+                      </template>
+                      <template v-if="usageOutputStageRate(row) != null">
+                        <span>{{ copy('输出阶段估算', 'Est. output rate') }}</span>
+                        <span class="text-right">{{ formatUsageRate(usageOutputStageRate(row)) }}</span>
+                      </template>
                     </span>
                   </UsageTimingTooltip>
                 </td>
@@ -497,9 +505,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Filler, type ChartOptions } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import { UiSelect, type UiSelectOption } from '@/ui'
-import { formatUsageOutputRate } from '@/utils/latencyHealth'
 import UsageTimingTooltip from '@/components/usage/UsageTimingTooltip.vue'
-import { formatUsageDuration } from '@/utils/portalUsage'
+import { formatUsageDuration, formatUsageRate, usageOutputStageRate } from '@/utils/portalUsage'
 import Icon from '@/components/icons/Icon.vue'
 import { validUsageDate } from '@/views/portal/usageRoute'
 import {

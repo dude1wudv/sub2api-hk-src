@@ -522,6 +522,14 @@ func (r *usageLogRepository) loadSubscriptions(ctx context.Context, ids []int64)
 	return out, nil
 }
 
+// Match service.ReliableFirstTokenMs when aggregating historical rows in
+// PostgreSQL. Usage and billing history stay unchanged.
+const usageFirstTokenSQL = `(CASE
+  WHEN ul.first_token_ms < 0 THEN NULL
+  WHEN ul.duration_ms > 0 AND ul.first_token_ms >= ul.duration_ms THEN NULL
+  WHEN ul.duration_ms >= 10000 AND ul.first_token_ms >= ul.duration_ms - LEAST(1000, ul.duration_ms / 50) THEN NULL
+  ELSE ul.first_token_ms END)`
+
 func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, error) {
 	var (
 		id                        int64
@@ -760,6 +768,7 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 	if firstTokenMs.Valid {
 		value := int(firstTokenMs.Int64)
 		log.FirstTokenMs = &value
+		log.FirstTokenMs = log.ReliableFirstTokenMs()
 	}
 	if upstreamFirstByteMs.Valid {
 		value := int(upstreamFirstByteMs.Int64)

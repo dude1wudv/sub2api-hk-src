@@ -40,33 +40,28 @@ func ResponsesHasOutput(data, eventType string) bool {
 		"response.function_call_arguments.delta", "response.custom_tool_call_input.delta", "response.refusal.delta",
 		"response.code_interpreter_call_code.delta":
 		return hasOutputString(gjson.Parse(trimmed), "delta")
-	case "response.refusal.done":
-		return hasOutputString(gjson.Parse(trimmed), "refusal")
-	case "response.output_text.done",
-		"response.reasoning_summary_text.done",
-		"response.reasoning_text.done",
-		"response.audio_transcript.done":
-		return gjson.Get(trimmed, "text").String() != ""
-	case "response.function_call_arguments.done":
-		return gjson.Get(trimmed, "arguments").String() != ""
-	case "response.custom_tool_call_input.done":
-		return gjson.Get(trimmed, "input").String() != ""
 	case "response.image_generation_call.partial_image":
 		return gjson.Get(trimmed, "partial_image_b64").String() != ""
-	case "response.content_part.added", "response.content_part.done",
-		"response.reasoning_summary_part.added", "response.reasoning_summary_part.done":
-		part := gjson.Get(trimmed, "part")
-		return hasOutputString(part, "text", "transcript", "refusal")
-	case "response.output_item.added", "response.output_item.done":
+	case "response.content_part.added", "response.reasoning_summary_part.added":
+		return hasOutputString(gjson.Get(trimmed, "part"), "text", "transcript", "refusal")
+	case "response.output_item.added":
 		return openAIStreamItemHasVisibleOutput(gjson.Get(trimmed, "item"))
+	// Final text, arguments and summaries may be replays of a buffered
+	// answer. Only a delivered image artifact is output in its own right.
+	case "response.output_item.done":
+		return completedImageOutput(gjson.Get(trimmed, "item"))
 	case "response.completed", "response.done":
 		for _, item := range gjson.Get(trimmed, "response.output").Array() {
-			if openAIStreamItemHasVisibleOutput(item) {
+			if completedImageOutput(item) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func completedImageOutput(item gjson.Result) bool {
+	return item.Get("type").String() == "image_generation_call" && hasOutputString(item, "result")
 }
 
 // HasUpstreamOutput inspects the upstream envelope, before compatibility

@@ -9,8 +9,8 @@ import ModelIcon from '@/components/common/ModelIcon.vue'
 import ChatAuxiliaryUsageDetails from '@/components/common/ChatAuxiliaryUsageDetails.vue'
 import {
   finiteNumber, isTokenUsage, usageBillingMode, usageBillingLabel, usageRowRequestLabel,
-  formatUsageNumber, formatUsageMoney, hasUpstreamTiming, formatUsageRate, formatUsagePercent,
-  usageCacheRate, usageOutputStageRate, usageOutputRate, usageEstimates, usageEstimationReasonKey,
+  formatUsageNumber, formatUsageMoney, formatUsagePercent,
+  usageCacheRate, usageEstimates, usageEstimationReasonKey,
 } from '@/utils/portalUsage'
 const props = defineProps<{ open: boolean; row: UsageLog | null; loading?: boolean; error?: string }>()
 const { t, locale } = useI18n()
@@ -76,10 +76,6 @@ const sizeSource = computed(() => {
           <template v-for="[label, value] in tokenRows" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template>
           <dt>{{ copy('缓存命中率', 'Cache hit rate') }}</dt>
           <dd>{{ formatUsagePercent(usageCacheRate(row)) }}</dd>
-          <template v-if="!hasUpstreamTiming(row)">
-            <dt>{{ t('usage.outputPhaseTps') }}</dt>
-            <dd>{{ formatUsageRate(usageOutputStageRate(row)) }}</dd>
-          </template>
           <template v-if="row.cache_ttl_overridden">
             <dt>{{ copy('缓存 TTL', 'Cache TTL') }}</dt>
             <dd>{{ copy('已覆盖为', 'Overridden to') }} {{ row.cache_creation_1h_tokens > 0 ? copy('1 小时', '1 hour') : copy('5 分钟', '5 minutes') }}</dd>
@@ -87,7 +83,6 @@ const sizeSource = computed(() => {
         </dl>
         <p class="usage-detail-note">
           {{ copy('缓存命中率 = 缓存读取 /（输入 + 缓存写入 + 缓存读取）', 'Cache hit rate = cache read / (input + cache write + cache read)') }}
-          <template v-if="!hasUpstreamTiming(row)"><br />{{ t('usage.outputTpsFormula') }}</template>
         </p>
       </section>
       <section v-else-if="usageBillingMode(row) === 'per_request' && !row.image_count" class="usage-detail-section"><h3>{{ row.chat_auxiliary_usage ? copy('独立辅助服务', 'Standalone auxiliary service') : copy('按次计费', 'Billed per request') }}</h3><template v-if="!row.chat_auxiliary_usage"><p class="usage-detail-note">{{ copy('此记录按请求次数计费。以下为服务返回的原始 Token 计数。', 'This record is billed per request. These are the raw token counts returned by the service.') }}</p><dl class="usage-detail-grid"><template v-for="[label, value] in tokenRows" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template></dl></template></section>
@@ -97,13 +92,6 @@ const sizeSource = computed(() => {
       <section class="usage-detail-section">
         <h3><Icon name="clock" size="sm" class="usage-latency-icon" aria-hidden="true" />{{ t('usage.timingDetails') }}</h3>
         <UsageTimingDetails :row="row" class="text-[13px]" />
-        <template v-if="isTokenUsage(row)">
-          <dl class="usage-detail-grid mt-3">
-            <dt>{{ t('usage.outputTps') }}</dt>
-            <dd>{{ formatUsageRate(usageOutputRate(row)) }}</dd>
-          </dl>
-          <p class="usage-detail-note">{{ t('usage.outputTpsHint') }}</p>
-        </template>
       </section>
       <ChatAuxiliaryUsageDetails :usage="row.chat_auxiliary_usage" />
       <section class="usage-detail-section"><h3>User-Agent</h3><p class="usage-detail-agent">{{ row.user_agent || copy('未记录', 'Not recorded') }}</p></section>

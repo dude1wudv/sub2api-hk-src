@@ -30,7 +30,9 @@ func TestOpenAIVisibleOutputClassification(t *testing.T) {
 		{name: "completed image item", data: `{"type":"response.output_item.done","item":{"id":"item_test","type":"image_generation_call","result":"dGVzdA=="}}`, want: true},
 		{name: "empty completed", data: `{"type":"response.completed","response":{"id":"resp_test","output":[]}}`, want: false},
 		{name: "completed with output usage only", data: `{"type":"response.completed","response":{"id":"resp_test","usage":{"input_tokens":1,"output_tokens":2}}}`, want: false},
-		{name: "completed with text", data: `{"type":"response.completed","response":{"id":"resp_test","output":[{"type":"message","content":[{"type":"output_text","text":"test output"}]}]}}`, want: true},
+		{name: "completed with text", data: `{"type":"response.completed","response":{"id":"resp_test","output":[{"type":"message","content":[{"type":"output_text","text":"test output"}]}]}}`, want: false},
+		{name: "final text only", data: `{"type":"response.output_text.done","text":"whole answer"}`, want: false},
+		{name: "final item only", data: `{"type":"response.output_item.done","item":{"type":"function_call","arguments":"{}"}}`, want: false},
 		{name: "done marker", data: `[DONE]`, want: false},
 	}
 
