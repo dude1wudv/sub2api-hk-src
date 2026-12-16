@@ -1420,7 +1420,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 	subscriptionID := nullInt64(log.SubscriptionID)
 	teamID := nullInt64(log.TeamID)
 	duration := nullInt(log.DurationMs)
-	firstToken := nullInt(log.FirstTokenMs)
+	firstToken := nullInt(log.ReliableFirstTokenMs())
 	userAgent := nullString(log.UserAgent)
 	ipAddress := nullString(log.IPAddress)
 	imageSize := nullString(log.ImageSize)

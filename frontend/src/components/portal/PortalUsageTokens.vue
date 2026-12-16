@@ -7,10 +7,11 @@ import Icon from '@/components/icons/Icon.vue'
 import {
   isTokenUsage, usageBillingLabel, usageBillingMode,
   formatUsageNumber, formatUsageRate,
-  hasUpstreamTiming, usageOutputStageRate, usageEstimates,
+  usageOutputStageRate, usageEstimates,
 } from '@/utils/portalUsage'
 
 const props = defineProps<{ row: UsageLog }>()
+const stageRate = computed(() => usageOutputStageRate(props.row))
 const hitRate = computed(() => {
   const { row } = props
   return row.input_tokens_estimated || row.cache_read_tokens_estimated ? null : formatCacheHitRateValue(row)
@@ -27,8 +28,8 @@ function compact(value: number) {
 <template>
   <div v-if="isTokenUsage(row)" class="usage-token-cell">
     <div class="usage-token-counts">
-      <span :title="`${copy('输入', 'Input')} ${formatUsageNumber(row.input_tokens)} Token`"><Icon name="arrowDown" size="sm" class="usage-input-icon" aria-hidden="true" /> {{ formatUsageNumber(row.input_tokens) }}</span>
-      <span :title="`${copy('输出', 'Output')} ${formatUsageNumber(row.output_tokens)} Token`"><Icon name="arrowUp" size="sm" class="usage-output-icon" aria-hidden="true" /> {{ formatUsageNumber(row.output_tokens) }}</span>
+      <span class="usage-input" :title="`${copy('输入', 'Input')} ${formatUsageNumber(row.input_tokens)} Token`"><Icon name="arrowDown" size="sm" class="usage-input-icon" aria-hidden="true" /> {{ formatUsageNumber(row.input_tokens) }}</span>
+      <span class="usage-output" :title="`${copy('输出', 'Output')} ${formatUsageNumber(row.output_tokens)} Token`"><Icon name="arrowUp" size="sm" class="usage-output-icon" aria-hidden="true" /> {{ formatUsageNumber(row.output_tokens) }}</span>
     </div>
     <div v-if="row.cache_read_tokens > 0 || row.cache_creation_tokens > 0" class="usage-cache">
       <span v-if="row.cache_read_tokens > 0" :title="`${copy('缓存读取', 'Cache read')} ${formatUsageNumber(row.cache_read_tokens)} Token`" class="usage-cache-read"><Icon name="inbox" size="sm" aria-hidden="true" />{{ compact(row.cache_read_tokens) }}</span>
@@ -41,8 +42,8 @@ function compact(value: number) {
       <span v-if="hitRate !== null" class="usage-cache-rate" data-testid="usage-cache-hit-rate-badge" :title="t('usage.cacheReadRateFormula')">
         {{ t('usage.cacheHitRate') }} {{ hitRate }}%
       </span>
-      <span v-if="!hasUpstreamTiming(row)" class="usage-output-rate" :title="t('usage.outputTpsFormula')">
-        {{ t('usage.outputTpsShort') }} {{ formatUsageRate(usageOutputStageRate(row)) }}
+      <span v-if="stageRate != null" class="usage-output-rate" :title="t('usage.outputTpsFormula')">
+        <Icon name="bolt" size="xs" aria-hidden="true" />{{ t('usage.outputTpsShort') }} {{ formatUsageRate(stageRate) }}
       </span>
     </div>
     <small v-for="estimate in usageEstimates(row)" :key="estimate.id" class="usage-estimate-note">{{ t(estimate.hint) }}</small>
@@ -69,8 +70,23 @@ small { display:block; margin-top:4px; color:var(--atelier-ink-secondary); font-
 .usage-token-counts, .usage-cache { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .usage-cache { display: flex; gap: 12px; margin-top: 4px; font: 14px/1.5 var(--font-mono); color: var(--atelier-ink-secondary); }
 .usage-cache i { margin-left:4px; padding:0 4px; border:1px solid var(--atelier-border); border-radius:3px; font-size:13px; font-style:normal; }
-.usage-token-rates { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--atelier-ink-secondary); }
-.usage-cache-rate { color: var(--atelier-ink); }
+.usage-token-rates { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--atelier-ink-secondary); }
+.usage-token-rates:empty { display: none; }
+.usage-input, .usage-cache-read { color: var(--atelier-info); }
+.usage-output { color: var(--atelier-ok); }
+.usage-cache-write { color: var(--atelier-warn); }
+.usage-token-rates > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 5px;
+  padding: 2px 6px;
+  line-height: 1.45;
+  font-weight: 500;
+  background: var(--atelier-subtle);
+}
+.usage-token-rates .usage-cache-rate { color: var(--atelier-info); background: var(--atelier-info-bg); }
+.usage-token-rates .usage-output-rate { color: var(--atelier-warn); background: var(--atelier-warn-bg); }
 .usage-detail-link:focus-visible { outline: 2px solid var(--atelier-focus); }
 .usage-media strong { font-size:13px; font-weight:500; }
 </style>

@@ -240,8 +240,11 @@ func (r *routeAccountRetries) finish(c *gin.Context) {
 }
 
 func (a routeHTTPAttempt) finishGateway(c *gin.Context, result *service.ForwardResult, err error) {
-	if result != nil && a.timing != nil {
-		a.timing.apply(&result.HTTPForwardTiming)
+	if result != nil {
+		if a.timing != nil {
+			a.timing.apply(&result.HTTPForwardTiming)
+		}
+		result.FirstTokenMs = service.ReliableFirstTokenMs(result.FirstTokenMs, int(result.Duration.Milliseconds()))
 	}
 	if result != nil && result.ClientDisconnect {
 		service.ReleaseRequestRouteProbe(c.Request.Context())
@@ -251,8 +254,11 @@ func (a routeHTTPAttempt) finishGateway(c *gin.Context, result *service.ForwardR
 }
 
 func (a routeHTTPAttempt) finishOpenAI(c *gin.Context, result *service.OpenAIForwardResult, err error, refused bool) {
-	if result != nil && a.timing != nil {
-		a.timing.apply(&result.HTTPForwardTiming)
+	if result != nil {
+		if a.timing != nil {
+			a.timing.apply(&result.HTTPForwardTiming)
+		}
+		result.FirstTokenMs = service.ReliableFirstTokenMs(result.FirstTokenMs, int(result.Duration.Milliseconds()))
 	}
 	if refused || service.GetOpsCyberPolicy(c) != nil || (result != nil && (result.ClientDisconnect || result.GrokSafetyRefusal)) {
 		service.ReleaseRequestRouteProbe(c.Request.Context())

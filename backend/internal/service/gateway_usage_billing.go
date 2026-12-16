@@ -1611,7 +1611,7 @@ func (s *GatewayService) buildRecordUsageLog(
 		BillingMode:              resolveBillingMode(result, cost),
 		Stream:                   result.Stream,
 		DurationMs:               &durationMs,
-		FirstTokenMs:             result.FirstTokenMs,
+		FirstTokenMs:             ReliableFirstTokenMs(result.FirstTokenMs, durationMs),
 		UpstreamFirstByteMs:      result.UpstreamFirstByteMs,
 		DownstreamWriteMs:        result.DownstreamWriteMs,
 		ImageCount:               result.ImageCount,

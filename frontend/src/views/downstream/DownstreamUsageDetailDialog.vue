@@ -129,10 +129,6 @@
                 <dd><UsageTimingDetails :row="log" /></dd>
               </div>
               <div>
-                <dt class="text-slate-500 dark:text-slate-400">{{ copy('平均 TPS', 'Avg TPS') }}</dt>
-                <dd class="mt-0.5 font-mono text-slate-900 dark:text-slate-100">{{ formatUsageOutputRate(log) }}</dd>
-              </div>
-              <div>
                 <dt class="text-slate-500 dark:text-slate-400">{{ copy('客户端 IP', 'Client IP') }}</dt>
                 <dd class="mt-0.5 font-mono text-slate-900 dark:text-slate-100">{{ log.ip_address || '—' }}</dd>
               </div>
@@ -156,7 +152,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { formatUsageOutputRate } from '@/utils/latencyHealth'
 import UsageTimingDetails from '@/components/usage/UsageTimingDetails.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { DownstreamUsageLog } from '@/api/downstream'

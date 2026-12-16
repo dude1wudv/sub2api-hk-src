@@ -109,3 +109,23 @@ func TestUsageLogOutputTokensEstimatedMigrationAndRoundTrip(t *testing.T) {
 	require.Equal(t, 21, stored.OutputTokens)
 	require.False(t, stored.OutputTokensEstimated)
 }
+
+func TestUsageTimingFirstTokenSQLMatchesService(t *testing.T) {
+	tx := testEntTx(t)
+	ctx := dbent.NewTxContext(context.Background(), tx)
+	for _, tc := range []struct{ first, total int }{
+		{79766, 80008}, {80008, 80008}, {80009, 80008}, {79008, 80008}, {79007, 80008},
+		{9800, 10000}, {9799, 10000}, {9800, 9999}, {5900, 9190}, {0, 10000}, {0, 0},
+	} {
+		var got sql.NullInt64
+		err := scanSingleRow(ctx, tx, `SELECT `+usageFirstTokenSQL+`
+			FROM (VALUES ($1::integer, $2::integer)) AS ul(first_token_ms, duration_ms)`,
+			[]any{tc.first, tc.total}, &got)
+		require.NoError(t, err)
+		want := service.ReliableFirstTokenMs(&tc.first, tc.total)
+		require.Equal(t, want != nil, got.Valid)
+		if want != nil {
+			require.Equal(t, int64(*want), got.Int64)
+		}
+	}
+}

@@ -57,11 +57,11 @@ describe('portal usage calculations', () => {
     expect(usageCacheRate(usage({ input_tokens: 0, cache_creation_tokens: 0, cache_read_tokens: 0 }))).toBeNull()
   })
 
-  it('keeps average TPS and skips mixed-origin stage rates for either timing field', () => {
+  it('estimates output-stage TPS for either timing field and preserves average TPS', () => {
     for (const fields of [{ upstream_first_byte_ms: 0 }, { downstream_write_ms: 0 }, { upstream_first_byte_ms: 8, downstream_write_ms: 4 }]) {
       const measured = usage(fields)
       expect(usageOutputRate(measured)).toBe(16)
-      expect(usageOutputStageRate(measured)).toBeNull()
+      expect(usageOutputStageRate(measured)).toBe(20)
     }
     expect(usageOutputStageRate(usage({ upstream_first_byte_ms: null, downstream_write_ms: null }))).toBe(20)
   })
@@ -73,15 +73,29 @@ describe('portal usage calculations', () => {
       const index = headers.indexOf('"' + name + '"')
       return [old[index], measured[index]]
     }
+    expect(values('First token ms')).toEqual(['"1000"', '"1000"'])
     expect(values('First token basis')).toEqual(['"Original"', '"Upstream"'])
     expect(values('First upstream response ms')).toEqual(['""', '"50"'])
     expect(values('Gateway write and flush ms')).toEqual(['""', '"0"'])
-    expect(values('Legacy output stage estimate (tok/s)')).toEqual(['"20"', '""'])
+    expect(values('Output stage estimate (tok/s)')).toEqual(['"20"', '"20"'])
     expect(values('Average output TPS')).toEqual(['"16"', '"16"'])
+  })
+
+  it('leaves first token, basis and stage rate empty for uncaptured and rejected timings', () => {
+    const rows = [usage({ first_token_ms: null }), usage({ first_token_ms: null, upstream_first_byte_ms: 90, downstream_write_ms: 0 })]
+    const [headers, old, measured] = usageLogsCsv(rows).split('\r\n').map(line => line.split(','))
+    for (const name of ['首字 ms', '首字口径', '输出阶段估算 tok/s']) {
+      expect(old[headers.indexOf('"' + name + '"')]).toBe('""')
+      expect(measured[headers.indexOf('"' + name + '"')]).toBe('""')
+    }
+    expect(measured[headers.indexOf('"平均 TPS"')]).toBe('"16"')
+    expect(measured[headers.indexOf('"上游首包 ms"')]).toBe('"90"')
+    expect(measured[headers.indexOf('"网关写出与刷新累计 ms"')]).toBe('"0"')
   })
 
   it('uses total duration for output TPS and post-first-token duration for stage TPS', () => {
     expect(usageOutputStageRate(usage())).toBe(20)
+    expect(usageOutputStageRate(usage({ first_token_ms: 0, upstream_first_byte_ms: 0 }))).toBe(16)
     expect(usageOutputRate(usage())).toBe(16)
     expect(usageOutputStageRate(usage({ first_token_ms: 4600, output_tokens: 4 }))).toBe(10)
     expect(usageOutputRate(usage({ duration_ms: 0 }))).toBeNull()

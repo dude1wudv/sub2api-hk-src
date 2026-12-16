@@ -907,6 +907,26 @@ describe('admin UsageView model audit export', () => {
 		vi.useRealTimers()
 	})
 
+	it('exports both rates only with a trusted first token and keeps byte and write timings separate', async () => {
+		const row = { model: 'test', output_tokens: 50, duration_ms: 2000, upstream_first_byte_ms: 70, downstream_write_ms: 0 }
+		exportList.mockResolvedValueOnce({
+			items: [{ ...row, first_token_ms: 1000 }, { ...row, first_token_ms: null }], total: 2, pages: 1,
+		})
+		const wrapper = mountRouteFilteredUsageView()
+		vi.advanceTimersByTime(120)
+		await flushPromises()
+		await (wrapper.vm as any).exportToExcel()
+		const headers = aoaToSheet.mock.calls[0][0][0]
+		const values = (key: string) => sheetAddAoa.mock.calls[0][1].map((cells: unknown[]) => cells[headers.indexOf(key)])
+		expect(values('usage.firstToken')).toEqual([1000, ''])
+		expect(values('usage.firstTokenBasis')).toEqual(['usage.upstreamFirstToken', ''])
+		expect(values('usage.outputTps')).toEqual([25, 25])
+		expect(values('usage.outputPhaseTps')).toEqual([50, ''])
+		expect(values('usage.upstreamFirstByte (ms)')).toEqual([70, 70])
+		expect(values('usage.downstreamWrite (ms)')).toEqual([0, 0])
+		wrapper.unmount()
+	})
+
 	it('exports requested, sent, response, and mismatch as separate admin columns', async () => {
 		const wrapper = mountRouteFilteredUsageView()
 		vi.advanceTimersByTime(120)

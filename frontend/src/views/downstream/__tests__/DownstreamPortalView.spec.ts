@@ -106,8 +106,7 @@ describe('DownstreamPortalView', () => {
       models: [{ model: 'claude-sonnet-4-5', requests: 12, input_tokens: 1000, output_tokens: 500, cache_creation_tokens: 0, cache_read_tokens: 200, total_tokens: 1700, cost: 10.0 }],
       endpoints: [{ endpoint: '/v1/messages', requests: 12, total_tokens: 1700, cost: 10.0 }],
     })
-    listLogs.mockResolvedValue({
-      items: [{
+    const usageRow = {
         id: 1,
         request_id: 'req-001',
         created_at: '2026-11-30T10:00:00Z',
@@ -145,8 +144,10 @@ describe('DownstreamPortalView', () => {
         downstream_write_ms: 0,
         ip_address: '203.0.113.10',
         user_agent: 'ClaudeCode/1.0',
-      }],
-      total: 1,
+    }
+    listLogs.mockResolvedValue({
+      items: [usageRow, { ...usageRow, id: 2, request_id: 'req-002', first_token_ms: null }],
+      total: 2,
       page: 1,
       page_size: 20,
       pages: 1,
@@ -191,12 +192,26 @@ describe('DownstreamPortalView', () => {
     expect(html).not.toContain('group_name')
     expect(wrapper.text()).toContain('claude-sonnet-4-5')
     expect(wrapper.text()).toContain('203.0.113.10')
-    const timing = wrapper.get('[data-testid="usage-timing"]')
-    expect(timing.text()).toContain('usage.upstreamFirstToken')
+    const [timing, duration] = wrapper.findAll('[data-testid="usage-timing"]')
+    expect(timing.text()).toContain('usage.upstreamFirstByte22ms')
+    expect(timing.text()).not.toContain('85ms')
     expect(timing.text()).toContain('111.1 tok/s')
+    expect(timing.text()).toContain('137.0 tok/s')
+    expect(duration.text()).toContain('450ms')
+    expect(duration.text()).toContain('111.1 tok/s')
+    expect(duration.text()).toContain('usage.upstreamFirstByte22ms')
+    expect(duration.text()).not.toMatch(/FirstToken|137\.0|—/)
+    await duration.trigger('click')
+    await flushPromises()
+    const details = document.getElementById(duration.attributes('aria-controls'))!
+    expect(details.textContent).toContain('22 ms')
+    expect(details.textContent).not.toMatch(/FirstToken|outputPhaseTps/)
     await timing.trigger('click')
     await flushPromises()
-    expect(document.getElementById(timing.attributes('aria-controls'))?.textContent).toContain('22 ms')
+    const captured = document.getElementById(timing.attributes('aria-controls'))!
+    expect(captured.textContent).toContain('22 ms')
+    expect(captured.textContent).toContain('85 ms')
+    expect(captured.textContent).toContain('137.0 tok/s')
   })
 
   it('cancels an in-flight login when the browser navigates to another customer', async () => {

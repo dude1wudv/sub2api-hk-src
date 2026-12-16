@@ -128,6 +128,32 @@ func upstreamFirstToken(resp *http.Response, fallback, at time.Time) *int {
 	return &ms
 }
 
+// ReliableFirstTokenMs excludes end-of-stream bursts from TTFT statistics.
+// For long requests, treat a first sample within both the last 2% and the
+// last second as inconclusive. A genuine late answer may also be omitted.
+// Keep the independent first byte and duration, never impute either as TTFT.
+// Keep usageFirstTokenSQL in sync for previously stored usage.
+func ReliableFirstTokenMs(first *int, durationMs int) *int {
+	if first == nil || *first < 0 {
+		return nil
+	}
+	if durationMs > 0 {
+		gap := durationMs - *first
+		if gap <= 0 || (durationMs >= 10_000 && gap <= min(1000, durationMs/50)) {
+			return nil
+		}
+	}
+	return first
+}
+
+func (log *UsageLog) ReliableFirstTokenMs() *int {
+	var duration int
+	if log.DurationMs != nil {
+		duration = *log.DurationMs
+	}
+	return ReliableFirstTokenMs(log.FirstTokenMs, duration)
+}
+
 func validUpstreamOutput(data []byte) bool {
 	return apicompat.HasUpstreamOutput(data)
 }

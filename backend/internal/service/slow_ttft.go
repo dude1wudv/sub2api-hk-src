@@ -88,7 +88,7 @@ func (r *OpenAIForwardResult) SchedulingFirstTokenMs() *int {
 	if r == nil {
 		return nil
 	}
-	return schedulingTTFT(r.FirstTokenMs, r.Stream, r.OpenAIWSMode, r.ImageCount, r.VideoCount)
+	return schedulingTTFT(ReliableFirstTokenMs(r.FirstTokenMs, int(r.Duration.Milliseconds())), r.Stream, r.OpenAIWSMode, r.ImageCount, r.VideoCount)
 }
 
 // ObserveUsageFirstToken samples the protection from the same first_token_ms
@@ -100,7 +100,7 @@ func (s *RateLimitService) ObserveUsageFirstToken(ctx context.Context, log *Usag
 	if s == nil || log == nil || log.AccountID <= 0 || log.RequestType == RequestTypeCyberBlocked {
 		return
 	}
-	first := schedulingTTFT(log.FirstTokenMs, log.Stream, log.OpenAIWSMode, log.ImageCount, log.VideoCount)
+	first := schedulingTTFT(log.ReliableFirstTokenMs(), log.Stream, log.OpenAIWSMode, log.ImageCount, log.VideoCount)
 	if first == nil {
 		return
 	}

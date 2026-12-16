@@ -220,7 +220,7 @@ it('shows zero-output diagnosis for both token and media rows', () => {
 })
 
 describe('admin UsageTable TPS metrics', () => {
-  it('shows measured timings on hover and uses only total duration for average TPS', async () => {
+  it('shows the stage estimate and keeps the average based on total duration', async () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{ ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 100,
@@ -232,14 +232,15 @@ describe('admin UsageTable TPS metrics', () => {
     })
     try {
       const trigger = wrapper.get('[data-testid="usage-timing"]')
-      expect(trigger.text()).toContain('usage.upstreamFirstToken')
+      expect(trigger.text()).toContain('usage.upstreamFirstByte90ms')
+      expect(trigger.text()).not.toMatch(/FirstToken|1\.50s/)
       expect(trigger.text()).toContain('50.0 tok/s')
-      expect(wrapper.text()).not.toContain('200.0 tok/s')
+      expect(wrapper.text()).toContain('Output 200.0 tok/s')
       trigger.element.parentElement!.dispatchEvent(new MouseEvent('mouseenter'))
       await flushPromises()
       expect(trigger.attributes('aria-expanded')).toBe('true')
       const dialog = document.getElementById(trigger.attributes('aria-controls'))!
-      expect(Array.from(dialog.querySelectorAll('dd'), el => el.textContent)).toEqual(['90 ms', '1500 ms', '7 ms', '2000 ms'])
+      expect(Array.from(dialog.querySelectorAll('dd'), el => el.textContent)).toEqual(['90 ms', '1500 ms', '7 ms', '2000 ms', '50.0 tok/s', '200.0 tok/s'])
       expect(dialog.textContent).toContain('usage.timingWriteHint')
     } finally {
       wrapper.unmount()
@@ -298,7 +299,29 @@ describe('admin UsageTable TPS metrics', () => {
     expect(text).not.toContain('Overall')
   })
 
-  it('shows total-duration output TPS when first-token timing is unavailable', () => {
+  it('colors the bar from the response, independently of the effective first token', () => {
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 100, duration_ms: 80_008 }
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [
+          { ...row, first_token_ms: null, upstream_first_byte_ms: 24_442 },
+          { ...row, request_id: 'different-origins', first_token_ms: 65_000, upstream_first_byte_ms: 0 },
+        ],
+        loading: false, columns: [],
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true } },
+    })
+    const [missing, measured] = wrapper.findAll('[data-testid="usage-timing"]')
+    expect(missing.text()).toContain('usage.upstreamFirstByte24.44s')
+    expect(missing.text()).toContain('Total1m 20s')
+    expect(missing.find('.from-amber-400').exists()).toBe(true)
+    expect(measured.text()).toContain('usage.upstreamFirstByte0ms')
+    expect(measured.find('.from-emerald-500').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Output 6.7 tok/s')
+    wrapper.unmount()
+  })
+
+  it('opens the duration without substituting the first byte for a missing token', async () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{
@@ -310,6 +333,8 @@ describe('admin UsageTable TPS metrics', () => {
           cache_read_tokens: 0,
           duration_ms: 2000,
           first_token_ms: null,
+          upstream_first_byte_ms: null,
+          downstream_write_ms: 0,
           billing_mode: 'token',
         }],
         loading: false,
@@ -327,8 +352,19 @@ describe('admin UsageTable TPS metrics', () => {
 
     const text = wrapper.text()
     expect(wrapper.get('[data-testid="output-tps"]').text()).toBe('50.0 tok/s')
-    expect(text).toContain('Output —')
+    expect(text).not.toContain('Output —')
+    const trigger = wrapper.get('[data-testid="usage-timing"]')
+    expect(trigger.text()).toContain('Total2.00s')
+    expect(trigger.text()).not.toMatch(/First|—/)
+    await trigger.trigger('click')
+    await flushPromises()
+    const details = wrapper.get('#' + trigger.attributes('aria-controls')).text()
+    expect(details).toContain('2000 ms')
+    expect(details).toContain('0 ms')
+    expect(details).not.toContain('usage.upstreamFirstToken')
+    expect(details).not.toContain('Output-phase TPS')
     expect(text).not.toContain('Overall')
+    wrapper.unmount()
   })
 })
 
@@ -363,7 +399,7 @@ describe('admin UsageTable tooltip', () => {
       },
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
     })
-    expect(wrapper.findAll('[data-testid="output-tps"]').map(cell => cell.text())).toEqual(['50.0 tok/s', '—', '—'])
+    expect(wrapper.findAll('[data-testid="output-tps"]').map(cell => cell.text())).toEqual(['50.0 tok/s'])
     expect(wrapper.text()).toContain('Output TPS')
   })
 
@@ -635,6 +671,7 @@ describe('admin UsageTable tooltip', () => {
     const row = {
       ...baseImageRow,
       request_id: 'req-token-details',
+      image_count: 0,
       billing_mode: 'token',
       input_tokens: 1200,
       output_tokens: 300,

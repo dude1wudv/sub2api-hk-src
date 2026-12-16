@@ -277,8 +277,8 @@ SELECT date_trunc('minute', ul.created_at) AS bucket_start, %s AS platform, COAL
        COALESCE(SUM(ul.output_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS output_tokens,
        COALESCE(SUM(ul.cache_creation_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS cache_creation_tokens,
        COALESCE(SUM(ul.cache_read_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS cache_read_tokens,
-       COALESCE(SUM(ul.first_token_ms) FILTER (WHERE ul.first_token_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0) AS ttft_sum_ms,
-       COUNT(ul.first_token_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `) AS ttft_count,
+       COALESCE(SUM(` + usageFirstTokenSQL + `) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS ttft_sum_ms,
+       COUNT(` + usageFirstTokenSQL + `) FILTER (WHERE ` + usageLogSuccessFilterUL + `) AS ttft_count,
        COALESCE(SUM(ul.duration_ms) FILTER (WHERE ul.duration_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0) AS duration_sum_ms,
        COUNT(ul.duration_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `) AS duration_count
 FROM usage_logs ul
@@ -295,8 +295,8 @@ SELECT date_trunc('minute', ul.created_at) AS bucket_start, %s AS platform, COAL
        COALESCE(SUM(ul.output_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS output_tokens,
        COALESCE(SUM(ul.cache_creation_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS cache_creation_tokens,
        COALESCE(SUM(ul.cache_read_tokens) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS cache_read_tokens,
-       COALESCE(SUM(ul.first_token_ms) FILTER (WHERE ul.first_token_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0) AS ttft_sum_ms,
-       COUNT(ul.first_token_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `) AS ttft_count,
+       COALESCE(SUM(` + usageFirstTokenSQL + `) FILTER (WHERE ` + usageLogSuccessFilterUL + `), 0) AS ttft_sum_ms,
+       COUNT(` + usageFirstTokenSQL + `) FILTER (WHERE ` + usageLogSuccessFilterUL + `) AS ttft_count,
        COALESCE(SUM(ul.duration_ms) FILTER (WHERE ul.duration_ms IS NOT NULL AND ` + usageLogSuccessFilterUL + `), 0) AS duration_sum_ms,
        COUNT(ul.duration_ms) FILTER (WHERE ` + usageLogSuccessFilterUL + `) AS duration_count
 FROM usage_logs ul
@@ -312,7 +312,7 @@ FROM usage_logs ul
 LEFT JOIN groups g ON g.id = ul.group_id
 LEFT JOIN accounts a ON a.id = ul.account_id
 CROSS JOIN LATERAL (VALUES (0::bigint), (ul.user_id)) audience(user_id)
-CROSS JOIN LATERAL (VALUES ('ttft'::text, ul.first_token_ms), ('duration'::text, ul.duration_ms)) latency(metric, value_ms)
+CROSS JOIN LATERAL (VALUES ('ttft'::text, ` + usageFirstTokenSQL + `), ('duration'::text, ul.duration_ms)) latency(metric, value_ms)
 WHERE ul.created_at >= $1 AND ul.created_at < $2
   AND audience.user_id IS NOT NULL AND latency.value_ms IS NOT NULL AND latency.value_ms >= 0
   AND ` + usageLogSuccessFilterUL + `
