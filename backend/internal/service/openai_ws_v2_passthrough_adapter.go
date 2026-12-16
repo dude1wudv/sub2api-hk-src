@@ -1261,6 +1261,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			WriteTimeout:        s.openAIWSWriteTimeout(),
 			FirstTurnStartedAt:  firstTurnStartedAt,
 			UpstreamFrameTiming: timedConn.frameTiming,
+			OnFirstToken: func(sent time.Time, ms *int) {
+				ReportUsageInflightTiming(ctx, sent, ms)
+			},
 			TakeNextTurnStartedAt: func() time.Time {
 				startedAt := acceptedTurnStartedAt.Swap(nil)
 				if startedAt == nil {

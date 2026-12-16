@@ -1032,6 +1032,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			return nil, errors.New("upstream websocket lease is nil")
 		}
 		turnStart := time.Now()
+		ReportUsageInflightTiming(ctx, turnStart, nil)
 		wroteDownstream := false
 		if err := lease.WriteJSONWithContextTimeout(ctx, json.RawMessage(payload), s.openAIWSWriteTimeout()); err != nil {
 			return nil, wrapOpenAIWSIngressTurnError(
@@ -1269,6 +1270,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			if firstTokenMs == nil && openAIStreamDataStartsVisibleOutput(string(upstreamMessage), eventType) {
 				firstTokenMs = upstreamFirstToken(nil, turnStart, frame.readAt)
+				ReportUsageInflightTiming(ctx, turnStart, firstTokenMs)
 			}
 			imageCounter.AddSSEData(upstreamMessage)
 

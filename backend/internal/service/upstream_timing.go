@@ -18,6 +18,22 @@ type HTTPForwardTiming struct {
 
 type upstreamDispatchKey struct{}
 type upstreamProbeKey struct{}
+type inflightTimingKey struct{}
+
+// WithUsageInflightTiming lets the live request view reuse the upstream sample.
+// A nil sample announces a new dispatch, including a retry or a new WS turn.
+func WithUsageInflightTiming(ctx context.Context, observe func(time.Time, *int)) context.Context {
+	return context.WithValue(ctx, inflightTimingKey{}, observe)
+}
+
+func ReportUsageInflightTiming(ctx context.Context, sent time.Time, first *int) {
+	if ctx == nil || sent.IsZero() {
+		return
+	}
+	if observe, _ := ctx.Value(inflightTimingKey{}).(func(time.Time, *int)); observe != nil {
+		observe(sent, first)
+	}
+}
 
 // UpstreamProbe is local to a single HTTP account attempt. An inner retry
 // replaces the previous dispatch, including its first byte.
@@ -58,6 +74,7 @@ func TraceUpstreamDispatch(req *http.Request) *http.Request {
 			GotFirstResponseByte: func() { d.firstByte.CompareAndSwap(0, time.Since(d.sent).Nanoseconds()+1) },
 		})
 	}
+	ReportUsageInflightTiming(ctx, d.sent, nil)
 	return req.WithContext(ctx)
 }
 
@@ -84,6 +101,9 @@ func observeBufferedJSON(resp *http.Response, body []byte) {
 
 func bufferedFirstToken(resp *http.Response) *int {
 	if d := responseDispatch(resp); d != nil {
+		if d.bufferedOutputMs != nil {
+			ReportUsageInflightTiming(resp.Request.Context(), d.sent, d.bufferedOutputMs)
+		}
 		return d.bufferedOutputMs
 	}
 	return nil
@@ -102,6 +122,9 @@ func upstreamFirstToken(resp *http.Response, fallback, at time.Time) *int {
 		return nil
 	}
 	ms := int(at.Sub(start).Milliseconds())
+	if resp != nil && resp.Request != nil {
+		ReportUsageInflightTiming(resp.Request.Context(), start, &ms)
+	}
 	return &ms
 }
 

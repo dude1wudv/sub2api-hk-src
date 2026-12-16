@@ -227,6 +227,7 @@ func (c *openAIWSIncompleteFrameConn) WriteFrame(ctx context.Context, kind coder
 	err := c.FrameConn.WriteFrame(ctx, kind, payload)
 	if err == nil && (kind == coderws.MessageText || kind == coderws.MessageBinary) && openAIWSIsResponseCreate(payload) {
 		c.sentAt = writeAt
+		ReportUsageInflightTiming(ctx, writeAt, nil)
 		c.firstFrameMs = nil
 		c.turn.Sent(payload)
 	}

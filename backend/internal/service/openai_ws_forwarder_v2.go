@@ -346,6 +346,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		return nil, ErrNoAvailableAccounts
 	}
 	upstreamStart := time.Now()
+	ReportUsageInflightTiming(ctx, upstreamStart, nil)
 	if err := lease.WriteJSONWithContextTimeout(ctx, payload, s.openAIWSWriteTimeout()); err != nil {
 		lease.MarkBroken()
 		logOpenAIWSModeInfo(
@@ -650,6 +651,7 @@ readLoop:
 		}
 		if firstTokenMs == nil && openAIStreamDataStartsVisibleOutput(string(message), eventType) {
 			firstTokenMs = upstreamFirstToken(nil, upstreamStart, readAt)
+			ReportUsageInflightTiming(ctx, upstreamStart, firstTokenMs)
 		}
 		if debugEnabled && shouldLogOpenAIWSEvent(eventCount, eventType) {
 			logOpenAIWSModeDebug(

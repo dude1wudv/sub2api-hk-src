@@ -1492,6 +1492,7 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 	clock.Store(firstTurnAt.UnixNano())
 
 	turns := make(chan RelayTurnResult, 2)
+	live := make(chan int, 4)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan struct{})
@@ -1503,6 +1504,7 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 			upstreamConn,
 			[]byte(`{"type":"response.create","model":"gpt-5.3-codex","input":[]}`),
 			RelayOptions{
+				OnFirstToken:          func(_ time.Time, ms *int) { live <- *ms },
 				FirstTurnStartedAt:    firstTurnAt.Add(-5 * time.Second),
 				TakeNextTurnStartedAt: func() time.Time { return secondTurnAt.Add(-5 * time.Second) },
 				BeforeWriteClient: func(_ coderws.MessageType, _ []byte, _ bool) error {
@@ -1551,9 +1553,11 @@ func TestRelay_OnTurnComplete_FirstTokenMsRecordedForEveryTurn(t *testing.T) {
 	require.Eventually(t, func() bool { return len(upstreamConn.Writes()) == 2 }, time.Second, time.Millisecond)
 	secondTurn := sendTurn("resp_second", secondTurnAt)
 
+	require.Len(t, live, 2)
 	for _, turn := range []RelayTurnResult{firstTurn, secondTurn} {
 		require.NotNil(t, turn.FirstTokenMs, "turn %s must record its own first token", turn.RequestID)
 		require.Equal(t, 700, *turn.FirstTokenMs, "turn %s first token is measured from its own start", turn.RequestID)
+		require.Equal(t, *turn.FirstTokenMs, <-live)
 		require.Equal(t, 7050*time.Millisecond, turn.Duration)
 	}
 	require.Equal(t, secondTurnAt.Add(-5*time.Second), secondTurn.StartedAt)

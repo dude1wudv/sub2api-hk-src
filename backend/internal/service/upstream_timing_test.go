@@ -20,7 +20,12 @@ import (
 func TestUpstreamProbeRetryAndResponseOrigin(t *testing.T) {
 	var probe UpstreamProbe
 	req := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
-	req = req.WithContext(probe.WithContext(req.Context()))
+	var observed *int
+	var origin time.Time
+	ctx := WithUsageInflightTiming(req.Context(), func(sent time.Time, ms *int) {
+		origin, observed = sent, ms
+	})
+	req = req.WithContext(probe.WithContext(ctx))
 	first := TraceUpstreamDispatch(req)
 	d := first.Context().Value(upstreamDispatchKey{}).(*upstreamDispatch)
 	d.sent = d.sent.Add(-5 * time.Second)
@@ -35,7 +40,10 @@ func TestUpstreamProbeRetryAndResponseOrigin(t *testing.T) {
 	resp := &http.Response{Request: next}
 	sent := upstreamSentAt(resp, time.Time{})
 	require.False(t, sent.IsZero())
+	require.Equal(t, sent, origin)
+	require.Nil(t, observed)
 	require.Equal(t, 7, *upstreamFirstToken(resp, d.sent, sent.Add(7*time.Millisecond)))
+	require.Equal(t, 7, *observed)
 	require.Nil(t, upstreamFirstToken(resp, d.sent, sent.Add(-time.Millisecond)))
 	require.NotNil(t, probe.FirstByteMs())
 }

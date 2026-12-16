@@ -62,6 +62,8 @@ func TestTrackUsageInflightRecordsFirstContentDeltaThenDeletes(t *testing.T) {
 		defer stop()
 		c.Header("Content-Type", "text/event-stream")
 		c.Writer.WriteHeader(http.StatusOK)
+		ms := 125
+		service.ReportUsageInflightTiming(c.Request.Context(), time.Now().Add(-125*time.Millisecond), &ms)
 		_, _ = c.Writer.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello world!!!!\"}\n\n"))
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
@@ -81,6 +83,9 @@ func TestTrackUsageInflightRecordsFirstContentDeltaThenDeletes(t *testing.T) {
 	}
 	select {
 	case row := <-seen:
+		if *row.FirstTokenMs != 125 {
+			t.Fatalf("want upstream 125 ms, got %d", *row.FirstTokenMs)
+		}
 		if row.Email != "user@example.test" || row.APIKeyName != "test-key" || row.InboundEndpoint != "/v1/responses" || row.UpstreamEndpoint != "/v1/chat/completions" || row.ReasoningEffort != "high" {
 			t.Fatalf("row=%+v", row)
 		}
@@ -287,6 +292,24 @@ func TestUsageInflightSnapshotFollowsSelectedAccountAndGroup(t *testing.T) {
 	}
 }
 
+func TestUsageInflightTracksCurrentUpstreamAttempt(t *testing.T) {
+	state := &usageInflightWriteState{}
+	sent := time.Now()
+	next := sent.Add(time.Minute)
+	slow, fast := 5000, 125
+	state.observeUpstream(sent, &slow)
+	state.observeUpstream(next, nil)
+	state.observeUpstream(sent, &slow)
+	if state.first != nil {
+		t.Fatal("previous attempt supplied the current first token")
+	}
+	state.observeUpstream(next, &fast)
+	state.observeUpstream(next, &slow)
+	if state.first == nil || *state.first != fast {
+		t.Fatal("first output should be immutable within a turn")
+	}
+}
+
 func TestUsageInflightControlFramesDoNotInventTokens(t *testing.T) {
 	state := &usageInflightWriteState{snap: service.UsageInflightSnapshot{StartedAt: time.Now()}}
 	h := http.Header{"Content-Type": []string{"text/event-stream"}}
@@ -301,8 +324,8 @@ func TestUsageInflightControlFramesDoNotInventTokens(t *testing.T) {
 		t.Fatal("partial JSON is not model output yet")
 	}
 	state.note([]byte("lo world\"}}\n\n"), h)
-	if state.first == nil || state.bytes != 11 {
-		t.Fatalf("model delta not measured: first=%v bytes=%d", state.first, state.bytes)
+	if state.first != nil || state.bytes != 11 {
+		t.Fatalf("downstream delta should only estimate bytes: first=%v bytes=%d", state.first, state.bytes)
 	}
 	plain := &usageInflightWriteState{snap: service.UsageInflightSnapshot{StartedAt: time.Now()}}
 	plain.note([]byte("complete JSON body"), http.Header{})

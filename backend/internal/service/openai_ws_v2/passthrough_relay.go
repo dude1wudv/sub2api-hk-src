@@ -76,6 +76,7 @@ type RelayOptions struct {
 	IdleTimeout                     time.Duration
 	UpstreamDrainTimeout            time.Duration
 	FirstTurnStartedAt              time.Time
+	OnFirstToken                    func(time.Time, *int)
 	UpstreamFrameTiming             func() (sentAt, readAt time.Time) // actual socket timestamps when wrapped
 	TakeNextTurnStartedAt           func() time.Time
 	FirstMessageType                coderws.MessageType
@@ -120,6 +121,7 @@ type relayState struct {
 	activeTurn              *relayTurnTiming
 	pendingBareError        *observedUpstreamEvent
 
+	onFirstToken        func(time.Time, *int)
 	upstreamFrameTiming func() (time.Time, time.Time)
 }
 
@@ -191,6 +193,7 @@ func Relay(
 		requestModel: result.RequestModel,
 
 		upstreamFrameTiming: options.UpstreamFrameTiming,
+		onFirstToken:        options.OnFirstToken,
 	}
 	onTrace := options.OnTrace
 
@@ -799,6 +802,9 @@ func observeUpstreamMessage(
 		if !sentAt.IsZero() && !readAt.Before(sentAt) {
 			ms := int(readAt.Sub(sentAt).Milliseconds())
 			tokenTiming.firstTokenMs = &ms
+			if state.onFirstToken != nil {
+				state.onFirstToken(sentAt, &ms)
+			}
 		}
 	}
 	observeRelayTurnResponseModel(turnTiming, firstRelayResponseModel(message), isTerminalEvent(eventType))
