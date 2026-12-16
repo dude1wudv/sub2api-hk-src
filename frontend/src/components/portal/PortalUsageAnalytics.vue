@@ -410,7 +410,7 @@ h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
   .range label { flex: 1 1 42%; }
   .ranking table, .ranking thead, .ranking tbody { display: block; }
   .ranking .desk-table { --desk-table-edge: 2px; }
-  .ranking tr { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1.6fr; align-items: start; border-bottom: 1px solid var(--atelier-border); padding: 8px 10px; }
+  .ranking tr { display: grid; grid-template-columns: 1fr minmax(58px, 1.1fr) 1.6fr 1.7fr; align-items: start; border-bottom: 1px solid var(--atelier-border); padding: 8px 10px; }
   .ranking :is(th, td) { border: 0; padding: 0 2px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
   .ranking th:first-child { display: none; }
   .ranking td:first-child { grid-column: 1 / -1; margin-bottom: 8px; }
