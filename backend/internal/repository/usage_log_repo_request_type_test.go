@@ -118,6 +118,8 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			"",               // usage_estimation_reason
 			nil,              // zero_output_evidence
 			nil,              // chat_auxiliary_usage
+			nil,              // upstream_first_byte_ms
+			nil,              // downstream_write_ms
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(99), createdAt))
 
@@ -228,6 +230,8 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			"",               // usage_estimation_reason
 			nil,              // zero_output_evidence
 			nil,              // chat_auxiliary_usage
+			nil,              // upstream_first_byte_ms
+			nil,              // downstream_write_ms
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(100), createdAt))
 
@@ -997,18 +1001,22 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			0,     // cache_creation_30m_tokens
 			0,     // cache_creation_12h_tokens
 			now,
-			sql.NullString{}, // reasoning_effort_source
-			sql.NullString{}, // requested_service_tier
-			sql.NullString{}, // upstream_service_tier
-			sql.NullBool{},   // service_tier_downgraded
-			false,            // output_tokens_estimated
-			false,            // input_tokens_estimated
-			false,            // cache_read_tokens_estimated
-			"",               // usage_estimation_reason
-			sql.NullString{}, // zero_output_evidence
-			sql.NullString{}, // chat_auxiliary_usage
+			sql.NullString{},                      // reasoning_effort_source
+			sql.NullString{},                      // requested_service_tier
+			sql.NullString{},                      // upstream_service_tier
+			sql.NullBool{},                        // service_tier_downgraded
+			false,                                 // output_tokens_estimated
+			false,                                 // input_tokens_estimated
+			false,                                 // cache_read_tokens_estimated
+			"",                                    // usage_estimation_reason
+			sql.NullString{},                      // zero_output_evidence
+			sql.NullString{},                      // chat_auxiliary_usage
+			sql.NullInt64{Int64: 73, Valid: true}, // upstream_first_byte_ms
+			sql.NullInt64{Int64: 0, Valid: true},  // downstream_write_ms
 		}})
 		require.NoError(t, err)
+		require.Equal(t, 73, *log.UpstreamFirstByteMs)
+		require.Equal(t, 0, *log.DownstreamWriteMs)
 		require.Equal(t, int64(42), *log.TeamID)
 		require.Equal(t, 2, log.ImageCount)
 		require.NotNil(t, log.ImageSize)
@@ -1103,10 +1111,14 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"",               // usage_estimation_reason
 			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
+			sql.NullInt64{},  // upstream_first_byte_ms
+			sql.NullInt64{},  // downstream_write_ms
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
 		require.Equal(t, "priority", *log.ServiceTier)
+		require.Nil(t, log.UpstreamFirstByteMs)
+		require.Nil(t, log.DownstreamWriteMs)
 		require.Equal(t, service.RequestTypeWSV2, log.RequestType)
 		require.True(t, log.Stream)
 		require.True(t, log.OpenAIWSMode)
@@ -1181,6 +1193,8 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"",               // usage_estimation_reason
 			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
+			sql.NullInt64{},  // upstream_first_byte_ms
+			sql.NullInt64{},  // downstream_write_ms
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)
@@ -1260,6 +1274,8 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			"",               // usage_estimation_reason
 			sql.NullString{}, // zero_output_evidence
 			sql.NullString{}, // chat_auxiliary_usage
+			sql.NullInt64{},  // upstream_first_byte_ms
+			sql.NullInt64{},  // downstream_write_ms
 		}})
 		require.NoError(t, err)
 		require.NotNil(t, log.ServiceTier)

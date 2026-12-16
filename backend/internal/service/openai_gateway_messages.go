@@ -744,6 +744,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 		UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 		Stream:                        false,
 		Duration:                      time.Since(startTime),
+		FirstTokenMs:                  upstreamFirstToken(resp, startTime, prior.firstOutputAt),
 		SearchCount:                   prior.searchCount,
 	}
 	// Grok /v1/messages uses Responses upstream; count native search for surcharge.
@@ -839,14 +840,42 @@ func openAICompatBufferedPriorModel(event *apicompat.ResponsesStreamEvent) (stri
 	return model, true
 }
 
+// Keep the arrival of the final data line for multiline frames, including
+// a frame dispatched by EOF. Blank delimiters and downstream work may be late.
+type openAICompatTimedFrames struct {
+	parser        openAICompatSSEFrameParser
+	dataAt        time.Time
+	firstOutputAt time.Time
+}
+
+func (p *openAICompatTimedFrames) addLine(line string, at time.Time) (openAICompatSSEFrame, bool) {
+	frame, ok := p.parser.AddLine(line)
+	if !ok && p.firstOutputAt.IsZero() && strings.HasPrefix(line, "data:") {
+		p.dataAt = at
+	}
+	return p.observe(frame, ok)
+}
+
+func (p *openAICompatTimedFrames) Finish() (openAICompatSSEFrame, bool) {
+	return p.observe(p.parser.Finish())
+}
+
+func (p *openAICompatTimedFrames) observe(frame openAICompatSSEFrame, ok bool) (openAICompatSSEFrame, bool) {
+	if ok && p.firstOutputAt.IsZero() && validUpstreamOutput([]byte(openAICompatPayloadWithEventType(frame.Data, frame.EventType))) {
+		p.firstOutputAt = p.dataAt
+	}
+	return frame, ok
+}
+
 // openAICompatPriorModelAudit 是一次缓冲读取的固定大小审计状态。
 // 只有 Grok 折叠非终止 model：保留一条按既有上限截断的声明和冲突位。
 // 后面的不同声明只置冲突，不按事件数量或原文长度继续保存。
 type openAICompatPriorModelAudit struct {
-	enabled     bool
-	observer    upstreamResponseModelObserver
-	searchCount int
-	searchSeen  map[string]struct{}
+	firstOutputAt time.Time
+	enabled       bool
+	observer      upstreamResponseModelObserver
+	searchCount   int
+	searchSeen    map[string]struct{}
 }
 
 func newOpenAICompatPriorModelAudit(account *Account) openAICompatPriorModelAudit {
@@ -948,6 +977,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 	defer stopTimeout()
 
 	type scanEvent struct {
+		at   time.Time
 		line string
 		err  error
 	}
@@ -957,11 +987,12 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 	go func() {
 		defer close(events)
 		for scanner.Scan() {
+			at := time.Now()
 			if !queueBudget.acquire(len(scanner.Bytes()), done) {
 				return
 			}
 			select {
-			case events <- scanEvent{line: scanner.Text()}:
+			case events <- scanEvent{at: at, line: scanner.Text()}:
 			case <-done:
 				queueBudget.release(len(scanner.Bytes()))
 				return
@@ -976,7 +1007,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 	}()
 	defer close(done)
 
-	var parser openAICompatSSEFrameParser
+	var parser openAICompatTimedFrames
 	for {
 		select {
 		case ev, ok := <-events:
@@ -1004,6 +1035,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 							if response.Usage != nil {
 								usage = copyOpenAIUsageFromResponsesUsage(response.Usage)
 							}
+							prior.firstOutputAt = parser.firstOutputAt
 							outputSlots.fillTerminalOutput(event.Type, response)
 							return response, usage, acc, prior, nil
 						}
@@ -1025,7 +1057,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 			if isOpenAICompatDoneSentinelLine(ev.line) {
 				return nil, usage, acc, prior, nil
 			}
-			frame, ok := parser.AddLine(ev.line)
+			frame, ok := parser.addLine(ev.line, ev.at)
 			if !ok {
 				continue
 			}
@@ -1057,6 +1089,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminal(
 				if response.Usage != nil {
 					usage = copyOpenAIUsageFromResponsesUsage(response.Usage)
 				}
+				prior.firstOutputAt = parser.firstOutputAt
 				outputSlots.fillTerminalOutput(event.Type, response)
 				return response, usage, acc, prior, nil
 			}
@@ -1094,8 +1127,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	state.XAIServerSideSearch = account != nil && account.IsGrok()
 	var usage OpenAIUsage
 	responseID := ""
-	var firstTokenMs *int
-	firstChunk := true
+	var parser openAICompatTimedFrames
 	clientDisconnected := false
 	clientOutputStarted := false
 	var streamFailoverErr error
@@ -1140,7 +1172,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 			Stream:                        true,
 			Duration:                      time.Since(startTime),
-			FirstTokenMs:                  firstTokenMs,
+			FirstTokenMs:                  upstreamFirstToken(resp, startTime, parser.firstOutputAt),
 			ClientDisconnect:              clientDisconnected,
 		}
 		if searchCount > 0 {
@@ -1152,11 +1184,6 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	// processDataLine handles a single "data: ..." SSE line from upstream.
 	processDataLine := func(payload string) bool {
 		payload = string(restoreCodexToolNamesFromContext(c, []byte(payload)))
-		if firstChunk {
-			firstChunk = false
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
-		}
 		if countSearch {
 			searchCount += countGrokNativeSearchCallsInSSEDataDedup([]byte(payload), streamSearchSeen)
 			searchCount = grokSearchCountWithTerminalUsage(searchCount, []byte(payload))
@@ -1359,13 +1386,13 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 
 	// ── No keepalive: fast synchronous path (no goroutine overhead) ──
 	if streamInterval <= 0 && keepaliveInterval <= 0 {
-		var parser openAICompatSSEFrameParser
 		for scanner.Scan() {
+			at := time.Now()
 			line := scanner.Text()
 			if isOpenAICompatDoneSentinelLine(line) {
 				return missingTerminalErr()
 			}
-			frame, ok := parser.AddLine(line)
+			frame, ok := parser.addLine(line, at)
 			if !ok {
 				continue
 			}
@@ -1390,6 +1417,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 
 	// ── With keepalive: goroutine + channel + select ──
 	type scanEvent struct {
+		at   time.Time
 		line string
 		err  error
 	}
@@ -1413,8 +1441,9 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	go func() {
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			at := time.Now()
+			atomic.StoreInt64(&lastReadAt, at.UnixNano())
+			if !sendEvent(scanEvent{at: at, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -1431,7 +1460,6 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		defer keepaliveTimer.Stop()
 		keepaliveCh = keepaliveTimer.C
 	}
-	var parser openAICompatSSEFrameParser
 
 	for {
 		select {
@@ -1462,7 +1490,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			if isOpenAICompatDoneSentinelLine(line) {
 				return missingTerminalErr()
 			}
-			frame, ok := parser.AddLine(line)
+			frame, ok := parser.addLine(line, ev.at)
 			if !ok {
 				continue
 			}

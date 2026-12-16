@@ -1049,10 +1049,11 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		streamFinished = streamRes.finished
 	} else {
 		if useUpstreamStream {
-			collected, usageObj, err := collectGeminiSSE(s.cfg, resp.Body, true)
+			collected, usageObj, stats, err := collectGeminiSSEObserved(s.cfg, resp.Body, true, nil)
 			if err != nil {
 				return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to read upstream stream")
 			}
+			firstTokenMs = upstreamFirstToken(resp, startTime, stats.firstOutputAt)
 			collectedBytes, _ := json.Marshal(collected)
 			upstreamResponseModelObserverFromContext(c).ObserveGemini(collectedBytes)
 			observeGeminiImageOutputs(c, collectedBytes)
@@ -1064,6 +1065,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			}
 		} else {
 			usage, err = s.handleNonStreamingResponse(c, resp, originalModel)
+			firstTokenMs = bufferedFirstToken(resp)
 			if err != nil {
 				return nil, err
 			}
@@ -1604,6 +1606,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			if err != nil {
 				return nil, s.writeGoogleError(c, http.StatusBadGateway, "Failed to read upstream stream")
 			}
+			firstTokenMs = upstreamFirstToken(resp, startTime, stats.firstOutputAt)
 			s.finalizeGeminiSSESignal(c, account, false, requestID, best, stats.dataEvents > 0, stats.fallback)
 			b, _ := json.Marshal(collected)
 			upstreamResponseModelObserverFromContext(c).ObserveGemini(b)
@@ -1612,6 +1615,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			usage = usageObj
 		} else {
 			usageResp, err := s.handleNativeNonStreamingResponse(c, resp, isOAuth, account, requestID)
+			firstTokenMs = bufferedFirstToken(resp)
 			if err != nil {
 				return nil, err
 			}
@@ -2185,6 +2189,7 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 		return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to read upstream response")
 	}
 
+	observeBufferedJSON(resp, body)
 	unwrappedBody, err := unwrapGeminiResponse(body)
 	if err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
@@ -2259,7 +2264,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	readLine, stop := geminiStreamReader(c, resp.Body, reader, opts, 0, func() bool { return finishReason == "" })
 	defer stop()
 	for {
-		line, err := readLine()
+		line, readAt, err := readLine()
 		if err != nil && !errors.Is(err, io.EOF) {
 			if geminiStreamAbortedWithBillableOutput(c, err, &usage) {
 				logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] Client disconnected during messages stream, billing collected usage: %v", err)
@@ -2287,7 +2292,11 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 			continue
 		}
 
-		unwrappedBytes, err := unwrapGeminiResponse([]byte(payload))
+		raw := []byte(payload)
+		if firstTokenMs == nil && validUpstreamOutput(raw) {
+			firstTokenMs = upstreamFirstToken(resp, startTime, readAt)
+		}
+		unwrappedBytes, err := unwrapGeminiResponse(raw)
 		if err != nil {
 			continue
 		}
@@ -2343,10 +2352,6 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 						},
 					})
 				}
-				if firstTokenMs == nil {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
-				}
 				writeSSE(c.Writer, "content_block_delta", map[string]any{
 					"type":  "content_block_delta",
 					"index": openBlockIndex,
@@ -2400,10 +2405,6 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 					})
 				}
 
-				if firstTokenMs == nil {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
-				}
 				writeSSE(c.Writer, "content_block_delta", map[string]any{
 					"type":  "content_block_delta",
 					"index": openBlockIndex,
@@ -2610,8 +2611,9 @@ func collectGeminiSSE(cfg *config.Config, body io.Reader, isOAuth bool) (map[str
 
 // geminiSSECollectStats 记录一次 SSE 聚合读到的 data 事件数，以及非 data 行的兜底内容。
 type geminiSSECollectStats struct {
-	dataEvents int
-	fallback   *geminiSSEFallbackBody
+	firstOutputAt time.Time
+	dataEvents    int
+	fallback      *geminiSSEFallbackBody
 }
 
 // collectGeminiSSEObserved 在聚合的同时把每个解包后的事件原文交给 observe（可为 nil）。
@@ -2626,6 +2628,7 @@ func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, 
 
 	for {
 		line, err := reader.ReadLineString()
+		readAt := time.Now()
 		if len(line) > 0 {
 			trimmed := strings.TrimRight(line, "\r\n")
 			if !strings.HasPrefix(trimmed, "data:") {
@@ -2641,15 +2644,19 @@ func collectGeminiSSEObserved(cfg *config.Config, body io.Reader, isOAuth bool, 
 					}
 				default:
 					var parsed map[string]any
+					data := []byte(payload)
+					if stats.firstOutputAt.IsZero() && validUpstreamOutput(data) {
+						stats.firstOutputAt = readAt
+					}
 					var rawBytes []byte
 					if isOAuth {
-						innerBytes, err := unwrapGeminiResponse([]byte(payload))
+						innerBytes, err := unwrapGeminiResponse(data)
 						if err == nil {
 							rawBytes = innerBytes
 							_ = json.Unmarshal(innerBytes, &parsed)
 						}
 					} else {
-						rawBytes = []byte(payload)
+						rawBytes = data
 						_ = json.Unmarshal(rawBytes, &parsed)
 					}
 					if len(rawBytes) > 0 {
@@ -2883,6 +2890,7 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 	if err != nil {
 		return nil, err
 	}
+	observeBufferedJSON(resp, respBody)
 
 	if isOAuth {
 		unwrappedBody, uwErr := unwrapGeminiResponse(respBody)
@@ -2982,7 +2990,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponseWithIntervals
 	defer stop()
 	translateComment := downstreamRejectsSSEComments(c)
 	for {
-		line, err := readLine()
+		line, readAt, err := readLine()
 		if err != nil && !errors.Is(err, io.EOF) {
 			if errors.Is(err, errGeminiStreamDataTimeout) {
 				if !c.Writer.Written() {
@@ -3021,7 +3029,8 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponseWithIntervals
 				skipSeparator = !midEvent && output != line
 			case strings.HasPrefix(trimmed, "data:"):
 				payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
-				raw := unwrapIfNeeded(isOAuth, []byte(payload))
+				data := []byte(payload)
+				raw := unwrapIfNeeded(isOAuth, data)
 				switch {
 				case payload == "[DONE]":
 					terminal = true
@@ -3051,9 +3060,8 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponseWithIntervals
 					if gjson.GetBytes(raw, "candidates.0.finishReason").String() != "" {
 						finished, terminal = true, true
 					}
-					if firstTokenMs == nil {
-						ms := int(time.Since(startTime).Milliseconds())
-						firstTokenMs = &ms
+					if firstTokenMs == nil && !errorEvent && validUpstreamOutput(data) {
+						firstTokenMs = upstreamFirstToken(resp, startTime, readAt)
 					}
 					midEvent = true
 					skipSeparator = false

@@ -31,7 +31,7 @@ vi.mock('vue-router', () => ({
 
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
-  useI18n: () => ({ locale }),
+  useI18n: () => ({ locale, t: (key: string) => key }),
 }))
 
 vi.mock('@/i18n', async importOriginal => ({
@@ -141,6 +141,8 @@ describe('DownstreamPortalView', () => {
         image_output_cost: 0,
         duration_ms: 450,
         first_token_ms: 85,
+        upstream_first_byte_ms: 22,
+        downstream_write_ms: 0,
         ip_address: '203.0.113.10',
         user_agent: 'ClaudeCode/1.0',
       }],
@@ -189,6 +191,12 @@ describe('DownstreamPortalView', () => {
     expect(html).not.toContain('group_name')
     expect(wrapper.text()).toContain('claude-sonnet-4-5')
     expect(wrapper.text()).toContain('203.0.113.10')
+    const timing = wrapper.get('[data-testid="usage-timing"]')
+    expect(timing.text()).toContain('usage.upstreamFirstToken')
+    expect(timing.text()).toContain('111.1 tok/s')
+    await timing.trigger('click')
+    await flushPromises()
+    expect(document.getElementById(timing.attributes('aria-controls'))?.textContent).toContain('22 ms')
   })
 
   it('cancels an in-flight login when the browser navigates to another customer', async () => {

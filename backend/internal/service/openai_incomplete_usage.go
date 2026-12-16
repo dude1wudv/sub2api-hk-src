@@ -453,7 +453,7 @@ func prepareOpenAIIncompleteRequest(req *http.Request) (*http.Request, func(*htt
 		if resp.Body != nil {
 			body := resp.Body
 			stopClose := a.onClientDone(func() { _ = body.Close() })
-			resp.Body = &openAIIncompleteBody{ReadCloser: body, attempt: a, sse: strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream"), cleanup: func() { stopClose(); cleanup() }}
+			resp.Body = &openAIIncompleteBody{ReadCloser: body, attempt: a, dispatch: responseDispatch(resp), sse: strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream"), cleanup: func() { stopClose(); cleanup() }}
 		}
 	}
 }
@@ -464,12 +464,13 @@ const openAIIncompleteEventLimit = 2 << 20
 
 type openAIIncompleteBody struct {
 	io.ReadCloser
-	attempt *openAIIncompleteAttempt
-	sse     bool
-	pending []byte
-	discard bool
-	cleanup func()
-	once    sync.Once
+	dispatch *upstreamDispatch
+	attempt  *openAIIncompleteAttempt
+	sse      bool
+	pending  []byte
+	discard  bool
+	cleanup  func()
+	once     sync.Once
 }
 
 func (b *openAIIncompleteBody) Read(p []byte) (int, error) {
@@ -519,6 +520,9 @@ func (b *openAIIncompleteBody) observeLine(line []byte) {
 	if bytes.Equal(data, []byte("[DONE]")) {
 		b.attempt.tracker.terminal = true
 		return
+	}
+	if d := b.dispatch; d != nil && d.bufferedOutputMs == nil && validUpstreamOutput(data) {
+		d.bufferedOutputMs = upstreamFirstToken(nil, d.sent, time.Now())
 	}
 	b.attempt.tracker.Observe(data)
 }

@@ -250,7 +250,7 @@ func (s *openAIAccountRuntimeStats) report(accountID int64, success bool, firstT
 	}
 	updateEWMAAtomic(&stat.errorRateEWMABits, errorSample, alpha)
 
-	if firstTokenMs != nil && *firstTokenMs > 0 {
+	if success && firstTokenMs != nil && *firstTokenMs >= 0 {
 		ttft := float64(*firstTokenMs)
 		ttftBits := math.Float64bits(ttft)
 		for {
@@ -929,7 +929,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 		if candidate.loadInfo.WaitingCount > maxWaiting {
 			maxWaiting = candidate.loadInfo.WaitingCount
 		}
-		if candidate.hasTTFT && candidate.ttft > 0 {
+		if candidate.hasTTFT && candidate.ttft >= 0 {
 			if !hasTTFTSample {
 				minTTFT, maxTTFT = candidate.ttft, candidate.ttft
 				hasTTFTSample = true

@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -467,18 +466,11 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 	observer := beginUpstreamResponseModelObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 
-	scanner := bufio.NewScanner(resp.Body)
-	maxLineSize := defaultMaxLineSize
-	if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
-		maxLineSize = s.cfg.Gateway.MaxLineSize
-	}
-	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
-	scanner.Split(newBoundedSSESplit(s.cfg, maxLineSize, nil))
-
 	// Accumulate the final Anthropic response from streaming events
 	var finalResp *apicompat.AnthropicResponse
 	var usage ClaudeUsage
 	streamStatus := &anthropicCompatStream{body: resp.Body}
+	scanner := streamStatus.newScanner(s.cfg, resp)
 
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -569,7 +561,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 			UpstreamResponseServiceTier:   observer.ServiceTier(),
 			RequestID:                     requestID, UpstreamHeaders: resp.Header, Usage: usage,
 			Model: originalModel, UpstreamModel: mappedModel, ReasoningEffort: reasoningEffort,
-			Duration: time.Since(startTime),
+			Duration: time.Since(startTime), FirstTokenMs: streamStatus.firstToken(resp, startTime),
 		}, failure.err
 	}
 
@@ -619,6 +611,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 		UpstreamModel:                 mappedModel,
 		ReasoningEffort:               reasoningEffort,
 		Stream:                        false,
+		FirstTokenMs:                  streamStatus.firstToken(resp, startTime),
 		Duration:                      time.Since(startTime),
 	}, nil
 }
@@ -652,8 +645,6 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 	clientToolRestorer := apicompat.NewResponsesClientToolStreamRestorer(clientToolMapping)
 	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
 	var usage ClaudeUsage
-	var firstTokenMs *int
-	firstChunk := true
 	writerSizeBeforeStream := c.Writer.Size()
 
 	stream := newAnthropicCompatStream(s.cfg, c, resp, "forward_as_responses", requestID)
@@ -672,19 +663,13 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 			ReasoningEffort:               reasoningEffort,
 			Stream:                        true,
 			Duration:                      time.Since(startTime),
-			FirstTokenMs:                  firstTokenMs,
+			FirstTokenMs:                  stream.firstToken(resp, startTime),
 			ClientDisconnect:              stream.clientDisconnected,
 		}
 	}
 
 	// processEvent handles a single parsed Anthropic SSE event.
 	processEvent := func(event *apicompat.AnthropicStreamEvent) {
-		if firstChunk {
-			firstChunk = false
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
-		}
-
 		// Extract usage from message_delta
 		if event.Type == "message_delta" && event.Usage != nil {
 			mergeAnthropicUsage(&usage, *event.Usage)

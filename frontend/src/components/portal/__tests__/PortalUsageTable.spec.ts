@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import PortalUsageTable from '../PortalUsageTable.vue'
 
@@ -33,6 +33,61 @@ function row(first_token_ms: number | null, duration_ms: number | null) {
 
 describe('PortalUsageTable latency states', () => {
   beforeEach(() => { mobile.value = false })
+
+  it.each([false, true])('opens timing details for partial capture, including zero (mobile=%s)', async isMobile => {
+    mobile.value = isMobile
+    const wrapper = mount(PortalUsageTable, {
+      attachTo: document.body,
+      props: {
+        rows: [{ ...row(1_000, 4_000), upstream_first_byte_ms: null, downstream_write_ms: 0 }],
+        columns: ['latency', 'tokens'], sortBy: 'created_at', sortOrder: 'desc',
+      },
+    })
+    try {
+      const trigger = wrapper.get('[data-testid="usage-timing"]')
+      expect(trigger.text()).toContain('usage.upstreamFirstToken')
+      expect(trigger.text()).toContain('5.0 tok/s')
+      expect(wrapper.find('.usage-output-rate').exists()).toBe(false)
+      expect(trigger.attributes('aria-expanded')).toBe('false')
+      if (isMobile) trigger.element.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+      else await trigger.trigger('keydown', { key: 'ArrowDown' })
+      await flushPromises()
+      expect(trigger.attributes('aria-expanded')).toBe('true')
+      const dialog = document.getElementById(trigger.attributes('aria-controls'))!
+      expect(Array.from(dialog.querySelectorAll('dd'), el => el.textContent)).toEqual(['—', '1000 ms', '0 ms', '4000 ms'])
+      expect(dialog.textContent).toContain('usage.timingWriteHint')
+      expect(dialog.textContent).toContain('usage.outputTpsHint')
+      if (!isMobile) expect(document.activeElement).toBe(dialog)
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+      expect(trigger.attributes('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(trigger.element)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('retains the original first-token basis on older or uncaptured rows', async () => {
+    const wrapper = mount(PortalUsageTable, {
+      props: {
+        rows: [{ ...row(120, 400), upstream_first_byte_ms: null, downstream_write_ms: null }],
+        columns: ['latency'], sortBy: 'created_at', sortOrder: 'desc',
+      },
+    })
+    try {
+      const trigger = wrapper.get('[data-testid="usage-timing"]')
+      expect(trigger.text()).toContain('usage.latencyFirstToken')
+      await trigger.trigger('focusin')
+      await flushPromises()
+      const dialog = document.getElementById(trigger.attributes('aria-controls'))!
+      expect(dialog.textContent).toContain('usage.timingLegacyHint')
+      expect(dialog.textContent).not.toContain('usage.upstreamFirstToken')
+      expect(dialog.textContent).not.toContain('usage.downstreamWrite')
+      expect(dialog.textContent).toContain('120 ms')
+    } finally {
+      wrapper.unmount()
+    }
+  })
 
   it.each([false, true])('distinguishes input discounts from measured cache hits (mobile=%s)', (isMobile) => {
     mobile.value = isMobile

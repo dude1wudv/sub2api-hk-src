@@ -277,6 +277,7 @@
                   {{ t('usage.cacheReadRateShort') }} {{ formatCacheReadRate(row) }}
                 </span>
                 <span
+                  v-if="!hasUpstreamTiming(row)"
                   class="inline-flex items-center rounded bg-violet-50 px-1.5 py-0.5 text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30"
                   :title="t('usage.outputTpsFormula')"
                 >
@@ -377,7 +378,7 @@
                 </div>
                 <div class="mt-0.5 text-[10px] leading-snug text-gray-500">{{ t('usage.cacheReadRateFormula') }}</div>
               </div>
-              <div>
+              <div v-if="!hasUpstreamTiming(row)">
                 <div class="flex items-center justify-between gap-4">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('usage.outputPhaseTps') }}</span>
                   <span class="font-semibold text-violet-600">{{ formatUsageRate(usageOutputStageRate(row)) }}</span>
@@ -553,24 +554,26 @@
 
         <!-- 合并首字/总耗时的健康度列：左侧色条上端随首字档、下端随总耗时档，中段(40%-60%)短渐变过渡，便于纵向扫视整体健康状况 -->
         <template #cell-latency="{ row }">
-          <div class="flex items-stretch gap-2">
-            <span
-              class="w-1 shrink-0 rounded-full"
-              :class="row.first_token_ms != null
-                ? ['bg-gradient-to-b from-40% to-60%', LATENCY_BAR_FROM_CLASSES[firstTokenSeverity(row.first_token_ms)], LATENCY_BAR_TO_CLASSES[durationSeverity(row.duration_ms ?? 0)]]
-                : LATENCY_BAR_CLASSES[durationSeverity(row.duration_ms ?? 0)]"
-              aria-hidden="true"
-            ></span>
-            <div class="usage-latency-grid grid min-w-0 grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
-              <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
-              <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
-              <span v-else class="text-gray-400 dark:text-gray-500">-</span>
-              <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
-              <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
-              <span class="text-gray-400 dark:text-gray-500" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }}</span>
-              <span data-testid="output-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageOutputRate(row) }}</span>
-            </div>
-          </div>
+          <UsageTimingTooltip v-slot="{ firstLabel }" :row="row" :show-rate="!isImageUsage(row)">
+            <span class="flex items-stretch gap-2">
+              <span
+                class="w-1 shrink-0 rounded-full"
+                :class="row.first_token_ms != null
+                  ? ['bg-gradient-to-b from-40% to-60%', LATENCY_BAR_FROM_CLASSES[firstTokenSeverity(row.first_token_ms)], LATENCY_BAR_TO_CLASSES[durationSeverity(row.duration_ms ?? 0)]]
+                  : LATENCY_BAR_CLASSES[durationSeverity(row.duration_ms ?? 0)]"
+                aria-hidden="true"
+              ></span>
+              <span class="usage-latency-grid grid min-w-0 grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
+                <span class="text-gray-500 underline decoration-dotted underline-offset-4 dark:text-gray-400">{{ firstLabel }}</span>
+                <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
+                <span v-else class="text-gray-400 dark:text-gray-500">-</span>
+                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
+                <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
+                <span class="text-gray-400 dark:text-gray-500" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }}</span>
+                <span data-testid="output-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageOutputRate(row) }}</span>
+              </span>
+            </span>
+          </UsageTimingTooltip>
         </template>
 
         <template #cell-created_at="{ value }">
@@ -645,7 +648,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usageEstimates, usageEstimationReasonKey, usageCacheRate, usageOutputStageRate, formatUsagePercent, formatUsageRate } from '@/utils/portalUsage'
+import { hasUpstreamTiming, usageEstimates, usageEstimationReasonKey, usageCacheRate, usageOutputStageRate, formatUsagePercent, formatUsageRate } from '@/utils/portalUsage'
 import { useAppStore } from '@/stores/app'
 import { formatDateTime, formatReasoningEffort, reasoningEffortValuesEqual } from '@/utils/format'
 import { formatCacheTokens, formatMultiplier } from '@/utils/formatters'
@@ -695,6 +698,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import ChatAuxiliaryUsageDetails from '@/components/common/ChatAuxiliaryUsageDetails.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
+import UsageTimingTooltip from '@/components/usage/UsageTimingTooltip.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'

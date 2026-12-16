@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -261,17 +260,10 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 	observer := beginUpstreamResponseModelObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 
-	scanner := bufio.NewScanner(resp.Body)
-	maxLineSize := defaultMaxLineSize
-	if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
-		maxLineSize = s.cfg.Gateway.MaxLineSize
-	}
-	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
-	scanner.Split(newBoundedSSESplit(s.cfg, maxLineSize, nil))
-
 	var finalResp *apicompat.AnthropicResponse
 	var usage ClaudeUsage
 	streamStatus := &anthropicCompatStream{body: resp.Body}
+	scanner := streamStatus.newScanner(s.cfg, resp)
 
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -352,7 +344,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 			UpstreamResponseServiceTier:   observer.ServiceTier(),
 			RequestID:                     requestID, UpstreamHeaders: resp.Header, Usage: usage,
 			Model: originalModel, UpstreamModel: mappedModel, ReasoningEffort: reasoningEffort,
-			Duration: time.Since(startTime),
+			Duration: time.Since(startTime), FirstTokenMs: streamStatus.firstToken(resp, startTime),
 		}, failure.err
 	}
 
@@ -397,6 +389,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 		UpstreamModel:                 mappedModel,
 		ReasoningEffort:               reasoningEffort,
 		Stream:                        false,
+		FirstTokenMs:                  streamStatus.firstToken(resp, startTime),
 		Duration:                      time.Since(startTime),
 	}, nil
 }
@@ -431,8 +424,6 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
 
 	var usage ClaudeUsage
-	var firstTokenMs *int
-	firstChunk := true
 	writerSizeBeforeStream := c.Writer.Size()
 
 	stream := newAnthropicCompatStream(s.cfg, c, resp, "forward_as_cc", requestID)
@@ -451,7 +442,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 			ReasoningEffort:               reasoningEffort,
 			Stream:                        true,
 			Duration:                      time.Since(startTime),
-			FirstTokenMs:                  firstTokenMs,
+			FirstTokenMs:                  stream.firstToken(resp, startTime),
 			ClientDisconnect:              stream.clientDisconnected,
 		}
 	}
@@ -485,12 +476,6 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 			c.Writer.Flush()
 			return
 		}
-		if firstChunk {
-			firstChunk = false
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
-		}
-
 		// Extract usage from message_delta
 		if event.Type == "message_delta" && event.Usage != nil {
 			mergeAnthropicUsage(&usage, *event.Usage)

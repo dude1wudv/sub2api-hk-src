@@ -15,15 +15,20 @@ import (
 var errGeminiStreamDataTimeout = errors.New("stream data interval timeout")
 
 type geminiStreamLine struct {
-	text string
-	err  error
+	readAt time.Time
+	text   string
+	err    error
 }
 
 // Keep all writes and stream state on the forwarding goroutine. A single
 // bounded reader can block on the upstream while we wait for the next line.
-func geminiStreamReader(c *gin.Context, body io.ReadCloser, reader *boundedSSELineReader, opts StreamSSEKeepaliveOptions, timeout time.Duration, canPing func() bool) (func() (string, error), func()) {
+func geminiStreamReader(c *gin.Context, body io.ReadCloser, reader *boundedSSELineReader, opts StreamSSEKeepaliveOptions, timeout time.Duration, canPing func() bool) (func() (string, time.Time, error), func()) {
+	readUpstream := func() (string, time.Time, error) {
+		line, err := reader.ReadLineString()
+		return line, time.Now(), err
+	}
 	if opts.Interval <= 0 && timeout <= 0 {
-		return reader.ReadLineString, func() {}
+		return readUpstream, func() {}
 	}
 	lines := make(chan geminiStreamLine)
 	stop := make(chan struct{})
@@ -39,9 +44,9 @@ func geminiStreamReader(c *gin.Context, body io.ReadCloser, reader *boundedSSELi
 			}
 		}()
 		for {
-			line, err := reader.ReadLineString()
+			line, readAt, err := readUpstream()
 			select {
-			case lines <- geminiStreamLine{line, err}:
+			case lines <- geminiStreamLine{text: line, readAt: readAt, err: err}:
 			case <-stop:
 				return
 			}
@@ -76,7 +81,7 @@ func geminiStreamReader(c *gin.Context, body io.ReadCloser, reader *boundedSSELi
 		<-done
 	}
 	lastSize := c.Writer.Size()
-	read := func() (string, error) {
+	read := func() (string, time.Time, error) {
 		// Suppressed comments count as upstream activity only. They must not
 		// prevent a heartbeat from reaching an idle downstream client.
 		if heartbeat != nil && c.Writer.Size() != lastSize {
@@ -86,18 +91,18 @@ func geminiStreamReader(c *gin.Context, body io.ReadCloser, reader *boundedSSELi
 		for {
 			select {
 			case <-clientDone:
-				return "", context.Canceled
+				return "", time.Time{}, context.Canceled
 			case event := <-lines:
 				if deadline != nil {
 					deadline.Reset(timeout)
 				}
-				return event.text, event.err
+				return event.text, event.readAt, event.err
 			case <-timeoutCh:
-				return "", errGeminiStreamDataTimeout
+				return "", time.Time{}, errGeminiStreamDataTimeout
 			case <-pingCh:
 				if canPing() {
 					if err := writeStreamSSEKeepalive(c, opts.Payload); err != nil {
-						return "", fmt.Errorf("gemini heartbeat: %w", err)
+						return "", time.Time{}, fmt.Errorf("gemini heartbeat: %w", err)
 					}
 					lastSize = c.Writer.Size()
 				}

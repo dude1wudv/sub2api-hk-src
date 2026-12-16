@@ -159,6 +159,7 @@ func (s *GatewayService) forwardBedrock(
 		clientDisconnect = streamResult.clientDisconnect
 	} else {
 		usage, err = s.handleBedrockNonStreamingResponse(ctx, resp, c, account)
+		firstTokenMs = bufferedFirstToken(resp)
 		if err != nil {
 			return nil, err
 		}
@@ -415,6 +416,7 @@ func (s *GatewayService) handleBedrockNonStreamingResponse(
 	if err != nil {
 		return nil, err
 	}
+	observeBufferedJSON(resp, body)
 
 	// 转换 Bedrock 特有的 amazon-bedrock-invocationMetrics 为标准 Anthropic usage 格式
 	// 并移除该字段避免透传给客户端

@@ -357,10 +357,8 @@ func TestForwardAsChatCompletions_RawFallbackPreservesResponsesTiming(t *testing
 				require.Equal(t, "/v1/responses", upstream.requests[0].URL.Path)
 				require.Equal(t, "/v1/chat/completions", upstream.requests[1].URL.Path)
 				require.GreaterOrEqual(t, result.Duration, initialBody.elapsed)
-				if stream {
-					require.NotNil(t, result.FirstTokenMs)
-					require.GreaterOrEqual(t, *result.FirstTokenMs, int(initialBody.elapsed.Milliseconds()))
-				}
+				require.NotNil(t, result.FirstTokenMs)
+				require.GreaterOrEqual(t, *result.FirstTokenMs, int(initialBody.elapsed.Milliseconds()))
 			})
 		}
 	}

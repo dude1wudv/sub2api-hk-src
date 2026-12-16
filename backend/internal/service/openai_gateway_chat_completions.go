@@ -824,6 +824,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 		UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 		Stream:                        false,
 		Duration:                      time.Since(startTime),
+		FirstTokenMs:                  upstreamFirstToken(resp, startTime, priorModels.firstOutputAt),
 	}
 	// Observe raw search events before legacy reconstruction loses custom-tool types.
 	if account != nil && account.IsGrok() && finalResponse != nil {
@@ -904,8 +905,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	state.IncludeUsage = true
 
 	var usage OpenAIUsage
-	var firstTokenMs *int
-	firstChunk := true
+	var parser openAICompatTimedFrames
 	clientDisconnected := false
 	clientOutputStarted := false
 	pendingSSE := make([]string, 0, 4)
@@ -951,7 +951,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 			Stream:                        true,
 			Duration:                      time.Since(startTime),
-			FirstTokenMs:                  firstTokenMs,
+			FirstTokenMs:                  upstreamFirstToken(resp, startTime, parser.firstOutputAt),
 		}
 		if searchCount > 0 {
 			out.SearchCount = searchCount
@@ -961,11 +961,6 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 
 	processDataLine := func(payload string) bool {
 		payload = string(restoreCodexToolNamesFromContext(c, []byte(payload)))
-		if firstChunk {
-			firstChunk = false
-			ms := int(time.Since(startTime).Milliseconds())
-			firstTokenMs = &ms
-		}
 		if countSearch {
 			searchCount += countGrokNativeSearchCallsInSSEDataDedup([]byte(payload), streamSearchSeen)
 			searchCount = grokSearchCountWithTerminalUsage(searchCount, []byte(payload))
@@ -1241,10 +1236,10 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 
 	// No keepalive: fast synchronous path
 	if streamInterval <= 0 && keepaliveInterval <= 0 {
-		var parser openAICompatSSEFrameParser
 		for scanner.Scan() {
+			at := time.Now()
 			line := scanner.Text()
-			frame, ok := parser.AddLine(line)
+			frame, ok := parser.addLine(line, at)
 			if !ok {
 				continue
 			}
@@ -1275,6 +1270,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 
 	// With keepalive: goroutine + channel + select
 	type scanEvent struct {
+		at   time.Time
 		line string
 		err  error
 	}
@@ -1298,8 +1294,9 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	go func() {
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			at := time.Now()
+			atomic.StoreInt64(&lastReadAt, at.UnixNano())
+			if !sendEvent(scanEvent{at: at, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -1319,7 +1316,6 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		keepaliveCh = keepaliveTicker.C
 	}
 	lastDataAt := time.Now()
-	var parser openAICompatSSEFrameParser
 
 	for {
 		select {
@@ -1347,7 +1343,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			}
 			lastDataAt = time.Now()
 			line := ev.line
-			frame, ok := parser.AddLine(line)
+			frame, ok := parser.addLine(line, ev.at)
 			if !ok {
 				continue
 			}

@@ -118,7 +118,6 @@ func TestRunUpstreamToClient_ErrorAndDropPaths(t *testing.T) {
 			context.Background(),
 			newPassthroughTestFrameConn(nil, true),
 			func(_ coderws.MessageType, _ []byte) error { return nil },
-			time.Now(),
 			time.Now,
 			&relayState{},
 			nil,
@@ -151,7 +150,6 @@ func TestRunUpstreamToClient_ErrorAndDropPaths(t *testing.T) {
 				{msgType: coderws.MessageText, payload: []byte(`{"type":"response.output_text.delta","delta":"x"}`)},
 			}, true),
 			func(_ coderws.MessageType, _ []byte) error { return errors.New("write failed") },
-			time.Now(),
 			time.Now,
 			&relayState{},
 			nil,
@@ -187,7 +185,6 @@ func TestRunUpstreamToClient_ErrorAndDropPaths(t *testing.T) {
 				},
 			}, true),
 			func(_ coderws.MessageType, _ []byte) error { return nil },
-			time.Now(),
 			time.Now,
 			&relayState{},
 			nil,
@@ -405,10 +402,10 @@ func TestObserveUpstreamMessageBareErrorClearsTurnStateAndFinalizesUsageOnce(t *
 
 	now := time.Unix(200, 0)
 	state := &relayState{}
-	state.setPendingTurnStartedAt(now.Add(-2 * time.Second))
+	state.setPendingTurn(now.Add(-2*time.Second), now.Add(-2*time.Second))
 	timing := openAIWSRelayGetOrInitTurnTiming(state, "resp_active", now.Add(-time.Second))
 	require.NotNil(t, timing)
-	state.setPendingTurnStartedAt(now.Add(-500 * time.Millisecond))
+	state.setPendingTurn(now.Add(-500*time.Millisecond), now.Add(-500*time.Millisecond))
 	parseUsageAndAccumulate(state, []byte(`{"type":"response.in_progress","usage":{"input_tokens":9,"output_tokens":4}}`), "response.in_progress", nil)
 
 	observed := observeUpstreamMessage(
@@ -430,7 +427,7 @@ func TestObserveUpstreamMessageBareErrorClearsTurnStateAndFinalizesUsageOnce(t *
 	require.Empty(t, state.turnTimingByID)
 	// The error is bound to the active turn id, so settlement must not consume a
 	// later pending start that belongs to the next turn.
-	require.Equal(t, now.Add(-500*time.Millisecond), state.consumePendingTurnStartedAt())
+	require.Equal(t, now.Add(-500*time.Millisecond), state.pendingTurn.Swap(nil).startAt)
 
 	// Re-observing and settling a later terminal without usage must not re-add the prior turn.
 	observeUpstreamMessage(state, []byte(`{"type":"error","error":{"message":"again"}}`), now, func() time.Time { return now }, nil)
@@ -443,7 +440,7 @@ func TestObserveUpstreamMessageErrorThenFailedSettlesUsageOnce(t *testing.T) {
 
 	now := time.Unix(300, 0)
 	state := &relayState{}
-	state.setPendingTurnStartedAt(now.Add(-time.Second))
+	state.setPendingTurn(now.Add(-time.Second), now.Add(-time.Second))
 	openAIWSRelayGetOrInitTurnTiming(state, "resp_1", now)
 	parseUsageAndAccumulate(state, []byte(`{"type":"response.in_progress","usage":{"input_tokens":9,"output_tokens":4}}`), "response.in_progress", nil)
 
@@ -595,7 +592,7 @@ func TestIsTokenEventCoverageBranches(t *testing.T) {
 		{name: "function done", eventType: "response.function_call_arguments.done", payload: `{"arguments":"{}"}`, want: true},
 		{name: "partial image", eventType: "response.image_generation_call.partial_image", payload: `{"partial_image_b64":"aW1hZ2U="}`, want: true},
 		{name: "output item text", eventType: "response.output_item.done", payload: `{"item":{"content":[{"text":"answer"}]}}`, want: true},
-		{name: "completed text", eventType: "response.completed", payload: `{"response":{"output":[{"content":[{"text":"answer"}]}]}}`, want: false},
+		{name: "completed text", eventType: "response.completed", payload: `{"response":{"output":[{"content":[{"text":"answer"}]}]}}`, want: true},
 		{name: "output", eventType: "response.output", payload: `{}`, want: false},
 		{name: "audio done", eventType: "response.output_audio.done", payload: `{}`, want: false},
 		{name: "content part done", eventType: "response.content_part.done", payload: `{}`, want: false},
@@ -654,10 +651,10 @@ func TestRelayTurnTimingHelpersCoverage(t *testing.T) {
 
 	pendingStartAt := now.Add(-time.Second)
 	pendingState := &relayState{}
-	pendingState.setPendingTurnStartedAt(pendingStartAt)
+	pendingState.setPendingTurn(pendingStartAt, now)
 	pendingTiming := openAIWSRelayGetOrInitTurnTiming(pendingState, "resp_pending", now)
 	require.Equal(t, pendingStartAt, pendingTiming.startAt)
-	require.Equal(t, pendingStartAt, pendingTiming.requestStartAt)
+	require.Equal(t, now, pendingTiming.requestStartAt)
 
 	state := &relayState{}
 	timing := openAIWSRelayGetOrInitTurnTiming(state, "resp_a", now)
@@ -684,7 +681,7 @@ func TestObserveUpstreamMessage_TerminalEventPreservesFirstResponseTiming(t *tes
 
 	startAt := time.Unix(100, 0)
 	state := &relayState{}
-	state.setPendingTurnStartedAt(startAt)
+	state.setPendingTurn(startAt, startAt)
 	nowValues := []time.Time{startAt.Add(10 * time.Millisecond), startAt.Add(30 * time.Millisecond)}
 	nextNow := 0
 	nowFn := func() time.Time {
@@ -837,4 +834,27 @@ func TestObserveUpstreamMessage_ResponseServiceTierOnlyFromTerminalEvents(t *tes
 		nil,
 	)
 	require.Equal(t, "", second.responseServiceTier)
+}
+
+func TestRelayFirstTokenWithoutResponseIDAndInterruptedNextTurn(t *testing.T) {
+	t.Parallel()
+	start := time.Unix(123, 0)
+	write := start.Add(3 * time.Second)
+	state := &relayState{}
+	state.setPendingTurn(start, write)
+	now := func() time.Time { return write.Add(time.Second) }
+	observeUpstreamMessage(state, []byte(`{"type":"response.output_text.delta","delta":"ok"}`), write.Add(15*time.Millisecond), now, nil)
+	end := observeUpstreamMessage(state, []byte(`{"type":"response.completed","response":{"id":"resp_late_id"}}`), now(), now, nil)
+	require.Equal(t, start, end.startedAt)
+	require.Equal(t, 4*time.Second, end.duration)
+	require.NotNil(t, end.firstToken)
+	require.Equal(t, 15, *end.firstToken)
+
+	state.setPendingTurn(now(), now())
+	var result RelayResult
+	enrichResult(&result, state, time.Minute)
+	require.Nil(t, result.FirstTokenMs)
+	observeUpstreamMessage(state, []byte(`{"type":"response.created","response":{"id":"resp_next"}}`), now(), now, nil)
+	enrichResult(&result, state, time.Minute)
+	require.Nil(t, result.FirstTokenMs)
 }

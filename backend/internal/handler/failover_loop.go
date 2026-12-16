@@ -180,6 +180,7 @@ func recordLastFailoverErr(current **service.UpstreamFailoverError, next *servic
 // Ops retains errors across retries. Only signals added by this HTTP forward
 // belong to the selected group.
 type routeHTTPAttempt struct {
+	timing         *forwardTimingWriter
 	upstreamErrors int
 	status         int
 	hadStreamError bool
@@ -192,6 +193,18 @@ func routeUpstreamErrors(c *gin.Context) []*service.OpsUpstreamErrorEvent {
 }
 
 func beginRouteHTTPAttempt(c *gin.Context) routeHTTPAttempt {
+	a := snapshotRouteAttempt(c)
+	// Replace a previous attempt's meter, without stacking writers on retry.
+	w := c.Writer
+	if prev, ok := w.(*forwardTimingWriter); ok {
+		w = prev.ResponseWriter
+	}
+	a.timing = &forwardTimingWriter{ResponseWriter: w}
+	c.Writer = a.timing
+	return a
+}
+
+func snapshotRouteAttempt(c *gin.Context) routeHTTPAttempt {
 	_, streamErr := service.GetOpsStreamError(c)
 	return routeHTTPAttempt{
 		upstreamErrors: len(routeUpstreamErrors(c)),
@@ -227,6 +240,9 @@ func (r *routeAccountRetries) finish(c *gin.Context) {
 }
 
 func (a routeHTTPAttempt) finishGateway(c *gin.Context, result *service.ForwardResult, err error) {
+	if result != nil && a.timing != nil {
+		a.timing.apply(&result.HTTPForwardTiming)
+	}
 	if result != nil && result.ClientDisconnect {
 		service.ReleaseRequestRouteProbe(c.Request.Context())
 		return
@@ -235,6 +251,9 @@ func (a routeHTTPAttempt) finishGateway(c *gin.Context, result *service.ForwardR
 }
 
 func (a routeHTTPAttempt) finishOpenAI(c *gin.Context, result *service.OpenAIForwardResult, err error, refused bool) {
+	if result != nil && a.timing != nil {
+		a.timing.apply(&result.HTTPForwardTiming)
+	}
 	if refused || service.GetOpsCyberPolicy(c) != nil || (result != nil && (result.ClientDisconnect || result.GrokSafetyRefusal)) {
 		service.ReleaseRequestRouteProbe(c.Request.Context())
 		return

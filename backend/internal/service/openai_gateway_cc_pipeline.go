@@ -311,6 +311,7 @@ func (s *OpenAIGatewayService) scanCCStream(
 
 	scanner := s.newUpstreamSSEScanner(resp.Body)
 	for scanner.Scan() {
+		at := time.Now()
 		line := scanner.Text()
 		payload, ok := extractOpenAISSEDataLine(line)
 		if !ok {
@@ -323,6 +324,9 @@ func (s *OpenAIGatewayService) scanCCStream(
 		if payload == "[DONE]" {
 			st.SawDone = true
 			break
+		}
+		if st.FirstTokenMs == nil && validUpstreamOutput([]byte(payload)) {
+			st.FirstTokenMs = upstreamFirstToken(resp, startTime, at)
 		}
 		// 观察上游 CC chunk 回显的 model / service_tier（计费以回显为准）。
 		// CC chunk 无 type 字段，按 untyped payload 观察（上游约束：只有终止
@@ -342,10 +346,6 @@ func (s *OpenAIGatewayService) scanCCStream(
 				zap.String("request_id", requestID),
 			)
 			continue
-		}
-		if st.FirstTokenMs == nil && !isOpenAIChatUsageOnlyStreamChunk(payload) && chatChunkStartsResponsesOutput(&chunk) {
-			ms := int(time.Since(startTime).Milliseconds())
-			st.FirstTokenMs = &ms
 		}
 		emit(&chunk)
 	}
@@ -369,25 +369,37 @@ func logCCStreamMissingDoneSentinel(logPrefix, requestID string) {
 	)
 }
 
+// JSON responses become available as a single payload. Sample before any
+// protocol conversion, client writes or follow-up image downloads.
+func openAICompatJSONFirstToken(resp *http.Response, start time.Time, body []byte) *int {
+	at := time.Now()
+	if !validUpstreamOutput(body) {
+		return nil
+	}
+	return upstreamFirstToken(resp, start, at)
+}
+
 // readCCUpstreamJSONResponse 读取并解析 CC 非流式 JSON 响应，失败时以调用方
 // 端点格式回写错误；成功时顺带提取 usage。
 func (s *OpenAIGatewayService) readCCUpstreamJSONResponse(
 	c *gin.Context,
 	resp *http.Response,
 	writeError compatErrorWriter,
-) (*apicompat.ChatCompletionsResponse, OpenAIUsage, error) {
+	startTime time.Time,
+) (*apicompat.ChatCompletionsResponse, OpenAIUsage, *int, error) {
 	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err != nil {
 		if !errors.Is(err, ErrUpstreamResponseBodyTooLarge) {
 			writeError(c, http.StatusBadGateway, "api_error", "Failed to read upstream response")
 		}
-		return nil, OpenAIUsage{}, fmt.Errorf("read upstream body: %w", err)
+		return nil, OpenAIUsage{}, nil, fmt.Errorf("read upstream body: %w", err)
 	}
 
+	firstTokenMs := openAICompatJSONFirstToken(resp, startTime, respBody)
 	var ccResp apicompat.ChatCompletionsResponse
 	if err := json.Unmarshal(respBody, &ccResp); err != nil {
 		writeError(c, http.StatusBadGateway, "api_error", "Failed to parse upstream response")
-		return nil, OpenAIUsage{}, fmt.Errorf("parse chat completions response: %w", err)
+		return nil, OpenAIUsage{}, nil, fmt.Errorf("parse chat completions response: %w", err)
 	}
 	// 观察上游 CC JSON 回显的 model / service_tier（计费以回显为准）。
 	// CC JSON 无 type 字段，按 untyped payload 观察（上游约束）。
@@ -399,7 +411,7 @@ func (s *OpenAIGatewayService) readCCUpstreamJSONResponse(
 	if parsed, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {
 		usage = parsed
 	}
-	return &ccResp, usage, nil
+	return &ccResp, usage, firstTokenMs, nil
 }
 
 // writeOpenAIResponsesFallbackError 以 /v1/responses 回退路径的既有错误格式回写

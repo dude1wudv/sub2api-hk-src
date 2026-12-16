@@ -776,8 +776,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 	scanner.Split(newBoundedSSESplit(s.cfg, maxLineSize, nil))
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 	// 独立 goroutine 读取上游，避免读取阻塞导致超时/keepalive无法处理
 	events := make(chan scanEvent, 16)
@@ -799,7 +800,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			if !sendEvent(scanEvent{readAt: time.Now(), line: scanner.Text()}) {
 				return
 			}
 		}
@@ -903,6 +904,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 	noopDeltaKeepaliveDeltaType := ""
 
 	pendingEventLines := make([]string, 0, 4)
+	var pendingDataAt time.Time
 
 	processSSEEvent := func(lines []string) ([]string, string, *sseUsagePatch, error) {
 		if len(lines) == 0 {
@@ -945,6 +947,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		}
 
 		dataLineBytes := []byte(dataLine)
+		if firstTokenMs == nil && validUpstreamOutput(dataLineBytes) {
+			firstTokenMs = upstreamFirstToken(resp, startTime, pendingDataAt)
+		}
 
 		var event map[string]any
 		if err := json.Unmarshal(dataLineBytes, &event); err != nil {
@@ -1168,6 +1173,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			}
 		}
 		outputBlocks, data, usagePatch, err := processSSEEvent(pendingEventLines)
+		pendingDataAt = time.Time{}
 		clear(pendingEventLines)
 		pendingEventLines = pendingEventLines[:0]
 		if err != nil {
@@ -1194,10 +1200,6 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		for _, block := range outputBlocks {
 			writeToolRestoredBlock(block)
 			if data != "" {
-				if firstTokenMs == nil && data != "[DONE]" {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
-				}
 				if usagePatch != nil {
 					mergeSSEUsagePatch(usage, usagePatch)
 				}
@@ -1286,6 +1288,11 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				continue
 			}
 
+			if firstTokenMs == nil && pendingDataAt.IsZero() {
+				if data, ok := extractAnthropicSSEDataLine(trimmed); ok && data != "" {
+					pendingDataAt = ev.readAt
+				}
+			}
 			pendingEventLines = append(pendingEventLines, line)
 
 		case <-intervalCh:
@@ -1593,6 +1600,7 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	if err != nil {
 		return nil, err
 	}
+	observeBufferedJSON(resp, body)
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)

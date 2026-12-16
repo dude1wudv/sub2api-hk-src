@@ -217,8 +217,9 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 	scanner.Split(newBoundedSSESplit(s.settingService.cfg, maxLineSize, nil))
 
 	type scanEvent struct {
-		line string
-		err  error
+		readAt time.Time
+		line   string
+		err    error
 	}
 	events := make(chan scanEvent, 16)
 	done := make(chan struct{})
@@ -240,8 +241,9 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 	go func() {
 		defer close(events)
 		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			readAt := time.Now()
+			atomic.StoreInt64(&lastReadAt, readAt.UnixNano())
+			if !sendEvent(scanEvent{readAt: readAt, line: scanner.Text()}) {
 				return
 			}
 		}
@@ -306,13 +308,11 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 
 			line := ev.line
 			if data, ok := extractAnthropicSSEDataLine(line); ok {
-				upstreamResponseModelObserverFromContext(c).ObserveAnthropic([]byte(strings.TrimSpace(data)))
-			}
-
-			// 记录首 token 时间
-			if firstTokenMs == nil && len(line) > 0 {
-				ms := int(time.Since(startTime).Milliseconds())
-				firstTokenMs = &ms
+				payload := []byte(strings.TrimSpace(data))
+				upstreamResponseModelObserverFromContext(c).ObserveAnthropic(payload)
+				if firstTokenMs == nil && validUpstreamOutput(payload) {
+					firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
+				}
 			}
 
 			// 尝试从 message_delta 或 message_stop 事件提取 usage

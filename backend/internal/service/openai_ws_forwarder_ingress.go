@@ -1032,7 +1032,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		continuationResponseID := ""
 		usage := OpenAIUsage{}
 		imageCounter := newOpenAIImageOutputCounter()
-		var firstTokenMs *int
+		var firstTokenMs, firstFrameMs *int
+		var writeTime time.Duration
 		var incomplete openAIWSIncompleteTurn
 		incomplete.Sent(payload)
 		defer func() {
@@ -1044,6 +1045,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				turnResult = &OpenAIForwardResult{Model: originalModel, UpstreamModel: gjson.GetBytes(payload, "model").String(), Stream: true, OpenAIWSMode: true, Duration: time.Since(turnStart), ResponseHeaders: lease.HandshakeHeaders(), Usage: usage, ReasoningEffort: extractOpenAIReasoningEffortFromBody(payload, originalModel), ServiceTier: extractOpenAIServiceTierFromBody(payload)}
 			}
 			turnResult.FirstTokenMs = firstTokenMs
+			turnResult.UpstreamFirstByteMs = firstFrameMs
+			ms := int(writeTime.Milliseconds())
+			turnResult.DownstreamWriteMs = &ms
 			turnResult.UpstreamResponseModel = responseModelObserver.Model()
 			turnResult.UpstreamResponseModelConflict = responseModelObserver.Conflict()
 			turnResult.UpstreamResponseServiceTier = responseModelObserver.ServiceTier()
@@ -1087,7 +1091,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 		}
 		for {
-			upstreamMessage, readErr := lease.ReadMessageWithContextTimeout(ctx, s.openAIWSReadTimeout())
+			frame, readErr := lease.readFrameWithContextTimeout(ctx, s.openAIWSReadTimeout())
+			upstreamMessage := frame.payload
+			if readErr == nil && firstFrameMs == nil {
+				firstFrameMs = upstreamFirstToken(nil, turnStart, frame.readAt)
+			}
 			if readErr != nil {
 				lease.MarkBroken()
 				return nil, wrapOpenAIWSIngressTurnError(
@@ -1237,9 +1245,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			if isTerminalEvent {
 				terminalEventCount++
 			}
-			if firstTokenMs == nil && isTokenEvent {
-				ms := int(time.Since(turnStart).Milliseconds())
-				firstTokenMs = &ms
+			if firstTokenMs == nil && openAIStreamDataStartsVisibleOutput(string(upstreamMessage), eventType) {
+				firstTokenMs = upstreamFirstToken(nil, turnStart, frame.readAt)
 			}
 			imageCounter.AddSSEData(upstreamMessage)
 
@@ -1270,7 +1277,10 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 						clientMessage = rewritten
 					}
 				}
-				if err := writeClientMessage(clientMessage); err != nil {
+				writeStart := time.Now()
+				err := writeClientMessage(clientMessage)
+				writeTime += time.Since(writeStart)
+				if err != nil {
 					if isOpenAIWSClientDisconnectError(err) {
 						lease.MarkBroken()
 						clientReader.cancel()

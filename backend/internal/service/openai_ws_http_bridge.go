@@ -592,11 +592,23 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	turnStart := time.Now()
 	rejectedFieldRetryState := newOpenAIResponsesRejectedFieldRetryState(body)
 	var resp *http.Response
+	var upstreamStart time.Time
+	var probe UpstreamProbe
+	var writeTime time.Duration
+	write := writeClientMessage
+	writeClientMessage = func(data []byte) error {
+		start := time.Now()
+		err := write(data)
+		writeTime += time.Since(start)
+		return err
+	}
 	for {
 		upstreamReq, buildErr := buildUpstreamRequest(body)
 		if buildErr != nil {
 			return nil, buildErr
 		}
+		upstreamReq = upstreamReq.WithContext(probe.WithContext(upstreamReq.Context()))
+		upstreamStart = time.Now()
 		resp, err = s.doOpenAIUpstream(upstreamReq, proxyURL, account)
 		if err != nil {
 			if turn == 1 {
@@ -709,7 +721,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 
 	resultWithUsage := func() *OpenAIForwardResult {
 		imageCount := imageCounter.Count()
+		ms := int(writeTime.Milliseconds())
 		result := &OpenAIForwardResult{
+			HTTPForwardTiming:             HTTPForwardTiming{UpstreamFirstByteMs: probe.FirstByteMs(), DownstreamWriteMs: &ms},
 			RequestID:                     responseID,
 			ResponseID:                    continuationResponseID,
 			Usage:                         usage,
@@ -789,6 +803,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		return nil
 	}
 	for scanner.Scan() {
+		readAt := time.Now()
 		line := scanner.Text()
 		if eventType, ok := extractOpenAISSEEventLine(line); ok {
 			pendingSSEEventType = eventType
@@ -832,10 +847,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		}
 		if isOpenAIWSTokenEvent(eventType) {
 			tokenEventCount++
-			if firstTokenMs == nil {
-				ms := int(time.Since(turnStart).Milliseconds())
-				firstTokenMs = &ms
-			}
+		}
+		if firstTokenMs == nil && openAIStreamDataStartsVisibleOutput(trimmedData, eventType) {
+			firstTokenMs = upstreamFirstToken(resp, upstreamStart, readAt)
 		}
 		if openAIWSMessageShouldParseUsage(eventType, upstreamMessage) {
 			parseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)

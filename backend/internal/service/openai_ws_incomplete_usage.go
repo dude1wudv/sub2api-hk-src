@@ -201,15 +201,33 @@ func openAIWSIsResponseCreate(payload []byte) bool {
 
 type openAIWSIncompleteFrameConn struct {
 	openaiwsv2.FrameConn
-	mu   sync.Mutex
-	turn *openAIWSIncompleteTurn
+	mu           sync.Mutex
+	turn         *openAIWSIncompleteTurn
+	sentAt       time.Time
+	firstFrameMs *int
+	// The single relay reader snapshots both clocks before observing usage.
+	frameSentAt time.Time
+	frameReadAt time.Time
+}
+
+func (c *openAIWSIncompleteFrameConn) firstFrame() *int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.firstFrameMs
+}
+
+func (c *openAIWSIncompleteFrameConn) frameTiming() (time.Time, time.Time) {
+	return c.frameSentAt, c.frameReadAt
 }
 
 func (c *openAIWSIncompleteFrameConn) WriteFrame(ctx context.Context, kind coderws.MessageType, payload []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	writeAt := time.Now()
 	err := c.FrameConn.WriteFrame(ctx, kind, payload)
 	if err == nil && (kind == coderws.MessageText || kind == coderws.MessageBinary) && openAIWSIsResponseCreate(payload) {
+		c.sentAt = writeAt
+		c.firstFrameMs = nil
 		c.turn.Sent(payload)
 	}
 	return err
@@ -217,7 +235,12 @@ func (c *openAIWSIncompleteFrameConn) WriteFrame(ctx context.Context, kind coder
 func (c *openAIWSIncompleteFrameConn) ReadFrame(ctx context.Context) (coderws.MessageType, []byte, error) {
 	kind, payload, err := c.FrameConn.ReadFrame(ctx)
 	if err == nil {
+		c.frameReadAt = time.Now()
 		c.mu.Lock()
+		c.frameSentAt = c.sentAt
+		if c.firstFrameMs == nil {
+			c.firstFrameMs = upstreamFirstToken(nil, c.sentAt, c.frameReadAt)
+		}
 		c.turn.Observe(payload)
 		c.mu.Unlock()
 	}

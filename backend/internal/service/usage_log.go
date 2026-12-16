@@ -193,15 +193,17 @@ type UsageLog struct {
 	DownstreamRateMultiplier *float64
 	DownstreamCost           *float64
 
-	BillingType        int8
-	RequestType        RequestType
-	Stream             bool
-	OpenAIWSMode       bool
-	NativeCompactionV2 bool
-	DurationMs         *int
-	FirstTokenMs       *int
-	UserAgent          *string
-	IPAddress          *string
+	BillingType         int8
+	RequestType         RequestType
+	Stream              bool
+	OpenAIWSMode        bool
+	NativeCompactionV2  bool
+	DurationMs          *int
+	FirstTokenMs        *int
+	UpstreamFirstByteMs *int
+	DownstreamWriteMs   *int
+	UserAgent           *string
+	IPAddress           *string
 	// SessionID is the explicit client-provided request correlation identifier.
 	// It normally comes from a session header; Responses clients may instead
 	// carry the stable conversation identity in a body correlation field.

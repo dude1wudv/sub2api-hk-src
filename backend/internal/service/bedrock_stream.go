@@ -55,6 +55,7 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 	decoder := newBedrockEventStreamDecoder(resp.Body)
 
 	type decodeEvent struct {
+		readAt  time.Time
 		payload []byte
 		err     error
 	}
@@ -87,8 +88,9 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 				_ = sendEvent(decodeEvent{err: err})
 				return
 			}
-			lastReadAt.Store(time.Now().UnixNano())
-			if !sendEvent(decodeEvent{payload: payload}) {
+			readAt := time.Now()
+			lastReadAt.Store(readAt.UnixNano())
+			if !sendEvent(decodeEvent{payload: payload, readAt: readAt}) {
 				return
 			}
 		}
@@ -137,9 +139,8 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 				continue
 			}
 
-			if firstTokenMs == nil {
-				ms := int(time.Since(startTime).Milliseconds())
-				firstTokenMs = &ms
+			if firstTokenMs == nil && validUpstreamOutput(sseData) {
+				firstTokenMs = upstreamFirstToken(resp, startTime, ev.readAt)
 			}
 
 			// 转换 Bedrock 特有的 amazon-bedrock-invocationMetrics 为标准 Anthropic usage 格式

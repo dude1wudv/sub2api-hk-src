@@ -320,6 +320,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicBufferedResponse(
 	if err != nil {
 		return nil, err
 	}
+	firstTokenMs := openAICompatJSONFirstToken(resp, startTime, body)
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)
@@ -360,6 +361,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicBufferedResponse(
 		UpstreamResponseServiceTier:   observedUpstreamResponseServiceTier(c),
 		UpstreamEndpoint:              "/v1/messages",
 		Stream:                        false,
+		FirstTokenMs:                  firstTokenMs,
 		ReasoningEffort:               reasoningEffort,
 		Duration:                      time.Since(startTime),
 	}, nil
@@ -437,6 +439,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 	scanner.Split(newBoundedSSESplit(s.cfg, maxLineSize, nil))
 
 	type scanEvent struct {
+		at   time.Time
 		line string
 		err  error
 	}
@@ -459,7 +462,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 		defer putSSEScannerBuf64K(scanBuf)
 		defer close(events)
 		for scanner.Scan() {
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
+			if !sendEvent(scanEvent{at: time.Now(), line: scanner.Text()}) {
 				return
 			}
 		}
@@ -559,9 +562,8 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 				if anthropicStreamEventIsTerminal("", trimmed) {
 					sawTerminalEvent = true
 				}
-				if firstTokenMs == nil && trimmed != "" && trimmed != "[DONE]" {
-					ms := int(time.Since(startTime).Milliseconds())
-					firstTokenMs = &ms
+				if firstTokenMs == nil && validUpstreamOutput([]byte(trimmed)) {
+					firstTokenMs = upstreamFirstToken(resp, startTime, ev.at)
 				}
 				parseSSEUsagePassthrough(data, usage)
 				// Keep the received-output snapshot current before every possible

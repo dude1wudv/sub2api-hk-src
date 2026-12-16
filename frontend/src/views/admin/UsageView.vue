@@ -195,6 +195,7 @@ import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admin'; import { adminUsageAPI } from '@/api/admin/usage'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useUsageRecords, useUsageRecordsResume } from '@/composables/useUsageRecords'
+import { hasUpstreamTiming } from '@/utils/portalUsage'
 import { formatReasoningEffort } from '@/utils/format'
 import { resolveUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import Pagination from '@/components/common/Pagination.vue'; import { UiButton, UiSegmented } from '@/ui'; import DateRangePicker from '@/components/common/DateRangePicker.vue'
@@ -604,7 +605,8 @@ const exportToExcel = async () => {
       t('usage.rate'), t('usage.accountMultiplier'), t('usage.original'), t('usage.userBilled'), t('usage.accountBilled'),
       t('usage.firstToken'), t('usage.duration'),
       t('admin.usage.requestId'), t('admin.usage.upstreamRequestId'), t('usage.userAgent'), t('admin.usage.ipAddress'),
-      t('usage.inputTokensEstimated'), t('usage.cacheReadTokensEstimated'), t('usage.estimationReason')
+      t('usage.inputTokensEstimated'), t('usage.cacheReadTokensEstimated'), t('usage.estimationReason'),
+      t('usage.firstTokenBasis'), t('usage.upstreamFirstByte') + ' (ms)', t('usage.downstreamWrite') + ' (ms)'
     ]
     const ws = XLSX.utils.aoa_to_sheet([headers])
     while (true) {
@@ -624,7 +626,9 @@ const exportToExcel = async () => {
         log.total_cost?.toFixed(6) || '0.000000', log.actual_cost?.toFixed(6) || '0.000000',
         ((log.account_stats_cost ?? log.total_cost) * (log.account_rate_multiplier ?? 1)).toFixed(6), log.first_token_ms ?? '', log.duration_ms,
         log.request_id || '', log.upstream_request_id || '', log.user_agent || '', log.ip_address || '',
-        t(log.input_tokens_estimated ? 'common.yes' : 'common.no'), t(log.cache_read_tokens_estimated ? 'common.yes' : 'common.no'), log.usage_estimation_reason || ''
+        t(log.input_tokens_estimated ? 'common.yes' : 'common.no'), t(log.cache_read_tokens_estimated ? 'common.yes' : 'common.no'), log.usage_estimation_reason || '',
+        t(hasUpstreamTiming(log) ? 'usage.upstreamFirstToken' : 'usage.latencyFirstToken'),
+        log.upstream_first_byte_ms ?? '', log.downstream_write_ms ?? ''
       ])
       if (rows.length) {
         XLSX.utils.sheet_add_aoa(ws, rows, { origin: -1 })

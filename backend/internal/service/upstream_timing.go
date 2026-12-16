@@ -1,0 +1,114 @@
+package service
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptrace"
+	"sync/atomic"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
+)
+
+// HTTPForwardTiming is one immutable snapshot per forward, copied before async billing.
+type HTTPForwardTiming struct {
+	UpstreamFirstByteMs *int
+	DownstreamWriteMs   *int
+}
+
+type upstreamDispatchKey struct{}
+type upstreamProbeKey struct{}
+
+// UpstreamProbe is local to a single HTTP account attempt. An inner retry
+// replaces the previous dispatch, including its first byte.
+type UpstreamProbe struct {
+	latest atomic.Pointer[upstreamDispatch]
+}
+type upstreamDispatch struct {
+	sent             time.Time
+	bufferedOutputMs *int         // only accessed by the buffered response reader
+	firstByte        atomic.Int64 // elapsed nanoseconds plus one, zero if transport did not report it
+}
+
+func (p *UpstreamProbe) WithContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, upstreamProbeKey{}, p)
+}
+
+func (p *UpstreamProbe) FirstByteMs() *int {
+	if p != nil {
+		if d := p.latest.Load(); d != nil {
+			if ns := d.firstByte.Load(); ns > 0 {
+				ms := int(time.Duration(ns - 1).Milliseconds())
+				return &ms
+			}
+		}
+	}
+	return nil
+}
+
+// TraceUpstreamDispatch starts at the HTTP client boundary, after selecting
+// the account and preparing the request. Keep the timestamp on the response's
+// own request so independent attempts cannot share their TTFT origin.
+func TraceUpstreamDispatch(req *http.Request) *http.Request {
+	d := &upstreamDispatch{sent: time.Now()}
+	ctx := context.WithValue(req.Context(), upstreamDispatchKey{}, d)
+	if p, ok := ctx.Value(upstreamProbeKey{}).(*UpstreamProbe); ok {
+		p.latest.Store(d)
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotFirstResponseByte: func() { d.firstByte.CompareAndSwap(0, time.Since(d.sent).Nanoseconds()+1) },
+		})
+	}
+	return req.WithContext(ctx)
+}
+
+func responseDispatch(resp *http.Response) *upstreamDispatch {
+	if resp == nil || resp.Request == nil {
+		return nil
+	}
+	d, _ := resp.Request.Context().Value(upstreamDispatchKey{}).(*upstreamDispatch)
+	return d
+}
+
+// A buffered JSON object has exactly one observable output, once complete.
+// SSE converted to a single client response keeps the earlier event timestamp.
+func observeBufferedJSON(resp *http.Response, body []byte) {
+	d := responseDispatch(resp)
+	if d == nil || d.bufferedOutputMs != nil {
+		return
+	}
+	at := time.Now()
+	if validUpstreamOutput(body) {
+		d.bufferedOutputMs = upstreamFirstToken(resp, d.sent, at)
+	}
+}
+
+func bufferedFirstToken(resp *http.Response) *int {
+	if d := responseDispatch(resp); d != nil {
+		return d.bufferedOutputMs
+	}
+	return nil
+}
+
+func upstreamSentAt(resp *http.Response, fallback time.Time) time.Time {
+	if d := responseDispatch(resp); d != nil {
+		return d.sent
+	}
+	return fallback
+}
+
+func upstreamFirstToken(resp *http.Response, fallback, at time.Time) *int {
+	start := upstreamSentAt(resp, fallback)
+	if start.IsZero() || at.Before(start) {
+		return nil
+	}
+	ms := int(at.Sub(start).Milliseconds())
+	return &ms
+}
+
+func validUpstreamOutput(data []byte) bool {
+	return apicompat.HasUpstreamOutput(data)
+}
+
+func openAIStreamDataStartsVisibleOutput(data, eventType string) bool {
+	return apicompat.ResponsesHasOutput(data, eventType)
+}

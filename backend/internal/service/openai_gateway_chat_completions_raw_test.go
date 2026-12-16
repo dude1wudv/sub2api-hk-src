@@ -1173,13 +1173,18 @@ func TestForwardAsChatCompletions_UnknownResponsesSupportFallbackUsesVersionedCh
 	require.Contains(t, rec.Body.String(), `"content":"ok"`)
 }
 
-func TestIsOpenAIChatUsageOnlyStreamChunk(t *testing.T) {
+func TestOpenAIChatTTFTIgnoresUsageAndEmptyChoices(t *testing.T) {
 	t.Parallel()
-
-	require.True(t, isOpenAIChatUsageOnlyStreamChunk(`{"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":2}}`))
-	require.False(t, isOpenAIChatUsageOnlyStreamChunk(`{"choices":[{"index":0}],"usage":{"prompt_tokens":1,"completion_tokens":2}}`))
-	require.False(t, isOpenAIChatUsageOnlyStreamChunk(`{"choices":[]}`))
-	require.False(t, isOpenAIChatUsageOnlyStreamChunk(``))
+	for _, payload := range []string{
+		`{"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":2}}`,
+		`{"choices":[{"index":0}],"usage":{"prompt_tokens":1,"completion_tokens":2}}`,
+		`{"choices":[]}`,
+		`{"choices":[{"delta":{"content":""}}]}`,
+		`{"choices":[{"delta":{"tool_calls":[{"function":{"name":"lookup","arguments":""}}]}}]}`,
+		"",
+	} {
+		require.False(t, validUpstreamOutput([]byte(payload)), payload)
+	}
 }
 
 func TestEnsureOpenAIChatStreamUsage(t *testing.T) {

@@ -16,10 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var (
-	usageLogStaticInsertShapeRe = regexp.MustCompile(`(?s)INSERT INTO usage_logs \((.*?)\) VALUES \((.*?)\)`)
-	usageLogPlaceholderRe       = regexp.MustCompile(`\$(\d+)`)
-)
+var usageLogStaticInsertShapeRe = regexp.MustCompile(`(?s)INSERT INTO usage_logs \((.*?)\) VALUES \((.*?)\)`)
 
 // newSQLCapturingMock 返回把实际下发 SQL 记录到 captured 的 sqlmock；语句一律视为匹配，
 // 参数仍由 WithArgs 校验。
@@ -35,50 +32,85 @@ func newSQLCapturingMock(t *testing.T, captured *[]string) (*sql.DB, sqlmock.Sql
 	return db, mock
 }
 
-// requireStaticInsertMatchesArgTypes 断言手写的 INSERT：列清单长度与 VALUES 占位符数量
-// 都等于 usageLogInsertArgTypes，且占位符恰为 $1..$N 各出现一次。
+// Check column and placeholder order against the read path, excluding the generated id.
 func requireStaticInsertMatchesArgTypes(t *testing.T, query string) {
 	t.Helper()
 	m := usageLogStaticInsertShapeRe.FindStringSubmatch(query)
 	require.Len(t, m, 3, "unrecognised INSERT shape:\n%s", query)
 
-	want := len(usageLogInsertArgTypes)
-	columns := 0
-	for _, col := range strings.Split(m[1], ",") {
-		if strings.TrimSpace(col) != "" {
-			columns++
-		}
+	columns := strings.Split(usageLogSelectColumns, ", ")[1:]
+	require.Len(t, columns, len(usageLogInsertArgTypes))
+	require.Equal(t, strings.Join(columns, ","), strings.Join(strings.Fields(m[1]), ""))
+	placeholders := strings.Split(m[2], ",")
+	require.Len(t, placeholders, len(columns))
+	for i, ph := range placeholders {
+		require.Equal(t, "$"+strconv.Itoa(i+1), strings.TrimSpace(ph), columns[i])
 	}
-	require.Equal(t, want, columns, "INSERT column list must match usageLogInsertArgTypes")
+}
 
-	seen := make(map[int]struct{}, want)
-	for _, ph := range usageLogPlaceholderRe.FindAllStringSubmatch(m[2], -1) {
-		n, err := strconv.Atoi(ph[1])
-		require.NoError(t, err)
-		_, dup := seen[n]
-		require.False(t, dup, "duplicate placeholder $%d", n)
-		seen[n] = struct{}{}
+func TestUsageLogBatchInsertShapeAndTiming(t *testing.T) {
+	firstByte, write := 42, 0
+	measured := prepareUsageLogInsert(&service.UsageLog{RequestID: "measured", UpstreamFirstByteMs: &firstByte, DownstreamWriteMs: &write})
+	missing := prepareUsageLogInsert(&service.UsageLog{RequestID: "missing"})
+	for column, value := range map[string]int{"upstream_first_byte_ms": firstByte, "downstream_write_ms": write} {
+		idx := usageLogInsertArgIndex(t, column)
+		require.Equal(t, "integer", usageLogInsertArgTypes[idx])
+		require.Equal(t, sql.NullInt64{Int64: int64(value), Valid: true}, measured.args[idx], column)
+		require.Equal(t, sql.NullInt64{}, missing.args[idx], column)
 	}
-	require.Len(t, seen, want, "VALUES placeholder count must match usageLogInsertArgTypes")
-	for i := 1; i <= want; i++ {
-		_, ok := seen[i]
-		require.True(t, ok, "missing placeholder $%d", i)
+
+	columns := strings.Join(strings.Split(usageLogSelectColumns, ", ")[1:], ",")
+	check := func(t *testing.T, query string, args []any, indexed bool) {
+		t.Helper()
+		query = strings.Join(strings.Fields(query), "")
+		require.Contains(t, query, "INSERTINTOusage_logs("+columns+")SELECT"+columns+"FROMinput")
+		input := columns
+		if indexed {
+			input = "input_idx," + columns
+		}
+		var rows []string
+		var expected []any
+		for i, row := range []usageLogInsertPrepared{measured, missing} {
+			var values []string
+			if indexed {
+				expected = append(expected, i)
+				values = append(values, "$"+strconv.Itoa(len(expected)))
+			}
+			for j, typ := range usageLogInsertArgTypes {
+				expected = append(expected, row.args[j])
+				values = append(values, "$"+strconv.Itoa(len(expected))+"::"+typ)
+			}
+			rows = append(rows, "("+strings.Join(values, ",")+")")
+		}
+		require.Equal(t, expected, args)
+		require.Contains(t, query, "WITHinput("+input+")AS(VALUES"+strings.Join(rows, ",")+")")
 	}
+	t.Run("create", func(t *testing.T) {
+		query, args := buildUsageLogBatchInsertQuery([]string{"a", "b"}, map[string]usageLogInsertPrepared{"a": measured, "b": missing})
+		check(t, query, args, true)
+	})
+	t.Run("bestEffort", func(t *testing.T) {
+		query, args := buildUsageLogBestEffortInsertQuery([]usageLogInsertPrepared{measured, missing})
+		check(t, query, args, false)
+	})
 }
 
 // TestUsageLogStaticInsertShape_PlaceholdersMatchArgTypes 覆盖两条不经占位符生成器、
 // 直接手写 $1..$N 的 INSERT 路径，防止加列后漏补占位符只在集成测试才暴露。
 func TestUsageLogStaticInsertShape_PlaceholdersMatchArgTypes(t *testing.T) {
 	upstreamRequestID := "20260902080329-oneapi"
+	firstByte, write := 17, 0
 	log := &service.UsageLog{
-		UserID:            1,
-		APIKeyID:          2,
-		AccountID:         3,
-		RequestID:         "client:insert-shape",
-		UpstreamRequestID: &upstreamRequestID,
-		Model:             "claude-3",
-		InputTokens:       10,
-		CreatedAt:         time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC),
+		UserID:              1,
+		APIKeyID:            2,
+		AccountID:           3,
+		RequestID:           "client:insert-shape",
+		UpstreamFirstByteMs: &firstByte,
+		DownstreamWriteMs:   &write,
+		UpstreamRequestID:   &upstreamRequestID,
+		Model:               "claude-3",
+		InputTokens:         10,
+		CreatedAt:           time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC),
 	}
 	prepared := prepareUsageLogInsert(log)
 	args := anySliceToDriverValues(prepared.args)

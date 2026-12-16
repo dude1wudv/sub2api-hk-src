@@ -82,6 +82,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '386_external_quality_gpt_groups.sql': 'c9e9f11c7e5ecf435dc2149ed043cde959a42397e8134856fb9fc6ebd0e349b5',
     '387_external_quality_gpt63_astra.sql': 'e845ccba63a51908125b97d951480330a13a6499fa85d68651619e808389aea5',
     '388_usage_zero_output_evidence.sql': '7dfaacbbe8c5536e9a63813d5218973fcdcc52fff426e8100a64406221814744',
+    '389_usage_upstream_timing.sql': 'f80ce251c04d6e130c070533913d8a9646c186d31f5bdcea150a9ecbbfe33a39',
 }
 
 
@@ -386,7 +387,7 @@ class Release:
                 # Forward migrations add nullable snapshots. An absent
                 # column and its new NULL value have the same historical meaning.
                 for column in ('chat_auxiliary_usage', 'downstream_rate_multiplier', 'downstream_cost',
-                               'team_id', 'zero_output_evidence'):
+                               'team_id', 'zero_output_evidence', 'upstream_first_byte_ms', 'downstream_write_ms'):
                     if row.get(column) is None:
                         row.pop(column, None)
                 # PostgreSQL JSONB emits deterministic key order. Decimal repr

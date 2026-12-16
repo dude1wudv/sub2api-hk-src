@@ -890,6 +890,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		clientDisconnect = streamResult.clientDisconnect
 	} else {
 		usage, err = s.handleNonStreamingResponse(ctx, resp, c, account, originalModel, reqModel)
+		firstTokenMs = bufferedFirstToken(resp)
 		if err != nil {
 			return nil, err
 		}

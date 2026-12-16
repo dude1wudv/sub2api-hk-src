@@ -377,7 +377,7 @@ func doUpstreamRequest(client *http.Client, req *http.Request, drainTimeouts ...
 		drainTimeout = drainTimeouts[0]
 	}
 	ctx, cancel := pkghttputil.NewUpstreamAttemptContext(req.Context(), drainTimeout)
-	resp, err := servertiming.Do(client, req.WithContext(ctx))
+	resp, err := servertiming.Do(client, service.TraceUpstreamDispatch(req.WithContext(ctx)))
 	if err != nil {
 		cancel()
 		return resp, err

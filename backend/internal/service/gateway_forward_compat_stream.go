@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
@@ -22,11 +25,12 @@ import (
 // anthropicCompatStream closes the upstream on disconnect and preserves only
 // the events already received in the local read queue.
 type anthropicCompatStream struct {
-	pump        *anthropicNativeLinePump
-	body        io.Closer
-	maxLineSize int
-	logPrefix   string
-	requestID   string
+	pump          *anthropicNativeLinePump
+	firstOutputAt atomic.Pointer[time.Time]
+	body          io.Closer
+	maxLineSize   int
+	logPrefix     string
+	requestID     string
 	// clientGone 是请求 ctx 的 Done，客户端断开后为 nil。
 	clientGone <-chan struct{}
 
@@ -50,22 +54,46 @@ type anthropicCompatStreamFailure struct {
 	message string
 }
 
-// newAnthropicCompatStream 启动上游行泵；调用方 defer stop()。
-func newAnthropicCompatStream(cfg *config.Config, c *gin.Context, resp *http.Response, logPrefix, requestID string) *anthropicCompatStream {
+// The line pump queues strings, so sample on the scanner goroutine before
+// conversion or downstream writes can delay delivery of the first output.
+func (st *anthropicCompatStream) newScanner(cfg *config.Config, resp *http.Response) *bufio.Scanner {
 	scanner := bufio.NewScanner(resp.Body)
 	maxLineSize := defaultMaxLineSize
 	if cfg != nil && cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = cfg.Gateway.MaxLineSize
 	}
 	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
-	scanner.Split(newBoundedSSESplit(cfg, maxLineSize, nil))
-	stream := &anthropicCompatStream{
-		pump:        newAnthropicNativeLinePump(scanner, anthropicNativeStreamInterval(cfg), cfg),
-		body:        resp.Body,
-		maxLineSize: maxLineSize,
-		logPrefix:   logPrefix,
-		requestID:   requestID,
+	st.maxLineSize = maxLineSize
+	split := newBoundedSSESplit(cfg, maxLineSize, nil)
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, line, err := split(data, atEOF)
+		if line != nil && st.firstOutputAt.Load() == nil {
+			at := time.Now()
+			if payload, ok := bytes.CutPrefix(line, []byte("data:")); ok && validUpstreamOutput(bytes.TrimSpace(payload)) {
+				st.firstOutputAt.Store(&at)
+			}
+		}
+		return advance, line, err
+	})
+	return scanner
+}
+
+func (st *anthropicCompatStream) firstToken(resp *http.Response, startTime time.Time) *int {
+	if at := st.firstOutputAt.Load(); at != nil {
+		return upstreamFirstToken(resp, startTime, *at)
 	}
+	return nil
+}
+
+// newAnthropicCompatStream 启动上游行泵；调用方 defer stop()。
+func newAnthropicCompatStream(cfg *config.Config, c *gin.Context, resp *http.Response, logPrefix, requestID string) *anthropicCompatStream {
+	stream := &anthropicCompatStream{
+		body:      resp.Body,
+		logPrefix: logPrefix,
+		requestID: requestID,
+	}
+	scanner := stream.newScanner(cfg, resp)
+	stream.pump = newAnthropicNativeLinePump(scanner, anthropicNativeStreamInterval(cfg), cfg)
 	if c.Request != nil {
 		stream.clientGone = c.Request.Context().Done()
 	}

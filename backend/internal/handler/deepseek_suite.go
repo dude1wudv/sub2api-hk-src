@@ -275,7 +275,7 @@ func (h *OpenAIGatewayHandler) handleDeepSeekSuite(c *gin.Context, kind string, 
 		record.Result, err = h.gatewayService.ForwardDeepSeekTTSWebSocket(ctx, c, key, account, op, audit)
 	} else {
 		routeAttempt := beginRouteHTTPAttempt(c)
-		record.Result, payload, err = h.gatewayService.ForwardDeepSeekSuite(ctx, c, key, account, input, op)
+		record.Result, payload, err = h.gatewayService.ForwardDeepSeekSuite(routeAttempt.withTiming(ctx), c, key, account, input, op)
 		routeAttempt.finishDeepSeek(c, record.Result, err, op.Status)
 	}
 	forwardErr := err

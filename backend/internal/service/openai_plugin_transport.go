@@ -22,8 +22,12 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 		return s.httpUpstream.Do(signed, proxyURL, account.ID, account.Concurrency)
 	}
 	if s.pluginManager != nil {
-		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(request.Context(), request, proxyURL, account)
+		pluginRequest := TraceUpstreamDispatch(request)
+		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(pluginRequest.Context(), pluginRequest, proxyURL, account)
 		if handled {
+			if response != nil && responseDispatch(response) == nil {
+				response.Request = pluginRequest
+			}
 			return response, err
 		}
 	}
@@ -39,7 +43,8 @@ func (s *AccountTestService) doOpenAIAccountTestUpstream(
 	useTLSFallback bool,
 ) (*http.Response, error) {
 	if s.pluginManager != nil {
-		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(request.Context(), request, proxyURL, account)
+		pluginRequest := TraceUpstreamDispatch(request)
+		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(pluginRequest.Context(), pluginRequest, proxyURL, account)
 		if handled {
 			return response, err
 		}

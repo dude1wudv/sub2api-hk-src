@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/gin-gonic/gin"
@@ -167,6 +168,44 @@ func TestForwardOpenAIWSV2_MarksCyberPolicyForFailureEventShapes(t *testing.T) {
 			require.Equal(t, "cyber_policy", mark.Code)
 			require.Equal(t, tt.wantInput, mark.UpstreamInTok)
 			require.Equal(t, tt.wantOutput, mark.UpstreamOutTok)
+		})
+	}
+}
+
+func TestForwardOpenAIWSV2FirstTokenUsesCurrentAttempt(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		data       string
+		wantOutput bool
+	}{
+		{"metadata_only", `{"type":"response.output_item.added","item":{"type":"reasoning","summary":[]}}`, false},
+		{"empty_delta", `{"type":"response.output_text.delta","delta":""}`, false},
+		{"tool_arguments", `{"type":"response.function_call_arguments.delta","delta":"{}"}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := newOpenAIWSV2TestConfig()
+			pool := newOpenAIWSConnPool(cfg)
+			defer pool.Close()
+			pool.setClientDialerForTest(&openAIWSCaptureDialer{conn: &openAIWSCaptureConn{events: [][]byte{
+				[]byte(tc.data),
+				[]byte(`{"type":"response.completed","response":{"id":"resp_ttft","usage":{"output_tokens":1}}}`),
+			}}})
+			svc := &OpenAIGatewayService{cfg: cfg, openaiWSPool: pool, cache: &stubGatewayCache{}}
+			account := &Account{ID: 92, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Concurrency: 1}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			start := time.Now().Add(-time.Minute)
+			result, err := svc.forwardOpenAIWSV2(context.Background(), c, account, map[string]any{"model": "gpt-5", "stream": true},
+				"", "", "sk-test", OpenAIWSProtocolDecision{}, false, true, "gpt-5", "gpt-5", start, 2, "read_event", nil)
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			require.GreaterOrEqual(t, result.Duration, time.Minute)
+			if tc.wantOutput {
+				require.NotNil(t, result.FirstTokenMs)
+				require.Less(t, *result.FirstTokenMs, 60000)
+			} else {
+				require.Nil(t, result.FirstTokenMs)
+			}
 		})
 	}
 }

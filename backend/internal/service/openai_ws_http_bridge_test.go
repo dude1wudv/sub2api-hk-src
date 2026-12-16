@@ -874,22 +874,35 @@ func TestProxyOpenAIWSHTTPBridgeTurnHTTPStatusFailoverSafety(t *testing.T) {
 	}
 }
 
+type openAIWSRetryBody struct {
+	io.Reader
+	elapsed time.Duration
+}
+
+func (r *openAIWSRetryBody) Read(p []byte) (int, error) {
+	if r.elapsed == 0 {
+		start := time.Now()
+		time.Sleep(25 * time.Millisecond)
+		r.elapsed = time.Since(start)
+	}
+	return r.Reader.Read(p)
+}
+
 func TestProxyOpenAIWSHTTPBridgeTurnRetriesRejectedFieldBeforeClientOutput(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
+	rejected := &openAIWSRetryBody{Reader: strings.NewReader(`{"error":{"type":"invalid_request_error","code":"invalid_parameter","param":"truncation","message":"Unsupported parameter: truncation"}}`)}
 	upstream := &httpUpstreamSequenceRecorder{responses: []*http.Response{
 		{
 			StatusCode: http.StatusBadRequest,
 			Header:     make(http.Header),
-			Body: io.NopCloser(strings.NewReader(
-				`{"error":{"type":"invalid_request_error","code":"invalid_parameter","param":"truncation","message":"Unsupported parameter: truncation"}}`,
-			)),
+			Body:       io.NopCloser(rejected),
 		},
 		{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
 			Body: io.NopCloser(strings.NewReader(
-				"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_retry\",\"status\":\"completed\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_retry\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"hi\"}]}],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n",
 			)),
 		},
 	}}
@@ -912,6 +925,8 @@ func TestProxyOpenAIWSHTTPBridgeTurnRetriesRejectedFieldBeforeClientOutput(t *te
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	require.NotNil(t, result.FirstTokenMs)
+	require.GreaterOrEqual(t, result.Duration-time.Duration(*result.FirstTokenMs)*time.Millisecond, rejected.elapsed)
 	require.Equal(t, 2, upstream.callCount)
 	require.Len(t, upstream.bodies, 2)
 	require.True(t, gjson.GetBytes(upstream.bodies[0], "truncation").Exists())

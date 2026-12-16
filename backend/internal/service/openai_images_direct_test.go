@@ -168,6 +168,7 @@ func TestCodexDirectImagesMultipleOutputs(t *testing.T) {
 			result, err := svc.ForwardImages(context.Background(), c, directImagesTestAccount(), body, parsed, "")
 			require.NoError(t, err)
 			require.Equal(t, 2, result.ImageCount)
+			require.NotNil(t, result.FirstTokenMs)
 			require.Equal(t, 40, result.Usage.ImageOutputTokens)
 		})
 	}
