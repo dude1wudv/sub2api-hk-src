@@ -1031,6 +1031,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 					pendingClientMessageBytes = 0
 				}
 				messages = append(messages, clientMessage)
+				if isOpenAIWSTerminalEvent(eventType) && !bareErrorPending {
+					s.bindWSContinuation(ctx, getOpenAIGroupIDFromContext(c), account.ID, continuationResponseID, "")
+				}
 				for _, message := range messages {
 					if err := writeClientMessage(message); err != nil {
 						closeOpenAIIncompleteClientBody(resp)

@@ -60,6 +60,40 @@ func TestPrepareOpenAIWSHTTPBridgeBodyPreservesNoneReasoningForCompatibleEndpoin
 	require.Equal(t, "none", gjson.GetBytes(officialBody, "reasoning.effort").String())
 }
 
+func TestWSHTTPBridgeBindsBeforeWritingCompletion(t *testing.T) {
+	const responseID = "resp_before_reconnect"
+	const event = `{"type":"response.completed","response":{"id":"resp_before_reconnect","status":"completed","model":"gpt-5.5"}}`
+	svc := &OpenAIGatewayService{
+		cfg: &config.Config{Gateway: config.GatewayConfig{MaxLineSize: defaultMaxLineSize}},
+		httpUpstream: &httpUpstreamRecorder{resp: &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+			Body:       io.NopCloser(strings.NewReader("data: " + event + "\n\n")),
+		}},
+	}
+	account := &Account{ID: 5881, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Concurrency: 1}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+	groupID := int64(4201)
+	c.Set("api_key", &APIKey{ID: 81, GroupID: &groupID})
+	payload := []byte(`{"type":"response.create","model":"gpt-5.5","stream":true,"input":"hi"}`)
+	completed := false
+	_, err := svc.proxyOpenAIWSHTTPBridgeTurn(t.Context(), c, account, "test-token", payload, len(payload), "gpt-5.5", "", "", "", "", 1, nil, func(frame []byte) error {
+		if gjson.GetBytes(frame, "type").String() == "response.completed" {
+			completed = true
+			owner, err := svc.getOpenAIWSStateStore().GetResponseAccount(t.Context(), groupID, responseID)
+			require.NoError(t, err)
+			require.Equal(t, account.ID, owner)
+			other, err := svc.getOpenAIWSStateStore().GetResponseAccount(t.Context(), groupID+1, responseID)
+			require.NoError(t, err)
+			require.Zero(t, other)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.True(t, completed)
+}
+
 func TestProxyOpenAIWSHTTPBridgeTurn_KeepsOutboundAndObservedServiceTiersSeparate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

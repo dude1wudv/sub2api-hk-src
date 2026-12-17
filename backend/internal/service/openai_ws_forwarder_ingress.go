@@ -967,10 +967,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			if result.UpstreamTerminalEvent == "response.completed" || result.UpstreamTerminalEvent == "response.done" {
 				bridgeLastResponseID = responseID
 			}
-			if responseID != "" && stateStore != nil {
-				ttl := s.openAIWSResponseStickyTTL()
-				logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, stateStore.BindResponseAccount(ctx, groupID, responseID, account.ID, ttl))
-			}
 			nextClientMessage, readErr := readClientMessage()
 			if readErr != nil {
 				if isOpenAIWSSessionPreempted(ctx) {
@@ -1477,6 +1473,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					if stripped, ok := stripOpenAISafetyReviewDetailsForClient(clientMessage); ok {
 						clientMessage = stripped
 					}
+				}
+				if isTerminalEvent {
+					s.bindWSContinuation(ctx, groupID, account.ID, continuationResponseID, strings.TrimSpace(lease.ConnID()))
 				}
 				writeStart := time.Now()
 				err := writeClientMessage(clientMessage)
@@ -2251,11 +2250,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			lastTurnPayload = nil
 		}
 
-		if responseID != "" && stateStore != nil {
-			ttl := s.openAIWSResponseStickyTTL()
-			logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, stateStore.BindResponseAccount(ctx, groupID, responseID, account.ID, ttl))
-			stateStore.BindResponseConn(responseID, connID, ttl)
-		}
 		if stateStore != nil && storeDisabled && sessionHash != "" {
 			stateStore.BindSessionConn(groupID, sessionHash, connID, s.openAIWSSessionStickyTTL())
 		}

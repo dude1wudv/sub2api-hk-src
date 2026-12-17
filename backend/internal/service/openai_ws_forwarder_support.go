@@ -431,6 +431,21 @@ func populateOpenAIUsageFromResponseJSON(body []byte, usage *OpenAIUsage) {
 	}
 }
 
+// Publish the upstream response binding before sending a terminal frame. A
+// client can reconnect as soon as it reads that frame, while AfterTurn is
+// still settling usage. HTTP bridge turns have no upstream WebSocket lease.
+func (s *OpenAIGatewayService) bindWSContinuation(ctx context.Context, groupID, accountID int64, responseID, connID string) {
+	if responseID == "" {
+		return
+	}
+	store := s.getOpenAIWSStateStore()
+	ttl := s.openAIWSResponseStickyTTL()
+	if connID != "" {
+		store.BindResponseConn(responseID, connID, ttl)
+	}
+	logOpenAIWSBindResponseAccountWarn(groupID, accountID, responseID, store.BindResponseAccount(ctx, groupID, responseID, accountID, ttl))
+}
+
 func getOpenAIGroupIDFromContext(c *gin.Context) int64 {
 	if c == nil {
 		return 0
