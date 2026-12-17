@@ -45,21 +45,32 @@ func extractSmartRouteSessionHash(c *gin.Context, body []byte) string {
 }
 
 type smartRouteBinding struct {
-	Key          **service.APIKey
-	Subscription **service.UserSubscription
-	Mapping      *service.ChannelMappingResult
-	InflightDone *func()
-	Model        string
-	FixedModel   string
-	Body         []byte
-	Accept       func(*service.APIKey) bool
-	ResolveModel func(*service.APIKey, service.ChannelMappingResult) string
+	// Only the scheduler sees the pool narrowed by previous platform denials.
+	PoolSelectionCtx context.Context
+	Key              **service.APIKey
+	Subscription     **service.UserSubscription
+	Mapping          *service.ChannelMappingResult
+	InflightDone     *func()
+	Model            string
+	FixedModel       string
+	Body             []byte
+	Accept           func(*service.APIKey) bool
+	ResolveModel     func(*service.APIKey, service.ChannelMappingResult) string
 }
 
 type smartRouteSelect func(context.Context, *service.APIKey, string) (*service.AccountSelectionResult, service.OpenAIAccountScheduleDecision, error)
 
 func selectAcrossSmartRoutes(c *gin.Context, keys *service.APIKeyService, billing *service.BillingCacheService, gateway smartRouteGateway, binding smartRouteBinding, selectAccount smartRouteSelect) (*service.AccountSelectionResult, service.OpenAIAccountScheduleDecision, error) {
 	current := *binding.Key
+	if binding.PoolSelectionCtx != nil && compositePoolAttemptPolicyApplies(c, current) {
+		// A composite pool already belongs to a resolved group. The selected
+		// account determines the platform and channel mapping for each attempt.
+		model := binding.Model
+		if binding.FixedModel != "" {
+			model = binding.FixedModel
+		}
+		return selectAccount(binding.PoolSelectionCtx, current, model)
+	}
 	if len(current.RoutingGroupIDs) == 0 || keys == nil {
 		model := binding.Model
 		if binding.Mapping != nil && binding.Mapping.Mapped {

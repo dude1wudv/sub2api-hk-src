@@ -104,7 +104,7 @@ func TestOpenAICompatTTFTChat(t *testing.T) {
 					require.True(t, c.Writer.Written())
 					first = result.FirstTokenMs
 				} else {
-					scan := svc.scanCCStream(c, resp, "test", "", start, func(*apicompat.ChatCompletionsChunk) {})
+					scan := svc.scanCCStream(c, resp, rawChatCompletionsTestAccount(), "m", "test", "", start, func(*apicompat.ChatCompletionsChunk) {})
 					require.NoError(t, scan.Err)
 					require.True(t, scan.SawDone)
 					first = scan.FirstTokenMs

@@ -257,7 +257,7 @@ func TestSIWCWSHTTPBridgeBeforeAndAfterOutput(t *testing.T) {
 		payload := []byte(`{"type":"response.create","model":"gpt-5","input":"hi","max_tool_calls":3}`)
 		ctx := WithOpenAIGuardianParentAffinity(context.Background(), c, payload, "gpt-5")
 		writes := 0
-		_, err := svc.proxyOpenAIWSHTTPBridgeTurn(ctx, c, account, "test", payload, len(payload), "gpt-5", "", "", "", "", 1, func([]byte) error { writes++; return nil })
+		_, err := svc.proxyOpenAIWSHTTPBridgeTurn(ctx, c, account, "test", payload, len(payload), "gpt-5", "", "", "", "", 1, nil, func([]byte) error { writes++; return nil })
 		require.Contains(t, svc.siwcExclusions(ctx, nil), account.ID)
 		if partial {
 			require.NoError(t, err)

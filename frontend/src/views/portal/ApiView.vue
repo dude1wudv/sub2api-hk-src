@@ -680,26 +680,19 @@
       @close="useKeyTarget = null"
     />
 
-    <PortalDialog :open="ccsClientOpen" :title="t('keys.ccsClientSelect.title')" @close="closeCcsClient">
-      <p class="text-sm text-[var(--atelier-ink-secondary)]">{{ t('keys.ccsClientSelect.description') }}</p>
+    <PortalDialog :open="pendingCcsKey !== null" :title="t(selectingCodexTransport ? 'keys.ccsClientSelect.transportTitle' : 'keys.ccsClientSelect.title')" @close="closeCcsClient">
+      <p v-if="!selectingCodexTransport" class="text-sm text-[var(--atelier-ink-secondary)]">{{ t('keys.ccsClientSelect.description') }}</p>
       <div class="portal-api-ccs-choices mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button
+          v-for="option in ccsClientOptions"
+          :key="option.clientType"
           type="button"
           class="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-4 text-center transition-colors hover:border-[var(--atelier-ink)] hover:bg-[var(--atelier-hover)]"
-          @click="chooseCcsClient('claude')"
+          @click="chooseCcsClient(option.clientType)"
         >
-          <Icon name="terminal" size="md" aria-hidden="true" />
-          <strong class="text-sm font-semibold text-[var(--atelier-ink)]">{{ t('keys.ccsClientSelect.claudeCode') }}</strong>
-          <span class="text-xs text-[var(--atelier-ink-muted)]">{{ t('keys.ccsClientSelect.claudeCodeDesc') }}</span>
-        </button>
-        <button
-          type="button"
-          class="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-4 text-center transition-colors hover:border-[var(--atelier-ink)] hover:bg-[var(--atelier-hover)]"
-          @click="chooseCcsClient('gemini')"
-        >
-          <Icon name="sparkles" size="md" aria-hidden="true" />
-          <strong class="text-sm font-semibold text-[var(--atelier-ink)]">{{ t('keys.ccsClientSelect.geminiCli') }}</strong>
-          <span class="text-xs text-[var(--atelier-ink-muted)]">{{ t('keys.ccsClientSelect.geminiCliDesc') }}</span>
+          <Icon :name="option.icon" size="md" aria-hidden="true" />
+          <strong class="text-sm font-semibold text-[var(--atelier-ink)]">{{ t(`keys.ccsClientSelect.${option.label}`) }}</strong>
+          <span class="text-xs text-[var(--atelier-ink-muted)]">{{ t(`keys.ccsClientSelect.${option.label}Desc`) }}</span>
         </button>
       </div>
     </PortalDialog>
@@ -944,8 +937,29 @@ const usageError = ref('')
 const { apiRoot, openAIBase: apiBaseUrl } = usePatrickApiBase()
 const hideCcsImport = computed(() => !!appStore.cachedPublicSettings?.hide_ccs_import_button)
 const useKeyTarget = ref<ApiKey | null>(null)
-const ccsClientOpen = ref(false)
 const pendingCcsKey = ref<ApiKey | null>(null)
+const selectingCodexTransport = computed(() => pendingCcsKey.value?.group?.platform === 'openai')
+const ccsClientOptions = computed(() => {
+  if (selectingCodexTransport.value) {
+    return [
+      { clientType: 'codex-http', icon: 'terminal', label: 'codexHttp' },
+      { clientType: 'codex-websocket', icon: 'terminal', label: 'codexWebSocket' }
+    ] as const
+  }
+  if (pendingCcsKey.value?.group?.platform === 'composite') {
+    // Composite Responses WebSocket only reaches OpenAI/Grok targets, so Codex
+    // is imported over HTTP (same as the composite Codex config in UseKeyModal).
+    return [
+      { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
+      { clientType: 'codex-http', icon: 'terminal', label: 'codexHttp' },
+      { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
+    ] as const
+  }
+  return [
+    { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
+    { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
+  ] as const
+})
 const hasKeyFilters = computed(() => !!(appliedKeySearch.value || keyStatusFilter.value || keyGroupFilter.value || keyScopeFilter.value))
 const busyKeyIds = ref(new Set<number>())
 const bulkMode = ref(false)
@@ -1044,8 +1058,6 @@ async function requestKeys() {
     selectedKeyIds.value = selectedKeyIds.value.filter((id) => keys.value.some((key) => key.id === id))
     keyTotal.value = result.total || 0
     keysKnown.value = true
-    const visible = new Set(keys.value.map((key) => String(key.id)))
-    usageStats.value = Object.fromEntries(Object.entries(usageStats.value).filter(([id]) => visible.has(id)))
     if (keyPage.value > keyPages.value) {
       clearSelection()
       keyPage.value = keyPages.value
@@ -1063,8 +1075,9 @@ async function requestKeys() {
   }
 }
 async function loadUsage(ids: number[], signal: AbortSignal, request: number) {
+  usageStats.value = {}
+  usageFreshUntil = 0
   if (!ids.length) {
-    usageStats.value = {}
     usageError.value = ''
     usageLoading.value = false
     return
@@ -1079,7 +1092,7 @@ async function loadUsage(ids: number[], signal: AbortSignal, request: number) {
     usageFreshUntil = Date.now() + 15_000
   } catch (cause) {
     if (signal.aborted || disposed || request !== keyRequest) return
-    usageError.value = errorMessage(cause, text('用量加载失败；已加载的统计保留，请重试。', 'Usage could not be refreshed. Previous statistics are retained; please retry.'))
+    usageError.value = errorMessage(cause, text('用量加载失败，请重试。', 'Usage could not be refreshed. Please retry.'))
   } finally {
     if (!disposed && request === keyRequest) usageLoading.value = false
   }
@@ -1114,9 +1127,8 @@ function openUseKey(key: ApiKey) {
 function importToCcs(key: ApiKey) {
   if (!hasPlaintextApiKey(key.key)) return
   const platform = key.group?.platform || 'anthropic'
-  if (platform === 'antigravity') {
+  if (platform === 'antigravity' || platform === 'openai' || platform === 'composite') {
     pendingCcsKey.value = key
-    ccsClientOpen.value = true
     return
   }
   executeCcsImport(key, platform === 'gemini' ? 'gemini' : 'claude')
@@ -1145,7 +1157,6 @@ function chooseCcsClient(clientType: CcSwitchClientType) {
   closeCcsClient()
 }
 function closeCcsClient() {
-  ccsClientOpen.value = false
   pendingCcsKey.value = null
 }
 function applyKeyFilters() {

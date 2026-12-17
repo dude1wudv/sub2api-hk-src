@@ -60,7 +60,7 @@ func TestPenaltyConstraintPrecedesStickyAndPreviousResponseLookups(t *testing.T)
 	var openai *OpenAIGatewayService
 	_, err = openai.selectAccountForModelWithExclusions(ctx, &primary.ID, PlatformOpenAI, "old-sticky", "model", nil, false, 123, OpenAIEndpointCapabilityResponses, false)
 	require.ErrorIs(t, err, ErrSecurityPenaltyGroupRestricted)
-	_, err = openai.selectAccountWithLoadAwareness(ctx, &primary.ID, PlatformOpenAI, "old-sticky", "model", nil, false, OpenAIEndpointCapabilityResponses, false)
+	_, err = openai.selectAccountWithLoadAwareness(ctx, &primary.ID, PlatformOpenAI, "old-sticky", "model", nil, false, OpenAIEndpointCapabilityResponses, false, OpenAIUpstreamTransportAny)
 	require.ErrorIs(t, err, ErrSecurityPenaltyGroupRestricted)
 	_, _, err = openai.selectAccountWithSchedulerOnce(ctx, &primary.ID, "resp_old", "old-sticky", "model", nil, OpenAIUpstreamTransportAny, OpenAIEndpointCapabilityResponses, "", false, PlatformOpenAI, false, false)
 	require.ErrorIs(t, err, ErrSecurityPenaltyGroupRestricted)

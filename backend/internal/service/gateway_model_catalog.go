@@ -111,8 +111,8 @@ func (s *GatewayModelCatalogService) ListForGroup(ctx context.Context, group *Gr
 		return wrapGatewayModels(openai.DefaultModels, func(m openai.Model) string { return m.ID }), nil
 	case PlatformGemini:
 		return wrapGatewayModels(geminicli.DefaultModels, func(m geminicli.Model) string { return m.ID }), nil
-	case PlatformGrok:
-		return GatewayModelsForIDs(platform, xai.DefaultModelIDs()), nil
+	case PlatformGrok, PlatformOllamaCloud:
+		return GatewayModelsForIDs(platform, DefaultGatewayModelIDs(platform)), nil
 	case PlatformTypeSafe:
 		return GatewayModelsForIDs(platform, []string{typesafe.JevLatestModel}), nil
 	default:
@@ -360,6 +360,8 @@ func DefaultGatewayModelIDs(platform string) []string {
 		return claude.DefaultModelIDs()
 	case PlatformGrok:
 		return xai.DefaultModelIDs()
+	case PlatformOllamaCloud:
+		return DefaultOllamaCloudModelIDs()
 	case PlatformOpenCodeGo:
 		return DefaultOpenCodeGoModelIDs()
 	case PlatformMirasim:

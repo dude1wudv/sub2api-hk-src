@@ -27,12 +27,27 @@ import { isChannelMonitorQuotaVisible } from '@/utils/featureFlags'
 import ProviderIcon from './ProviderIcon.vue'
 import MonitorTimeline from './MonitorTimeline.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
+
+// 图标配色与 utils/platformColors.ts 的平台色对齐（新 4 家 + ollama_cloud）。
+const PROVIDER_TINT: Record<string, string> = {
+  openai: 'text-emerald-600 dark:text-emerald-300',
+  anthropic: 'text-orange-600 dark:text-orange-300',
+  gemini: 'text-sky-600 dark:text-sky-300',
+  grok: 'text-zinc-700 dark:text-zinc-200',
+  antigravity: 'text-purple-600 dark:text-purple-300',
+  kimi: 'text-pink-600 dark:text-pink-300',
+  zhipu: 'text-indigo-600 dark:text-indigo-300',
+  deepseek: 'text-teal-600 dark:text-teal-300',
+  opencode_go: 'text-amber-700 dark:text-amber-300',
+  ollama_cloud: 'text-stone-600 dark:text-stone-300',
+}
+
 const props = defineProps<{ item: UserMonitorView; window: '7d' | '15d' | '30d'; availabilityValue: number | null; countdownSeconds: number }>()
 const emit = defineEmits<{ (event: 'click'): void; (event: 'quality'): void }>()
 const { t, locale } = useI18n()
 const text = (zh: string, en: string) => String(locale?.value || 'zh').startsWith('zh') ? zh : en
 const { statusLabel, statusBadgeClass, providerLabel, providerBadgeClass, formatMonitorModel } = useChannelMonitorFormat()
-const providerTintClass = computed(() => props.item.provider === 'openai' ? 'text-emerald-600 dark:text-emerald-300' : 'text-primary-600 dark:text-primary-300')
+const providerTintClass = computed(() => PROVIDER_TINT[props.item.provider] ?? 'text-primary-600 dark:text-primary-300')
 const quotaVisible = computed(() => isChannelMonitorQuotaVisible() && !!props.item.latest_quota)
 const cacheRate = computed(() => props.item.cache_rate == null ? '—' : `${(props.item.cache_rate * 100).toFixed(2)}%`)
 const cacheHint = computed(() => `${text('本站真实请求：', 'Actual local requests: ')}${props.item.cache_request_count ?? 0}`)

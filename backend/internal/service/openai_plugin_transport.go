@@ -9,8 +9,14 @@ func (s *OpenAIGatewayService) SetPluginManager(manager *PluginManager) {
 // doOpenAIUpstream 只在 OpenAI OAuth 能力绑定已启用时把真实请求交给插件。
 // 插件返回标准 http.Response，响应解析、错误映射、SSE 和计费仍由现有核心链处理。
 func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL string, account *Account) (response *http.Response, returnErr error) {
+	original := request
 	request, finish := prepareOpenAIIncompleteRequest(request)
 	defer func() {
+		// The dispatch context can create a shallow request copy. Propagate a
+		// transport's loss of replayability before releasing the sent payload.
+		if request.GetBody == nil {
+			original.GetBody = nil
+		}
 		releaseUpstreamRequestPayload(request, response)
 		finish(response, returnErr)
 	}()
@@ -30,6 +36,11 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 			}
 			return response, err
 		}
+	}
+	// Compress only what goes over the wire, after every step that reads or
+	// rewrites the body (including plugins) has run.
+	if err := applyCodexRequestCompression(request, account); err != nil {
+		return nil, err
 	}
 	return s.httpUpstream.Do(request, proxyURL, account.ID, account.Concurrency)
 }

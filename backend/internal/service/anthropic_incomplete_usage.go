@@ -153,14 +153,20 @@ func (f *incompleteForwardCapture) Do(req *http.Request, send func(*http.Request
 	if _, tail, ok := strings.Cut(req.URL.Path, "/models/"); ok {
 		f.upstreamModel = strings.SplitN(tail, ":", 2)[0]
 	}
+	a.streaming = gjson.GetBytes(a.body, "stream").Bool() || strings.Contains(req.URL.Path, ":streamGenerateContent") || req.URL.Query().Get("alt") == "sse"
 	callCtx, cancel := context.WithCancel(req.Context())
 	a.cancel = cancel
-	if f.ctx != nil {
-		a.stops = append(a.stops, context.AfterFunc(f.ctx, cancel))
+	// The transport owns the bounded wait for an opted-in non-stream request.
+	// Reattaching client cancellation here would discard the final usage.
+	if f.stream || a.streaming || NonStreamDisconnectDrainFromContext(req.Context()) == nil {
+		if f.ctx != nil {
+			a.stops = append(a.stops, context.AfterFunc(f.ctx, cancel))
+		}
+		if f.c != nil && f.c.Request != nil {
+			a.stops = append(a.stops, context.AfterFunc(f.c.Request.Context(), cancel))
+		}
 	}
-	if f.c != nil && f.c.Request != nil {
-		a.stops = append(a.stops, context.AfterFunc(f.c.Request.Context(), cancel))
-	}
+	// Never start a new attempt for a client that has already left.
 	if f.clientGone() {
 		cancel()
 	}
@@ -174,7 +180,6 @@ func (f *incompleteForwardCapture) Do(req *http.Request, send func(*http.Request
 	})
 	resp, err := send(req.WithContext(callCtx))
 	a.resp, a.err = resp, err
-	a.streaming = gjson.GetBytes(a.body, "stream").Bool() || strings.Contains(req.URL.Path, ":streamGenerateContent") || req.URL.Query().Get("alt") == "sse"
 	if resp != nil {
 		a.streaming = a.streaming || strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream")
 	}

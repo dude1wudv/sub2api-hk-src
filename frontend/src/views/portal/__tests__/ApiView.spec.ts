@@ -295,6 +295,10 @@ describe('API key workspace', () => {
     await flushPromises()
     expect(wrapper.text()).not.toContain('用量加载失败')
     expect(wrapper.getComponent(PortalApiKeyTable).props('usageStats')['3'].today_actual_cost).toBe(0)
+    usage.batch.mockRejectedValueOnce(new Error('temporary network error'))
+    await wrapper.get('[data-test="refresh-keys"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.getComponent(PortalApiKeyTable).props('usageStats')).toEqual({})
     wrapper.unmount()
   })
 
@@ -415,11 +419,15 @@ describe('API key workspace', () => {
   it.each([
     ['anthropic', 'claude', 'https://api.example.com'],
     ['gemini', 'gemini', 'https://api.example.com'],
-    ['antigravity', 'claude', 'https://api.example.com/antigravity'],
-    ['antigravity', 'gemini', 'https://api.example.com/antigravity'],
-    ['openai', 'codex', 'https://api.example.com'],
+    ['antigravity', 'claude', 'https://api.example.com/antigravity', 'claudeCode'],
+    ['antigravity', 'gemini', 'https://api.example.com/antigravity', 'geminiCli'],
+    ['openai', 'codex', 'https://api.example.com', 'codexHttp'],
+    ['openai', 'codex', 'https://api.example.com', 'codexWebSocket'],
+    ['composite', 'codex', 'https://api.example.com', 'codexHttp'],
+    ['composite', 'claude', 'https://api.example.com', 'claudeCode'],
+    ['composite', 'gemini', 'https://api.example.com', 'geminiCli'],
     ['grok', 'grokbuild', 'https://api.example.com/v1'],
-  ])('keeps protocol-specific base paths for %s / %s imports', async (platform, client, endpoint) => {
+  ])('keeps protocol-specific base paths for %s / %s imports', async (platform, client, endpoint, choice) => {
     // The public setting may already contain /v1; the display is OpenAI-specific,
     // while both integrations expect a root and select their own protocol paths.
     app.cachedPublicSettings.api_base_url = 'https://api.example.com/v1/'
@@ -434,13 +442,19 @@ describe('API key workspace', () => {
     expect(wrapper.getComponent(UseKeyModal).props('baseUrl')).toBe('https://api.example.com')
     wrapper.getComponent(PortalApiKeyTable).vm.$emit('import-ccs', key)
     await flushPromises()
-    if (platform === 'antigravity') {
-      const choiceKey = client === 'gemini' ? 'keys.ccsClientSelect.geminiCli' : 'keys.ccsClientSelect.claudeCode'
+    if (choice) {
+      expect(open).not.toHaveBeenCalled()
+      if (platform === 'composite') expect(wrapper.get('.portal-api-ccs-choices').text()).not.toContain('codexWebSocket')
+      const choiceKey = `keys.ccsClientSelect.${choice}`
       await wrapper.findAll('.portal-api-ccs-choices button').find(button => button.text().includes(choiceKey))!.trigger('click')
     }
     expect(open).toHaveBeenCalledOnce()
     const link = new URL(String(open.mock.calls[0][0]))
     expect(link.searchParams.get('app')).toBe(client)
+    if (client === 'codex') {
+      const { config } = JSON.parse(atob(link.searchParams.get('config') || ''))
+      expect(config).toContain(`supports_websockets = ${choice === 'codexWebSocket'}`)
+    }
     expect(link.searchParams.get('endpoint')).toBe(endpoint)
     expect(link.searchParams.get('apiKey')).toBe(key.key)
     expect(link.searchParams.get('endpoint')).not.toContain('/v1/v1')
