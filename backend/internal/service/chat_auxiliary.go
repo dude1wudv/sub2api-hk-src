@@ -140,7 +140,7 @@ func chatSuiteKind(kind string) string {
 func chatSuiteAccountAllowed(account *Account, groupID int64, kind string) bool {
 	return account != nil && account.ID > 0 && account.IsSchedulable() &&
 		strings.TrimSpace(account.GetCredential("api_key")) != "" &&
-		openAIStickyAccountMatchesGroup(account, &groupID) &&
+		account.matchesSchedulingGroup(&groupID) &&
 		account.DeepSeekSuiteAllowed(&groupID, chatSuiteKind(kind))
 }
 

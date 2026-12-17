@@ -22,5 +22,18 @@ describe('platform usage details', () => {
     expect(panel.textContent).toContain('$8.0000')
     await trigger.trigger('click'); await flushPromises()
     expect(panel.style.display).toBe('none')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    await trigger.trigger('keydown', { key: 'Escape' })
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    await trigger.trigger('click')
+    await trigger.trigger('focusout')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('does not show a details control for zero usage', () => {
+    const wrapper = mount(PlatformUsageBreakdown, { props: { today: 0, total: 0 } })
+    expect(wrapper.find('button').exists()).toBe(false)
   })
 })

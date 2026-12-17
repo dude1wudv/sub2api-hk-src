@@ -180,6 +180,19 @@
             </button>
           </div>
         </div>
+        <!-- Ollama Cloud credits 模式的月度信用额度（USD）：额度分母 -->
+        <div v-if="isOllamaCreditsAccount" data-testid="edit-ollama-monthly-credit">
+          <label class="input-label">{{ t('admin.accounts.ollamaCloud.accountMode.monthlyCreditUsd') }}</label>
+          <input
+            v-model="editOllamaMonthlyCreditUsd"
+            type="number"
+            min="0"
+            step="any"
+            class="input"
+            :placeholder="t('admin.accounts.ollamaCloud.accountMode.monthlyCreditUsdPlaceholder')"
+            data-testid="edit-ollama-monthly-credit-usd"
+          />
+        </div>
         <!-- Account Mode Selection (CN providers) -->
         <div v-if="isCNApiKeyAccount && isCNProviderPlatform(account.platform)">
           <label class="input-label">{{ t('admin.accounts.cnProviders.accountMode.title') }}</label>
@@ -2170,6 +2183,66 @@
         </div>
       </div>
 
+      <!-- OpenAI Codex server-side video_read bridge policy (direct OAuth only) -->
+      <div
+        v-if="account?.platform === 'openai' && account?.type === 'oauth' && !isSparkShadow"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600"
+      >
+        <div class="overflow-hidden rounded-lg border border-indigo-100 bg-indigo-50/60 shadow-sm dark:border-indigo-900/50 dark:bg-indigo-950/20">
+          <div class="flex items-start gap-3 px-4 py-3">
+            <div class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-indigo-600 shadow-sm ring-1 ring-indigo-100 dark:bg-dark-800 dark:text-indigo-300 dark:ring-indigo-900/60">
+              <Icon name="play" size="sm" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="input-label mb-0">{{ t('admin.accounts.openai.codexVideoReadBridge') }}</label>
+                <span
+                  class="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  :class="codexVideoReadBridgeBadgeClass"
+                >
+                  {{ codexVideoReadBridgeBadgeLabel }}
+                </span>
+              </div>
+              <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                {{ t('admin.accounts.openai.codexVideoReadBridgeDesc') }}
+              </p>
+            </div>
+          </div>
+          <div class="border-t border-indigo-100 bg-white/70 p-2 dark:border-indigo-900/50 dark:bg-dark-800/70">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <button
+                v-for="option in codexVideoReadBridgeOptions"
+                :key="option.value"
+                type="button"
+                :data-testid="`codex-video-read-bridge-${option.value}`"
+                @click="codexVideoReadBridgeMode = option.value"
+                :class="[
+                  'group flex min-h-[62px] min-w-0 items-start gap-2 rounded-md border px-3 py-2 text-left transition-all',
+                  codexVideoReadBridgeMode === option.value
+                    ? option.selectedCardClass
+                    : 'border-transparent bg-transparent text-slate-600 hover:border-gray-200 hover:bg-gray-50 dark:text-slate-300 dark:hover:border-dark-500 dark:hover:bg-dark-700'
+                ]"
+              >
+                <span
+                  :class="[
+                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
+                    codexVideoReadBridgeMode === option.value
+                      ? option.selectedDotClass
+                      : 'border-gray-300 text-transparent group-hover:border-gray-400 dark:border-dark-500'
+                  ]"
+                >
+                  <Icon name="check" size="xs" :stroke-width="2" />
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block break-words text-sm font-medium">{{ option.label }}</span>
+                  <span class="mt-0.5 block break-words text-xs leading-4 text-slate-500 dark:text-slate-400">{{ option.description }}</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- OpenAI WS Mode 三态（off/ctx_pool/passthrough） -->
       <div
         v-if="account?.platform === 'openai' && (account?.type === 'oauth' || account?.type === 'setup-token' || account?.type === 'apikey')"
@@ -2689,6 +2762,38 @@
               :class="[
                 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
                 codexCLIOnlyAppServerEnabled ? 'translate-x-5' : 'translate-x-0'
+              ]"
+            />
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="account?.platform === 'openai' && (account?.type === 'oauth' || account?.type === 'setup-token')"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600"
+      >
+        <div class="flex items-center justify-between">
+          <div>
+            <label class="input-label mb-0">{{ t('admin.accounts.openai.codexRequestCompression') }}</label>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.openai.codexRequestCompressionDesc') }}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            data-testid="edit-codex-request-compression-toggle"
+            :aria-checked="codexRequestCompressionEnabled"
+            @click="codexRequestCompressionEnabled = !codexRequestCompressionEnabled"
+            :class="[
+              'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+              codexRequestCompressionEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+            ]"
+          >
+            <span
+              :class="[
+                'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                codexRequestCompressionEnabled ? 'translate-x-5' : 'translate-x-0'
               ]"
             />
           </button>
@@ -3482,6 +3587,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 
 import { adminAPI } from '@/api/admin'
+import { SCHEDULING_THRESHOLD_PLATFORMS } from '@/api/admin/settings'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
 import type {
   Account,
@@ -3541,8 +3647,10 @@ import {
   buildPlanTypeOptions,
   cloneOpenCodeGoProtocolRules,
   defaultOpenCodeProtocolRules,
+  defaultProviderApiProtocol,
   defaultProviderProtocolRules,
   isMultiProtocolApiKeyPlatform,
+  parseOllamaMonthlyCreditUsd,
   parseOpenCodeGoProtocolRules,
   providerAccountModes,
   providerModeLabel,
@@ -3777,6 +3885,11 @@ const isGenericMultiProtocolAccount = computed(
     props.account?.platform !== 'opencode_go'
 )
 const genericAccountModes = computed(() => providerAccountModes(props.account?.platform ?? ''))
+// Ollama Cloud credits 模式的月度信用额度（USD）输入；仅 credits 模式写入凭据。
+const editOllamaMonthlyCreditUsd = ref('60')
+const isOllamaCreditsAccount = computed(
+  () => isGenericMultiProtocolAccount.value && props.account?.platform === 'ollama_cloud' && editAccountMode.value === 'ollama_credits'
+)
 // CnBaseUrlPresets 的 platform prop 是平台字面量联合类型，模板里不能写
 // `as` 断言（其中的 `|` 会被 eslint 误判为 Vue2 filter 语法），经此 computed 传递。
 const cnPresetPlatform = computed<CnProviderPlatform>(() => {
@@ -3859,7 +3972,11 @@ watch(editApiProtocol, (protocol, previousProtocol) => {
       defaultCNBaseUrl(props.account!.platform, currentOpenCodeOrCNMode(), protocol)
     return
   }
-  editBaseUrl.value = defaultCNBaseUrl(props.account!.platform, currentOpenCodeOrCNMode(), protocol)
+  const previousDefault = defaultCNBaseUrl(props.account!.platform, currentOpenCodeOrCNMode(), previousProtocol)
+  const nextDefault = defaultCNBaseUrl(props.account!.platform, currentOpenCodeOrCNMode(), protocol)
+  if (!editBaseUrl.value.trim() || editBaseUrl.value.trim() === previousDefault) {
+    editBaseUrl.value = nextDefault
+  }
 })
 watch(editAccountMode, (mode, previousMode) => {
   if (!isCNApiKeyAccount.value || syncingForm.value) return
@@ -3889,7 +4006,11 @@ watch(editAccountMode, (mode, previousMode) => {
     editBaseUrl.value = editAdaptiveBaseUrls.value.chat_completions
     return
   }
-  editBaseUrl.value = defaultCNBaseUrl(props.account!.platform, mode, editApiProtocol.value)
+  const previousDefault = defaultCNBaseUrl(props.account!.platform, previousMode, editApiProtocol.value)
+  const nextDefault = defaultCNBaseUrl(props.account!.platform, mode, editApiProtocol.value)
+  if (!editBaseUrl.value.trim() || editBaseUrl.value.trim() === previousDefault) {
+    editBaseUrl.value = nextDefault
+  }
 })
 watch(editOpenCodeAccountMode, (mode, previousMode) => {
   if (!isCNApiKeyAccount.value || props.account?.platform !== 'opencode_go' || syncingForm.value) return
@@ -4225,8 +4346,8 @@ const tempUnschedEnabled = ref(false)
 const accountSchedulingThresholdOverrideEnabled = ref(false)
 const accountSchedulingThresholdOverrideValue = ref(100)
 const ACCOUNT_SCHEDULING_THRESHOLD_CREDENTIAL_KEY = 'account_scheduling_threshold'
-const supportsAccountSchedulingThresholdOverride = computed(() =>
-  supportsAccountSchedulingThresholdOverridePlatform(props.account?.platform)
+const supportsAccountSchedulingThresholdOverride = computed(
+  () => supportsAccountSchedulingThresholdOverridePlatform(props.account?.platform) && !isOllamaCreditsAccount.value
 )
 const tempUnschedRules = ref<TempUnschedRuleForm[]>([])
 const getModelMappingKey = createStableObjectKeyResolver<ModelMapping>('edit-model-mapping')
@@ -4292,10 +4413,13 @@ const openaiOAuthResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OFF
 const openaiAPIKeyResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OFF)
 const codexCLIOnlyEnabled = ref(false)
 const codexCLIOnlyAppServerEnabled = ref(false)
+const codexRequestCompressionEnabled = ref(false)
 type CodexFingerprintMode = 'off' | 'device' | 'session' | 'full'
 const codexFingerprintMode = ref<CodexFingerprintMode>('off')
 type CodexImageToolMode = 'inherit' | 'enabled' | 'disabled' | 'block'
 const codexImageToolMode = ref<CodexImageToolMode>('inherit')
+type CodexVideoReadBridgeMode = 'inherit' | 'enabled' | 'disabled'
+const codexVideoReadBridgeMode = ref<CodexVideoReadBridgeMode>('inherit')
 type AnthropicAPIKeyAuthScheme = 'x_api_key' | 'authorization_bearer'
 const anthropicPassthroughEnabled = ref(false)
 const anthropicAPIKeyAuthScheme = ref<AnthropicAPIKeyAuthScheme>('x_api_key')
@@ -4451,6 +4575,55 @@ const codexImageToolBadgeClass = computed(() => {
       return 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
     case 'block':
       return 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+    default:
+      return 'bg-slate-100 text-slate-600 dark:bg-dark-600 dark:text-slate-300'
+  }
+})
+const codexVideoReadBridgeOptions = computed<Array<{
+  value: CodexVideoReadBridgeMode
+  label: string
+  description: string
+  selectedCardClass: string
+  selectedDotClass: string
+}>>(() => [
+  {
+    value: 'inherit',
+    label: t('admin.accounts.openai.codexVideoReadBridgeInherit'),
+    description: t('admin.accounts.openai.codexVideoReadBridgeInheritDesc'),
+    selectedCardClass: 'border-indigo-300 bg-indigo-50 text-indigo-900 shadow-sm ring-1 ring-indigo-200 dark:border-indigo-700 dark:bg-indigo-900/25 dark:text-indigo-100 dark:ring-indigo-800',
+    selectedDotClass: 'border-indigo-500 bg-indigo-500 text-white'
+  },
+  {
+    value: 'enabled',
+    label: t('admin.accounts.openai.codexVideoReadBridgeEnabled'),
+    description: t('admin.accounts.openai.codexVideoReadBridgeEnabledDesc'),
+    selectedCardClass: 'border-emerald-300 bg-emerald-50 text-emerald-900 shadow-sm ring-1 ring-emerald-200 dark:border-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-100 dark:ring-emerald-800',
+    selectedDotClass: 'border-emerald-500 bg-emerald-500 text-white'
+  },
+  {
+    value: 'disabled',
+    label: t('admin.accounts.openai.codexVideoReadBridgeDisabled'),
+    description: t('admin.accounts.openai.codexVideoReadBridgeDisabledDesc'),
+    selectedCardClass: 'border-amber-300 bg-amber-50 text-amber-900 shadow-sm ring-1 ring-amber-200 dark:border-amber-700 dark:bg-amber-900/25 dark:text-amber-100 dark:ring-amber-800',
+    selectedDotClass: 'border-amber-500 bg-amber-500 text-white'
+  }
+])
+const codexVideoReadBridgeBadgeLabel = computed(() => {
+  switch (codexVideoReadBridgeMode.value) {
+    case 'enabled':
+      return t('admin.accounts.openai.codexVideoReadBridgeBadgeEnabled')
+    case 'disabled':
+      return t('admin.accounts.openai.codexVideoReadBridgeBadgeDisabled')
+    default:
+      return t('admin.accounts.openai.codexVideoReadBridgeBadgeInherit')
+  }
+})
+const codexVideoReadBridgeBadgeClass = computed(() => {
+  switch (codexVideoReadBridgeMode.value) {
+    case 'enabled':
+      return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+    case 'disabled':
+      return 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
     default:
       return 'bg-slate-100 text-slate-600 dark:bg-dark-600 dark:text-slate-300'
   }
@@ -4857,8 +5030,10 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   openaiAPIKeyResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
   codexCLIOnlyEnabled.value = false
   codexCLIOnlyAppServerEnabled.value = false
+  codexRequestCompressionEnabled.value = false
   codexFingerprintMode.value = 'off'
   codexImageToolMode.value = 'inherit'
+  codexVideoReadBridgeMode.value = 'inherit'
   anthropicPassthroughEnabled.value = false
   anthropicAPIKeyAuthScheme.value = 'x_api_key'
   webSearchEmulationMode.value = 'default'
@@ -4893,6 +5068,25 @@ const syncFormFromAccount = (newAccount: Account | null) => {
     } else if (codexImageGenerationBridgeValue === false) {
       codexImageToolMode.value = 'disabled'
     }
+    if (newAccount.type === 'oauth') {
+      const nestedOpenAIExtra =
+        extra?.openai && typeof extra.openai === 'object' && !Array.isArray(extra.openai)
+          ? (extra.openai as Record<string, unknown>)
+          : undefined
+      const codexVideoReadBridgeValue =
+        typeof extra?.codex_video_read_bridge === 'boolean'
+          ? extra.codex_video_read_bridge
+          : typeof extra?.codex_video_read_bridge_enabled === 'boolean'
+            ? extra.codex_video_read_bridge_enabled
+            : typeof nestedOpenAIExtra?.codex_video_read_bridge === 'boolean'
+              ? nestedOpenAIExtra.codex_video_read_bridge
+              : nestedOpenAIExtra?.codex_video_read_bridge_enabled
+      if (codexVideoReadBridgeValue === true) {
+        codexVideoReadBridgeMode.value = 'enabled'
+      } else if (codexVideoReadBridgeValue === false) {
+        codexVideoReadBridgeMode.value = 'disabled'
+      }
+    }
     openaiOAuthResponsesWebSocketV2Mode.value = resolveOpenAIWSModeFromExtra(extra, {
       modeKey: 'openai_oauth_responses_websockets_v2_mode',
       enabledKey: 'openai_oauth_responses_websockets_v2_enabled',
@@ -4909,6 +5103,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
       codexCLIOnlyEnabled.value = extra?.codex_cli_only === true
       codexCLIOnlyAppServerEnabled.value =
         extra?.codex_cli_only_allow_app_server === true
+      codexRequestCompressionEnabled.value = extra?.codex_request_compression === true
     }
     if (newAccount.type === 'oauth') {
       const fpMode = extra?.codex_fingerprint_mode as string | undefined
@@ -5061,6 +5256,10 @@ const syncFormFromAccount = (newAccount: Account | null) => {
       } else {
         editAccountMode.value = resolveProviderAccountMode(newAccount.platform, credentials.account_mode)
       }
+      if (newAccount.platform === 'ollama_cloud') {
+        const storedCredit = Number(credentials.monthly_credit_usd)
+        editOllamaMonthlyCreditUsd.value = Number.isFinite(storedCredit) && storedCredit > 0 ? String(storedCredit) : '60'
+      }
       const storedProtocol = credentials.api_protocol
       editApiProtocol.value =
         storedProtocol === 'adaptive' ||
@@ -5068,7 +5267,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
         storedProtocol === 'anthropic' ||
         storedProtocol === 'responses'
           ? storedProtocol
-          : 'chat_completions'
+          : defaultProviderApiProtocol(newAccount.platform)
       if (!cnSupportsNativeResponses(newAccount.platform, currentOpenCodeOrCNMode()) && editApiProtocol.value === 'responses') {
         editApiProtocol.value = 'chat_completions'
       }
@@ -5135,6 +5334,20 @@ const syncFormFromAccount = (newAccount: Account | null) => {
     if (newAccount.platform === 'mirasim' && allowedModels.value.length === 0) {
       allowedModels.value = getModelsByPlatform('mirasim')
       modelRestrictionMode.value = 'whitelist'
+    }
+    if (
+      newAccount.platform === 'ollama_cloud' &&
+      allowedModels.value.length === 0 &&
+      modelMappings.value.length === 0 &&
+      Array.isArray((newAccount.extra as Record<string, unknown> | undefined)?.allowed_models)
+    ) {
+      const extraAllowed = ((newAccount.extra as Record<string, unknown>).allowed_models as unknown[])
+        .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+        .map((item) => item.trim())
+      if (extraAllowed.length > 0) {
+        allowedModels.value = Array.from(new Set(extraAllowed))
+        modelRestrictionMode.value = 'whitelist'
+      }
     }
 
     // Load pool mode
@@ -5482,7 +5695,10 @@ const applyTempUnschedConfig = (credentials: Record<string, unknown>) => {
 
 
 function supportsAccountSchedulingThresholdOverridePlatform(platform: Account['platform'] | undefined) {
-  return platform === 'openai' || platform === 'anthropic' || platform === 'grok'
+  // 与后端 AllowedSchedulingThresholdPlatforms 共用同一清单（系统设置页也用这份），
+  // 避免前端入口与后端白名单再次漂移。
+  if (!platform) return false
+  return (SCHEDULING_THRESHOLD_PLATFORMS as readonly string[]).includes(platform)
 }
 
 function normalizeAccountSchedulingThresholdOverride(value: unknown): number | null {
@@ -5531,6 +5747,14 @@ const applyAccountSchedulingThresholdOverridePatch = (
   const current = normalizeAccountSchedulingThresholdOverride(
     currentCredentials[ACCOUNT_SCHEDULING_THRESHOLD_CREDENTIAL_KEY]
   )
+  if (isOllamaCreditsAccount.value) {
+    if (current !== null) {
+      credentials[ACCOUNT_SCHEDULING_THRESHOLD_CREDENTIAL_KEY] = null
+    } else {
+      delete credentials[ACCOUNT_SCHEDULING_THRESHOLD_CREDENTIAL_KEY]
+    }
+    return
+  }
   if (!accountSchedulingThresholdOverrideEnabled.value) {
     if (current !== null) {
       credentials[ACCOUNT_SCHEDULING_THRESHOLD_CREDENTIAL_KEY] = null
@@ -5857,6 +6081,14 @@ const handleSubmit = singleFlight(async () => {
     }
   }
 
+  const ollamaMonthlyCreditUsd = isOllamaCreditsAccount.value
+    ? parseOllamaMonthlyCreditUsd(editOllamaMonthlyCreditUsd.value)
+    : null
+  if (isOllamaCreditsAccount.value && ollamaMonthlyCreditUsd === null) {
+    appStore.showError(t('admin.accounts.ollamaCloud.accountMode.monthlyCreditUsdInvalid'))
+    return
+  }
+
   const updatePayload: Record<string, unknown> = { ...form }
   try {
     // 后端期望 proxy_id: 0 表示清除代理，而不是 null
@@ -5912,6 +6144,10 @@ const handleSubmit = singleFlight(async () => {
       // 国产供应商：模式与协议写入凭据（决定额度/余额探测与转发端点/格式）。
       if (isCNApiKeyAccount.value) {
         newCredentials.account_mode = currentOpenCodeOrCNMode()
+        if (props.account.platform === 'ollama_cloud') {
+          if (ollamaMonthlyCreditUsd !== null) newCredentials.monthly_credit_usd = ollamaMonthlyCreditUsd
+          else delete newCredentials.monthly_credit_usd
+        }
         newCredentials.api_protocol = editApiProtocol.value
         if (editApiProtocol.value === 'adaptive') {
           const defaults = defaultCNAdaptiveBaseUrls(adaptivePresetPlatform.value, currentOpenCodeOrCNMode())
@@ -6432,6 +6668,7 @@ const handleSubmit = singleFlight(async () => {
       const currentExtra = (props.account.extra as Record<string, unknown>) || {}
       const newExtra: Record<string, unknown> = { ...currentExtra }
       const hadCodexCLIOnlyEnabled = currentExtra.codex_cli_only === true
+      const hadCodexRequestCompression = currentExtra.codex_request_compression === true
       if (props.account.type === 'oauth' || props.account.type === 'setup-token') {
         newExtra.openai_oauth_responses_websockets_v2_mode = openaiOAuthResponsesWebSocketV2Mode.value
         newExtra.openai_oauth_responses_websockets_v2_enabled = isOpenAIWSModeEnabled(openaiOAuthResponsesWebSocketV2Mode.value)
@@ -6550,6 +6787,30 @@ const handleSubmit = singleFlight(async () => {
           delete newExtra.codex_image_generation_explicit_tool_policy
       }
 
+      if (props.account.type === 'oauth' && !isSparkShadow.value) {
+        delete newExtra.codex_video_read_bridge_enabled
+        if (newExtra.openai && typeof newExtra.openai === 'object' && !Array.isArray(newExtra.openai)) {
+          const openaiExtra = { ...(newExtra.openai as Record<string, unknown>) }
+          delete openaiExtra.codex_video_read_bridge
+          delete openaiExtra.codex_video_read_bridge_enabled
+          if (Object.keys(openaiExtra).length > 0) {
+            newExtra.openai = openaiExtra
+          } else {
+            delete newExtra.openai
+          }
+        }
+        switch (codexVideoReadBridgeMode.value) {
+          case 'enabled':
+            newExtra.codex_video_read_bridge = true
+            break
+          case 'disabled':
+            newExtra.codex_video_read_bridge = false
+            break
+          default:
+            delete newExtra.codex_video_read_bridge
+        }
+      }
+
       if (props.account.type === 'oauth' || props.account.type === 'setup-token') {
         if (codexCLIOnlyEnabled.value) {
           newExtra.codex_cli_only = true
@@ -6565,6 +6826,14 @@ const handleSubmit = singleFlight(async () => {
           newExtra.codex_cli_only_allow_app_server = true
         } else {
           delete newExtra.codex_cli_only_allow_app_server
+        }
+        if (codexRequestCompressionEnabled.value) {
+          newExtra.codex_request_compression = true
+        } else if (hadCodexRequestCompression) {
+          // Write false explicitly so the stored value is cleared.
+          newExtra.codex_request_compression = false
+        } else {
+          delete newExtra.codex_request_compression
         }
       }
 
@@ -6592,6 +6861,11 @@ const handleSubmit = singleFlight(async () => {
         delete newExtra.upstream_billing_probe_enabled
         delete newExtra.upstream_billing_rate_sync_enabled
         delete newExtra.upstream_billing_group_sync_enabled
+        if (props.account.platform === 'ollama_cloud' && !isOpenAIModelRestrictionDisabled.value) {
+          // 编辑弹窗统一通过 credentials.model_mapping 维护模型限制；清理历史 extra.allowed_models，
+          // 防止清空模型保存后被旧 extra.allowed_models 静默复活或绕过空清单拒绝。
+          delete newExtra.allowed_models
+        }
       }
       // Total quota
       if (editQuotaLimit.value != null && editQuotaLimit.value > 0) {

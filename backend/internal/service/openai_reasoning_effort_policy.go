@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -668,30 +667,17 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 		changed = true
 	}
 
-	if bytes.Contains(result, []byte(responsesConfigurationUpdate)) || JSONMayEscapePlainASCII(result) {
-		input := parseRawJSONView(result).Get("input")
-		if input.IsArray() {
-			// Codex CLI durably appends configuration_update items to input[] across
-			// turns without removing prior updates until compaction. Evaluate only the
-			// latest recognized update so superseded historical entries neither lock
-			// out a compliant turn under deny nor mutate prompt-cache prefixes under
-			// downgrade, while trailing empty/unrecognized strings cannot shadow an
-			// active disallowed effort.
-			lastIdx, lastEffort := activeReasoningUpdate(input, func(effort string) bool {
-				return normalizeReasoningEffortMappingSource(effort) != "" || isGPT63PersistentEffort(requestModel, effort)
-			})
-			if lastIdx >= 0 {
-				effective, mutated, err := evaluateEffort(lastEffort, false)
-				if err != nil {
-					return body, false, err
-				}
-				if mutated {
-					updated, err := sjson.SetBytes(result, fmt.Sprintf("input.%d.reasoning.effort", lastIdx), effective)
-					if err == nil {
-						result = updated
-						changed = true
-					}
-				}
+	// Inspect only the active turn. Earlier updates belong to the prompt-cache prefix.
+	if lastIdx, lastEffort := latestResponsesInputEffort(result, recognizedResponsesEffort(requestModel)); lastIdx >= 0 {
+		effective, mutated, err := evaluateEffort(lastEffort, false)
+		if err != nil {
+			return body, false, err
+		}
+		if mutated {
+			updated, err := sjson.SetBytes(result, fmt.Sprintf("input.%d.reasoning.effort", lastIdx), effective)
+			if err == nil {
+				result = updated
+				changed = true
 			}
 		}
 	}

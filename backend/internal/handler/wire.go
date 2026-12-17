@@ -118,6 +118,7 @@ func ProvideGatewayHandler(
 	geminiCachedContentService *service.GeminiCachedContentService,
 	modelMetadataCatalog *service.ModelMetadataCatalog,
 	balancePreauth *service.BalancePreauthorizationService,
+	openAIHandler *OpenAIGatewayHandler,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
@@ -126,6 +127,7 @@ func ProvideGatewayHandler(
 	h.geminiCachedContentService = geminiCachedContentService
 	h.modelMetadataCatalog = modelMetadataCatalog
 	h.SetBalancePreauthorizer(balancePreauth)
+	h.openAIHandler = openAIHandler
 	return h
 }
 

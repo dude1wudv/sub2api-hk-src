@@ -129,7 +129,14 @@ func (s *OpenAIGatewayService) ForwardDeepSeekSuite(ctx context.Context, c *gin.
 			return nil, nil, err
 		}
 		if in.Kind == "responses" {
-			in.Body = normalizeDeepSeekResponsesRequestBody(account, in.Body)
+			in.Body, err = normalizeDeepSeekResponsesRequestBody(account, in.Body)
+			if err != nil {
+				var statelessErr *openAIResponsesStatelessFieldError
+				if errors.As(err, &statelessErr) {
+					respondOpenAIStatelessFieldError(c, statelessErr)
+				}
+				return nil, nil, err
+			}
 		}
 		if in.Kind == "chat" && in.Stream {
 			in.Body, err = ensureOpenAIChatStreamUsage(in.Body)

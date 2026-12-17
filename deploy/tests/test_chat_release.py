@@ -33,6 +33,16 @@ class ChatReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'Application runtime/resource configuration changed'):
                 release.verify_runtime_configuration(before, after, allowed)
 
+    def test_ollama_monitor_provider_migration_is_append_only(self):
+        name = '390_ollama_cloud_channel_monitor_provider.sql'
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations' / name
+        checksum = release.migration_checksum(source.read_bytes())
+        before = {'389_usage_upstream_timing.sql': 'previous'}
+        candidate = {**before, name: checksum}
+        self.assertEqual(release.migration_allowlist(before, candidate), {name: checksum})
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, name: 'modified'})
+
     def test_credential_migration_allowlist_matches_sql_sources(self):
         source = Path(__file__).resolve().parents[2] / 'backend/migrations'
         candidate = {path.name: release.migration_checksum(path.read_bytes())

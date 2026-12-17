@@ -69,6 +69,8 @@ const (
 type Request struct {
 	PenaltySessionIdentity string
 	RequestID              string
+	AccountID              int64
+	SkipLegacy             bool
 	UserID                 int64
 	Username               string
 	UserEmail              string

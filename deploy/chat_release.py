@@ -83,6 +83,7 @@ APPROVED_AUXILIARY_MIGRATIONS = {
     '387_external_quality_gpt63_astra.sql': 'e845ccba63a51908125b97d951480330a13a6499fa85d68651619e808389aea5',
     '388_usage_zero_output_evidence.sql': '7dfaacbbe8c5536e9a63813d5218973fcdcc52fff426e8100a64406221814744',
     '389_usage_upstream_timing.sql': 'f80ce251c04d6e130c070533913d8a9646c186d31f5bdcea150a9ecbbfe33a39',
+    '390_ollama_cloud_channel_monitor_provider.sql': '6d5c11e66f256cda8bd9faa0ae57cf30f06f62beb9341490a54e81e93c81cf5c',
 }
 
 

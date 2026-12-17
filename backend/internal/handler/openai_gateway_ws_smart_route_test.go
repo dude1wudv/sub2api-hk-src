@@ -164,6 +164,7 @@ func TestOpenAIResponsesWebSocket_SmartRouteRejectsUnknownOwner(t *testing.T) {
 }
 
 func TestOpenAIResponsesWebSocket_SmartRouteOwnerAndSlotRelease(t *testing.T) {
+	useShortWSUserSlotWait(t)
 	tc, groups, _ := wsSmartTestCase(service.OpenAIWSIngressModePassthrough)
 	key, err := tc.apiKeyService.GetByKey(t.Context(), wsGroupPricingKey)
 	require.NoError(t, err)
@@ -173,7 +174,7 @@ func TestOpenAIResponsesWebSocket_SmartRouteOwnerAndSlotRelease(t *testing.T) {
 	group.RateMultiplier = 0.1
 	groups.groups[primary] = group
 
-	var selected atomic.Int64
+	var attempts atomic.Int32
 	cache := &concurrencyCacheMock{
 		acquireAccountSlotFn: func(ctx context.Context, _ int64, _ int, _ string) (bool, error) {
 			return true, nil
@@ -184,7 +185,10 @@ func TestOpenAIResponsesWebSocket_SmartRouteOwnerAndSlotRelease(t *testing.T) {
 				t.Error("missing billing group at slot acquisition")
 				return false, nil
 			}
-			selected.Store(group.ID)
+			if group.ID != target {
+				t.Errorf("user slot checked for group %d, want response owner group %d", group.ID, target)
+			}
+			attempts.Add(1)
 			return false, nil
 		},
 	}
@@ -236,7 +240,7 @@ func TestOpenAIResponsesWebSocket_SmartRouteOwnerAndSlotRelease(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	require.Equal(t, target, selected.Load())
+	require.Greater(t, attempts.Load(), int32(1), "the full user slot must be retried before timeout")
 	require.EqualValues(t, 1, atomic.LoadInt32(&cache.releaseAccountCalled))
 	require.Zero(t, atomic.LoadInt32(&cache.releaseUserCalled))
 }

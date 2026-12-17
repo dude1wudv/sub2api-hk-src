@@ -191,13 +191,78 @@ func (h *ConcurrencyHelper) TryAcquireUserSlot(ctx context.Context, userID int64
 	return result.ReleaseFunc, true, nil
 }
 
-func (h *ConcurrencyHelper) TryAcquireUserSlotForAPIKey(ctx context.Context, userID int64, maxConcurrency int, apiKeyID int64) (func(), bool, error) {
-	releaseFunc, acquired, err := h.TryAcquireUserSlot(ctx, userID, maxConcurrency)
-	if err != nil || !acquired {
-		return releaseFunc, acquired, err
+// AcquireUserSlotForAPIKeyWithWait acquires a user concurrency slot for a
+// connection that cannot carry SSE pings, such as a WebSocket turn. Like the
+// HTTP path, it waits in the bounded per-user queue for up to timeout instead
+// of failing as soon as the user is at the limit.
+//
+// It returns *WaitQueueFullError when the queue is full, *ConcurrencyError when
+// the wait times out, and the context error when ctx ends first.
+func (h *ConcurrencyHelper) AcquireUserSlotForAPIKeyWithWait(ctx context.Context, userID int64, maxConcurrency int, apiKeyID int64, timeout time.Duration) (func(), error) {
+	releaseFunc, err := h.acquireWSUserSlot(ctx, userID, maxConcurrency, timeout)
+	if err != nil {
+		return nil, err
 	}
-	combined, err := h.withAPIKeySlot(ctx, apiKeyID, 0, releaseFunc)
-	return combined, err == nil, err
+	return h.withAPIKeySlot(ctx, apiKeyID, 0, releaseFunc)
+}
+
+func (h *ConcurrencyHelper) acquireWSUserSlot(ctx context.Context, userID int64, maxConcurrency int, timeout time.Duration) (func(), error) {
+	releaseFunc, acquired, err := h.TryAcquireUserSlot(ctx, userID, maxConcurrency)
+	if err != nil || acquired {
+		return releaseFunc, err
+	}
+
+	queueLimit := service.CalculateMaxWait(maxConcurrency) - maxConcurrency
+	if queueLimit < 1 {
+		queueLimit = 1
+	}
+	canWait, err := h.IncrementWaitCount(ctx, userID, queueLimit)
+	if err != nil {
+		return nil, err
+	}
+	if !canWait {
+		return nil, &WaitQueueFullError{SlotType: "user"}
+	}
+	defer h.DecrementWaitCount(ctx, userID)
+
+	return h.waitForUserSlot(ctx, userID, maxConcurrency, timeout)
+}
+
+// waitForUserSlot polls for a user slot with the same backoff as
+// waitForSlotWithPingTimeout, without writing anything to the client.
+func (h *ConcurrencyHelper) waitForUserSlot(ctx context.Context, userID int64, maxConcurrency int, timeout time.Duration) (func(), error) {
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	backoff := initialBackoff
+	timer := time.NewTimer(backoff)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-waitCtx.Done():
+			if parentErr := ctx.Err(); parentErr != nil {
+				return nil, parentErr
+			}
+			return nil, &ConcurrencyError{SlotType: "user", IsTimeout: true}
+		case <-timer.C:
+			result, err := h.concurrencyService.AcquireUserSlot(waitCtx, userID, maxConcurrency)
+			if err != nil {
+				if parentErr := ctx.Err(); parentErr != nil {
+					return nil, parentErr
+				}
+				if waitCtx.Err() != nil {
+					return nil, &ConcurrencyError{SlotType: "user", IsTimeout: true}
+				}
+				return nil, err
+			}
+			if result.Acquired {
+				return result.ReleaseFunc, nil
+			}
+			backoff = nextBackoff(backoff)
+			timer.Reset(backoff)
+		}
+	}
 }
 
 // AcquireOpenAIWSIngressLease bounds the whole client WebSocket lifecycle,
@@ -230,6 +295,10 @@ func (h *ConcurrencyHelper) AcquireUserSlotWithWait(c *gin.Context, userID int64
 }
 
 func (h *ConcurrencyHelper) acquireUserSlotWithWaitTimeout(c *gin.Context, userID int64, maxConcurrency int, timeout time.Duration, isStream bool, streamStarted *bool) (func(), error) {
+	return h.acquireUserSlotWithReleaseContext(c, c.Request.Context(), userID, maxConcurrency, timeout, isStream, streamStarted)
+}
+
+func (h *ConcurrencyHelper) acquireUserSlotWithReleaseContext(c *gin.Context, slotCtx context.Context, userID int64, maxConcurrency int, timeout time.Duration, isStream bool, streamStarted *bool) (func(), error) {
 	ctx := c.Request.Context()
 	apiKeyID, keyLimit := int64(0), 0
 	if key, ok := middleware2.GetAPIKeyFromContext(c); ok && key != nil {
@@ -248,7 +317,7 @@ func (h *ConcurrencyHelper) acquireUserSlotWithWaitTimeout(c *gin.Context, userI
 	}()
 	combine := func(userRelease func()) func() {
 		transferred = true
-		return wrapUserAndAPIKeyRelease(ctx, keyLimit, userRelease, keyRelease)
+		return wrapUserAndAPIKeyRelease(slotCtx, keyLimit, userRelease, keyRelease)
 	}
 
 	// Try to acquire immediately
@@ -448,31 +517,6 @@ func nextBackoff(current time.Duration) time.Duration {
 	return jittered
 }
 
-func (h *ConcurrencyHelper) TryAcquireUserSlotForAPIKeyFromGin(c *gin.Context, userID int64, maxConcurrency int, apiKeyID int64) (func(), bool, error) {
-	if c == nil || c.Request == nil {
-		return h.TryAcquireUserSlotForAPIKey(context.Background(), userID, maxConcurrency, apiKeyID)
-	}
-	keyLimit := 0
-	if key, ok := middleware2.GetAPIKeyFromContext(c); ok && key != nil {
-		keyLimit = key.ConcurrencyLimit
-	}
-	reservation, err := h.ReserveWSAPIKeySlotWithWait(c.Request.Context(), apiKeyID, keyLimit)
-	if err != nil {
-		return nil, false, err
-	}
-	userRelease, acquired, err := h.TryAcquireUserSlot(c.Request.Context(), userID, maxConcurrency)
-	if err != nil || !acquired {
-		reservation.Release()
-		return userRelease, acquired, err
-	}
-	return sync.OnceFunc(func() {
-		if userRelease != nil {
-			userRelease()
-		}
-		reservation.Release()
-	}), true, nil
-}
-
 func (h *ConcurrencyHelper) ReserveAPIKeySlotWithWait(ctx context.Context, apiKeyID int64, keyLimit int) (*service.APIKeySlotReservation, error) {
 	if h == nil || h.concurrencyService == nil {
 		if keyLimit != 0 {
@@ -490,13 +534,9 @@ func (h *ConcurrencyHelper) ReserveAPIKeySlotWithWait(ctx context.Context, apiKe
 	return reservation, nil
 }
 
-func (h *ConcurrencyHelper) ReserveWSAPIKeySlotWithWait(ctx context.Context, apiKeyID int64, keyLimit int) (*service.APIKeySlotReservation, error) {
-	if h == nil || h.concurrencyService == nil {
-		if keyLimit != 0 {
-			return nil, fmt.Errorf("API key concurrency admission unavailable")
-		}
-		return nil, nil
-	}
+// Limited keys reserve capacity before the user queue. Unlimited keys only
+// need usage tracking after the user slot is available.
+func (h *ConcurrencyHelper) acquireWSUserSlotForKey(ctx context.Context, userID int64, maxConcurrency int, apiKeyID int64, keyLimit int, timeout time.Duration) (func(), error) {
 	refreshed, revalidated, err := h.concurrencyService.RevalidateAPIKeyQueueTurn(ctx)
 	if err != nil {
 		return nil, err
@@ -504,14 +544,24 @@ func (h *ConcurrencyHelper) ReserveWSAPIKeySlotWithWait(ctx context.Context, api
 	if revalidated {
 		keyLimit = refreshed
 	}
-	reservation, err := h.concurrencyService.ReserveAPIKeySlotWithWait(ctx, apiKeyID, keyLimit)
+	if keyLimit == 0 {
+		return h.AcquireUserSlotForAPIKeyWithWait(ctx, userID, maxConcurrency, apiKeyID, timeout)
+	}
+	reservation, err := h.ReserveAPIKeySlotWithWait(ctx, apiKeyID, keyLimit)
 	if err != nil {
 		return nil, err
 	}
-	if reservation == nil {
-		return nil, &ConcurrencyError{SlotType: "API key"}
+	userRelease, err := h.acquireWSUserSlot(ctx, userID, maxConcurrency, timeout)
+	if err != nil {
+		reservation.Release()
+		return nil, err
 	}
-	return reservation, nil
+	return sync.OnceFunc(func() {
+		if userRelease != nil {
+			userRelease()
+		}
+		reservation.Release()
+	}), nil
 }
 
 func (h *ConcurrencyHelper) RevalidateTurnAuth(ctx context.Context) error {
