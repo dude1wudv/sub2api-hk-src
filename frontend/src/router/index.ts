@@ -16,6 +16,7 @@ import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
 import { isRouteLoadError } from './routeLoadError'
 import { applyHkWorkspaceRoutes, installHkRouterHooks } from '@/hk/workspaceRoutes'
+import { isBranchSite } from '@/hk/branchSite'
 import { updateDownstreamBranding } from '@/utils/branding'
 
 /**
@@ -526,7 +527,7 @@ const routes: RouteRecordRaw[] = [
       descriptionKey: 'admin.groups.description'
     }
   },
-  {
+  ...(isBranchSite ? [] : [{
     path: '/admin/charity',
     name: 'AdminCharity',
     component: () => import('@/views/admin/CharityPoolView.vue'),
@@ -536,7 +537,7 @@ const routes: RouteRecordRaw[] = [
       title: 'Charity Pool',
       titleKey: 'nav.charityPool'
     }
-  },
+  }]),
   {
     path: '/admin/channels',
     redirect: '/admin/channels/pricing'

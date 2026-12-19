@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -71,6 +72,10 @@ func NewCharityService(
 	modelCatalog *GatewayModelCatalogService,
 	settings *SettingService,
 ) *CharityService {
+	// Both gateway billing hooks and the admission middleware accept a nil service.
+	if config.BranchSiteEnabled() {
+		return nil
+	}
 	return &CharityService{
 		repo:          repo,
 		cache:         cache,
@@ -150,6 +155,9 @@ func (s *CharityService) getSnapshot(ctx context.Context) (*charitySnapshot, err
 
 // IsTeamRestrictedCharityGroup reports whether a group belongs to the charity pool.
 func (s *CharityService) IsTeamRestrictedCharityGroup(ctx context.Context, groupID int64) (bool, error) {
+	if s == nil && config.BranchSiteEnabled() {
+		return false, nil
+	}
 	snap, err := s.getSnapshot(ctx)
 	if err != nil {
 		return false, err

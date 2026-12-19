@@ -13,6 +13,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBranchCharityDisabledForGatewayAndTeamKeys(t *testing.T) {
+	t.Setenv("BRANCH_SITE", "true")
+	svc := NewCharityService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	require.Nil(t, svc)
+	restricted, err := svc.IsTeamRestrictedCharityGroup(t.Context(), 1)
+	require.NoError(t, err)
+	require.False(t, restricted)
+
+	t.Setenv("BRANCH_SITE", "false")
+	_, err = svc.IsTeamRestrictedCharityGroup(t.Context(), 1)
+	require.Error(t, err)
+}
+
 type stubCharityRepo struct {
 	CharityAccountRepository
 	settings     *CharityPoolSettings
