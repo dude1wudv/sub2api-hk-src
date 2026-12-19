@@ -434,7 +434,7 @@ func bootstrapAdminUser(ctx context.Context, db *sql.DB, cfg *SetupConfig) (bool
 		return false, decision.reason, nil
 	}
 
-	if config.BranchSiteEnabled() && (strings.TrimSpace(cfg.Admin.Email) == "" || cfg.Admin.Password == "") {
+	if config.BranchSiteEnabled() && (strings.TrimSpace(cfg.Admin.Email) == "" || strings.TrimSpace(cfg.Admin.Password) == "") {
 		return false, "", errors.New("branch setup requires explicit admin credentials")
 	}
 	emailGenerated, passwordGenerated, err := prepareAdminCredentials(&cfg.Admin)

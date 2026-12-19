@@ -63,7 +63,7 @@ func run(req job) (int64, error) {
 		return 0, err
 	}
 	client := ent.NewClient(ent.Driver(drv))
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	db := drv.DB()
 	if req.Action == "attach" {
 		if _, err := atrest.ConfigureFromEnv(); err != nil || !atrest.Enabled() {
@@ -72,7 +72,7 @@ func run(req job) (int64, error) {
 		return attach(ctx, client, drv, req)
 	}
 	rdb := repository.InitRedis(cfg)
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		return 0, err
 	}

@@ -41,7 +41,7 @@ func (r *userRepository) ListBranchHistory(ctx context.Context, userID int64, ki
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var item service.BranchHistoryItem
 		if err := rows.Scan(&item.SourceID, &item.OccurredAt, &item.Amount, &item.Kind, &item.Label, &item.Status, &item.Tokens, &item.Currency); err != nil {

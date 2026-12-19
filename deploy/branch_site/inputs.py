@@ -19,7 +19,7 @@ def validate(data):
     ):
         raise ValueError("Three distinct, valid email addresses required.")
     password = data["password"]
-    if not (len(password) >= 12 and len(password.encode()) <= 72) or any(
+    if not (password.strip() and len(password) >= 12 and len(password.encode()) <= 72) or any(
         v in password for v in ("\0", "\r", "\n", "{{", "}}")
     ):
         raise ValueError("Password must contain at least 12 characters, at most 72 bytes.")
