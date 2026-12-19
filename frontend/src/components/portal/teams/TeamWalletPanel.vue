@@ -69,15 +69,18 @@ async function transfer() {
     refId.value = crypto.randomUUID()
     attemptedPayload.value = attempt
   }
-  const payload = { amount: amount.value, ref_id: refId.value, note: note.value.trim() }
+  const teamId = props.team.id
+  const submit = mode === 'deposit' ? teamsAPI.depositToTeam : teamsAPI.withdrawFromTeam
+  const payload = {
+    amount: amount.value,
+    ref_id: refId.value,
+    note: note.value.trim(),
+    verification: { password: password.value || undefined, totp_code: totpCode.value || undefined },
+  }
   busy.value = true
   actionError.value = ''
   try {
-    if (mode === 'deposit') await teamsAPI.depositToTeam(props.team.id, payload)
-    else {
-      const verification = { password: password.value || undefined, totp_code: totpCode.value || undefined }
-      await stepUp.run(() => teamsAPI.withdrawFromTeam(props.team.id, { ...payload, verification }))
-    }
+    await stepUp.run(() => submit(teamId, payload))
     close()
     emit('changed')
     await load()
@@ -113,19 +116,19 @@ onMounted(() => load())
         <p class="text-sm">{{ t(`teams.billing.${action}Description`) }}</p>
         <label class="block min-w-0">
           <span class="input-label">{{ t('teams.billing.amountLabel') }}</span>
-          <input v-model.number="amount" required type="number" min="0.00000001" max="1000000000" step="0.00000001" class="atelier-input block" />
+          <input v-model.number="amount" :disabled="busy" required type="number" min="0.00000001" max="1000000000" step="0.00000001" class="atelier-input block" />
         </label>
         <label class="block min-w-0">
           <span class="input-label">{{ t('teams.billing.noteLabel') }}</span>
-          <input v-model="note" class="atelier-input block" maxlength="500" />
+          <input v-model="note" :disabled="busy" class="atelier-input block" maxlength="500" />
         </label>
-        <TeamVerificationFields v-if="action === 'withdraw'" v-model:password="password" v-model:totp-code="totpCode" :disabled="busy" @step-up="stepUp.prompt" />
+        <TeamVerificationFields v-model:password="password" v-model:totp-code="totpCode" :disabled="busy" @step-up="stepUp.prompt" />
         <p v-if="actionError" role="alert" class="text-sm text-[var(--atelier-err)] [overflow-wrap:anywhere]">{{ actionError }}</p>
         <div class="flex justify-end">
           <UiButton type="submit" :loading="busy">{{ t(`teams.billing.${action}Submit`) }}</UiButton>
         </div>
       </form>
     </PortalDialog>
-    <TotpStepUpDialog v-if="!admin" :controller="stepUp" />
+    <TotpStepUpDialog v-if="!admin" :controller="stepUp" :password-fallback="() => actionError = t('auth.passwordRequired')" />
   </section>
 </template>

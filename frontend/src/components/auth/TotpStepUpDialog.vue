@@ -128,6 +128,7 @@ import type { StepUpController } from '@/composables/useStepUp'
 
 const props = defineProps<{
   controller: StepUpController
+  passwordFallback?: () => void
 }>()
 
 const { t, locale } = useI18n()
@@ -147,9 +148,15 @@ async function loadAvailableMethods() {
   activeMethod.value = 'totp'
   try {
     const res = await passkeyAPI.getStepUpMethods()
+    if (!props.controller.visible.value) return
     const passkeyReady = Boolean(res.passkey_enabled && passkeyAPI.isSupported())
     hasTotp.value = Boolean(res.totp_enabled)
     hasPasskey.value = passkeyReady
+    if (!hasTotp.value && !hasPasskey.value && props.passwordFallback) {
+      props.controller.onCancel()
+      props.passwordFallback()
+      return
+    }
     if (!hasTotp.value && hasPasskey.value) {
       activeMethod.value = 'passkey'
     } else {
