@@ -14,11 +14,12 @@
     </div>
     <p class="channel-metric-note">{{ text('缓存近 ', 'Cache: last ') }}{{ item.cache_window_minutes || 90 }}{{ text(' 分钟 · 可用率 ', ' min · Availability: ') }}{{ t(`channelStatus.windowTab.${window}`) }}</p>
     <MonitorQuotaView v-if="quotaVisible" :snapshot="item.latest_quota" class="mt-2" />
-    <div class="channel-card-actions"><button v-if="item.external_quality" type="button" class="channel-quality-button focus-visible:ring-2 focus-visible:ring-primary-500" aria-haspopup="dialog" @click="emit('quality')">{{ text('降智检测', 'Quality check') }}</button></div>
+    <div v-if="!isBranchSite" class="channel-card-actions"><button v-if="item.external_quality" type="button" class="channel-quality-button focus-visible:ring-2 focus-visible:ring-primary-500" aria-haspopup="dialog" @click="emit('quality')">{{ text('降智检测', 'Quality check') }}</button></div>
     <MonitorTimeline :buckets="item.timeline" :countdown-seconds="countdownSeconds" />
   </article>
 </template>
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserMonitorView } from '@/api/channelMonitor'

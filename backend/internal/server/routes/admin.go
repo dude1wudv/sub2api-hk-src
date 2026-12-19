@@ -2,6 +2,7 @@
 package routes
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -576,8 +577,10 @@ func registerProxyRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth
 		proxies.POST("", h.Admin.Proxy.Create)
 		proxies.PUT("/:id", h.Admin.Proxy.Update)
 		proxies.DELETE("/:id", h.Admin.Proxy.Delete)
-		proxies.POST("/:id/test", h.Admin.Proxy.Test)
-		proxies.POST("/:id/quality-check", h.Admin.Proxy.CheckQuality)
+		if !config.BranchSiteEnabled() {
+			proxies.POST("/:id/test", h.Admin.Proxy.Test)
+			proxies.POST("/:id/quality-check", h.Admin.Proxy.CheckQuality)
+		}
 		proxies.GET("/:id/stats", h.Admin.Proxy.GetStats)
 		proxies.GET("/:id/accounts", h.Admin.Proxy.GetProxyAccounts)
 		proxies.POST("/batch-delete", h.Admin.Proxy.BatchDelete)
@@ -882,14 +885,16 @@ func registerChannelMonitorV2Routes(admin *gin.RouterGroup, h *handler.Handlers,
 
 	monitor := admin.Group("/channel-monitor-v2")
 	{
-		config := monitor.Group("")
-		config.Use(featureGuard)
+		settings := monitor.Group("")
+		settings.Use(featureGuard)
 		{
-			config.GET("/config", h.ChannelMonitorV2.GetConfig)
-			config.PUT("/config", h.ChannelMonitorV2.UpdateConfig)
-			config.GET("/external-quality", h.ChannelMonitorV2.ExternalQuality)
-			config.GET("/external-quality/:id/artwork", h.ChannelMonitorV2.ExternalQualityArtwork)
-			config.POST("/external-quality/import", h.ChannelMonitorV2.ImportExternalQuality)
+			settings.GET("/config", h.ChannelMonitorV2.GetConfig)
+			settings.PUT("/config", h.ChannelMonitorV2.UpdateConfig)
+			if !config.BranchSiteEnabled() {
+				settings.GET("/external-quality", h.ChannelMonitorV2.ExternalQuality)
+				settings.GET("/external-quality/:id/artwork", h.ChannelMonitorV2.ExternalQualityArtwork)
+				settings.POST("/external-quality/import", h.ChannelMonitorV2.ImportExternalQuality)
+			}
 		}
 		reads := monitor.Group("")
 		reads.Use(modeV2Guard)

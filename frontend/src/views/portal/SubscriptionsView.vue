@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import PortalBillingTabs from '@/components/portal/PortalBillingTabs.vue'
+import { isBranchSite } from '@/hk/branchSite'
 import { useMediaQuery } from '@vueuse/core'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { paymentAPI } from '@/api/payment'
 import subscriptionsAPI from '@/api/subscriptions'
 import { useAppStore } from '@/stores/app'
@@ -19,7 +21,7 @@ import { getRemainingDurationParts, isOneTimeDailyQuota, resolveDailyQuotaWindow
 import type { CheckoutInfoResponse, SubscriptionPlan } from '@/types/payment'
 import type { UserSubscription } from '@/types'
 import PortalSubscriptionConfirm from '@/components/portal/PortalSubscriptionConfirm.vue'
-import { UiButton, UiProgressBar, UiSegmented, UiStatusDot, UiTabs } from '@/ui'
+import { UiButton, UiProgressBar, UiSegmented, UiStatusDot } from '@/ui'
 
 const { t, locale } = useI18n()
 const copy = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
@@ -27,7 +29,6 @@ const app = useAppStore()
 const auth = useAuthStore()
 const store = useSubscriptionStore()
 const route = useRoute()
-const router = useRouter()
 const checkout = ref<CheckoutInfoResponse | null>(null)
 const owned = ref<UserSubscription[]>([])
 const loading = ref(true)
@@ -50,23 +51,6 @@ const groupOptions = computed(() => [
 ])
 const active = computed(() => owned.value.filter(subscription => subscription.status === 'active'))
 const usd = (value: number) => formatPaymentAmount(value, 'USD')
-
-const billingTabs = computed(() => {
-  const tabs: Array<{ value: string; label: string }> = []
-  if (!auth.isSimpleMode) {
-    tabs.push({ value: 'purchase', label: copy('充值与兑换', 'Top up & redeem') })
-    tabs.push({ value: 'orders', label: copy('兑换记录', 'Redemption history') })
-  }
-  if (enabled.value) {
-    tabs.push({ value: 'subscriptions', label: copy('订阅计划', 'Subscriptions') })
-  }
-  return tabs
-})
-
-function handleTabChange(val: string) {
-  if (val === 'purchase') void router.push('/purchase')
-  else if (val === 'orders') void router.push('/orders')
-}
 
 function date(value?: string | null) { if (!value) return copy('长期有效', 'No expiry'); const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString(locale.value, { hour12: false }) }
 function features(plan: SubscriptionPlan): string[] {
@@ -158,7 +142,7 @@ async function load() {
   progressLoaded.value = false
   const outcomes = await Promise.allSettled([
     subscriptionsAPI.getMySubscriptions(),
-    paymentAPI.getCheckoutInfo(),
+    isBranchSite ? null : paymentAPI.getCheckoutInfo(),
     store.fetchActiveSubscriptions(true),
     subscriptionsAPI.getSubscriptionsProgress(),
   ])
@@ -166,7 +150,11 @@ async function load() {
   else historyError.value = extractI18nErrorMessage(outcomes[0].reason, t, 'payment.errors', copy('订阅记录加载失败。', 'Could not load subscription history.'))
   if (outcomes[1].status === 'fulfilled') checkout.value = outcomes[1].value?.data || null
   else planError.value = extractI18nErrorMessage(outcomes[1].reason, t, 'payment.errors', copy('订阅计划加载失败。', 'Could not load subscription plans.'))
-  if (outcomes[2].status === 'rejected' && !historyError.value) historyError.value = copy('当前订阅状态暂未刷新，请重试后购买。', 'Subscription status is unavailable. Refresh before purchasing.')
+  if (outcomes[2].status === 'rejected' && !historyError.value) {
+    historyError.value = isBranchSite
+      ? copy('当前订阅状态暂未刷新，请重试。', 'Subscription status is unavailable. Please retry.')
+      : copy('当前订阅状态暂未刷新，请重试后购买。', 'Subscription status is unavailable. Refresh before purchasing.')
+  }
   if (outcomes[3].status === 'fulfilled') {
     try { progress.value = parseProgress(outcomes[3].value); progressLoaded.value = true } catch { /* Unknown progress stays unavailable rather than estimating a reset. */ }
   }
@@ -188,21 +176,15 @@ onMounted(async () => {
       <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
         {{ copy('订阅计划', 'Subscriptions') }}
       </h1>
-      <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
+      <p v-if="!isBranchSite" class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
         {{ copy('使用账户余额订阅周期额度套餐，并随时追踪已生效的订阅进度。', 'Subscribe to periodic quota plans with your account balance and track active allowances.') }}
       </p>
     </header>
 
-    <UiTabs
-      v-if="billingTabs.length > 1"
-      model-value="subscriptions"
-      :tabs="billingTabs"
-      :aria-label="copy('计费与兑换导航', 'Billing and redemption navigation')"
-      @update:model-value="handleTabChange"
-    />
+    <PortalBillingTabs active="subscriptions" />
 
     <p
-      v-if="route.query.online_payment === 'retired'"
+      v-if="!isBranchSite && route.query.online_payment === 'retired'"
       class="rounded-xl border border-[var(--atelier-warn)]/30 bg-[var(--atelier-warn-bg)] px-4 py-3 text-sm text-[var(--atelier-warn)]"
       role="status"
     >
@@ -218,6 +200,7 @@ onMounted(async () => {
 
     <template v-else>
       <PortalSubscriptionConfirm
+        v-if="!isBranchSite"
         :plan="selected"
         :unavailable="selected ? unavailable(selected) : ''"
         @close="selected = null"
@@ -251,6 +234,7 @@ onMounted(async () => {
 
       <!-- Plans Grid -->
       <section
+        v-if="!isBranchSite"
         id="portal-subscription-plans"
         class="grid scroll-mt-6 grid-cols-1 gap-5 md:grid-cols-2"
         :aria-label="copy('可购买的订阅计划', 'Available subscription plans')"
@@ -342,7 +326,7 @@ onMounted(async () => {
         </article>
       </section>
 
-      <div v-if="!planError && !visiblePlans.length" class="atelier-surface py-12 text-center text-sm text-[var(--atelier-ink-muted)]">
+      <div v-if="!isBranchSite && !planError && !visiblePlans.length" class="atelier-surface py-12 text-center text-sm text-[var(--atelier-ink-muted)]">
         {{ copy('暂无可购买的订阅计划', 'No subscription plans for sale') }}
       </div>
 

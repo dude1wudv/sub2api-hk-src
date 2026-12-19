@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/util/urlvalidator"
 	"golang.org/x/sync/singleflight"
 )
@@ -423,6 +424,9 @@ func vendorStatusRedirectGuard(req *http.Request, via []*http.Request) error {
 // GetSnapshot returns the current vendor status snapshot.
 // When forceRefresh is true, a live refresh is triggered unless throttled by the 30s cooldown.
 func (s *VendorStatusService) GetSnapshot(ctx context.Context, forceRefresh bool) VendorStatusSnapshot {
+	if config.BranchSiteEnabled() {
+		return VendorStatusSnapshot{}
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}

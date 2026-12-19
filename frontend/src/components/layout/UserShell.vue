@@ -86,7 +86,7 @@
         <div v-show="desktop && !sidebarCollapsed" ref="sidebarSearchRef" class="[&>button]:w-full [&>button>span]:flex-1 [&>button>span]:text-left"></div>
         <RouterLink
           v-if="user && !authStore.isSimpleMode"
-          to="/purchase"
+          :to="redemptionPath"
           class="user-balance-pill block px-2.5 py-2 text-xs rounded-lg hover:bg-[var(--atelier-hover)]"
           :aria-label="(zh ? '可用余额 ' : 'Available balance ') + formatMoney(availableBalance)"
           :title="balanceSyncTooltip"
@@ -101,7 +101,7 @@
               />
               <span>{{ zh ? '可用余额' : 'Available balance' }}</span>
             </span>
-            <span class="font-medium text-[var(--atelier-accent-text)]">{{ zh ? '充值' : 'Top up' }}</span>
+            <span class="font-medium text-[var(--atelier-accent-text)]">{{ isBranchSite ? (zh ? '兑换' : 'Redeem') : (zh ? '充值' : 'Top up') }}</span>
           </span>
           <span class="mt-1 block text-lg font-semibold tabular-nums tracking-tight text-[var(--atelier-ink)]">
             {{ formatMoney(availableBalance) }}
@@ -495,6 +495,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite, redemptionPath } from '@/hk/branchSite'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'

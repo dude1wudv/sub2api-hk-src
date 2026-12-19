@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/google/uuid"
 )
@@ -94,7 +95,7 @@ var externalQualityBindings = map[int64]int64{72: 62, 237: 142, 208: 151, 252: 1
 
 func ExternalQualityGroupEnabled(groupID int64) bool {
 	_, enabled := externalQualityBindings[groupID]
-	return enabled
+	return enabled && !config.BranchSiteEnabled()
 }
 
 func externalQualityInvalid(message string) error {
@@ -102,6 +103,9 @@ func externalQualityInvalid(message string) error {
 }
 
 func (s *ChannelMonitorV2Service) ImportExternalQuality(ctx context.Context, input ExternalQualityImport, userID int64) (*ExternalQualityImportResult, error) {
+	if config.BranchSiteEnabled() {
+		return nil, ErrExternalQualityNotFound
+	}
 	if s == nil {
 		return nil, errors.New("external quality service unavailable")
 	}

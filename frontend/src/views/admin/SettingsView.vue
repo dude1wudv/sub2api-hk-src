@@ -6675,7 +6675,7 @@
                 </button>
               </div>
 
-              <div>
+              <div v-if="!isBranchSite">
                 <label for="card-shop-denominations" class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ isZhLocale ? '卡网到账面额（USD）' : 'Card-shop balance denominations (USD)' }}</label>
                 <input id="card-shop-denominations" v-model="cardDenominationsInput" type="text" class="input" placeholder="1, 10, 50" />
                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{{ isZhLocale ? '用逗号分隔正数；留空则隐藏面额。仅展示到账金额，售价和库存以卡网为准。' : 'Comma-separated positive amounts; leave empty to hide. These are balance amounts, not prices or stock.' }}</p>
@@ -9009,6 +9009,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useAdminDraft } from '@/composables/useAdminDraft'
 import { ref, reactive, computed, onMounted, watch } from "vue";
@@ -11374,12 +11375,14 @@ async function saveSettings() {
   if (saving.value) return;
   saving.value = true;
   try {
-    const amounts = cardDenominationsInput.value.trim() ? cardDenominationsInput.value.trim().split(/[,，\s]+/).map(Number) : [];
-    if (amounts.some(value => !Number.isFinite(value) || value <= 0)) {
-      appStore.showError(locale.value.startsWith('zh') ? '卡网面额必须为以逗号分隔的正数，或留空隐藏。' : 'Enter comma-separated positive denominations, or leave empty to hide.');
-      return;
+    if (!isBranchSite) {
+      const amounts = cardDenominationsInput.value.trim() ? cardDenominationsInput.value.trim().split(/[,，\s]+/).map(Number) : [];
+      if (amounts.some(value => !Number.isFinite(value) || value <= 0)) {
+        appStore.showError(locale.value.startsWith('zh') ? '卡网面额必须为以逗号分隔的正数，或留空隐藏。' : 'Enter comma-separated positive denominations, or leave empty to hide.');
+        return;
+      }
+      form.card_shop_denominations_usd = [...new Set(amounts)].sort((a, b) => a - b);
     }
-    form.card_shop_denominations_usd = [...new Set(amounts)].sort((a, b) => a - b);
     const normalizedTableDefaultPageSize = Math.floor(
       Number(form.table_default_page_size),
     );
@@ -11581,7 +11584,7 @@ async function saveSettings() {
       site_subtitle: form.site_subtitle,
       api_base_url: form.api_base_url,
       contact_info: form.contact_info,
-      card_shop_denominations_usd: form.card_shop_denominations_usd,
+      ...(!isBranchSite && { card_shop_denominations_usd: form.card_shop_denominations_usd }),
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,

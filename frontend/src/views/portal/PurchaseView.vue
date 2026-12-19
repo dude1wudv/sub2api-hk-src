@@ -1,61 +1,35 @@
 <script setup lang="ts">
+import PortalBillingTabs from '@/components/portal/PortalBillingTabs.vue'
+import { isBranchSite } from '@/hk/branchSite'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
-import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { formatPortalBalance, PATRICK_CARD_ORDER_URL, PATRICK_CARD_SHOP_URL } from '@/utils/portalPurchase'
 import PortalRedeemForm from '@/components/portal/PortalRedeemForm.vue'
 import PortalRedeemHistory from '@/components/portal/PortalRedeemHistory.vue'
-import { UiTabs } from '@/ui'
 
 const { locale } = useI18n()
-const router = useRouter()
 const auth = useAuthStore()
 const app = useAppStore()
 const denominations = computed(() => app.cachedPublicSettings?.card_shop_denominations_usd ?? [1, 10, 50])
 const copy = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
 const balance = computed(() => auth.user ? formatPortalBalance(auth.user.balance, locale.value) : '—')
-const subscriptionEnabled = computed(() => resolveFeatureFlag(app.cachedPublicSettings, FeatureFlags.subscription))
 const historyVersion = ref(0)
-
-const billingTabs = computed(() => {
-  const tabs: Array<{ value: string; label: string }> = []
-  if (!auth.isSimpleMode) {
-    tabs.push({ value: 'purchase', label: copy('充值与兑换', 'Top up & redeem') })
-    tabs.push({ value: 'orders', label: copy('兑换记录', 'Redemption history') })
-  }
-  if (subscriptionEnabled.value) {
-    tabs.push({ value: 'subscriptions', label: copy('订阅计划', 'Subscriptions') })
-  }
-  return tabs
-})
-
-function handleTabChange(val: string) {
-  if (val === 'orders') void router.push('/orders')
-  else if (val === 'subscriptions') void router.push('/subscriptions')
-}
 </script>
 
 <template>
   <div class="mx-auto min-w-0 max-w-[1240px] space-y-5 pb-10">
     <header>
       <h1 class="break-words text-2xl font-semibold tracking-tight text-[var(--atelier-ink)] sm:text-3xl">
-        {{ copy('充值与兑换', 'Top up & redeem') }}
+        {{ isBranchSite ? copy('兑换', 'Redeem') : copy('充值与兑换', 'Top up & redeem') }}
       </h1>
       <p class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
         {{ copy('通过兑换码快速为账户充值余额或激活权益。', 'Top up your account balance or activate allowances using redemption codes.') }}
       </p>
     </header>
 
-    <UiTabs
-      v-if="billingTabs.length > 1"
-      model-value="purchase"
-      :tabs="billingTabs"
-      :aria-label="copy('计费与兑换导航', 'Billing and redemption navigation')"
-      @update:model-value="handleTabChange"
-    />
+    <PortalBillingTabs active="purchase" />
 
     <section
       class="atelier-surface flex min-w-0 flex-wrap items-center justify-between gap-3 border-t-2 border-t-[var(--atelier-accent)] px-4 py-4 sm:px-5"
@@ -77,7 +51,8 @@ function handleTabChange(val: string) {
       </RouterLink>
     </section>
 
-    <div class="atelier-surface grid min-w-0 grid-cols-1 divide-y divide-[var(--atelier-border)] overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+    <PortalRedeemForm v-if="isBranchSite" @redeemed="historyVersion++" />
+    <div v-else class="atelier-surface grid min-w-0 grid-cols-1 divide-y divide-[var(--atelier-border)] overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0">
       <section class="min-w-0 p-4 sm:p-5" aria-labelledby="purchase-shop-title">
         <div class="atelier-section-kicker mb-1.5">{{ copy('步骤 1 · 获取兑换码', 'Step 1 · Purchase') }}</div>
         <h2 id="purchase-shop-title" class="break-words text-lg font-semibold text-[var(--atelier-ink)]">

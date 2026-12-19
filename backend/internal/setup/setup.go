@@ -434,6 +434,9 @@ func bootstrapAdminUser(ctx context.Context, db *sql.DB, cfg *SetupConfig) (bool
 		return false, decision.reason, nil
 	}
 
+	if config.BranchSiteEnabled() && (strings.TrimSpace(cfg.Admin.Email) == "" || cfg.Admin.Password == "") {
+		return false, "", errors.New("branch setup requires explicit admin credentials")
+	}
 	emailGenerated, passwordGenerated, err := prepareAdminCredentials(&cfg.Admin)
 	if err != nil {
 		return false, "", err
@@ -697,7 +700,11 @@ func AutoSetupFromEnv() error {
 		return fmt.Errorf("admin user creation failed: %w", err)
 	}
 	if created {
-		logger.LegacyPrintf("setup", "Admin user created: %s", cfg.Admin.Email)
+		if config.BranchSiteEnabled() {
+			logger.LegacyPrintf("setup", "%s", "Branch administrator created")
+		} else {
+			logger.LegacyPrintf("setup", "Admin user created: %s", cfg.Admin.Email)
+		}
 	} else {
 		switch reason {
 		case adminBootstrapReasonAdminExists:

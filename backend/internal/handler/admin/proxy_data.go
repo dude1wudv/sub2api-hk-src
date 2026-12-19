@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -280,7 +281,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 		// CreateProxy already triggers a latency probe, avoid double probing here.
 	}
 
-	if len(latencyProbeIDs) > 0 {
+	if !config.BranchSiteEnabled() && len(latencyProbeIDs) > 0 {
 		ids := append([]int64(nil), latencyProbeIDs...)
 		go func() {
 			for _, id := range ids {

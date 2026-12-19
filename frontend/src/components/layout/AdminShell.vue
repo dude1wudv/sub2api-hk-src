@@ -342,6 +342,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchShopLink } from '@/hk/branchSite'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -434,7 +435,7 @@ const navigationSections = computed(() => {
   const system = groups.find((group) => group.id === 'system')!
   if (auth.isSimpleMode) system.items.unshift({ path: '/keys', label: t('nav.apiKeys'), icon: 'key', iconSvg: '' })
   for (const item of [...settings.customMenuItems]
-    .filter((item) => item.visibility === 'admin')
+    .filter((item) => item.visibility === 'admin' && !isBranchShopLink(item))
     .sort((a, b) => a.sort_order - b.sort_order)) {
     system.items.push({
       path: `/custom/${item.id}`,

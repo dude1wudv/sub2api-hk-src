@@ -746,8 +746,8 @@
             {{ text('在用量信息中查看请求与费用。', 'Review requests and costs in Usage.') }}
           </RouterLink>
           {{ ' ' }}
-          <RouterLink to="/purchase" class="font-medium text-[var(--atelier-ink)] underline underline-offset-2">
-            {{ text('需要补充额度时前往充值。', 'Recharge when you need more balance.') }}
+          <RouterLink :to="redemptionPath" class="font-medium text-[var(--atelier-ink)] underline underline-offset-2">
+            {{ isBranchSite ? text('使用兑换码补充额度。', 'Redeem a code for more balance.') : text('需要补充额度时前往充值。', 'Recharge when you need more balance.') }}
           </RouterLink>
         </li>
       </ol>
@@ -763,6 +763,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite, redemptionPath } from '@/hk/branchSite'
 import TeamWorkspaceLink from '@/components/portal/teams/TeamWorkspaceLink.vue'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onClickOutside, useMediaQuery } from '@vueuse/core'

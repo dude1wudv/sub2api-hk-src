@@ -33,7 +33,7 @@
       @close="closeDetail"
     />
     <ModelQualityResults
-      v-if="qualityTarget"
+      v-if="!isBranchSite && qualityTarget"
       :group-id="qualityTarget.group_id!"
       :group-name="qualityTarget.name"
       :initial-model="qualityTarget.primary_model"
@@ -43,6 +43,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -122,7 +123,9 @@ func (s *ChannelMonitorV2Aggregator) Start() {
 			}
 		}
 		go s.loop()
-		go s.externalQualityCleanupLoop(s.ctx)
+		if !config.BranchSiteEnabled() {
+			go s.externalQualityCleanupLoop(s.ctx)
+		}
 	})
 }
 

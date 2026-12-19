@@ -164,6 +164,7 @@
 
     <!-- Official Vendor Status Strip -->
     <VendorStatusBanner
+      v-if="vendorStatus"
       :snapshot="vendorStatus.snapshot.value"
       :vendors="vendorStatus.vendors.value"
       :affected-vendors="vendorStatus.affectedVendors.value"
@@ -270,6 +271,7 @@
     </div>
 
     <VendorStatusDrawer
+      v-if="vendorStatus"
       :open="vendorDrawerOpen"
       :snapshot="vendorStatus.snapshot.value"
       :vendors="vendorStatus.vendors.value"
@@ -571,7 +573,7 @@
     </section>
 
     <ModelQualityResults
-      v-if="qualityTarget"
+      v-if="!isBranchSite && qualityTarget"
       :group-id="qualityTarget.id"
       :group-name="qualityTarget.name"
       :initial-model="qualityTarget.model"
@@ -581,6 +583,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { useMediaQuery } from '@vueuse/core'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
@@ -711,7 +714,7 @@ const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
 const qualityTarget = ref<{ id: number; name: string; model?: string } | null>(null)
 const qualityGroups = computed(() => new Map(dimensions.value.groups
-  .filter((group) => group.external_quality)
+  .filter((group) => !isBranchSite && group.external_quality)
   .map((group) => [group.id, { id: group.id, name: group.name }])))
 const qualityGroupIds = computed(() => [...qualityGroups.value.keys()])
 const headerQualityGroups = computed(() => trendView.value === 'cards' && matrixGroupBy.value.startsWith('platform_group')
@@ -1096,7 +1099,7 @@ watch(showUserRanking, (allowed) => {
     activeTab.value = 'models'
   }
 })
-const vendorStatus = useVendorStatus()
+const vendorStatus = isBranchSite ? null : useVendorStatus()
 const vendorDrawerOpen = ref(false)
 const watchedGroupIds = ref<number[]>([])
 const watchBusyGroupIds = ref<number[]>([])
@@ -1136,7 +1139,7 @@ async function handleToggleGroupWatch(groupId: number) {
 
 onMounted(() => {
   void reload(false)
-  void vendorStatus.load(false)
+  void vendorStatus?.load(false)
   void loadWatchedGroups()
 })
 onBeforeUnmount(() => {

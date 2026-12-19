@@ -1,3 +1,4 @@
+import { redemptionPath, isBranchSite, isBranchShopLink } from '@/hk/branchSite'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -49,7 +50,9 @@ export function useUserNavigation() {
   const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
   const zh = computed(() => locale.value.startsWith('zh'))
   const settings = computed(() => appStore.cachedPublicSettings)
-  const purchaseLabel = computed(() => (zh.value ? '充值与兑换' : 'Top up & redeem'))
+  const purchaseLabel = computed(() => isBranchSite
+    ? (zh.value ? '兑换与记录' : 'Redeem & history')
+    : (zh.value ? '充值与兑换' : 'Top up & redeem'))
   const subscriptions = useSubscriptionStore()
 
   watch(
@@ -65,14 +68,14 @@ export function useUserNavigation() {
     return (
       !state ||
       subscriptions.availabilityError ||
-      state.has_sale_plans ||
+      (!isBranchSite && state.has_sale_plans) ||
       state.has_active_subscriptions ||
       state.has_subscription_history
     )
   })
 
   const subscriptionLabel = computed(() =>
-    subscriptions.availability && !subscriptions.availability.has_sale_plans
+    isBranchSite || (subscriptions.availability && !subscriptions.availability.has_sale_plans)
       ? zh.value
         ? '我的订阅'
         : 'My subscriptions'
@@ -88,7 +91,7 @@ export function useUserNavigation() {
     const entries: UserNavigationItem[] = [
       // Domain 1: Core Workspace & API
       {
-        path: '/purchase',
+        path: redemptionPath,
         activePaths: ['/purchase', '/redeem', '/orders'],
         label: purchaseLabel.value,
         icon: 'creditCard',
@@ -178,7 +181,7 @@ export function useUserNavigation() {
 
       // Custom user menu items (preserve card-shop deduplication filter)
       ...(settings.value?.custom_menu_items ?? [])
-        .filter((item) => item.visibility === 'user' && !/云猫|卡网|catfk/i.test(item.label))
+        .filter((item) => item.visibility === 'user' && !/云猫|卡网|catfk/i.test(item.label) && !isBranchShopLink(item))
         .sort((a, b) => a.sort_order - b.sort_order)
         .map(
           (item): UserNavigationItem => ({

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import subscriptionsAPI, { type SubscriptionSummary } from '@/api/subscriptions'
@@ -93,10 +94,10 @@ onBeforeUnmount(() => { subscriptionRequest++ })
           class="mt-4 flex flex-wrap gap-2"
           :aria-label="text('余额操作', 'Balance actions')"
         >
-          <RouterLink to="/purchase" class="atelier-btn atelier-btn-primary billing-link">
+          <RouterLink v-if="!isBranchSite" to="/purchase" class="atelier-btn atelier-btn-primary billing-link">
             {{ text('购买兑换码', 'Buy a code') }}
           </RouterLink>
-          <RouterLink to="/redeem" class="atelier-btn atelier-btn-secondary billing-link">
+          <RouterLink to="/redeem" class="atelier-btn billing-link" :class="isBranchSite ? 'atelier-btn-primary' : 'atelier-btn-secondary'">
             {{ text('使用兑换码', 'Redeem a code') }}
           </RouterLink>
           <RouterLink to="/orders" class="atelier-btn atelier-btn-ghost billing-link">
