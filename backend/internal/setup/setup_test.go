@@ -566,6 +566,26 @@ func TestBootstrapAdminUserSkipsValidationWhenNotCreating(t *testing.T) {
 	}
 }
 
+func TestBranchBootstrapRequiresExplicitCredentials(t *testing.T) {
+	t.Setenv("BRANCH_SITE", "true")
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, admin := range []AdminConfig{{}, {Email: "admin@example.invalid", Password: strings.Repeat(" ", 14)}} {
+		expectAdminBootstrapCounts(mock, 0, 0)
+		cfg := &SetupConfig{Admin: admin}
+		created, _, err := bootstrapAdminUser(t.Context(), db, cfg)
+		if err == nil || created || !strings.Contains(err.Error(), "explicit admin credentials") {
+			t.Fatal("unexpected bootstrap without explicit credentials")
+		}
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBootstrapAdminUserRejectsWeakPasswordWithoutInsert(t *testing.T) {
 	t.Parallel()
 

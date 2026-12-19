@@ -127,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchShopLink } from '@/hk/branchSite'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -228,9 +229,9 @@ const menuItem = computed(() => {
   const id = menuItemId.value
   const publicItems = appStore.cachedPublicSettings?.custom_menu_items ?? []
   const found = publicItems.find((item) => item.id === id) ?? null
-  if (found) return found
+  if (found) return isBranchShopLink(found) ? null : found
   if (authStore.isAdmin) {
-    return adminSettingsStore.customMenuItems.find((item) => item.id === id) ?? null
+    return adminSettingsStore.customMenuItems.find((item) => item.id === id && !isBranchShopLink(item)) ?? null
   }
   return null
 })

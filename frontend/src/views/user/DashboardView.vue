@@ -88,7 +88,7 @@
             <UiButton variant="primary" size="sm" @click="router.push('/redeem')">
               {{ zh ? '兑换卡密' : 'Redeem' }}
             </UiButton>
-            <UiButton variant="secondary" size="sm" @click="router.push('/purchase')">
+            <UiButton v-if="!isBranchSite" variant="secondary" size="sm" @click="router.push('/purchase')">
               {{ zh ? '充值' : 'Top up' }}
             </UiButton>
           </div>
@@ -489,6 +489,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

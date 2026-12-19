@@ -1,3 +1,4 @@
+import { isBranchSite } from '@/hk/branchSite'
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw, Router } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { resetWorkspaceWarmup, scheduleWorkspaceWarmup } from '@/composables/useRoutePrefetch'
@@ -176,6 +177,10 @@ const extraRoutes: RouteRecordRaw[] = [
 export function applyHkWorkspaceRoutes(routes: RouteRecordRaw[]): RouteRecordRaw[] {
   for (const route of routes) {
     if (typeof route.path !== 'string') continue
+    if (isBranchSite && (route.path === '/purchase' || route.path.startsWith('/payment/') || route.path === '/auth/wechat/payment/callback')) {
+      route.redirect = { path: '/redeem', query: {}, hash: '' }
+      continue
+    }
     if (route.path === '/admin/groups') {
       route.component = () => import('@/views/admin/hk/GroupsView.vue')
     }

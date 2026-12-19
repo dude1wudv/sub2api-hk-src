@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -147,6 +148,10 @@ func RegisterUserRoutes(
 			channels.GET("/available", h.AvailableChannel.List)
 		}
 
+		if config.BranchSiteEnabled() {
+			authenticated.GET("/branch-history", panelRateLimiter.Heavy(), h.User.ListBranchHistory)
+		}
+
 		// 使用记录（聚合统计属重查询，叠加更严格的按用户限流）
 		usage := authenticated.Group("/usage")
 		usage.Use(panelRateLimiter.Heavy())
@@ -213,7 +218,7 @@ func RegisterUserRoutes(
 		}
 
 		// 模型厂商官方状态聚合（用户只读，含受限流保护的 ?refresh=1 强制刷新）
-		if h.VendorStatus != nil {
+		if !config.BranchSiteEnabled() && h.VendorStatus != nil {
 			authenticated.GET("/vendor-status", h.VendorStatus.Get)
 		}
 
@@ -230,9 +235,11 @@ func RegisterUserRoutes(
 			monitorV2.GET("/users", h.ChannelMonitorV2.Users)
 		}
 		// Imported artifacts are available with either monitor mode.
-		quality := authenticated.Group("/channel-monitor-v2/external-quality")
-		quality.Use(panelRateLimiter.Heavy(), channelMonitorAdminFeatureGuard(settingService))
-		quality.GET("", h.ChannelMonitorV2.ExternalQuality)
-		quality.GET("/:id/artwork", h.ChannelMonitorV2.ExternalQualityArtwork)
+		if !config.BranchSiteEnabled() {
+			quality := authenticated.Group("/channel-monitor-v2/external-quality")
+			quality.Use(panelRateLimiter.Heavy(), channelMonitorAdminFeatureGuard(settingService))
+			quality.GET("", h.ChannelMonitorV2.ExternalQuality)
+			quality.GET("/:id/artwork", h.ChannelMonitorV2.ExternalQualityArtwork)
+		}
 	}
 }

@@ -47,6 +47,7 @@
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
             <button
+              v-if="!isBranchSite"
               @click="handleBatchTest"
               :disabled="batchTesting || loading"
               class="btn btn-secondary"
@@ -56,6 +57,7 @@
               {{ t('admin.proxies.testConnection') }}
             </button>
             <button
+              v-if="!isBranchSite"
               @click="handleBatchQualityCheck"
               :disabled="batchQualityChecking || loading"
               class="btn btn-secondary"
@@ -237,7 +239,7 @@
               </span>
               <span v-else class="text-sm text-gray-400">-</span>
               <div
-                v-if="typeof row.quality_checked === 'number'"
+                v-if="!isBranchSite && typeof row.quality_checked === 'number'"
                 class="flex items-center gap-1 text-xs tabular-nums text-gray-500 dark:text-dark-300"
                 :title="row.quality_summary || undefined"
               >
@@ -275,6 +277,7 @@
           <template #cell-actions="{ row }">
             <div class="flex items-center gap-1">
               <button
+                v-if="!isBranchSite"
                 @click="handleTestConnection(row)"
                 :disabled="testingProxyIds.has(row.id)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-emerald-900/20 dark:hover:text-emerald-400"
@@ -303,6 +306,7 @@
                 <span class="text-xs">{{ t('admin.proxies.testConnection') }}</span>
               </button>
               <button
+                v-if="!isBranchSite"
                 @click="handleQualityCheck(row)"
                 :disabled="qualityCheckingProxyIds.has(row.id)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
@@ -846,6 +850,7 @@
     />
 
     <BaseDialog
+      v-if="!isBranchSite"
       :show="showQualityReportDialog"
       :title="t('admin.proxies.qualityReportTitle')"
       width="normal"
@@ -988,6 +993,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { useMediaQuery } from '@vueuse/core'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 const mobile = useMediaQuery(MOBILE_CONTENT_QUERY)
@@ -1610,6 +1616,7 @@ const stopQualityCheckingProxy = (proxyId: number) => {
 }
 
 const runProxyTest = async (proxyId: number, notify: boolean) => {
+  if (isBranchSite) return null
   startTestingProxy(proxyId)
   try {
     const result = await adminAPI.proxies.testProxy(proxyId)
@@ -1868,7 +1875,7 @@ const runBatchProxyTests = async (ids: number[]) => {
 }
 
 const handleBatchTest = async () => {
-  if (batchTesting.value) return
+  if (isBranchSite || batchTesting.value) return
 
   batchTesting.value = true
   try {

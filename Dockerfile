@@ -60,6 +60,7 @@ COPY chat-demo/ /app/chat-demo/
 COPY frontend/ ./
 COPY docs/legal/ /app/docs/legal/
 COPY integrations/magpie-sub2api/ /app/integrations/magpie-sub2api/
+ARG VITE_BRANCH_SITE=false
 RUN pnpm run build
 
 FROM scratch AS frontend-assets
@@ -127,6 +128,16 @@ RUN --mount=type=cache,id=sub2api-gomod,target=/go/pkg/mod \
     ./cmd/server
 
 # -----------------------------------------------------------------------------
+FROM backend-builder AS branch-issuer-builder
+RUN --mount=type=cache,id=sub2api-gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=sub2api-gobuild,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -o /issuer ./cmd/branch-issuer
+
+FROM ${ALPINE_IMAGE} AS branch-issuer
+WORKDIR /app
+COPY --from=branch-issuer-builder /issuer /issuer
+ENTRYPOINT ["/issuer"]
+
 # Stage 3: PostgreSQL Client (version-matched with docker-compose)
 # -----------------------------------------------------------------------------
 FROM ${POSTGRES_IMAGE} AS pg-client

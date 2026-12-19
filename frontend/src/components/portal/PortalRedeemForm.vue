@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isBranchSite } from '@/hk/branchSite'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { redeemAPI } from '@/api/redeem'
@@ -98,7 +99,7 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
     <h2 id="portal-redeem-title" class="break-words font-semibold text-[var(--atelier-ink)]" :class="embedded ? 'text-lg' : 'text-base'">
       {{ copy('使用兑换码', 'Redeem your code') }}
     </h2>
-    <p class="mt-3 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
+    <p v-if="!isBranchSite" class="mt-3 text-sm leading-relaxed text-[var(--atelier-ink-secondary)]">
       {{ copy('购买后，将发卡网提供的兑换码粘贴到这里。', 'After purchase, paste the code provided by the card shop here.') }}
     </p>
     <form class="mt-5 space-y-4" :aria-busy="submitting || refreshing" @submit.prevent="submit">

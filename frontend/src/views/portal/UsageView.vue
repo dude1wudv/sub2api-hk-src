@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isBranchSite, redemptionPath } from '@/hk/branchSite'
 import TeamWorkspaceLink from '@/components/portal/teams/TeamWorkspaceLink.vue'
 import { timezoneLabel } from '@/utils/timezoneLabel'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -449,8 +450,8 @@ function handleSectionTabChange(val: string) {
       <h1 class="desk-heading">{{ copy('用量与流量', 'Usage & traffic') }}</h1>
       <div class="desk-toolbar">
         <TeamWorkspaceLink />
-        <RouterLink v-if="!auth.isSimpleMode" to="/purchase" class="atelier-btn atelier-btn-secondary h-9 px-4">
-          {{ copy('充值', 'Recharge') }}
+        <RouterLink v-if="!auth.isSimpleMode" :to="redemptionPath" class="atelier-btn atelier-btn-secondary h-9 px-4">
+          {{ isBranchSite ? copy('兑换', 'Redeem') : copy('充值', 'Recharge') }}
         </RouterLink>
       </div>
     </header>

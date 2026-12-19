@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -207,6 +208,25 @@ func TestProxyExportDataSortByAccountCountUsesAccountCountListing(t *testing.T) 
 	require.Equal(t, "proxy-count-high", resp.Data.Proxies[0].Name)
 	require.Equal(t, "proxy-count-low", resp.Data.Proxies[1].Name)
 	require.Equal(t, 0, adminSvc.lastListProxies.calls)
+}
+
+func TestBranchSiteProxyImportSkipsLatencyProbe(t *testing.T) {
+	t.Setenv("BRANCH_SITE", "true")
+	synctest.Test(t, func(t *testing.T) {
+		router, admin := setupProxyDataRouter()
+		admin.proxies = []service.Proxy{{ID: 1, Name: "proxy-a", Protocol: "http", Host: "127.0.0.1", Port: 8080, Status: service.StatusActive}}
+		payload := []byte(`{"data":{"proxies":[{"name":"proxy-a","protocol":"http","host":"127.0.0.1","port":8080}],"accounts":[]}}`)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/proxies/data", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var resp proxyImportResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		require.Equal(t, 1, resp.Data.ProxyReused, rec.Body.String())
+		synctest.Wait()
+		require.Empty(t, admin.testedProxyIDs)
+	})
 }
 
 func TestProxyImportDataReusesAndTriggersLatencyProbe(t *testing.T) {

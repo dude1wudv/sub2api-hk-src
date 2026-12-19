@@ -74,8 +74,8 @@
             <router-link v-if="modelPlazaEnabled" to="/model-plaza" class="transition-colors hover:text-[var(--atelier-ink)]">
               {{ text('模型与定价', 'Models & pricing') }}
             </router-link>
-            <router-link v-if="!auth.isSimpleMode" to="/purchase" class="transition-colors hover:text-[var(--atelier-ink)]">
-              {{ text('充值兑换', 'Redeem') }}
+            <router-link v-if="!auth.isSimpleMode" :to="redemptionPath" class="transition-colors hover:text-[var(--atelier-ink)]">
+              {{ text(isBranchSite ? '兑换' : '充值兑换', 'Redeem') }}
             </router-link>
             <router-link v-if="subscriptionsEnabled && !auth.isSimpleMode" to="/subscriptions" class="transition-colors hover:text-[var(--atelier-ink)]">
               {{ text('订阅', 'Subscriptions') }}
@@ -136,8 +136,8 @@
             <span>{{ text('模型与定价', 'Models & pricing') }}</span>
             <Icon name="arrowRight" size="sm" />
           </router-link>
-          <router-link v-if="!auth.isSimpleMode" to="/purchase" class="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)]" @click="closeMenu">
-            <span>{{ text('充值兑换', 'Redeem') }}</span>
+          <router-link v-if="!auth.isSimpleMode" :to="redemptionPath" class="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)]" @click="closeMenu">
+            <span>{{ text(isBranchSite ? '兑换' : '充值兑换', 'Redeem') }}</span>
             <Icon name="arrowRight" size="sm" />
           </router-link>
           <router-link v-if="subscriptionsEnabled && !auth.isSimpleMode" to="/subscriptions" class="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)]" @click="closeMenu">
@@ -437,6 +437,7 @@
 </template>
 
 <script setup lang="ts">
+import { isBranchSite, redemptionPath } from '@/hk/branchSite'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useRouter } from 'vue-router'
