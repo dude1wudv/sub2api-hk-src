@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { ref } from 'vue'
 import ChannelStatusV1View from '../ChannelStatusV1View.vue'
 import ChannelStatusV2View from '../ChannelStatusV2View.vue'
@@ -82,7 +82,8 @@ describe('branch monitoring with quality-enabled fixtures', () => {
   })
 
   it('keeps proxy selection without individual, batch or automatic connection tests', async () => {
-    const wrapper = shallowMount(ProxySelector, {
+    const wrapper = mount(ProxySelector, {
+      global: { stubs: { Icon: true } },
       props: { modelValue: null, proxies: [{ id: 1, name: 'Example', protocol: 'http', host: 'localhost', port: 8080 } as Proxy] },
     })
     await wrapper.get('.select-trigger').trigger('click')
