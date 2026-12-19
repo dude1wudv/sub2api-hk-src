@@ -60,8 +60,19 @@ class TestBranchSite(unittest.TestCase):
 
     def test_read_only_main(self):
         with patch.object(provision,"run") as cmd:
-            provision.sql("SELECT 1;", provision.MAIN)
-            self.assertTrue(cmd.call_args.kwargs["data"].startswith("BEGIN READ ONLY;"))
+            for query in ("SELECT 1;", "SELECT 1", "SELECT 1;\n"):
+                provision.sql(query, provision.MAIN)
+                wrapped = cmd.call_args.kwargs["data"]
+                self.assertTrue(wrapped.startswith("BEGIN READ ONLY;"))
+                self.assertTrue(wrapped.endswith("SELECT 1\n;\nCOMMIT;"))
+
+    def test_main_ledger_queries_are_terminated(self):
+        import release
+        with patch.object(provision, "run", side_effect=["17", "row"]) as cmd:
+            self.assertEqual(release.ledger(provision.MAIN), (17, release.digest(b"row")))
+            for call in cmd.call_args_list:
+                self.assertIn("BEGIN READ ONLY;", call.kwargs["data"])
+                self.assertTrue(call.kwargs["data"].endswith(";\nCOMMIT;"))
 
     def test_local_auth_does_not_follow_redirects(self):
         with patch.object(provision, "HTTPConnection") as constructor:

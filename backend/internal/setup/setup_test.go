@@ -586,6 +586,35 @@ func TestBranchBootstrapRequiresExplicitCredentials(t *testing.T) {
 	}
 }
 
+func TestBranchFirstInstallCreatesTwoPeers(t *testing.T) {
+	t.Setenv("BRANCH_SITE", "true")
+	t.Setenv("BRANCH_OPERATOR_EMAIL", "operator@example.org")
+	t.Setenv("BRANCH_OPERATOR_PASSWORD", strings.Repeat("o", 20))
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	cfg := &SetupConfig{Admin: AdminConfig{Email: "owner@example.org", Password: strings.Repeat("x", 20)}}
+	expectAdminBootstrapCounts(mock, 0, 0)
+	mock.ExpectExec("INSERT INTO users .* WHERE NOT EXISTS").
+		WithArgs(cfg.Admin.Email, sqlmock.AnyArg(), "operator@example.org", sqlmock.AnyArg(),
+			service.RoleAdmin, setupDefaultAdminConcurrency(), service.StatusActive).
+		WillReturnResult(sqlmock.NewResult(1, 2))
+	created, _, err := bootstrapAdminUser(t.Context(), db, cfg)
+	if !created || err != nil {
+		t.Fatalf("expected empty instance bootstrap, got %v", err)
+	}
+	expectAdminBootstrapCounts(mock, 2, 2)
+	created, _, err = bootstrapAdminUser(t.Context(), db, cfg)
+	if created || err != nil {
+		t.Fatal("existing installation must not be modified")
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBootstrapAdminUserRejectsWeakPasswordWithoutInsert(t *testing.T) {
 	t.Parallel()
 

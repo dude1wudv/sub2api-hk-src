@@ -45,7 +45,7 @@ def run(*args, data="", env=None, timeout=120):
 
 def sql(query, site=APP):
     if site == MAIN:
-        query = "BEGIN READ ONLY; SET LOCAL statement_timeout='15s';\n" + query + "\nCOMMIT;"
+        query = "BEGIN READ ONLY; SET LOCAL statement_timeout='15s';\n" + query.rstrip().removesuffix(";") + "\n;\nCOMMIT;"
     return run("docker", "exec", "-i", site+"-postgres", "psql", "-X", "-qAt", "-v",
                "ON_ERROR_STOP=1", "-U", "sub2api", "-d", "sub2api", data=query)
 
@@ -71,27 +71,25 @@ def admin(email, password):
     profile = api("auth/me", token)
     check(profile["role"]=="admin" and profile["email"].lower()==email and
           float(profile["balance"])==0, "Admin identity mismatch")
-    api("admin/users?page_size=1", token)
+    check(api("admin/compliance", token)["required"] is True, "Expected personal acknowledgement")
     return token
+
+
+def bootstrap_env(values):
+    if not OPERATOR.exists():
+        save(OPERATOR, secrets.token_urlsafe(27)+"\n")
+    return {**os.environ,"ADMIN_EMAIL":values["owner"],"ADMIN_PASSWORD":values["password"],
+            "BRANCH_OPERATOR_EMAIL":values["operator"],
+            "BRANCH_OPERATOR_PASSWORD":OPERATOR.read_text().strip()}
 
 
 def admins(values):
     owner = admin(values["owner"], values["password"])
-    email = values["operator"]
-    exists = sql("SELECT count(*) FROM users WHERE lower(email)="+literal(email))
-    if not OPERATOR.exists():
-        check(exists=="0", "Operator identity conflict")
-        save(OPERATOR, secrets.token_urlsafe(27)+"\n")
-    password = OPERATOR.read_text().strip()
-    if exists=="0":
-        api("admin/users", owner, {"email":email, "password":password, "role":"admin",
-                                   "balance":0, "concurrency":5})
-    operator = admin(email, password)
+    operator = admin(values["operator"], OPERATOR.read_text().strip())
     check(sql("SELECT count(*) FROM users")=="2", "Unexpected branch users")
     for token in (owner, operator):
         for kind in ("usage","billing","redemption","order"):
             check(api("branch-history?kind="+kind, token)["total"]==0, "History not empty")
-    return owner
 
 
 def issuer(image, action, email, uid, gid, target, secret, slots, cost):

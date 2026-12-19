@@ -135,6 +135,7 @@ RUN --mount=type=cache,id=sub2api-gomod,target=/go/pkg/mod \
 
 FROM ${ALPINE_IMAGE} AS branch-issuer
 WORKDIR /app
+COPY --from=backend-builder /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=branch-issuer-builder /issuer /issuer
 ENTRYPOINT ["/issuer"]
 
