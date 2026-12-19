@@ -1,9 +1,18 @@
 package main
 
 import (
-	"github.com/Wei-Shaw/sub2api/internal/service"
 	"testing"
+
+	"github.com/Wei-Shaw/sub2api/ent/account"
+	"github.com/Wei-Shaw/sub2api/ent/apikey"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
+
+func TestIssuerLoadsEntityDefaults(t *testing.T) {
+	if apikey.DefaultCreatedAt == nil || account.DefaultCreatedAt == nil {
+		t.Fatal("issuer needs Ent runtime hooks for newly created credentials")
+	}
+}
 
 func TestSupplierURLs(t *testing.T) {
 	for _, p := range []string{"deepseek", "gemini", "anthropic", "grok", "typesafe", "openai"} {

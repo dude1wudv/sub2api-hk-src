@@ -96,7 +96,7 @@ def initialize(snapshot, reserved):
     SET LOCAL standard_conforming_strings=on;
     LOCK TABLE users,groups,accounts IN SHARE ROW EXCLUSIVE MODE;
     DO $guard$ BEGIN
-      IF (SELECT count(*) FROM users)<>1 OR (SELECT count(*) FROM users WHERE role='admin')<>1
+      IF (SELECT count(*) FROM users)<>2 OR (SELECT count(*) FROM users WHERE role='admin')<>2
       OR EXISTS(SELECT FROM accounts) OR EXISTS(SELECT FROM api_keys) OR EXISTS(SELECT FROM usage_logs)
       OR EXISTS(SELECT FROM channels) OR EXISTS(SELECT FROM groups WHERE name NOT IN
           ('default','JP 100USD Daily Trial','JP 50USD Daily Weekly'))

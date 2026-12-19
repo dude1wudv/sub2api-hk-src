@@ -463,6 +463,36 @@ func bootstrapAdminUser(ctx context.Context, db *sql.DB, cfg *SetupConfig) (bool
 		return false, "", err
 	}
 
+	if config.BranchSiteEnabled() {
+		// Only bootstrap an empty database. No role updates and no compliance
+		// acknowledgement on either administrator's behalf.
+		operator := AdminConfig{
+			Email:    strings.TrimSpace(os.Getenv("BRANCH_OPERATOR_EMAIL")),
+			Password: os.Getenv("BRANCH_OPERATOR_PASSWORD"),
+		}
+		if !validateEmail(operator.Email) || strings.EqualFold(operator.Email, admin.Email) ||
+			strings.TrimSpace(operator.Password) == "" || operator.Password == cfg.Admin.Password {
+			return false, "", errors.New("independent branch operator credentials required")
+		}
+		var peer service.User
+		if err := peer.SetPassword(operator.Password); err != nil {
+			return false, "", err
+		}
+		result, err := db.ExecContext(ctx, `INSERT INTO users
+			(email, password_hash, role, balance, concurrency, status, created_at, updated_at)
+			SELECT x.email, x.password_hash, $5, 0, $6, $7, now(), now()
+			FROM (VALUES ($1::text,$2::text), ($3::text,$4::text)) AS x(email,password_hash)
+			WHERE NOT EXISTS (SELECT 1 FROM users)`,
+			admin.Email, admin.PasswordHash, operator.Email, peer.PasswordHash, admin.Role, admin.Concurrency, admin.Status)
+		if err != nil {
+			return false, "", err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 2 {
+			return false, "", errors.New("branch installation expected an empty database")
+		}
+		return true, decision.reason, nil
+	}
+
 	_, err = db.ExecContext(
 		ctx,
 		`INSERT INTO users (email, password_hash, role, balance, concurrency, status, created_at, updated_at)

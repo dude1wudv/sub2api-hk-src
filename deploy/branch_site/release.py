@@ -11,7 +11,7 @@ import sys
 import time
 
 from inputs import INPUTS, CONFIG, validate
-from provision import (APP, MAIN, DOMAIN, ROOT, JOURNAL, LOCAL, admins, api, check,
+from provision import (APP, MAIN, DOMAIN, ROOT, JOURNAL, LOCAL, admins, api, bootstrap_env, check,
                        pause, prepare, run, save, snapshot_for, sql, supply)
 
 HERE = Path(__file__).resolve().parent
@@ -208,7 +208,7 @@ def main(sha):
             if not (ROOT/"data/.installed").exists():
                 check(sql("SELECT to_regclass('public.users') IS NULL")=="t","Inspect partial bootstrap")
                 compose("up","-d","--no-deps","app",
-                        variables={**os.environ,"ADMIN_EMAIL":values["owner"],"ADMIN_PASSWORD":values["password"]})
+                        variables=bootstrap_env(values))
                 ready()
         compose("up","-d","--no-deps","app")
         ready()
@@ -219,7 +219,7 @@ def main(sha):
             state = prepare(values)
             compose("restart","app")
             ready()
-            owner = admins(values)
+            admins(values)
             check(api("settings/public")["registration_enabled"] is True, "Registration")
             print("admins verified",flush=True)
             started = True
@@ -227,7 +227,7 @@ def main(sha):
             save(audit/"supply.json",json.dumps(report,indent=2))
             compose("restart","app")
             ready()
-            check(len(api("admin/groups/all",owner))>=len(report),"Missing groups")
+            check(int(sql("SELECT count(*) FROM groups WHERE status='active' AND deleted_at IS NULL"))==len(report),"Missing groups")
             backup(audit,"initial")
             print("supply verified",len(report),flush=True)
             check(CADDY.read_text()==original,"Concurrent Caddy edit")
