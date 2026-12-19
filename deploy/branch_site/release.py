@@ -188,6 +188,9 @@ def main(sha):
     print("build OK",flush=True)
     if not (ROOT/".env").exists():
         check(first and not (ROOT/"postgres").exists(),"Existing database")
+        if not (ROOT/"logs").exists():
+            (ROOT/"logs").mkdir(mode=0o750)
+            os.chown(ROOT/"logs", 1000, 1000)
         config = {k+"_SECRET":secrets.token_hex(32) for k in ("DB","REDIS","TOTP","JWT","ATREST")}
         save(ROOT/"redis.conf","appendonly yes\nrequirepass "+config["REDIS_SECRET"]+"\n")
         os.chmod(ROOT/"redis.conf",0o644)  # Inside the root-only deployment directory.

@@ -63,6 +63,18 @@ class TestBranchSite(unittest.TestCase):
             provision.sql("SELECT 1;", provision.MAIN)
             self.assertTrue(cmd.call_args.kwargs["data"].startswith("BEGIN READ ONLY;"))
 
+    def test_local_auth_does_not_follow_redirects(self):
+        with patch.object(provision, "HTTPConnection") as constructor:
+            conn = constructor.return_value
+            response = conn.getresponse.return_value
+            response.status = 302
+            with self.assertRaises(RuntimeError):
+                provision.check_local_usage("sample")
+            constructor.assert_called_once_with("127.0.0.1", 8080, timeout=15)
+            conn.request.assert_called_once_with("GET", "/v1/usage?days=1",
+                                                 headers={"Authorization": "Bearer sample"})
+            conn.close.assert_called_once()
+
     def test_pause_scoped(self):
         state={"snapshot":{"groups":[[57,"openai","1.25",{}]],"uid":12,"slots":2},
                "secrets":{"57":"synthetic"}}

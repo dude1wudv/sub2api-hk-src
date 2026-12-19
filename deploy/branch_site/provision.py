@@ -1,4 +1,5 @@
 """First-install helpers. Run only on HK via release.py under the shared lock."""
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -135,6 +136,18 @@ def prepare(values):
     return state
 
 
+def check_local_usage(secret):
+    # No model call, redirect, proxy or credentials outside the HK loopback.
+    connection = HTTPConnection("127.0.0.1", 8080, timeout=15)
+    try:
+        connection.request("GET", "/v1/usage?days=1", headers={"Authorization":"Bearer "+secret})
+        response = connection.getresponse()
+        check(response.status == 200 and isinstance(json.loads(response.read()), dict),
+              "Supply key authentication failed")
+    finally:
+        connection.close()
+
+
 def supply(values, state, image):
     s = state["snapshot"]
     uid = s["uid"]
@@ -147,6 +160,7 @@ def supply(values, state, image):
         target = mapping[gid]
         args = (values["operator"],uid,gid,target,state["secrets"][str(gid)],s["slots"],rate)
         kid = issuer(image,"issue",*args)
+        check_local_usage(state["secrets"][str(gid)])
         aid = issuer(image,"attach",*args)
         check(kid>0 and aid>0, "Invalid key or account")
         updated = sql(f"""UPDATE branch_supply SET key_id={kid}, account_id={aid}

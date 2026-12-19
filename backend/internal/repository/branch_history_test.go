@@ -13,7 +13,7 @@ import (
 func TestBranchHistoryScopedPagination(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	repo := newUserRepositoryWithSQL(nil, db)
 	scope := regexp.QuoteMeta(" FROM branch_history WHERE user_id = $1 AND kind = $2")
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT COUNT(*)")+scope+"$").WithArgs(11, "billing").
@@ -55,7 +55,7 @@ func TestBranchHistoryEmptyPageAndErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			q := mock.ExpectQuery("SELECT COUNT").WithArgs(22, "order")
 			if tc.count > 0 {
 				q.WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(tc.count))
