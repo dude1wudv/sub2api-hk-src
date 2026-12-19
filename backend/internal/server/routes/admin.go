@@ -146,7 +146,7 @@ func RegisterAdminRoutes(
 }
 
 func registerAdminCharityRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	if h == nil || h.Admin == nil || h.Admin.Charity == nil {
+	if config.BranchSiteEnabled() || h == nil || h.Admin == nil || h.Admin.Charity == nil {
 		return
 	}
 	charity := admin.Group("/charity")

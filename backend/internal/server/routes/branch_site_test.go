@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/handler/admin"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -22,8 +23,13 @@ func TestBranchSiteRoutes(t *testing.T) {
 			t.Setenv("BRANCH_SITE", flag)
 			r := gin.New()
 			v1 := r.Group("/api/v1")
-			h := &handler.Handlers{Admin: &handler.AdminHandlers{}, VendorStatus: handler.NewVendorStatusHandler(nil)}
+			h := &handler.Handlers{
+				Admin:        &handler.AdminHandlers{Charity: admin.NewCharityHandler(nil)},
+				Charity:      handler.NewCharityHandler(nil, nil),
+				VendorStatus: handler.NewVendorStatusHandler(nil),
+			}
 			next := func(c *gin.Context) { c.Next() }
+			RegisterCharityRoutes(v1, h, nil)
 			RegisterUserRoutes(v1, h, next, next, nil, nil)
 			RegisterAdminRoutes(v1, h, next, next, next, nil, nil)
 			registered := map[string]bool{}
@@ -33,6 +39,13 @@ func TestBranchSiteRoutes(t *testing.T) {
 			branch := flag == "true"
 			require.Equal(t, branch, registered["GET /api/v1/branch-history"])
 			for _, route := range []string{
+				"GET /api/v1/charity/overview",
+				"GET /api/v1/charity/auth/github/start",
+				"POST /api/v1/charity/keys/claim",
+				"GET /api/v1/admin/charity/overview",
+				"PUT /api/v1/admin/charity/settings",
+				"POST /api/v1/admin/charity/groups",
+				"POST /api/v1/admin/charity/accounts/:id/revoke-keys",
 				"GET /api/v1/vendor-status",
 				"GET /api/v1/channel-monitor-v2/external-quality",
 				"GET /api/v1/channel-monitor-v2/external-quality/:id/artwork",

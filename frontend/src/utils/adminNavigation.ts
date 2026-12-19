@@ -1,4 +1,5 @@
 import type Icon from '@/components/icons/Icon.vue'
+import { isBranchSite } from '@/hk/branchSite'
 import type { RegisteredFeatureFlag } from '@/utils/featureFlags'
 
 export type AdminIcon = InstanceType<typeof Icon>['$props']['name']
@@ -24,7 +25,7 @@ export const adminNavigation: AdminNavGroup[] = [
   { id: 'resources', zh: '上游与渠道', en: 'Upstreams & channels', items: [
     { path: '/admin/accounts', key: 'nav.accounts', icon: 'server' },
     { path: '/admin/groups', key: 'nav.groups', icon: 'grid' },
-    { path: '/admin/charity', key: 'nav.charityPool', icon: 'gift' },
+    ...(isBranchSite ? [] : [{ path: '/admin/charity', key: 'nav.charityPool', icon: 'gift' } as const]),
     { path: '/admin/channels/pricing', key: 'nav.channelPricing', icon: 'dollar', standardOnly: true },
     { path: '/admin/proxies', key: 'nav.proxies', icon: 'globe' }
   ] },

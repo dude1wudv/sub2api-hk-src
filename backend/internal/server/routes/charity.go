@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -12,7 +13,7 @@ func RegisterCharityRoutes(
 	h *handler.Handlers,
 	panelRateLimiter *middleware.PanelRateLimiter,
 ) {
-	if h == nil || h.Charity == nil {
+	if config.BranchSiteEnabled() || h == nil || h.Charity == nil {
 		return
 	}
 	charity := v1.Group("/charity")

@@ -36,7 +36,11 @@ RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/stor
 COPY charity-web/ ./
 COPY frontend/src/components/docs/ /app/frontend/src/components/docs/
 COPY frontend/src/components/icons/Icon.vue /app/frontend/src/components/icons/Icon.vue
-RUN pnpm run build
+ARG VITE_BRANCH_SITE=false
+# The embed directive needs a file even when the standalone charity SPA is omitted.
+RUN if [ "$VITE_BRANCH_SITE" = true ]; then \
+      mkdir -p /app/backend/internal/web/charity-dist && touch /app/backend/internal/web/charity-dist/.empty; \
+    else pnpm run build; fi
 
 FROM frontend-toolchain AS frontend-builder
 WORKDIR /app/frontend

@@ -24,6 +24,16 @@ const (
 	testMainCallback  = "https://app.example" + charityMainCallbackPath
 )
 
+func TestBranchRejectsCharityGitHubCallback(t *testing.T) {
+	t.Setenv("BRANCH_SITE", "true")
+	r := gin.New()
+	r.GET(charityMainCallbackPath, (&AuthHandler{}).GitHubOAuthCallback)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, testMainCallback+"?state=charity_example", nil))
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	require.Empty(t, rec.Header().Get("Location"))
+}
+
 type charityWebServiceStub struct {
 	charityWebService
 	states        map[string]service.CharityOAuthStatePayload

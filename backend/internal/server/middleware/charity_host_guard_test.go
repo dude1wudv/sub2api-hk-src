@@ -12,6 +12,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCharityHostGuardBranch(t *testing.T) {
+	t.Setenv("BRANCH_SITE", "true")
+	r := gin.New()
+	r.Use(CharityHostGuard(nil, func(*gin.Context) { t.Fatal("served charity SPA") }))
+	r.NoRoute(func(c *gin.Context) { c.String(http.StatusOK, "console") })
+	for url, want := range map[string]int{
+		"https://free.xjtu.shop/":               404,
+		"https://free.xjtu.shop/v1/models":      404,
+		"https://branch.example/admin/charity":  404,
+		"https://branch.example/admin/Charity/": 404,
+		"https://branch.example/admin/groups":   200,
+		"https://branch.example/redeem":         200,
+	} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
+		require.Equal(t, want, rec.Code, url)
+	}
+}
+
 func TestCharityHostGuard_IsolatesMainSiteAndServesCharitySPA(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

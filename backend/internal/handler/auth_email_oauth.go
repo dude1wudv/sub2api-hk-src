@@ -101,6 +101,10 @@ func (h *AuthHandler) emailOAuthCallback(c *gin.Context, provider string) {
 		query := c.Request.URL.Query()
 		for _, state := range query["state"] {
 			if strings.HasPrefix(strings.TrimSpace(state), charityOAuthStatePrefix) {
+				if config.BranchSiteEnabled() {
+					c.AbortWithStatus(http.StatusNotFound)
+					return
+				}
 				h.charityOAuth.handleGitHubOAuthCallback(c, query)
 				return
 			}

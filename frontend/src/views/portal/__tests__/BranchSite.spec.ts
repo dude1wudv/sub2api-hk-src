@@ -5,6 +5,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { applyHkWorkspaceRoutes } from '@/hk/workspaceRoutes'
 import { isBranchShopLink, isBranchSite } from '@/hk/branchSite'
+import { adminNavigation, visibleAdminNavigation } from '@/utils/adminNavigation'
 import { UiTabs } from '@/ui'
 import OrdersView from '../OrdersView.vue'
 import PurchaseView from '../PurchaseView.vue'
@@ -68,6 +69,17 @@ async function render(path: string, view: Component = OrdersView) {
 }
 
 describe('independent branch site', () => {
+  it('omits charity from both admin menus and keeps group and redemption management', () => {
+    expect(adminNavigation.flatMap(group => group.items.map(item => item.path))).not.toContain('/admin/charity')
+    for (const simple of [false, true]) {
+      const menu = visibleAdminNavigation(simple, () => true)
+      const paths = menu.flatMap(group => group.items.map(item => item.path))
+      expect(paths).not.toContain('/admin/charity')
+      expect(paths).toContain('/admin/groups')
+      expect(paths.includes('/admin/redeem')).toBe(!simple)
+    }
+  })
+
   it('takes legacy payment URLs to redemption and strips payment parameters', async () => {
     expect(isBranchSite).toBe(true)
     const router = makeRouter()

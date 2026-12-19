@@ -45,6 +45,18 @@ func IsCharityHostRequest(c *gin.Context) bool {
 //   - 首页、文档与静态资源交由独立前端托管；
 //   - 其余路径返回 404。
 func CharityHostGuard(charityService *service.CharityService, serveCharityFrontend gin.HandlerFunc) gin.HandlerFunc {
+	if config.BranchSiteEnabled() {
+		// Reject the dedicated host and retired bookmarks before the console SPA fallback.
+		return func(c *gin.Context) {
+			path := strings.ToLower(c.Request.URL.Path)
+			if service.NormalizeCharityHost(c.Request.Host) == service.CharityDefaultHost ||
+				path == "/admin/charity" || strings.HasPrefix(path, "/admin/charity/") {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
+			c.Next()
+		}
+	}
 	return func(c *gin.Context) {
 		isCharityHost := service.NormalizeCharityHost(c.Request.Host) == service.CharityDefaultHost
 		if !isCharityHost && charityService != nil {
