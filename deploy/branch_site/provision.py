@@ -45,7 +45,7 @@ def run(*args, data="", env=None, timeout=120):
 
 def sql(query, site=APP):
     if site == MAIN:
-        query = "BEGIN READ ONLY; SET LOCAL statement_timeout='15s';\n" + query + "\nCOMMIT;"
+        query = "BEGIN READ ONLY; SET LOCAL statement_timeout='15s';\n" + query.rstrip().removesuffix(";") + "\n;\nCOMMIT;"
     return run("docker", "exec", "-i", site+"-postgres", "psql", "-X", "-qAt", "-v",
                "ON_ERROR_STOP=1", "-U", "sub2api", "-d", "sub2api", data=query)
 
