@@ -134,7 +134,7 @@ describe('personal workspace navigation', () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
       '/purchase', '/usage', '/dashboard', '/keys', '/playground',
-      '/connect', '/model-plaza', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
+      '/connect', '/model-plaza', '/available-channels', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
       '/billing', '/subscriptions', '/affiliate', '/profile',
       '/custom/first', '/custom/later',
     ])
@@ -195,6 +195,20 @@ describe('personal workspace navigation', () => {
     expect(commands.some(item => item?.includes('创建 API 密钥'))).toBe(true)
   })
 
+  it('gates available channels separately from the channel monitor', async () => {
+    appStore.cachedPublicSettings.available_channels_enabled = false
+    const { wrapper } = await mountShell()
+    expect(navPaths(wrapper)).not.toContain('/available-channels')
+    expect(navPaths(wrapper)).toContain('/monitor')
+
+    appStore.cachedPublicSettings.available_channels_enabled = true
+    appStore.cachedPublicSettings.channel_monitor_enabled = false
+    await nextTick()
+    expect(navPaths(wrapper)).toContain('/available-channels')
+    expect(navPaths(wrapper)).not.toContain('/monitor')
+    wrapper.unmount()
+  })
+
   it('retains every entry with an accessible name when the desktop sidebar is collapsed', async () => {
     const { wrapper, router } = await mountShell()
     const expandedPaths = navPaths(wrapper)
@@ -222,7 +236,7 @@ describe('personal workspace navigation', () => {
   it('keeps simple-mode limits without hiding the remaining personal entries', async () => {
     authStore.isSimpleMode = true
     const { wrapper } = await mountShell()
-    expect(navPaths(wrapper)).toEqual(['/dashboard', '/keys', '/playground', '/connect', '/model-plaza', '/monitor', '/chat', '/chat-models', '/profile', '/custom/first', '/custom/later'])
+    expect(navPaths(wrapper)).toEqual(['/dashboard', '/keys', '/playground', '/connect', '/model-plaza', '/available-channels', '/monitor', '/chat', '/chat-models', '/profile', '/custom/first', '/custom/later'])
     expect(wrapper.find('.user-balance-pill').exists()).toBe(false)
     expect(navPaths(wrapper)).not.toContain('/purchase')
     expect(navPaths(wrapper)).not.toContain('/redeem')
@@ -303,7 +317,7 @@ describe('personal workspace navigation at narrow widths', () => {
     expect(wrapper.get('.user-sidebar').attributes('role')).toBe('dialog')
     expect(wrapper.get('.user-sidebar').attributes('aria-modal')).toBe('true')
     expect(wrapper.get('.user-drawer-scrim').exists()).toBe(true)
-    expect(navPaths(wrapper)).toHaveLength(19)
+    expect(navPaths(wrapper)).toHaveLength(20)
     expect(wrapper.get('[data-nav-path="/keys"]').isVisible()).toBe(true)
     expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
     expect(wrapper.findAll('.user-nav-heading')).toHaveLength(5)
@@ -346,7 +360,7 @@ describe('personal workspace navigation at rail widths (768–1199px)', () => {
     expect(wrapper.get('.user-sidebar').attributes('aria-modal')).toBeUndefined()
     expect(wrapper.get('.user-workspace').attributes('inert')).toBeUndefined()
     const railPaths = navPaths(wrapper)
-    expect(railPaths).toHaveLength(19)
+    expect(railPaths).toHaveLength(20)
     wrapper.findAll('[data-nav-path]').forEach(item => {
       expect(item.isVisible()).toBe(true)
       expect(item.attributes('aria-label')).toBeTruthy()

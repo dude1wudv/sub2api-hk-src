@@ -23,6 +23,8 @@ class UpstreamReleaseTests(unittest.TestCase):
             path.name: release.shared.migration_checksum(path.read_bytes())
             for path in (DEPLOY.parent / 'backend/migrations').glob('*.sql')
         }
+        # Reconstruct the v0.2.30 manifest pinned by this historical release script.
+        candidate.pop('253_group_image_price_8k.sql')
         before = {name: value for name, value in candidate.items()
                   if name not in release.UPSTREAM_MIGRATIONS}
         self.assertEqual(len(before), 394)

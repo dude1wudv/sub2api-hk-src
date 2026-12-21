@@ -6,12 +6,42 @@ import { isRouteLoadError } from './router/routeLoadError'
 import i18n, { initI18n } from './i18n'
 import { useAppStore } from '@/stores/app'
 import { updateDownstreamBranding, updateFavicon } from '@/utils/branding'
+import { isIOSDevice } from '@/utils/device'
 import { initHkFrontend } from './hk/bootstrap'
 import './style.css'
+
+function initIOSViewportZoomFix() {
+  // iOS Safari 在输入框字号小于 16px 时聚焦会自动放大页面，且失焦后不会恢复。
+  // 仅在 iOS 设备上注入，避免影响 Android Chrome 的手动缩放能力。
+  if (!isIOSDevice()) return
+
+  const viewport = document.querySelector('meta[name="viewport"]')
+  if (!viewport) return
+
+  const content = viewport.getAttribute('content') || ''
+  if (/maximum-scale/i.test(content)) return
+  viewport.setAttribute('content', content + ', maximum-scale=1.0')
+}
+
+function initVitePreloadErrorRecovery() {
+  // 热升级后，旧标签页按需加载被替换的静态资源时自动刷新一次。
+  window.addEventListener('vite:preloadError', (event) => {
+    const reloadKey = 'chunk_reload_attempted'
+    const lastReload = sessionStorage.getItem(reloadKey)
+    const now = Date.now()
+    if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
+      event.preventDefault()
+      sessionStorage.setItem(reloadKey, now.toString())
+      window.location.reload()
+    }
+  })
+}
 
 async function bootstrap() {
   // Apply theme class globally before app mount to keep all routes consistent.
   initHkFrontend()
+  initIOSViewportZoomFix()
+  initVitePreloadErrorRecovery()
 
   const app = createApp(App)
   const pinia = createPinia()

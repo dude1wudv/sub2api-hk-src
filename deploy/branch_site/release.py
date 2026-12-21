@@ -44,11 +44,19 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def migrations():
+IMAGE_8K_MIGRATION = {"253_group_image_price_8k.sql": "374502b6fb23349053fa71cb9ee73f51c6ea3f9d1544df1344cf5e374398579c"}
+
+
+def migrations(*, upgrading=False):
     expected = {p.name:digest(p.read_bytes().replace(b"\r\n",b"\n").strip())
                 for p in (SOURCE/"backend/migrations").glob("*.sql")}
     actual = dict(line.split("|",1) for line in sql("SELECT filename,checksum FROM schema_migrations").splitlines())
-    check(actual==expected and len(actual)>0,"Migration set or checksum mismatch")
+    if upgrading and actual != expected:
+        pending = {k:v for k,v in expected.items() if k not in actual}
+        check(pending == IMAGE_8K_MIGRATION and {**actual,**pending} == expected and actual,
+              "Unexpected migration or checksum drift before upgrade")
+    else:
+        check(actual==expected and len(actual)>0,"Migration set or checksum mismatch")
     return len(actual)
 
 
@@ -178,7 +186,7 @@ def main(sha):
         old_compose = (ROOT/"compose.yaml").read_text()
         save(audit/"previous.env",previous)
         save(audit/"previous.yaml",old_compose)
-        migrations()  # This entrypoint permits application-only upgrades.
+        migrations(upgrading=True)  # Only the reviewed nullable column can be pending.
         backup(audit,"before")
     check(not ROOT.is_symlink() and (ROOT/"owner").read_text().strip()==APP,"Directory mismatch")
     check(run("curl","-fsS","http://127.0.0.1:8080/health"),"Main health")
@@ -258,6 +266,7 @@ def main(sha):
             save(ROOT/"compose.yaml",old_compose)
             compose("up","-d","--no-deps","app")
             ready()
+            migrations(upgrading=True)  # An applied nullable column survives app rollback.
         raise
     if first:
         JOURNAL.unlink()

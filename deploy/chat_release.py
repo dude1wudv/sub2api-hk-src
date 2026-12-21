@@ -129,10 +129,18 @@ def migration_checksum(data):
     return digest(data.replace(b'\r\n', b'\n').decode().strip().encode())
 
 
+IMAGE_8K_MIGRATION = {'253_group_image_price_8k.sql': '374502b6fb23349053fa71cb9ee73f51c6ea3f9d1544df1344cf5e374398579c'}
+
+
 def migration_allowlist(before, candidate):
     require(all(candidate.get(name) == checksum for name, checksum in before.items()),
             'Existing migration source removed or changed')
     added = {name: value for name, value in candidate.items() if name not in before}
+    # Upstream uses a separate sequence below the HK prefix range.
+    if added.keys() & IMAGE_8K_MIGRATION.keys():
+        require(added == IMAGE_8K_MIGRATION and '252_channel_pricing_ultrafast_multiplier.sql' in before,
+                'Unexpected upstream image pricing migration or baseline')
+        return added
     prefixes_before = []
     for name in before:
         prefix = re.match(r'^(\d+)[A-Za-z]*_', name)
