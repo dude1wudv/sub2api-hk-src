@@ -120,12 +120,19 @@ export function useUserNavigation() {
       // Domain 2: Models & Observability
       {
         path: '/model-plaza',
-        activePaths: ['/model-plaza', '/available-channels'],
+        activePaths: ['/model-plaza'],
         query: { embedded: '1' },
         label: t('nav.modelPlaza'),
         icon: 'cube',
         group: 'models',
         enabled: enabled('modelPlaza')
+      },
+      {
+        path: '/available-channels',
+        label: t('nav.availableChannels'),
+        icon: 'server',
+        group: 'models',
+        enabled: enabled('availableChannels')
       },
       {
         path: '/monitor',

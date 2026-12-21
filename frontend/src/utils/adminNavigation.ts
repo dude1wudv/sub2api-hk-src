@@ -8,6 +8,7 @@ export interface AdminNavEntry {
   key: string
   icon: AdminIcon
   standardOnly?: boolean
+  simpleOnly?: boolean
   flag?: RegisteredFeatureFlag | 'ops' | 'adminPayment' | 'supportTickets'
 }
 export interface AdminNavGroup {
@@ -44,7 +45,9 @@ export const adminNavigation: AdminNavGroup[] = [
   { id: 'security', zh: '监控与诊断', en: 'Monitoring & diagnostics', items: [
     { path: '/admin/diagnostics', key: 'nav.diagnostics', icon: 'chart', flag: 'ops' },
     { path: '/admin/ops', key: 'nav.ops', icon: 'bolt', flag: 'ops' },
-    { path: '/admin/channels/monitor', key: 'nav.channelMonitor', icon: 'bolt', standardOnly: true, flag: 'channelMonitor' },
+    { path: '/admin/channels/monitor', key: 'nav.channelMonitor', icon: 'bolt', flag: 'channelMonitor' },
+    { path: '/available-channels', key: 'nav.availableChannels', icon: 'server', simpleOnly: true, flag: 'availableChannels' },
+    { path: '/monitor', key: 'nav.channelStatus', icon: 'bolt', simpleOnly: true, flag: 'channelMonitor' },
     { path: '/admin/group-cache-tests', key: 'nav.groupCacheTests', icon: 'bolt' },
     { path: '/admin/risk-control', key: 'nav.contentModeration', icon: 'shield', flag: 'riskControl' },
     { path: '/admin/prompt-audit', key: 'nav.promptAudit', icon: 'document', flag: 'riskControl' },
@@ -63,6 +66,6 @@ export const adminNavigation: AdminNavGroup[] = [
 
 export function visibleAdminNavigation(simpleMode: boolean, enabled: (flag: NonNullable<AdminNavEntry['flag']>) => boolean) {
   return adminNavigation.map(group => ({ ...group, items: group.items.filter(item =>
-    (!simpleMode || !item.standardOnly) && (!item.flag || enabled(item.flag))
+    (simpleMode ? !item.standardOnly : !item.simpleOnly) && (!item.flag || enabled(item.flag))
   ) })).filter(group => group.items.length > 0)
 }

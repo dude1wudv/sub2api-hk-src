@@ -409,6 +409,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 					observeGrokSafetyRefusal(c, account, http.StatusOK, []byte(payload))
 				}
 				observer.ObserveOpenAI([]byte(payload), strings.TrimSpace(gjson.Get(payload, "type").String()))
+				MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, []byte(payload), requestID)
 				if u := extractCCStreamUsage(payload); u != nil {
 					usage = *u
 					if streamCacheBucketsOK {
@@ -616,6 +617,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		MarkResponseCommitted(c)
 		return nil, errors.New("grok content policy rejection")
 	}
+	MarkOpenAIUpstreamSafetyEvent(c, resp.StatusCode, respBody, requestID)
 
 	var usage OpenAIUsage
 	if parsedUsage, ok := extractOpenAIUsageFromPayload(respBody, true); ok {

@@ -14,6 +14,21 @@ spec.loader.exec_module(release)
 
 
 class ChatReleaseTests(unittest.TestCase):
+    def test_image_8k_upgrade_is_exact_and_can_resume_after_application_rollback(self):
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations'
+        candidate = {p.name: release.migration_checksum(p.read_bytes()) for p in source.glob('*.sql')}
+        before = dict(candidate)
+        name = '253_group_image_price_8k.sql'
+        checksum = before.pop(name)
+        allowed = release.migration_allowlist(before, candidate)
+        self.assertEqual(allowed, {name: checksum})
+        self.assertEqual(release.verify_migrations(before, candidate, allowed), allowed)
+        self.assertEqual(release.verify_migrations(candidate, candidate, allowed), {})
+        for invalid in ({**candidate, name: 'changed'}, {**candidate, '254_extra.sql': 'extra'},
+                        {**candidate, next(iter(before)): 'changed'}):
+            with self.assertRaises(RuntimeError):
+                release.migration_allowlist(before, invalid)
+
     def test_runtime_guard_allows_only_support_ticket_enablement_with_migration(self):
         def container(*env, memory=1024):
             return {'Config': {'Env': ['BASE=value', *env]}, 'HostConfig': {'Memory': memory},

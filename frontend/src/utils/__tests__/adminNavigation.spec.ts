@@ -21,7 +21,11 @@ describe('admin navigation preservation', () => {
     expect(paths).toContain('/admin/usage')
     expect(paths).not.toContain('/admin/users')
     expect(paths).not.toContain('/admin/orders/plans')
-    expect(paths).not.toContain('/admin/channels/monitor')
+    expect(paths).not.toContain('/admin/channels/pricing')
+    const channels = ['/admin/channels/monitor', '/available-channels', '/monitor']
+    expect(paths).toEqual(expect.arrayContaining(channels))
+    const hidden = visibleAdminNavigation(true, flag => !['availableChannels', 'channelMonitor'].includes(flag))
+    expect(hidden.flatMap(g => g.items).some(i => channels.includes(i.path))).toBe(false)
   })
   it('applies parent-equivalent flags to every child route', () => {
     const paths = visibleAdminNavigation(false, flag => !['riskControl', 'adminPayment', 'ops', 'supportTickets'].includes(flag)).flatMap(g => g.items.map(i => i.path))

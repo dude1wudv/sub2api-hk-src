@@ -2,6 +2,11 @@
   "description": "Upstream paths this fork does not keep. hk/sync-upstream.ps1 deletes modify/delete conflicts for these paths and writes a porting report. A path ending in /** covers that directory.",
   "removed": [
     {
+      "replacement": "frontend/src/components/layout/__tests__/UserShell.spec.ts",
+      "reason": "Channel navigation is covered by UserShell and adminNavigation tests.",
+      "path": "frontend/src/components/layout/__tests__/AppSidebar.channels.spec.ts"
+    },
+    {
       "replacement": "",
       "reason": "datamanagementd is retired. Backup stays on BackupService.",
       "path": "frontend/src/api/admin/dataManagement.ts"

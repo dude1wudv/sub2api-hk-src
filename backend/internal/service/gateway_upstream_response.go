@@ -414,9 +414,11 @@ func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Res
 		Detail:             upstreamDetail,
 	})
 
-	// 处理上游错误，标记账号状态
+	safeguardHit := MarkClaudeSafeguardError(c, claudeAccountPlatform(account), resp.StatusCode, body, nil)
+
+	// 处理上游错误，标记账号状态（请求级 Safeguard 拦截不冷却/禁用账号，避免自定义规则误伤）
 	shouldDisable := false
-	if s.rateLimitService != nil {
+	if !safeguardHit && s.rateLimitService != nil {
 		if len(requestedModel) > 0 {
 			shouldDisable = s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, requestedModel[0])
 		} else {
@@ -732,6 +734,36 @@ func partialStreamUsageResult(c *gin.Context, resp *http.Response, streamResult 
 	}
 }
 
+// SSE fast-path predicates. Package-level byte slices keep the per-event
+// checks allocation-free.
+var (
+	sseUsageFieldBytes       = []byte(`"usage"`)
+	sseMessageFieldBytes     = []byte(`"message"`)
+	sseModelFieldBytes       = []byte(`"model"`)
+	sseMessageStopValueBytes = []byte(`"message_stop"`)
+)
+
+// sseEventNeedsJSONParse reports whether an Anthropic SSE data line must be
+// decoded into map[string]any. Most stream events (content_block_delta, ping,
+// etc.) are forwarded verbatim; decoding them only adds allocations and GC
+// pressure on the hot path.
+func sseEventNeedsJSONParse(eventName string, data []byte, useNoopDeltaKeepalive, needModelReplace bool) bool {
+	eventName = strings.ToLower(strings.TrimSpace(eventName))
+	if eventName == "" || eventName == "message_start" || eventName == "message_delta" {
+		return true
+	}
+	if useNoopDeltaKeepalive {
+		switch eventName {
+		case "content_block_start", "content_block_delta", "content_block_stop", "message_stop":
+			return true
+		}
+	}
+	if needModelReplace && bytes.Contains(data, sseMessageFieldBytes) {
+		return true
+	}
+	return bytes.Contains(data, sseUsageFieldBytes)
+}
+
 func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string, mimicClaudeCode bool) (result *streamingResult, retErr error) {
 	observer := upstreamResponseModelObserverFromContext(c)
 	if observer == nil {
@@ -950,6 +982,26 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		if firstTokenMs == nil && validUpstreamOutput(dataLineBytes) {
 			firstTokenMs = upstreamFirstToken(resp, startTime, pendingDataAt)
 		}
+		if !sseEventNeedsJSONParse(eventName, dataLineBytes, useNoopDeltaKeepalive, needModelReplace) {
+			outputUsage.Observe(dataLine)
+			// Fast path: the event is forwarded verbatim. Skip the map decode and
+			// only do the cheap observations that still need the raw payload.
+			if bytes.Contains(dataLineBytes, sseModelFieldBytes) {
+				observer.ObserveAnthropic(dataLineBytes)
+			}
+			MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), dataLineBytes, usage)
+			if strings.EqualFold(eventName, "message_stop") || bytes.Contains(dataLineBytes, sseMessageStopValueBytes) {
+				if anthropicStreamEventIsTerminal(eventName, dataLine) {
+					sawTerminalEvent = true
+				}
+			}
+			block := ""
+			if eventName != "" {
+				block = "event: " + eventName + "\n"
+			}
+			block += "data: " + dataLine + "\n\n"
+			return []string{block}, dataLine, nil, nil
+		}
 
 		var event map[string]any
 		if err := json.Unmarshal(dataLineBytes, &event); err != nil {
@@ -967,6 +1019,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 
 		eventType, _ := event["type"].(string)
 		observer.ObserveAnthropic([]byte(dataLine))
+		MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), dataLineBytes, usage)
 		if eventName == "" {
 			eventName = eventType
 		}
@@ -1619,7 +1672,9 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	}
 
 	usageNode := gjson.GetBytes(body, "usage")
+	mergeRawAnthropicCacheCreationUsage(usageNode, &response.Usage)
 	normalizeAnthropicCompatiblePromptUsage(usageNode, &response.Usage)
+	MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), body, &response.Usage)
 
 	// 兼容 Kimi cached_tokens → cache_read_input_tokens
 	if cachedTokens := usageNode.Get("cached_tokens").Int(); cachedTokens > 0 && usageNode.Get("cache_read_input_tokens").Int() == 0 {
