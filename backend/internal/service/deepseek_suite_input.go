@@ -195,6 +195,11 @@ func ParseDeepSeekSuiteInput(request *http.Request, kind string, audioCompat boo
 		return input, nil
 	}
 	if kind == "search" || kind == "fetch" {
+		normalized, normalizeErr := NormalizeDeepSeekToolBody(DeepSeekToolKind(kind), input.Body)
+		if normalizeErr != nil {
+			return nil, normalizeErr
+		}
+		input.Body = normalized
 		input.AuditText, err = ValidateDeepSeekToolRequest(DeepSeekToolKind(kind), input.Body)
 		input.ReserveCost = .005
 		return input, err

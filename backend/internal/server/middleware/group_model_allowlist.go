@@ -61,6 +61,13 @@ func GroupModelAllowlist() gin.HandlerFunc {
 					return
 				}
 				models = candidates
+				if isDeepSeekToolCompatibilityModels(c.FullPath(), models) {
+					// The historical deepseek-search/deepseek-fetch values select a
+					// native tool operation. They must not be treated as ordinary
+					// models by the group allowlist or its queue revalidator. Keep
+					// the remaining middleware active for duplicate-field checks.
+					models = nil
+				}
 			}
 			if len(models) == 0 {
 				// Grok Realtime 升级请求把模型固定在查询参数里。
@@ -90,6 +97,18 @@ func GroupModelAllowlist() gin.HandlerFunc {
 		groupModelAllowlistErrorWriter(c)(c, http.StatusNotFound, fmt.Sprintf("Model %q is not available for this group", blocked))
 		c.Abort()
 	}
+}
+
+func isDeepSeekToolCompatibilityModels(path string, models []string) bool {
+	if !service.IsDeepSeekToolCompatibilityPath(path) || len(models) == 0 {
+		return false
+	}
+	for _, model := range models {
+		if _, ok := service.DeepSeekToolKindFromModel(model); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // isResponsesWebSocketRoute 判断当前请求是否命中 OpenAI Responses WebSocket

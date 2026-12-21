@@ -728,6 +728,10 @@ func isOpenAIResponsesCompatibleGatewayPlatform(c *gin.Context) bool {
 // 选中账号的协议能力分发转发，不信任「一定有 anthropic 能力」；单目标沿用
 // 既有族判断落通用网关。
 func dispatchOpenAICompatibleGateway(c *gin.Context, openAIHandler, genericHandler gin.HandlerFunc) {
+	if compatibility, ok := c.Get(deepSeekToolCompatibilityContextKey); ok && compatibility == true {
+		openAIHandler(c)
+		return
+	}
 	if candidates, ok := compositePoolCandidatePlatforms(c); ok {
 		if isCompositeOpenAIFamilyPool(candidates) {
 			openAIHandler(c)
@@ -742,6 +746,8 @@ func dispatchOpenAICompatibleGateway(c *gin.Context, openAIHandler, genericHandl
 	}
 	genericHandler(c)
 }
+
+const deepSeekToolCompatibilityContextKey = "sub2api.deepseek_tool_compatibility"
 
 // dispatchOpenAICompatibleCountTokens 沿用 count_tokens 的既有语义：openai 与
 // 国产兼容供应商走 OpenAI CountTokens，grok 走本地估算；账号池候选全部属于
@@ -801,6 +807,17 @@ func compositeTargetPlatformMiddleware(
 		// 解析保持一致），避免顶层 model 别名与 session 模型不一致时改错对象。
 		routePath := c.FullPath()
 		model := requestmodel.FromBodyForRoute(routePath, c.GetHeader("Content-Type"), body)
+		if service.IsDeepSeekToolCompatibilityPath(routePath) {
+			if _, ok := service.DeepSeekToolKindFromModel(model); ok {
+				// A historical DeepSeek tool alias is an operation selector. It
+				// must reach the OpenAI gateway handler without composite model
+				// resolution or ordinary model rewriting.
+				c.Set(deepSeekToolCompatibilityContextKey, true)
+				requestmodel.ResetRequestBody(c.Request, body)
+				c.Next()
+				return
+			}
+		}
 		if model != "" {
 			decision, err := resolver.Resolve(c.Request.Context(), apiKey.Group.ID, model, compositeRouteEndpointForPath(c.Request.URL.Path))
 			if err != nil {
