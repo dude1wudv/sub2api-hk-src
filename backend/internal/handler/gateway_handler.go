@@ -1513,7 +1513,10 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	if apiKey != nil {
 		group = apiKey.Group
 	}
+	ctx := c.Request.Context()
 	if forced, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forced) != "" {
+		forced = strings.TrimSpace(forced)
+		ctx = context.WithValue(ctx, ctxkey.ForcePlatform, forced)
 		selected := service.Group{}
 		if group != nil {
 			selected = *group
@@ -1529,13 +1532,13 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		return
 	}
 	catalog := service.NewGatewayModelCatalogService(h.gatewayService, h.openAIGatewayService, h.maxAccountSwitches)
-	models, err := catalog.ListForGroup(c.Request.Context(), group)
+	models, err := catalog.ListForGroup(ctx, group)
 	if err != nil {
 		writeOpenAIModelsError(c, pkgerrors.Code(err), "api_error", pkgerrors.Message(err))
 		return
 	}
 	if group != nil {
-		if filter := h.gatewayService.ChannelModelFilter(c.Request.Context(), &group.ID); filter != nil {
+		if filter := h.gatewayService.ChannelModelFilter(ctx, &group.ID); filter != nil {
 			visible := make([]service.GatewayModel, 0, len(models))
 			for _, model := range models {
 				if filter(model.ID) {
@@ -1572,7 +1575,7 @@ func (h *GatewayHandler) CodexModels(c *gin.Context) {
 		}
 	}
 	catalog := service.NewGatewayModelCatalogService(h.gatewayService, h.openAIGatewayService, h.maxAccountSwitches)
-	modelIDs := catalog.CodexModelIDsForGroup(c.Request.Context(), apiKey.Group, forcedPlatform)
+	modelIDs := catalog.CodexModelIDsForGroup(ctx, apiKey.Group, forcedPlatform)
 	modelIDs = service.FilterCodexModelIDsForGroup(modelIDs, apiKey.Group)
 	modelIDs = h.gatewayService.CodexChannelModelFilter(ctx, &apiKey.Group.ID).FilterIDs(modelIDs)
 	body, err := h.gatewayService.BuildCodexModelsManifestForGroup(
