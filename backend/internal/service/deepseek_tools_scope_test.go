@@ -119,6 +119,56 @@ func TestDeepSeekToolsSchedulerModesIsolateSharedGroup(t *testing.T) {
 	}
 }
 
+func TestDeepSeekWebPreferenceIsScopedAndDoesNotGrantAccess(t *testing.T) {
+	first := deepSeekToolsScopeAccount(10, []int64{223, 81})
+	second := deepSeekToolsScopeAccount(11, []int64{223, 81})
+	second.Extra[DeepSeekWebPreferredGroupsKey] = []any{float64(223)}
+	all := []*Account{&first, &second}
+	for _, kind := range []string{"search", "fetch"} {
+		ctx := WithDeepSeekSuiteScope(t.Context(), kind, 223, 0)
+		require.Equal(t, []*Account{&second}, preferDeepSeekWebAccounts(ctx, all))
+		require.Equal(t, all[:1], preferDeepSeekWebAccounts(ctx, all[:1]))
+		require.Equal(t, all, preferDeepSeekWebAccounts(WithDeepSeekSuiteScope(t.Context(), kind, 81, 0), all))
+	}
+	for _, kind := range []string{"chat", "responses", "files", "tts", "ocr", "asr"} {
+		require.Equal(t, all, preferDeepSeekWebAccounts(WithDeepSeekSuiteScope(t.Context(), kind, 223, 0), all))
+	}
+	require.Equal(t, all, preferDeepSeekWebAccounts(t.Context(), all))
+	delete(second.Extra, deepSeekToolsGroupIDsExtraKey)
+	require.False(t, second.DeepSeekSuiteAllowed(i64p(223), "search"))
+	require.Equal(t, all, preferDeepSeekWebAccounts(WithDeepSeekSuiteScope(t.Context(), "search", 223, 0), all))
+}
+
+func TestDeepSeekWebPreferenceAcrossSchedulers(t *testing.T) {
+	defer resetOpenAIAdvancedSchedulerSettingCacheForTest()
+	for _, advanced := range []bool{false, true} {
+		for _, batch := range []bool{false, true} {
+			t.Run("advanced="+strconv.FormatBool(advanced)+"/batch="+strconv.FormatBool(batch), func(t *testing.T) {
+				resetOpenAIAdvancedSchedulerSettingCacheForTest()
+				group := int64(223)
+				relay := deepSeekToolsScopeAccount(10, []int64{group})
+				preferred := deepSeekToolsScopeAccount(11, []int64{group})
+				preferred.Priority = 10
+				preferred.Extra[DeepSeekWebPreferredGroupsKey] = []int64{group}
+				svc := newLegacySchedulerDecisionTestService([]Account{relay, preferred}, batch, schedulerTestConcurrencyCache{})
+				svc.rateLimitService = newOpenAIAdvancedSchedulerRateLimitService(strconv.FormatBool(advanced))
+				ctx := WithDeepSeekSuiteScope(t.Context(), "fetch", group, 0)
+				for _, want := range []int64{preferred.ID, relay.ID} {
+					var excluded map[int64]struct{}
+					if want == relay.ID {
+						excluded = map[int64]struct{}{preferred.ID: {}}
+					}
+					selection, _, err := svc.SelectAccountWithSchedulerForCapability(ctx, &group, "", "", "", excluded,
+						OpenAIUpstreamTransportHTTPSSE, OpenAIEndpointCapabilityDeepSeekTools, false, false, false)
+					require.NoError(t, err)
+					require.Equal(t, want, selection.Account.ID)
+					releaseLegacySchedulerDecisionSelection(selection)
+				}
+			})
+		}
+	}
+}
+
 func TestDeepSeekToolsSmartRoutingReservationRevalidatesAndReleases(t *testing.T) {
 	defer resetOpenAIAdvancedSchedulerSettingCacheForTest()
 	account := deepSeekToolsScopeAccount(1112, []int64{223})

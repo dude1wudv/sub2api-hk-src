@@ -60,6 +60,8 @@ func TestSmartRoutingEndpointCapabilities(t *testing.T) {
 		{"/v1/web_search", `{"query":"sample"}`, service.PlatformGrok},
 		{"/v1/tools/search", `{"query":"sample"}`, service.PlatformDeepseek},
 		{"/v1/tools/fetch", `{"url":"https://example.org"}`, service.PlatformDeepseek},
+		{"/v1/chat/completions", `{"model":"deepseek-search","messages":[{"role":"user","content":"query"}]}`, service.PlatformDeepseek},
+		{"/v1/responses", `{"model":"deepseek-fetch","input":"https://example.org"}`, service.PlatformOpenAI},
 		{"/v1/tools/ocr", `{}`, service.PlatformDeepseek},
 		{"/v1/tools/asr", `{}`, service.PlatformDeepseek},
 		{"/v1/tools/tts", `{}`, service.PlatformOpenAI},
@@ -73,6 +75,11 @@ func TestSmartRoutingEndpointCapabilities(t *testing.T) {
 				unavailable.Type = service.AccountTypeSetupToken
 			case "/images/edits/async", "/v1/images/edits":
 				first.AllowImageGeneration = true
+			}
+			if _, alias := service.DeepSeekToolKindFromLegacyRequest([]byte(tc.body)); alias || tc.path == "/v1/tools/search" || tc.path == "/v1/tools/fetch" {
+				// The first group can serve text, only the second has a tool grant.
+				unavailable.Type = service.AccountTypeAPIKey
+				second.ModelAllowlist = service.GroupModelAllowlist{Enabled: true, Models: []string{"deepseek-flash"}}
 			}
 			account := service.Account{ID: 82, Platform: tc.platform, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true,
 				Extra: map[string]any{"deepseek_tools_group_ids": []int64{42}, service.DeepSeekSuiteCapabilitiesKey: []string{"asr", "tts", "ocr"}}}

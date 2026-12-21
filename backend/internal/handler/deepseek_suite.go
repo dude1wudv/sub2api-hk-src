@@ -23,11 +23,20 @@ import (
 	"go.uber.org/zap"
 )
 
-func deepSeekSuiteKey(c *gin.Context) (*service.APIKey, bool) {
+func deepSeekSuiteKey(c *gin.Context, kind string) (*service.APIKey, bool) {
 	key, ok := middleware2.GetAPIKeyFromContext(c)
-	return key, ok && key != nil && key.User != nil && key.GroupID != nil && key.Group != nil &&
-		(len(key.RoutingGroupIDs) == 0 || strings.HasPrefix(c.FullPath(), "/v1/tools/")) &&
-		(key.Group.Platform == service.PlatformOpenAI || key.Group.Platform == service.PlatformDeepseek)
+	if !ok || key == nil || key.User == nil || key.GroupID == nil || key.Group == nil ||
+		(key.Group.Platform != service.PlatformOpenAI && key.Group.Platform != service.PlatformDeepseek) {
+		return nil, false
+	}
+	if len(key.RoutingGroupIDs) == 0 {
+		return key, true
+	}
+	// Smart routing resolves native endpoints and their two legacy aliases
+	// to a concrete group. Files and conversation extensions stay fixed-group.
+	tool := strings.HasPrefix(c.FullPath(), "/v1/tools/") ||
+		(service.DeepSeekToolKind(kind).Endpoint() != "" && service.IsDeepSeekToolCompatibilityPath(c.FullPath()))
+	return key, tool && key.Group.ID == *key.GroupID && slices.Contains(key.RoutingGroupIDs, *key.GroupID)
 }
 
 // TryDeepSeekSuiteConversation runs after the normal gateway middleware and
@@ -45,7 +54,7 @@ func (h *OpenAIGatewayHandler) TryDeepSeekSuiteConversation(c *gin.Context, kind
 	if service.IsDeepSeekToolCompatibilityPath(c.Request.URL.Path) {
 		legacyKind, isLegacy := service.DeepSeekToolKindFromLegacyRequest(body)
 		if isLegacy {
-			if _, supported := deepSeekSuiteKey(c); !supported {
+			if _, supported := deepSeekSuiteKey(c, string(legacyKind)); !supported {
 				h.handleDeepSeekSuite(c, string(legacyKind), false)
 				return true
 			}
@@ -60,7 +69,7 @@ func (h *OpenAIGatewayHandler) TryDeepSeekSuiteConversation(c *gin.Context, kind
 			return true
 		}
 	}
-	if _, ok := deepSeekSuiteKey(c); !ok {
+	if _, ok := deepSeekSuiteKey(c, kind); !ok {
 		return false
 	}
 	if !strings.HasPrefix(strings.ToLower(gjson.GetBytes(body, "model").String()), "deepseek") ||
@@ -76,7 +85,7 @@ func (h *OpenAIGatewayHandler) DeepSeekSuiteTool(c *gin.Context) {
 }
 
 func (h *OpenAIGatewayHandler) TryDeepSeekAudio(c *gin.Context, kind string) bool {
-	if _, ok := deepSeekSuiteKey(c); !ok {
+	if _, ok := deepSeekSuiteKey(c, kind); !ok {
 		return false
 	}
 	raw, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
@@ -115,7 +124,7 @@ func (h *OpenAIGatewayHandler) handleDeepSeekSuite(c *gin.Context, kind string, 
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
 	started := time.Now()
-	key, ok := deepSeekSuiteKey(c)
+	key, ok := deepSeekSuiteKey(c, kind)
 	if !ok {
 		h.errorResponse(c, 404, "not_found_error", "An API key with a compatible DeepSeek tools group is required")
 		return
@@ -258,7 +267,7 @@ func (h *OpenAIGatewayHandler) handleDeepSeekSuite(c *gin.Context, kind string, 
 		h.errorResponse(c, 403, "permission_error", "API key permissions changed")
 		return
 	}
-	freshKey, valid := deepSeekSuiteKey(c)
+	freshKey, valid := deepSeekSuiteKey(c, kind)
 	if !valid || freshKey.ID != key.ID || *freshKey.GroupID != *key.GroupID {
 		h.errorResponse(c, 403, "permission_error", "API key group changed")
 		return
@@ -356,7 +365,7 @@ func (h *OpenAIGatewayHandler) DeepSeekFiles(c *gin.Context) {
 		h.handleDeepSeekSuite(c, "files", false)
 		return
 	}
-	key, ok := deepSeekSuiteKey(c)
+	key, ok := deepSeekSuiteKey(c, "files")
 	if !ok {
 		h.errorResponse(c, 404, "not_found_error", "A supported fixed-group API key is required")
 		return

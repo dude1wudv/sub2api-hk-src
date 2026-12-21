@@ -85,3 +85,18 @@ func TestNormalizeDeepSeekToolBodyRemovesCompatibilityModel(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"query":"q","extra":true}`, string(input.Body))
 }
+
+func TestDeepSeekToolCompatibilityRejectsAmbiguousInputs(t *testing.T) {
+	for _, raw := range []string{
+		`{"model":"deepseek-fetch","input":"https://a.example，https://b.example"}`,
+		`{"model":"deepseek-fetch","input":"https://a.example,https://b.example"}`,
+		`{"model":"deepseek-fetch","url":"https://a.example","url":"https://b.example"}`,
+		`{"model":"deepseek-search","query":"one","query":"two"}`,
+	} {
+		_, _, err := NormalizeLegacyDeepSeekToolRequest("responses", []byte(raw))
+		require.Error(t, err)
+	}
+	_, body, err := NormalizeLegacyDeepSeekToolRequest("responses", []byte(`{"model":"deepseek-fetch","input":"请读（https://example.com），再总结。"}`))
+	require.NoError(t, err)
+	require.JSONEq(t, `{"url":"https://example.com"}`, string(body))
+}

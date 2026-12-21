@@ -15,7 +15,7 @@ var (
 	errDeepSeekToolCompatURL  = errors.New("last user input must contain exactly one HTTP/HTTPS URL")
 )
 
-var deepSeekToolHTTPURLPattern = regexp.MustCompile("(?i)https?://[^\\s<>\\\"'`]+")
+var deepSeekToolHTTPURLPattern = regexp.MustCompile("(?i)https?://[^\\s<>\\\"'`，。！？；、（）]+")
 
 // DeepSeekToolKindFromModel recognizes the historical model aliases. The
 // endpoint action remains authoritative when this field is present.
@@ -73,7 +73,8 @@ func NormalizeLegacyDeepSeekToolRequest(protocol string, body []byte) (DeepSeekT
 		return "", nil, nil
 	}
 	var request map[string]json.RawMessage
-	if err := json.Unmarshal(body, &request); err != nil || request == nil {
+	// Reject duplicate keys before unmarshalling can collapse them.
+	if !validDeepSeekSuiteJSON(body) || json.Unmarshal(body, &request) != nil {
 		return kind, nil, errDeepSeekToolCompatBody
 	}
 
@@ -92,11 +93,11 @@ func NormalizeLegacyDeepSeekToolRequest(protocol string, body []byte) (DeepSeekT
 			if !found {
 				return kind, nil, errDeepSeekToolCompatURL
 			}
-			urls := deepSeekToolHTTPURLs(text)
-			if len(urls) != 1 {
+			rawURL, found := deepSeekToolHTTPURL(text)
+			if !found {
 				return kind, nil, errDeepSeekToolCompatURL
 			}
-			value, _ := json.Marshal(urls[0])
+			value, _ := json.Marshal(rawURL)
 			request["url"] = value
 		}
 	}
@@ -194,14 +195,12 @@ func deepSeekToolText(value gjson.Result) (string, bool) {
 	return "", false
 }
 
-func deepSeekToolHTTPURLs(text string) []string {
-	matches := deepSeekToolHTTPURLPattern.FindAllString(text, -1)
-	urls := make([]string, 0, len(matches))
-	for _, match := range matches {
-		cleaned := strings.TrimRight(match, ".,!?;:)]}、，。！？；：")
-		if cleaned != "" {
-			urls = append(urls, cleaned)
-		}
+func deepSeekToolHTTPURL(text string) (string, bool) {
+	// Count schemes separately so adjacent links cannot be read as one URL.
+	lower := strings.ToLower(text)
+	if strings.Count(lower, "http://")+strings.Count(lower, "https://") != 1 {
+		return "", false
 	}
-	return urls
+	match := deepSeekToolHTTPURLPattern.FindString(text)
+	return strings.TrimRight(match, ".,!?;:)]}："), match != ""
 }
