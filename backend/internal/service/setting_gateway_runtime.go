@@ -64,7 +64,6 @@ type cachedGatewayForwardingSettings struct {
 	rewriteMessageCacheControl       bool
 	clientDatelineNormalization      bool
 	reasoningEffortDefault           ReasoningEffortDefaultConfig
-	codexReasoningXHighCompatEnabled bool
 	expiresAt                        int64 // unix nano
 }
 
@@ -861,7 +860,6 @@ func (s *SettingService) IsBackendModeEnabled(ctx context.Context) bool {
 type gatewayForwardingSettingsResult struct {
 	fp, mp, cch, claudeOAuthSystemPromptInjection, cacheTTL1h, rewriteMessageCacheControl bool
 	clientDatelineNormalization                                                           bool
-	codexReasoningXHighCompatEnabled                                                      bool
 	claudeOAuthSystemPrompt, claudeOAuthSystemPromptBlocks                                string
 }
 
@@ -878,7 +876,6 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 				cacheTTL1h:                       cached.anthropicCacheTTL1hInjection,
 				rewriteMessageCacheControl:       cached.rewriteMessageCacheControl,
 				clientDatelineNormalization:      cached.clientDatelineNormalization,
-				codexReasoningXHighCompatEnabled: cached.codexReasoningXHighCompatEnabled,
 			}
 		}
 	}
@@ -895,7 +892,6 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 					cacheTTL1h:                       cached.anthropicCacheTTL1hInjection,
 					rewriteMessageCacheControl:       cached.rewriteMessageCacheControl,
 					clientDatelineNormalization:      cached.clientDatelineNormalization,
-					codexReasoningXHighCompatEnabled: cached.codexReasoningXHighCompatEnabled,
 				}, nil
 			}
 		}
@@ -912,7 +908,6 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			SettingKeyRewriteMessageCacheControl,
 			SettingKeyEnableClientDatelineNormalization,
 			SettingKeyGatewayReasoningEffortDefault,
-			SettingKeyCodexReasoningXHighCompatEnabled,
 		})
 		if err != nil {
 			slog.Warn("failed to get gateway forwarding settings", "error", err)
@@ -924,10 +919,9 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 				anthropicCacheTTL1hInjection:     false,
 				rewriteMessageCacheControl:       s.defaultRewriteMessageCacheControl(),
 				clientDatelineNormalization:      true,
-				codexReasoningXHighCompatEnabled: true,
 				expiresAt:                        time.Now().Add(gatewayForwardingErrorTTL).UnixNano(),
 			})
-			return gatewayForwardingSettingsResult{fp: true, claudeOAuthSystemPromptInjection: true, rewriteMessageCacheControl: s.defaultRewriteMessageCacheControl(), clientDatelineNormalization: true, codexReasoningXHighCompatEnabled: true}, nil
+			return gatewayForwardingSettingsResult{fp: true, claudeOAuthSystemPromptInjection: true, rewriteMessageCacheControl: s.defaultRewriteMessageCacheControl(), clientDatelineNormalization: true}, nil
 		}
 		fp := true
 		if v, ok := values[SettingKeyEnableFingerprintUnification]; ok && v != "" {
@@ -950,7 +944,6 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		if v, ok := values[SettingKeyEnableClientDatelineNormalization]; ok && v != "" {
 			clientDatelineNormalization = v == "true"
 		}
-		codexReasoningXHighCompatEnabled := values[SettingKeyCodexReasoningXHighCompatEnabled] != "false"
 		reasoningEffortDefault, err := ParseReasoningEffortDefaultConfig(values[SettingKeyGatewayReasoningEffortDefault])
 		if err != nil {
 			slog.Warn("invalid gateway reasoning effort default setting", "error", err)
@@ -966,7 +959,6 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			anthropicCacheTTL1hInjection:     cacheTTL1h,
 			rewriteMessageCacheControl:       rewriteMessageCacheControl,
 			reasoningEffortDefault:           reasoningEffortDefault,
-			codexReasoningXHighCompatEnabled: codexReasoningXHighCompatEnabled,
 			clientDatelineNormalization:      clientDatelineNormalization,
 			expiresAt:                        time.Now().Add(gatewayForwardingCacheTTL).UnixNano(),
 		})
@@ -980,21 +972,12 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			cacheTTL1h:                       cacheTTL1h,
 			rewriteMessageCacheControl:       rewriteMessageCacheControl,
 			clientDatelineNormalization:      clientDatelineNormalization,
-			codexReasoningXHighCompatEnabled: codexReasoningXHighCompatEnabled,
 		}, nil
 	})
 	if r, ok := val.(gatewayForwardingSettingsResult); ok {
 		return r
 	}
-	return gatewayForwardingSettingsResult{fp: true, claudeOAuthSystemPromptInjection: true, clientDatelineNormalization: true, codexReasoningXHighCompatEnabled: true}
-}
-
-// IsCodexReasoningXHighCompatEnabled 默认开启，只有显式关闭时才停用兼容处理。
-func (s *SettingService) IsCodexReasoningXHighCompatEnabled(ctx context.Context) bool {
-	if s == nil || s.settingRepo == nil {
-		return true
-	}
-	return s.getGatewayForwardingSettingsCached(ctx).codexReasoningXHighCompatEnabled
+	return gatewayForwardingSettingsResult{fp: true, claudeOAuthSystemPromptInjection: true, clientDatelineNormalization: true}
 }
 
 // GetGatewayReasoningEffortDefault returns the validated gateway default

@@ -1174,16 +1174,19 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 
 	// Primary: reasoning.effort
 	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
-		if effort, ok := reasoning["effort"].(string); ok {
+		if effort, ok := reasoning["effort"].(string); ok && strings.TrimSpace(effort) != "" {
 			return normalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
 		}
 	}
 
 	// Fallback: some clients may use a flat field.
-	if effort, ok := reqBody["reasoning_effort"].(string); ok {
+	if effort, ok := reqBody["reasoning_effort"].(string); ok && strings.TrimSpace(effort) != "" {
 		return normalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
 	}
 
+	if hasPersistentReasoning(reqBody) {
+		return "persistent", true
+	}
 	return "", false
 }
 
@@ -2335,6 +2338,9 @@ func extractOpenAIReasoningEffortFromView(view openAIRequestView, modelCandidate
 	if reasoningEffort == "" {
 		reasoningEffort = view.ReasoningEffortTop
 	}
+	if reasoningEffort == "" && gjson.GetBytes(view.body, "reasoning.experimental.persistent").IsObject() {
+		reasoningEffort = "persistent"
+	}
 	if reasoningEffort != "" {
 		normalized := normalizeOpenAIReasoningEffortForModel(reasoningEffort, model)
 		if normalized == "" {
@@ -2362,6 +2368,9 @@ func extractOpenAIReasoningEffortFromBody(body []byte, modelCandidates ...string
 	}
 	if reasoningEffort == "" {
 		reasoningEffort = strings.TrimSpace(gjson.GetBytes(body, "reasoning_effort").String())
+	}
+	if reasoningEffort == "" && gjson.GetBytes(body, "reasoning.experimental.persistent").IsObject() {
+		reasoningEffort = "persistent"
 	}
 	if reasoningEffort != "" {
 		normalized := normalizeOpenAIReasoningEffortForModel(reasoningEffort, model)
@@ -2477,6 +2486,9 @@ func explicitRequestedReasoningEffortFromBody(body []byte) string {
 	if outputConfigEffort != "" {
 		return strings.Clone(outputConfigEffort)
 	}
+	if root.Get("reasoning.experimental.persistent").IsObject() {
+		return "persistent"
+	}
 	if strings.EqualFold(strings.TrimSpace(root.Get("thinking.type").String()), "disabled") {
 		return "none"
 	}
@@ -2496,11 +2508,14 @@ func CanonicalRequestedReasoningEffortWithFields(body []byte, reasoningEffort, r
 	if raw == "" {
 		raw = strings.TrimSpace(outputConfigEffort)
 	}
+	if raw == "" && gjson.GetBytes(body, "reasoning.experimental.persistent").IsObject() {
+		raw = "persistent"
+	}
 	if raw == "" && strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "thinking.type").String()), "disabled") {
 		raw = "none"
 	}
 	if raw != "" {
-		return optionalTrimmedStringPtr(normalizeOpenAIReasoningEffort(raw))
+		return optionalTrimmedStringPtr(requestedEffortForBody(body, raw, modelCandidates...))
 	}
 	for _, model := range modelCandidates {
 		if value := canonicalReasoningEffortFromModelSuffix(model); value != "" {
@@ -2516,7 +2531,7 @@ func CanonicalRequestedReasoningEffortWithFields(body []byte, reasoningEffort, r
 // later persist "xhigh".
 func CanonicalRequestedReasoningEffort(body []byte, modelCandidates ...string) *string {
 	if raw := explicitRequestedReasoningEffortFromBody(body); raw != "" {
-		canonical := normalizeOpenAIReasoningEffort(raw)
+		canonical := requestedEffortForBody(body, raw, modelCandidates...)
 		if canonical == "" {
 			return nil
 		}
@@ -3496,11 +3511,15 @@ func CanonicalRequestedReasoningEffortFromReqBody(reqBody map[string]any, modelC
 		raw = latest
 	}
 	if raw != "" {
-		canonical := normalizeOpenAIReasoningEffort(raw)
+		model, _ := reqBody["model"].(string)
+		canonical := normalizeOpenAIReasoningEffortForModel(raw, firstNonEmpty(model, firstNonEmpty(modelCandidates...)))
 		if canonical == "" {
 			return nil
 		}
 		return &canonical
+	}
+	if hasPersistentReasoning(reqBody) {
+		return optionalTrimmedStringPtr("persistent")
 	}
 	return CanonicalRequestedReasoningEffort(nil, modelCandidates...)
 }
@@ -3515,7 +3534,7 @@ func normalizeOpenAIReasoningEffort(raw string) string {
 	value = strings.NewReplacer("-", "", "_", "", " ", "").Replace(value)
 
 	switch value {
-	case "none", "minimal", "low", "medium", "high", "max", "ultra":
+	case "none", "minimal", "low", "medium", "high", "max", "ultra", "persistent":
 		return value
 	case "xhigh", "extrahigh":
 		return "xhigh"
@@ -3546,11 +3565,10 @@ func latestResponsesInputEffortFromMap(reqBody map[string]any, accept func(strin
 }
 
 func normalizeOpenAIReasoningEffortForModel(raw, model string) string {
-	effort := normalizeOpenAIReasoningEffort(raw)
-	if effort == "ultra" && openai.GPT63ModelID(model) != "" {
-		return ""
+	if isGPT63PersistentEffort(model, raw) {
+		return "persistent"
 	}
-	return effort
+	return normalizeOpenAIReasoningEffort(raw)
 }
 
 // validateGPT61CompatRequest validates the converted request after model
@@ -3581,4 +3599,18 @@ func validateGPT61RawEffort(body []byte, model string) error {
 		}
 	}
 	return nil
+}
+
+func requestedEffortForBody(body []byte, raw string, models ...string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "disabled") {
+		return normalizeOpenAIReasoningEffortForModel(raw, firstNonEmpty(gjson.GetBytes(body, "model").Str, firstNonEmpty(models...)))
+	}
+	return normalizeOpenAIReasoningEffort(raw)
+}
+
+func hasPersistentReasoning(reqBody map[string]any) bool {
+	reasoning, _ := reqBody["reasoning"].(map[string]any)
+	exp, _ := reasoning["experimental"].(map[string]any)
+	_, ok := exp["persistent"].(map[string]any)
+	return ok
 }

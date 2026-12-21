@@ -56,19 +56,19 @@ func TestOpenAIResponsesUsageReportsConfigurationUpdateEffort(t *testing.T) {
 	}
 }
 
-func TestCodexReasoningCompatHTTP(t *testing.T) {
+func TestCodexReasoningNativeHTTP(t *testing.T) {
 	for _, passthrough := range []bool{false, true} {
 		const body = `{"model":"gpt-6.3-astra","input":"hi","reasoning":{"effort":"disabled","context":"all_turns"},"client_metadata":{"x-codex-turn-metadata":"{\"reasoning_effort\":\"persistent\",\"turn_id\":\"abc\"}"}}`
 		out, usage := forwardEffortTestRequest(t, body, "", passthrough)
-		require.Equal(t, "xhigh", gjson.GetBytes(out, "reasoning.effort").Str)
+		require.Equal(t, "disabled", gjson.GetBytes(out, "reasoning.effort").Str)
 		require.Equal(t, "all_turns", gjson.GetBytes(out, "reasoning.context").Str)
-		require.JSONEq(t, `{"reasoning_effort":"xhigh","turn_id":"abc"}`, gjson.GetBytes(out, "client_metadata.x-codex-turn-metadata").Str)
+		require.JSONEq(t, `{"reasoning_effort":"persistent","turn_id":"abc"}`, gjson.GetBytes(out, "client_metadata.x-codex-turn-metadata").Str)
 		require.Equal(t, "persistent", *usage.RequestedReasoningEffort)
-		require.Equal(t, "xhigh", *usage.ReasoningEffort)
+		require.Equal(t, "persistent", *usage.ReasoningEffort)
 	}
 }
 
-func TestCodexReasoningCompatGroupAndSwitch(t *testing.T) {
+func TestCodexReasoningNativeGroup(t *testing.T) {
 	const body = `{"model":"gpt-6.3-astra","messages":[],"reasoning_effort":"ultra"}`
 	c, _ := newAstraProFailoverContext(t, body)
 	key, _ := middleware.GetAPIKeyFromContext(c)
@@ -76,7 +76,7 @@ func TestCodexReasoningCompatGroupAndSwitch(t *testing.T) {
 	got, source, err := applyReasoningEffortDefaultForRequest(c, nil, []byte(body), "chat", service.PlatformOpenAI, "gpt-6.3-astra")
 	require.NoError(t, err)
 	require.Equal(t, service.ReasoningEffortSourceExplicit, source)
-	require.Equal(t, "xhigh", gjson.GetBytes(got, "reasoning_effort").Str)
+	require.Equal(t, "ultra", gjson.GetBytes(got, "reasoning_effort").Str)
 	capped, changed, err := applyOpenAIReasoningEffortPolicyForRequest(c, key, got)
 	require.NoError(t, err)
 	require.True(t, changed)
@@ -85,17 +85,6 @@ func TestCodexReasoningCompatGroupAndSwitch(t *testing.T) {
 	key.Group.MaxReasoningEffortOverLimit = service.ReasoningEffortOverLimitDeny
 	_, _, err = applyOpenAIReasoningEffortPolicyForRequest(c, key, got)
 	require.True(t, service.IsReasoningEffortPolicyDenied(err))
-	t.Cleanup(service.ResetGatewayForwardingSettingsCacheForUnitTest())
-	settings := service.NewSettingService(&settingHandlerPublicRepoStub{values: map[string]string{service.SettingKeyCodexReasoningXHighCompatEnabled: "false"}}, &config.Config{})
-	for _, tc := range []struct {
-		platform string
-		settings *service.SettingService
-	}{{service.PlatformOpenAI, settings}, {service.PlatformGrok, nil}} {
-		ctx, _ := newAstraProFailoverContext(t, body)
-		out, _, err := applyReasoningEffortDefaultForRequest(ctx, tc.settings, []byte(body), "chat", tc.platform, "gpt-6.3-astra")
-		require.NoError(t, err)
-		require.Equal(t, body, string(out))
-	}
 }
 
 func forwardEffortTestRequest(t *testing.T, body, ceiling string, passthrough bool) ([]byte, *service.UsageLog) {

@@ -88,7 +88,7 @@ func TestForwardedReasoningEffortFromConfigurationUpdates(t *testing.T) {
 		{"latest known effort", astra, `[{"type":"configuration_update","reasoning":{"effort":"high"}},{"type":"configuration_update","reasoning":{"effort":"max"}},{"type":"configuration_update","reasoning":{"effort":"unknown"}}]`, "max"},
 		{"back to xhigh", astra, `[{"type":"configuration_update","reasoning":{"effort":"max"}},{"type":"configuration\u005fupdate","reasoning":{"effort":"xhigh"}},{"type":"configuration_update","text":{"verbosity":"low"}}]`, "xhigh"},
 		{"explicit max preserved on gpt-5.5", "gpt-5.5", `[{"type":"configuration_update","reasoning":{"effort":"max"}}]`, "max"},
-		{"persistent has no fixed effort", astra, `[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]`, ""},
+		{"persistent via disabled", astra, `[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]`, "persistent"},
 		{"ignore nested update", astra, `[{"role":"user","content":[{"type":"configuration_update","reasoning":{"effort":"max"}}]}]`, "low"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -236,7 +236,7 @@ func TestNormalizeReasoningEffortMappings(t *testing.T) {
 			require.ErrorContains(t, err, "only supported for platforms")
 		}
 
-		_, err := NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "ultra", To: "high"}})
+		_, err := NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "unknown-effort", To: "high"}})
 		require.ErrorContains(t, err, "empty or unknown")
 	})
 
@@ -607,4 +607,30 @@ func TestReasoningEffortMappingDeniedError(t *testing.T) {
 	require.True(t, IsReasoningEffortPolicyDenied(&ReasoningEffortOverLimitError{Requested: "max", Max: "low"}))
 	require.False(t, IsReasoningEffortPolicyDenied(nil))
 	require.False(t, IsReasoningEffortPolicyDenied(context.Canceled))
+}
+
+func TestNativePersistentEffortParsing(t *testing.T) {
+	const model = "gpt-6.3-astra"
+	for _, reasoning := range []string{
+		`{"effort":"persistent"}`, `{"effort":"disabled"}`, `{"experimental":{"persistent":{}}}`, `{"effort":null,"experimental":{"persistent":{"deadline":"24h"}}}`,
+	} {
+		for _, raw := range []string{fmt.Sprintf(`{"model":%q,"reasoning":%s}`, model, reasoning), fmt.Sprintf(`{"model":%q,"input":[{"type":"configuration_update","reasoning":%s}]}`, model, reasoning)} {
+			body := []byte(raw)
+			var parsed map[string]any
+			require.NoError(t, json.Unmarshal(body, &parsed))
+			for _, value := range []*string{CanonicalRequestedReasoningEffort(body, model), CanonicalRequestedReasoningEffortFromReqBody(parsed, model), extractOpenAIReasoningEffortFromBody(body, model), extractOpenAIReasoningEffortFromView(newOpenAIRequestView(body), model), extractOpenAIReasoningEffort(parsed, model)} {
+				require.NotNil(t, value, raw)
+				require.Equal(t, "persistent", *value, raw)
+			}
+			out, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "persistent", nil, ReasoningEffortOverLimitDeny)
+			require.NoError(t, err)
+			require.False(t, changed)
+			require.Equal(t, body, out)
+			out, changed, err = ApplyOpenAIReasoningEffortPolicy(body, "high", nil, ReasoningEffortOverLimitDowngrade)
+			require.NoError(t, err)
+			require.True(t, changed)
+			require.NotContains(t, string(out), "persistent")
+			require.Equal(t, "high", *extractOpenAIReasoningEffortFromBody(out, model))
+		}
+	}
 }

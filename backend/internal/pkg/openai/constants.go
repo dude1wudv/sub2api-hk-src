@@ -398,10 +398,10 @@ func ValidateGPT61ReasoningEffort(model, effort string) error {
 	return ValidateGPT61TerraReasoningEffort(model, effort)
 }
 
-// ValidateGPT63ReasoningEffort permits disabled for Persistent mode and rejects UI aliases.
+// ValidateGPT63ReasoningEffort accepts native Ultra and Persistent efforts.
 func ValidateGPT63ReasoningEffort(model, effort string) error {
 	switch strings.ToLower(strings.TrimSpace(effort)) {
-	case "none", "minimal", "ultra", "persistent":
+	case "none", "minimal":
 		if base := GPT63ModelID(model); base != "" {
 			return fmt.Errorf("%s does not support reasoning effort %q; use low, medium, high, xhigh or max", base, effort)
 		}
