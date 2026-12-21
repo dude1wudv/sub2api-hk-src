@@ -1315,7 +1315,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			if openAIWSMessageShouldParseUsage(eventType, upstreamMessage) {
 				parseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
 			}
-			if eventType == "error" || eventType == "response.failed" {
+			switch eventType {
+			case "error", "response.failed":
 				if !markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage) {
 					MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, upstreamMessage, "")
 				}
@@ -1324,7 +1325,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					lease.MarkBroken()
 					return nil, rejection
 				}
-			} else if eventType == "response.incomplete" {
+			case "response.incomplete":
 				MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, upstreamMessage, "")
 			}
 			terminateOnRelayedError := false

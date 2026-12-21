@@ -897,12 +897,13 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			parseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
 		}
 		grokRefused := false
-		if eventType == "error" || eventType == "response.failed" {
+		switch eventType {
+		case "error", "response.failed":
 			grokRefused = observeGrokSafetyRefusal(c, account, http.StatusOK, upstreamMessage)
 			if !markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage) {
 				MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, upstreamMessage, "")
 			}
-		} else if eventType == "response.incomplete" {
+		case "response.incomplete":
 			MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, upstreamMessage, "")
 		}
 		imageCounter.AddSSEData(upstreamMessage)

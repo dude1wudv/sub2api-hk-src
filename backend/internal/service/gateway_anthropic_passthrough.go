@@ -541,6 +541,14 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	}
 	inPartialEvent := false
 	var eventBuf []byte
+	var errorData strings.Builder
+	isErrorEvent, isPingEvent := false, false
+	commitStream := func() {
+		if !streamCommitted {
+			commitHeaders()
+			streamCommitted = true
+		}
+	}
 	clientModel := compositeClientModel(ctx, "")
 
 	markClientGone := func() {
@@ -554,6 +562,47 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			accountID = account.ID
 		}
 		logger.LegacyPrintf("service.gateway", "[Anthropic passthrough] Client disconnected during streaming, closing upstream and keeping received usage: account=%d", accountID)
+	}
+
+	finishErrorEvent := func() *UpstreamFailoverError {
+		sawInBandError = true
+		isErrorEvent = false
+		rawBody := []byte(strings.TrimSpace(errorData.String()))
+		errorData.Reset()
+		safeguardHit := MarkClaudeSafeguardError(c, claudeAccountPlatform(account), http.StatusOK, rawBody, usage)
+		if !safeguardHit {
+			semanticStatus := anthropicPassthroughStreamErrorStatus(rawBody)
+			canFailover := s.shouldFailoverUpstreamError(semanticStatus)
+			allowAccountPolicy := canFailover || semanticStatus == http.StatusPaymentRequired
+			shouldDisable := s.applyAnthropicPassthroughStreamErrorSideEffects(ctx, c, account, semanticStatus, rawBody, model, allowAccountPolicy)
+			if allowAccountPolicy {
+				s.recordAnthropicPassthroughStreamErrorOps(c, account, resp, semanticStatus, rawBody)
+			}
+			if isClientUncommitted() && canFailover {
+				return &UpstreamFailoverError{
+					StatusCode:             semanticStatus,
+					ResponseBody:           rawBody,
+					RetryableOnSameAccount: !shouldDisable && account != nil && account.IsPoolMode() && account.IsPoolModeRetryableStatus(semanticStatus),
+				}
+			}
+		} else if mark := GetOpsCyberPolicy(c); mark != nil {
+			setOpsUpstreamError(c, http.StatusBadRequest, mark.Message, truncateString(string(rawBody), 2048))
+		}
+
+		if !clientDisconnected {
+			commitStream()
+			if len(eventBuf) != 0 {
+				if _, err := w.Write(eventBuf); err != nil {
+					markClientGone()
+				}
+				eventBuf = eventBuf[:0]
+				inPartialEvent = true
+			}
+			if c != nil {
+				MarkResponseCommitted(c)
+			}
+		}
+		return nil
 	}
 
 	// discardOrClosePartialEvent drops any buffered, not-yet-written lines of an
@@ -589,6 +638,11 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			if ok {
 				queueBudget.release(len(ev.line))
 			}
+			if (!ok || ev.err != nil || ev.line == "") && isErrorEvent {
+				if failover := finishErrorEvent(); failover != nil {
+					return nil, failover
+				}
+			}
 			if !ok {
 				if pendingGluedErrorHeader != "" {
 					emitInterruptedGluedError()
@@ -597,7 +651,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				}
 				if !sawTerminalEvent {
 					discardOrClosePartialEvent()
-					if !clientDisconnected {
+					if !clientDisconnected && streamCommitted {
 						flusher.Flush()
 					}
 					if clientDisconnected && streamInterval > 0 {
@@ -691,9 +745,19 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				dataType := ""
 				if completeDataLine {
 					dataType = strings.TrimSpace(gjson.Get(trimmed, "type").String())
-					if strings.EqualFold(dataType, "error") {
-						sawInBandError = true
-					} else if trimmed != "" && trimmed != "[DONE]" && !strings.EqualFold(dataType, "ping") {
+				}
+				if isErrorEvent || strings.EqualFold(dataType, "error") {
+					isErrorEvent = true
+					isPingEvent = false
+					if errorData.Len() > 0 && errorData.Len() < tempUnschedBodyMaxBytes {
+						errorData.WriteByte('\n')
+					}
+					if remaining := tempUnschedBodyMaxBytes - errorData.Len(); remaining > 0 {
+						errorData.WriteString(trimmed[:min(len(trimmed), remaining)])
+					}
+				} else if completeDataLine {
+					isPingEvent = strings.EqualFold(dataType, "ping") || (dataType == "" && isPingEvent)
+					if !isPingEvent && trimmed != "" && trimmed != "[DONE]" {
 						sawNonPingData = true
 					}
 					outputUsage.Observe(trimmed)
@@ -712,27 +776,8 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				}
 				parseSSEUsagePassthrough(data, usage)
 				outputUsage.ApplyFallback(usage)
-				if strings.EqualFold(dataType, "error") {
-					rawBody := []byte(trimmed)
-					safeguardHit := MarkClaudeSafeguardError(c, claudeAccountPlatform(account), http.StatusOK, rawBody, usage)
-					if !safeguardHit {
-						semanticStatus := anthropicPassthroughStreamErrorStatus(rawBody)
-						canFailover := s.shouldFailoverUpstreamError(semanticStatus)
-						allowAccountPolicy := canFailover || semanticStatus == http.StatusPaymentRequired
-						shouldDisable := s.applyAnthropicPassthroughStreamErrorSideEffects(ctx, c, account, semanticStatus, rawBody, model, allowAccountPolicy)
-						if allowAccountPolicy {
-							s.recordAnthropicPassthroughStreamErrorOps(c, account, resp, semanticStatus, rawBody)
-						}
-						if isClientUncommitted() && canFailover {
-							return nil, &UpstreamFailoverError{
-								StatusCode:             semanticStatus,
-								ResponseBody:           rawBody,
-								RetryableOnSameAccount: !shouldDisable && account != nil && account.IsPoolMode() && account.IsPoolModeRetryableStatus(semanticStatus),
-							}
-						}
-					} else if mark := GetOpsCyberPolicy(c); mark != nil {
-						setOpsUpstreamError(c, http.StatusBadRequest, mark.Message, truncateString(string(rawBody), 2048))
-					}
+				if completeDataLine && MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), []byte(trimmed), usage) {
+					UpdateOpsCyberPolicyUsage(c, usage.InputTokens+usage.CacheCreationInputTokens+usage.CacheReadInputTokens, usage.OutputTokens)
 				}
 				if runawayOutputLimit > 0 && !sawTerminalEvent && outputUsage.BPEApproxTokens() > runawayOutputLimit {
 					_ = resp.Body.Close()
@@ -764,7 +809,10 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			} else {
 				trimmed := strings.TrimSpace(line)
 				if strings.HasPrefix(trimmed, "event:") {
-					pendingTerminalHeader = anthropicStreamEventIsTerminal(strings.TrimSpace(strings.TrimPrefix(trimmed, "event:")), "")
+					name := strings.TrimSpace(strings.TrimPrefix(trimmed, "event:"))
+					isErrorEvent = errorData.Len() > 0 || strings.EqualFold(name, "error")
+					isPingEvent = strings.EqualFold(name, "ping")
+					pendingTerminalHeader = anthropicStreamEventIsTerminal(name, "")
 					pendingTerminalHasData = false
 				}
 			}
@@ -780,6 +828,14 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				// 收到完整合法 JSON 的 data: 行时连同前置 event: 头一次写出；若中途断流或命中粘连 error，
 				// 未写出的半帧直接丢弃，已写出的完整事件由 discardOrClosePartialEvent 补 "\n" 闭合。
 				if line == "" {
+					// Leading comments, pings and empty lines must leave failover possible.
+					skip := isClientUncommitted() && (isPingEvent || (!sawNonPingData && !sawTerminalEvent && !sawInBandError))
+					isPingEvent = false
+					if skip {
+						eventBuf = eventBuf[:0]
+						continue
+					}
+					commitStream()
 					var writeErr error
 					if len(eventBuf) > 0 {
 						eventBuf = append(eventBuf, '\n')
@@ -804,10 +860,12 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					restored := reverseToolNamesIfPresentString(c, line)
 					outLen := len(restored) + 1
 					var writeErr error
-					if !inPartialEvent && !completeDataLine && len(eventBuf)+outLen+1 <= anthropicSSEEventBufferCap {
+					bufferLine := !completeDataLine || isErrorEvent || (isPingEvent && isClientUncommitted())
+					if !inPartialEvent && bufferLine && len(eventBuf)+outLen+1 <= anthropicSSEEventBufferCap {
 						eventBuf = append(eventBuf, restored...)
 						eventBuf = append(eventBuf, '\n')
 					} else if len(eventBuf) > 0 && len(eventBuf)+outLen <= anthropicSSEEventBufferCap {
+						commitStream()
 						eventBuf = append(eventBuf, restored...)
 						eventBuf = append(eventBuf, '\n')
 						_, writeErr = w.Write(eventBuf)
@@ -820,6 +878,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 							inPartialEvent = true
 						}
 					} else {
+						commitStream()
 						if len(eventBuf) > 0 {
 							_, writeErr = w.Write(eventBuf)
 							eventBuf = eventBuf[:0]
@@ -970,18 +1029,6 @@ func anthropicPassthroughStreamErrorStatus(payload []byte) int {
 		}
 	}
 	return http.StatusBadGateway
-}
-
-func sseLinesOnlyComments(lines []string) bool {
-	if len(lines) == 0 {
-		return false
-	}
-	for _, line := range lines {
-		if !strings.HasPrefix(strings.TrimSpace(line), ":") {
-			return false
-		}
-	}
-	return true
 }
 
 func anthropicPassthroughAccountStateContext(ctx context.Context, c *gin.Context) (context.Context, context.CancelFunc) {
