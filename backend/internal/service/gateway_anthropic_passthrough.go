@@ -541,7 +541,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	}
 	inPartialEvent := false
 	var eventBuf []byte
-	var errorData strings.Builder
+	var errorData []byte
 	isErrorEvent, isPingEvent := false, false
 	commitStream := func() {
 		if !streamCommitted {
@@ -567,8 +567,8 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	finishErrorEvent := func() *UpstreamFailoverError {
 		sawInBandError = true
 		isErrorEvent = false
-		rawBody := []byte(strings.TrimSpace(errorData.String()))
-		errorData.Reset()
+		rawBody := bytes.TrimSpace(errorData)
+		errorData = nil
 		safeguardHit := MarkClaudeSafeguardError(c, claudeAccountPlatform(account), http.StatusOK, rawBody, usage)
 		if !safeguardHit {
 			semanticStatus := anthropicPassthroughStreamErrorStatus(rawBody)
@@ -749,11 +749,11 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				if isErrorEvent || strings.EqualFold(dataType, "error") {
 					isErrorEvent = true
 					isPingEvent = false
-					if errorData.Len() > 0 && errorData.Len() < tempUnschedBodyMaxBytes {
-						errorData.WriteByte('\n')
+					if len(errorData) > 0 && len(errorData) < tempUnschedBodyMaxBytes {
+						errorData = append(errorData, '\n')
 					}
-					if remaining := tempUnschedBodyMaxBytes - errorData.Len(); remaining > 0 {
-						errorData.WriteString(trimmed[:min(len(trimmed), remaining)])
+					if remaining := tempUnschedBodyMaxBytes - len(errorData); remaining > 0 {
+						errorData = append(errorData, trimmed[:min(len(trimmed), remaining)]...)
 					}
 				} else if completeDataLine {
 					isPingEvent = strings.EqualFold(dataType, "ping") || (dataType == "" && isPingEvent)
@@ -810,7 +810,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				trimmed := strings.TrimSpace(line)
 				if strings.HasPrefix(trimmed, "event:") {
 					name := strings.TrimSpace(strings.TrimPrefix(trimmed, "event:"))
-					isErrorEvent = errorData.Len() > 0 || strings.EqualFold(name, "error")
+					isErrorEvent = len(errorData) > 0 || strings.EqualFold(name, "error")
 					isPingEvent = strings.EqualFold(name, "ping")
 					pendingTerminalHeader = anthropicStreamEventIsTerminal(name, "")
 					pendingTerminalHasData = false
