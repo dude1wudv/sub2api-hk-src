@@ -30,12 +30,10 @@ func deepSeekSuiteKey(c *gin.Context) (*service.APIKey, bool) {
 		(key.Group.Platform == service.PlatformOpenAI || key.Group.Platform == service.PlatformDeepseek)
 }
 
-// TryDeepSeekSuiteConversation runs after the normal gateway group/model
-// middleware, and restores the body for ordinary requests.
+// TryDeepSeekSuiteConversation runs after the normal gateway middleware and
+// restores the body for ordinary requests. Historical Search / Fetch model
+// aliases are normalized before entering the shared native tool pipeline.
 func (h *OpenAIGatewayHandler) TryDeepSeekSuiteConversation(c *gin.Context, kind string) bool {
-	if _, ok := deepSeekSuiteKey(c); !ok {
-		return false
-	}
 	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 	c.Request.Body = io.NopCloser(bytes.NewReader(body))
 	if err != nil {
@@ -43,6 +41,27 @@ func (h *OpenAIGatewayHandler) TryDeepSeekSuiteConversation(c *gin.Context, kind
 			h.errorResponse(c, 400, "invalid_request_error", "Unable to read request body")
 		}
 		return true
+	}
+	if service.IsDeepSeekToolCompatibilityPath(c.Request.URL.Path) {
+		legacyKind, isLegacy := service.DeepSeekToolKindFromLegacyRequest(body)
+		if isLegacy {
+			if _, supported := deepSeekSuiteKey(c); !supported {
+				h.handleDeepSeekSuite(c, string(legacyKind), false)
+				return true
+			}
+			_, normalized, normalizeErr := service.NormalizeLegacyDeepSeekToolRequest(kind, body)
+			if normalizeErr != nil {
+				writeDeepSeekToolValidationError(c, http.StatusBadRequest, normalizeErr.Error())
+				return true
+			}
+			c.Request.Body = io.NopCloser(bytes.NewReader(normalized))
+			c.Request.ContentLength = int64(len(normalized))
+			h.handleDeepSeekSuite(c, string(legacyKind), false)
+			return true
+		}
+	}
+	if _, ok := deepSeekSuiteKey(c); !ok {
+		return false
 	}
 	if !strings.HasPrefix(strings.ToLower(gjson.GetBytes(body, "model").String()), "deepseek") ||
 		!service.DeepSeekSuiteConversation(body) {
