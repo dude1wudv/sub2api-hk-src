@@ -1522,6 +1522,9 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 	if len(filtered) == 0 {
 		return nil, 0, 0, 0, noAvailableOpenAISelectionError(req.RequestedModel, false, filterStats.summary(""))
 	}
+	if req.RequiredCapability == OpenAIEndpointCapabilityDeepSeekTools {
+		filtered = preferDeepSeekWebAccounts(ctx, filtered)
+	}
 
 	loadMap := map[int64]*AccountLoadInfo{}
 	if s.service.concurrencyService != nil {

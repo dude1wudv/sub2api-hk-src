@@ -73,6 +73,13 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 		if extra {
 			return resolveSmartEndpoint(c, keys, gateways, key, path, model)
 		}
+		// Select the group by tool capability before reserving a text account.
+		// Keep the original path and body for the handler and usage log.
+		if service.IsDeepSeekToolCompatibilityPath(path) {
+			if kind, ok := service.DeepSeekToolKindFromLegacyRequest(body); ok {
+				return resolveSmartEndpoint(c, keys, gateways, key, strings.TrimPrefix(kind.Endpoint(), "/v1"), "")
+			}
+		}
 		imageIntent = service.IsExplicitImageGenerationIntent(path, model, body)
 		if path == "/responses" && service.HasCompactionTriggerInInput(body) {
 			needsResponses = true
@@ -467,6 +474,9 @@ func resolveSmartEndpoint(c *gin.Context, keys *service.APIKeyService, gateways 
 	}
 	candidates, remember := gateway.PlanSmartRoutingCandidates(ctx, key, candidates, model, "")
 	defer remember(0)
+	// Search and Fetch are authorized by account/group scope, even when the
+	// group exposes only chat models in its model allowlist.
+	webTool := service.DeepSeekToolKind(tool).Endpoint() != ""
 	reasons := make(map[string]int)
 	for _, candidate := range candidates {
 		group := candidate.Group
@@ -474,7 +484,7 @@ func resolveSmartEndpoint(c *gin.Context, keys *service.APIKeyService, gateways 
 			reasons["protocol"]++
 			continue
 		}
-		if !group.ModelAllowlist.Allows(model) || (images && !service.GroupAllowsImageGeneration(group)) {
+		if (!webTool && !group.ModelAllowlist.Allows(model)) || (images && !service.GroupAllowsImageGeneration(group)) {
 			reasons["model"]++
 			continue
 		}

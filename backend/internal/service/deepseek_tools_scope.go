@@ -4,9 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 )
 
 const deepSeekToolsGroupIDsExtraKey = "deepseek_tools_group_ids"
+
+const DeepSeekWebPreferredGroupsKey = "deepseek_web_preferred_group_ids"
+
+// Restrict selection to explicitly preferred Search/Fetch accounts only
+// after normal eligibility checks. A preference never grants access.
+func preferDeepSeekWebAccounts(ctx context.Context, eligible []*Account) []*Account {
+	scope, ok := ctx.Value(deepSeekSuiteScopeKey{}).(deepSeekSuiteScope)
+	if !ok || scope.AccountID != 0 || DeepSeekToolKind(scope.Kind).Endpoint() == "" {
+		return eligible
+	}
+	var preferred []*Account
+	for _, account := range eligible {
+		groups, valid := deepSeekToolsGroupIDs(account.Extra[DeepSeekWebPreferredGroupsKey])
+		if valid && slices.Contains(groups, scope.GroupID) && account.DeepSeekToolsAllowedForGroup(&scope.GroupID) {
+			preferred = append(preferred, account)
+		}
+	}
+	if len(preferred) > 0 {
+		return preferred
+	}
+	return eligible
+}
 
 // DeepSeekToolsAllowedForGroup keeps native tools separate from a shared
 // account's chat membership. Missing or malformed permission data denies tools.

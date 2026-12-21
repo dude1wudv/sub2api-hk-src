@@ -29,9 +29,10 @@ func TestDeepSeekSuiteProjectionPreservesCapabilitiesAndGroupScope(t *testing.T)
 		ID: 1112, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
 		GroupIDs: []int64{223, 81},
 		Extra: map[string]any{
-			"deepseek_tools_group_ids":           []int64{223},
-			service.DeepSeekSuiteCapabilitiesKey: []string{"ocr", "asr", "tts", "tts_ws", "files", "chat", "responses", "messages"},
-			"unrelated_private_field":            "drop",
+			"deepseek_tools_group_ids":            []int64{223},
+			service.DeepSeekWebPreferredGroupsKey: []int64{223},
+			service.DeepSeekSuiteCapabilitiesKey:  []string{"ocr", "asr", "tts", "tts_ws", "files", "chat", "responses", "messages"},
+			"unrelated_private_field":             "drop",
 		},
 	}
 	_, metadata, err := marshalSchedulerCacheAccount(account)
@@ -43,5 +44,6 @@ func TestDeepSeekSuiteProjectionPreservesCapabilitiesAndGroupScope(t *testing.T)
 		require.False(t, projected.DeepSeekSuiteAllowed(&other, kind), kind)
 	}
 	require.False(t, projected.DeepSeekSuiteAllowed(&allowed, "unknown"))
+	require.Equal(t, []any{float64(223)}, projected.Extra[service.DeepSeekWebPreferredGroupsKey])
 	require.NotContains(t, projected.Extra, "unrelated_private_field")
 }
