@@ -1,568 +1,637 @@
 <template>
-  <div class="page">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark">AI</div>
-        <div>
-          <h1>{{ overview?.site_title || 'XJTU Free AI' }}</h1>
-          <p class="brand-sub">
-            GitHub 登录后按分组领取专属 Key
-          </p>
-        </div>
-      </div>
-
-      <div class="topbar-actions">
-        <template v-if="account">
-          <span class="account-badge">
-            <img v-if="account.github_avatar_url" :src="account.github_avatar_url" alt="" referrerpolicy="no-referrer" />
-            <span>@{{ account.github_login }}</span>
-          </span>
-          <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="handleLogout">
-            退出登录
-          </button>
-        </template>
-        <a v-else-if="overview?.github_oauth_ready" :href="charityGitHubLoginURL" class="btn btn-primary btn-sm">
-          GitHub 登录
-        </a>
-        <a href="/docs" class="btn btn-sm">使用文档</a>
-        <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="loadOverview">
-          {{ loading ? '刷新中…' : '刷新状态' }}
-        </button>
-        <button type="button" class="btn btn-sm" @click="toggleTheme">
-          {{ theme === 'dark' ? '浅色' : '深色' }}
-        </button>
-      </div>
-    </header>
-
-    <div v-if="overview?.site_notice" class="notice-banner">
-      {{ overview.site_notice }}
-    </div>
-
-    <div v-if="errorMessage" class="alert-banner">
-      {{ errorMessage }}
-    </div>
-    <div v-if="authErrorMessage" class="alert-banner" role="alert">
-      {{ authErrorMessage }}
-    </div>
-
-    <div v-if="overview && !overview.enabled" class="alert-banner">
-      公益池当前由管理员暂时关闭，请稍后再试。
-    </div>
-
-    <section class="card hero">
-      <div class="hero-top">
-        <div>
-          <div class="hero-label">
-            共享额度剩余 <span v-if="overview">{{ overview.usage_date }}</span>
+  <div class="kc-stage">
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="brand-mark-disc" />
+            <span class="brand-mark-square" />
           </div>
-          <div class="hero-amount">
-            <span class="hero-big tabular">
-              {{ !overview ? '—' : overview.daily_budget_usd > 0 ? formatQuota(overview.remaining_today_usd) : '不限' }}
-            </span>
-            <span v-if="overview && overview.daily_budget_usd > 0" class="hero-cap tabular">
-              上限 {{ formatQuota(overview.daily_budget_usd) }}
-            </span>
-          </div>
-        </div>
-
-        <div class="countdown-box">
-          <div class="countdown-label">额度重置倒计时</div>
-          <div class="countdown-val mono tabular">
-            {{ overview ? formatCountdown(remainingSeconds) : '—' }}
-          </div>
-        </div>
-      </div>
-
-      <div v-if="overview && overview.daily_budget_usd > 0" class="progress-track">
-        <div
-          class="progress-fill"
-          :class="{ warn: poolPercent >= 90 }"
-          :style="{ width: `${poolPercent}%` }"
-        />
-      </div>
-
-      <p v-if="overview?.enabled && overview.pool_exhausted" class="pool-status">
-        共享额度已用完。使用共享额度的分组将在额度重置后恢复。
-        <template v-if="ipQuotaExhausted">当前网络的日额度也已用完。</template>
-      </p>
-      <div v-if="overview?.enabled && overview.pool_exhausted && availableIndependentGroups.length" class="pool-alternatives">
-        <span>仍有独立额度的分组</span>
-        <ul>
-          <li v-for="group in availableIndependentGroups" :key="group.id">
-            <a :href="`#group-${group.id}`">{{ group.name }}</a>
-          </li>
-        </ul>
-      </div>
-      <p v-if="!loading && overview?.enabled && overview.pool_exhausted" class="pool-fallback panel-sub">
-        也可前往<a href="https://patrickapi.microedulab.com/">主站</a>注册使用。
-      </p>
-
-      <div class="hero-stats">
-        <div class="stat-item">
-          <span class="stat-label">今日全站用量（含独立分组）</span>
-          <span class="stat-value tabular">
-            {{ overview ? formatQuota(overview.used_today_usd) : '—' }}
-          </span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">全站实时并发</span>
-          <span class="stat-value tabular">
-            {{ overview ? `${overview.current_concurrency} / ${overview.max_concurrency > 0 ? overview.max_concurrency : '不限'}` : '—' }}
-          </span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">今日全站请求</span>
-          <span class="stat-value tabular">
-            {{ overview ? `${overview.request_count_today.toLocaleString()} 次` : '—' }}
-          </span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">额度计价</span>
-          <span class="stat-value">按折前原价扣减</span>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="overview && accountLimits" class="card panel account-panel">
-      <h3>我的公益账户与今日限额</h3>
-      <p class="panel-sub">
-        同一账号的所有分组 Key 共用日额度、并发和每分钟请求上限。
-      </p>
-      <div v-if="account" class="account-details">
-        <span>GitHub 注册于 {{ formatDate(account.github_created_at) }}</span>
-        <span class="pill" :class="{ ok: accountEligible, danger: !accountEligible }">{{ accountStatus }}</span>
-        <span v-if="account.status === 'banned' && account.ban_reason">{{ account.ban_reason }}</span>
-      </div>
-      <p v-else class="panel-sub">
-        {{ overview.github_oauth_ready ? '使用 GitHub 登录后即可按组领取专属 Key。' : '暂未开放 GitHub 登录。' }}
-        <template v-if="overview.min_github_account_age_days > 0">
-          GitHub 账号须注册满 {{ overview.min_github_account_age_days }} 天。
-        </template>
-      </p>
-      <div class="kv-list tabular">
-        <div class="kv-item">
-          <div class="kv-k">{{ account ? '今日已用 / 账号日限额' : '默认每号日限额' }}</div>
-          <div class="kv-v">
-            <template v-if="account">{{ formatQuota(account.used_today_usd) }} / </template>
-            {{ accountLimits.daily_limit_usd > 0 ? formatQuota(accountLimits.daily_limit_usd) : '不限' }}
-          </div>
-          <div
-            v-if="account && accountLimits.daily_limit_usd > 0"
-            class="progress-track thin"
-            role="progressbar"
-            aria-label="账号日额度使用比例"
-            :aria-valuenow="Math.round(accountPercent)"
-          >
-            <div class="progress-fill" :class="{ warn: accountPercent >= 90 }" :style="{ width: `${accountPercent}%` }" />
-          </div>
-        </div>
-        <div class="kv-item">
-          <div class="kv-k">{{ account ? '实时并发 / 账号并发上限' : '默认每号并发上限' }}</div>
-          <div class="kv-v">
-            <template v-if="account">{{ account.current_concurrency }} / </template>
-            {{ accountLimits.max_concurrency > 0 ? accountLimits.max_concurrency : '不限' }}
-          </div>
-        </div>
-        <div class="kv-item">
-          <div class="kv-k">{{ account ? '账号每分钟请求上限' : '默认每号每分钟请求上限' }}</div>
-          <div class="kv-v">{{ accountLimits.rpm_limit > 0 ? `${accountLimits.rpm_limit} 次/分` : '不限' }}</div>
-        </div>
-        <div v-if="account" class="kv-item">
-          <div class="kv-k">账号今日请求</div>
-          <div class="kv-v">{{ account.request_count_today.toLocaleString() }} 次</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 各公益分组卡片 -->
-    <div id="groups" class="section-head">
-      <h2>公益通道与专属 API Key</h2>
-      <p>所有分组的用量都计入全站用量。共享额度用完时，独立分组仍可使用本组剩余额度。</p>
-    </div>
-
-    <div v-if="overview && overview.groups.length === 0" class="card panel">
-      当前暂未开放可用的公益通道，请稍后再访问。
-    </div>
-
-    <section v-else class="groups-grid">
-      <article
-        v-for="group in overview?.groups ?? []"
-        :key="group.id"
-        :id="`group-${group.id}`"
-        class="card group-card"
-        :class="{ selected: selectedGroupId === group.id }"
-      >
-        <div class="group-header">
           <div>
-            <h3 class="group-title">{{ group.name }}</h3>
-            <p v-if="group.description" class="group-desc">{{ group.description }}</p>
-          </div>
-          <div class="badges">
-            <span class="pill">{{ group.platform }}</span>
-            <span v-if="group.responses_only" class="pill">仅 Responses</span>
-            <span class="pill mode-pill" :class="{ independent: group.daily_limit_usd }">
-              {{ group.daily_limit_usd ? '独立额度' : '共享额度' }}
-            </span>
-            <span class="pill" :class="{ danger: group.exhausted || ipQuotaExhausted, ok: canCallGroup(group) }">
-              {{ groupStatus(group) }}
-            </span>
-          </div>
-        </div>
-
-        <div class="quota-box">
-          <div class="quota-row">
-            <span>
-              <template v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0">
-                本组独立额度
-              </template>
-              <template v-else>
-                本组使用共享额度
-              </template>
-            </span>
-            <strong class="tabular">
-              <template v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0">
-                {{ formatQuota(group.used_today_usd) }} / {{ formatQuota(group.daily_limit_usd) }}
-              </template>
-              <template v-else>
-                本组已用 {{ formatQuota(group.used_today_usd) }}
-              </template>
-            </strong>
-          </div>
-
-          <div
-            v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0"
-            class="progress-track thin"
-          >
-            <div
-              class="progress-fill"
-              :class="{ warn: computePercent(group.used_today_usd, group.daily_limit_usd) >= 90 }"
-              :style="{ width: `${computePercent(group.used_today_usd, group.daily_limit_usd)}%` }"
-            />
-          </div>
-
-          <div class="quota-meta tabular">
-            <span>
-              {{ group.daily_limit_usd ? '本组剩余' : '共享剩余' }}
-              <strong>
-                {{ group.remaining_today_usd !== null ? formatQuota(group.remaining_today_usd) : '不限' }}
-              </strong>
-            </span>
-            <span>
-              实时并发：{{ group.current_concurrency }} /
-              {{ group.max_concurrency > 0 ? group.max_concurrency : '全站上限' }}
-            </span>
-          </div>
-        </div>
-
-        <div class="key-box">
-          <template v-if="!account">
-            <a v-if="overview?.github_oauth_ready" :href="charityGitHubLoginURL" class="btn btn-sm">
-              使用 GitHub 登录领取专属 Key
-            </a>
-            <p v-else class="panel-sub">暂未开放 GitHub 登录</p>
-          </template>
-          <p v-else-if="!accountEligible" class="panel-sub">{{ accountStatus }}，无法管理本组 Key。</p>
-          <p v-else-if="!overview?.enabled || !group.enabled" class="panel-sub">当前暂停管理本组 Key。</p>
-          <button
-            v-else-if="!group.user_api_key"
-            type="button"
-            class="btn btn-primary btn-sm"
-            :disabled="loading || accountBusy"
-            @click="requestKeyAction(group, 'claim')"
-          >
-            领取本组专属 Key
-          </button>
-          <template v-else>
-            <div class="key-line">
-              <code class="key-value">
-                {{ revealedKeys[group.group_id] ? group.user_api_key : maskAPIKey(group.user_api_key) }}
-              </code>
-            </div>
-            <p v-if="group.user_api_key_created_at" class="key-created">
-              签发于 {{ formatDate(group.user_api_key_created_at) }}
+            <h1>{{ overview?.site_title || 'XJTU Free AI' }}</h1>
+            <p class="brand-sub">
+              GitHub 登录后按分组领取专属 Key
             </p>
-            <div class="key-actions">
-              <button type="button" class="btn btn-primary btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'copy')">
-                复制 Key
-              </button>
-              <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'reveal')">
-                {{ revealedKeys[group.group_id] ? '隐藏' : '显示完整 Key' }}
-              </button>
-              <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'guide')">
-                {{ guideKeyGroupId === group.group_id ? '已填入接入指南' : '填入接入指南' }}
-              </button>
-              <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'reset')">
-                重置 Key
-              </button>
-            </div>
-          </template>
+          </div>
         </div>
 
-        <!-- 可用模型与折前 1x 单价 -->
-        <div>
-          <button
-            type="button"
-            class="models-toggle"
-            :aria-expanded="!!expandedModels[group.id]"
-            @click="toggleModels(group.id)"
-          >
-            {{
-              expandedModels[group.id]
-                ? group.models.length ? '收起模型与价格' : '收起模型获取方式'
-                : group.models.length ? `查看模型与价格（${group.models.length} 个）` : '查看模型获取方式'
-            }}
+        <div class="topbar-actions">
+          <template v-if="account">
+            <span class="account-badge">
+              <img v-if="account.github_avatar_url" :src="account.github_avatar_url" alt="" referrerpolicy="no-referrer" />
+              <span>@{{ account.github_login }}</span>
+            </span>
+            <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="handleLogout">
+              退出登录
+            </button>
+          </template>
+          <a v-else-if="overview?.github_oauth_ready" :href="charityGitHubLoginURL" class="btn btn-primary btn-sm">
+            GitHub 登录
+          </a>
+          <a href="/docs" class="btn btn-sm">使用文档</a>
+          <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="loadOverview">
+            {{ loading ? '刷新中…' : '刷新状态' }}
           </button>
-
-          <template v-if="expandedModels[group.id]">
-            <div
-              v-if="group.models.length"
-              class="models-table-wrap"
-              role="region"
-              :aria-label="`${group.name}的模型价格`"
-              tabindex="0"
-            >
-              <table class="models-table">
-                <caption>每百万 token 的折前价格</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">模型</th>
-                    <th scope="col">输入</th>
-                    <th scope="col">输出</th>
-                    <th scope="col">缓存读取</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="m in group.models" :key="`${m.platform}:${m.name}`">
-                    <td class="mono">{{ m.name }}</td>
-                    <td class="tabular">{{ formatPricePerMillion(m.input_price_per_million, m.price_currency) }}</td>
-                    <td class="tabular">{{ formatPricePerMillion(m.output_price_per_million, m.price_currency) }}</td>
-                    <td class="tabular">{{ formatPricePerMillion(m.cache_read_per_million, m.price_currency) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p v-else class="models-empty">用本组专属 Key 请求 <code>/v1/models</code>，查看当前可用模型。</p>
-          </template>
+          <button type="button" class="btn btn-sm" @click="toggleTheme">
+            {{ theme === 'dark' ? '浅色' : '深色' }}
+          </button>
         </div>
-      </article>
-    </section>
+      </header>
 
-    <!-- 当前网络状态 + Key 状态查询 -->
-    <section class="two-col">
-      <div class="card panel">
-        <h3>当前网络（IP）今日状态</h3>
+      <div v-if="overview?.site_notice" class="notice-banner">
+        {{ overview.site_notice }}
+      </div>
+
+      <div v-if="errorMessage" class="alert-banner">
+        {{ errorMessage }}
+      </div>
+      <div v-if="authErrorMessage" class="alert-banner" role="alert">
+        {{ authErrorMessage }}
+      </div>
+
+      <div v-if="overview && !overview.enabled" class="alert-banner">
+        公益池当前由管理员暂时关闭，请稍后再试。
+      </div>
+
+      <!-- Viewport 1: Hero Poster + Orbiting Disc (Single Dominant Motion) -->
+      <section class="card hero kc-enter">
+        <div class="hero-diagonal-bar" aria-hidden="true" />
+
+        <div class="hero-layout">
+          <div class="hero-main">
+            <div class="hero-top">
+              <div>
+                <div class="hero-label">
+                  <span class="hero-label-tag">共享额度剩余</span>
+                  <span v-if="overview" class="hero-label-date tabular">{{ overview.usage_date }}</span>
+                </div>
+                <div class="hero-amount">
+                  <span class="hero-big tabular">
+                    {{ !overview ? '—' : overview.daily_budget_usd > 0 ? formatQuota(overview.remaining_today_usd) : '不限' }}
+                  </span>
+                  <span v-if="overview && overview.daily_budget_usd > 0" class="hero-cap tabular">
+                    上限 {{ formatQuota(overview.daily_budget_usd) }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="countdown-box">
+                <div class="countdown-label">额度重置倒计时</div>
+                <div class="countdown-val mono tabular">
+                  {{ overview ? formatCountdown(remainingSeconds) : '—' }}
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-if="overview && overview.daily_budget_usd > 0"
+              class="progress-track"
+              role="progressbar"
+              aria-label="共享额度已用比例"
+              :aria-valuenow="Math.round(poolPercent)"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div
+                class="progress-fill"
+                :class="{ warn: poolPercent >= 90 }"
+                :style="{ transform: `scaleX(${poolPercent / 100})` }"
+              />
+            </div>
+
+            <p v-if="overview?.enabled && overview.pool_exhausted" class="pool-status">
+              共享额度已用完。使用共享额度的分组将在额度重置后恢复。
+              <template v-if="ipQuotaExhausted">当前网络的日额度也已用完。</template>
+            </p>
+            <div v-if="overview?.enabled && overview.pool_exhausted && availableIndependentGroups.length" class="pool-alternatives">
+              <span>仍有独立额度的分组</span>
+              <ul>
+                <li v-for="group in availableIndependentGroups" :key="group.id">
+                  <a :href="`#group-${group.id}`">{{ group.name }}</a>
+                </li>
+              </ul>
+            </div>
+            <p v-if="!loading && overview?.enabled && overview.pool_exhausted" class="pool-fallback panel-sub">
+              也可前往<a href="https://patrickapi.microedulab.com/">主站</a>注册使用。
+            </p>
+          </div>
+
+          <div class="hero-kinetic-stage" aria-hidden="true">
+            <div class="kc-arc" />
+            <div class="kc-orbit-axis" />
+            <div class="kc-orbit-arm">
+              <div class="kc-orbit-disc">
+                <span class="kc-orbit-disc-inner">
+                  <span>FREE</span>
+                  <span>API</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-stats">
+          <div class="stat-item">
+            <span class="stat-label">今日全站用量（含独立分组）</span>
+            <span class="stat-value tabular">
+              {{ overview ? formatQuota(overview.used_today_usd) : '—' }}
+            </span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">全站实时并发</span>
+            <span class="stat-value tabular">
+              {{ overview ? `${overview.current_concurrency} / ${overview.max_concurrency > 0 ? overview.max_concurrency : '不限'}` : '—' }}
+            </span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">今日全站请求</span>
+            <span class="stat-value tabular">
+              {{ overview ? `${overview.request_count_today.toLocaleString()} 次` : '—' }}
+            </span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">额度计价</span>
+            <span class="stat-value">按折前原价扣减</span>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="overview && accountLimits" class="card panel account-panel kc-enter-delay">
+        <h3>我的公益账户与今日限额</h3>
         <p class="panel-sub">
-          当前公网 IP：<code>{{ overview?.ip_status.masked_ip || '—' }}</code>。如果多人共用同一个公网 IP，下方会显示大家的总用量。
+          同一账号的所有分组 Key 共用日额度、并发和每分钟请求上限。
+        </p>
+        <div v-if="account" class="account-details">
+          <span>GitHub 注册于 {{ formatDate(account.github_created_at) }}</span>
+          <span class="pill" :class="{ ok: accountEligible, danger: !accountEligible }">{{ accountStatus }}</span>
+          <span v-if="account.status === 'banned' && account.ban_reason">{{ account.ban_reason }}</span>
+        </div>
+        <p v-else class="panel-sub">
+          {{ overview.github_oauth_ready ? '使用 GitHub 登录后即可按组领取专属 Key。' : '暂未开放 GitHub 登录。' }}
+          <template v-if="overview.min_github_account_age_days > 0">
+            GitHub 账号须注册满 {{ overview.min_github_account_age_days }} 天。
+          </template>
         </p>
         <div class="kv-list tabular">
           <div class="kv-item">
-            <div class="kv-k">今日已用（折前）</div>
-            <div class="kv-v">{{ overview ? formatQuota(overview.ip_status.used_today_usd) : '—' }}</div>
+            <div class="kv-k">{{ account ? '今日已用 / 账号日限额' : '默认每号日限额' }}</div>
+            <div class="kv-v">
+              <template v-if="account">{{ formatQuota(account.used_today_usd) }} / </template>
+              {{ accountLimits.daily_limit_usd > 0 ? formatQuota(accountLimits.daily_limit_usd) : '不限' }}
+            </div>
+            <div
+              v-if="account && accountLimits.daily_limit_usd > 0"
+              class="progress-track thin"
+              role="progressbar"
+              aria-label="账号日额度使用比例"
+              :aria-valuenow="Math.round(accountPercent)"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div
+                class="progress-fill"
+                :class="{ warn: accountPercent >= 90 }"
+                :style="{ transform: `scaleX(${accountPercent / 100})` }"
+              />
+            </div>
           </div>
           <div class="kv-item">
-            <div class="kv-k">单 IP 日限额</div>
-            <div v-if="overview" class="kv-v">
-              {{ overview.ip_status.daily_limit_usd > 0 ? formatQuota(overview.ip_status.daily_limit_usd) : '不限' }}
+            <div class="kv-k">{{ account ? '实时并发 / 账号并发上限' : '默认每号并发上限' }}</div>
+            <div class="kv-v">
+              <template v-if="account">{{ account.current_concurrency }} / </template>
+              {{ accountLimits.max_concurrency > 0 ? accountLimits.max_concurrency : '不限' }}
             </div>
-            <div v-else class="kv-v">—</div>
           </div>
           <div class="kv-item">
-            <div class="kv-k">单 IP 并发 / 上限</div>
-            <div v-if="overview" class="kv-v">
-              {{ overview.ip_status.current_concurrency }} /
-              {{ overview.ip_status.max_concurrency > 0 ? overview.ip_status.max_concurrency : '不限' }}
-            </div>
-            <div v-else class="kv-v">—</div>
+            <div class="kv-k">{{ account ? '账号每分钟请求上限' : '默认每号每分钟请求上限' }}</div>
+            <div class="kv-v">{{ accountLimits.rpm_limit > 0 ? `${accountLimits.rpm_limit} 次/分` : '不限' }}</div>
           </div>
-          <div class="kv-item">
-            <div class="kv-k">单 IP 每分钟请求上限</div>
-            <div v-if="overview" class="kv-v">
-              {{ overview.ip_status.rpm_limit > 0 ? `${overview.ip_status.rpm_limit} 次/分` : '不限' }}
-            </div>
-            <div v-else class="kv-v">—</div>
+          <div v-if="account" class="kv-item">
+            <div class="kv-k">账号今日请求</div>
+            <div class="kv-v">{{ account.request_count_today.toLocaleString() }} 次</div>
           </div>
+        </div>
+      </section>
+
+      <!-- Viewport 2: 各公益分组卡片 + Pendulum Triangle (Single Dominant Motion) -->
+      <div id="groups" class="section-head">
+        <div class="section-head-copy">
+          <span class="section-kicker">01 / CHANNELS</span>
+          <h2>公益通道与专属 API Key</h2>
+          <p>所有分组的用量都计入全站用量。共享额度用完时，独立分组仍可使用本组剩余额度。</p>
+        </div>
+        <div class="kc-pendulum-stage" aria-hidden="true">
+          <div class="kc-pendulum-pivot" />
+          <div class="kc-pendulum-triangle" />
         </div>
       </div>
 
-      <div class="card panel">
-        <h3>查询 Key 实时状态</h3>
-        <p class="panel-sub">粘贴公益专属 Key，查看有效状态、分组额度和所属账号用量。</p>
-        <form class="lookup-form" @submit.prevent="handleLookupKey">
-          <input
-            v-model="lookupInput"
-            type="text"
-            class="input mono"
-            placeholder="sk-free-..."
-            aria-label="公益专属 Key"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button type="submit" class="btn btn-primary" :disabled="lookupLoading || !lookupInput.trim()">
-            {{ lookupLoading ? '查询中…' : '查询' }}
-          </button>
-        </form>
+      <div v-if="overview && overview.groups.length === 0" class="card panel">
+        当前暂未开放可用的公益通道，请稍后再访问。
+      </div>
 
-        <div v-if="lookupResult" class="lookup-result">
-          <template v-if="!lookupResult.found">
-            未找到该公益 Key，请检查是否已完整复制，或登录后查看该分组的专属 Key。
-          </template>
-          <template v-else>
-            <div>
-              <strong>{{ lookupResult.group_name }}</strong>
-              （状态：
-              <strong :class="lookupResult.status === 'active' ? 'status-ok' : 'status-danger'">
-                {{ keyLookupLabels[lookupResult.status] }}
+      <section v-else class="groups-grid">
+        <article
+          v-for="(group, index) in overview?.groups ?? []"
+          :key="group.id"
+          :id="`group-${group.id}`"
+          class="card group-card"
+          :class="{ selected: selectedGroupId === group.id }"
+        >
+          <div class="group-meta-strip">
+            <span class="group-index tabular">{{ String(index + 1).padStart(2, '0') }}</span>
+            <div class="badges">
+              <span class="pill">{{ group.platform }}</span>
+              <span v-if="group.responses_only" class="pill">仅 Responses</span>
+              <span class="pill mode-pill" :class="{ independent: group.daily_limit_usd }">
+                {{ group.daily_limit_usd ? '独立额度' : '共享额度' }}
+              </span>
+              <span class="pill" :class="{ danger: group.exhausted || ipQuotaExhausted, ok: canCallGroup(group) }">
+                {{ groupStatus(group) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="group-header">
+            <h3 class="group-title">{{ group.name }}</h3>
+            <p v-if="group.description" class="group-desc">{{ group.description }}</p>
+          </div>
+
+          <div class="quota-box">
+            <div class="quota-row">
+              <span>
+                <template v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0">
+                  本组独立额度
+                </template>
+                <template v-else>
+                  本组使用共享额度
+                </template>
+              </span>
+              <strong class="tabular">
+                <template v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0">
+                  {{ formatQuota(group.used_today_usd) }} / {{ formatQuota(group.daily_limit_usd) }}
+                </template>
+                <template v-else>
+                  本组已用 {{ formatQuota(group.used_today_usd) }}
+                </template>
               </strong>
-              ）
             </div>
-            <dl class="lookup-quota tabular">
-              <div>
-                <dt>{{ lookupResult.group_daily_limit_usd ? '本组独立额度剩余' : '共享额度剩余' }}</dt>
-                <dd>{{ lookupResult.group_remaining_usd === null ? '不限' : formatQuota(lookupResult.group_remaining_usd) }}</dd>
+
+            <div
+              v-if="group.daily_limit_usd !== null && group.daily_limit_usd > 0"
+              class="progress-track thin"
+              role="progressbar"
+              :aria-label="`${group.name}额度使用比例`"
+              :aria-valuenow="Math.round(computePercent(group.used_today_usd, group.daily_limit_usd))"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div
+                class="progress-fill"
+                :class="{ warn: computePercent(group.used_today_usd, group.daily_limit_usd) >= 90 }"
+                :style="{ transform: `scaleX(${computePercent(group.used_today_usd, group.daily_limit_usd) / 100})` }"
+              />
+            </div>
+
+            <div class="quota-meta tabular">
+              <span>
+                {{ group.daily_limit_usd ? '本组剩余' : '共享剩余' }}
+                <strong>
+                  {{ group.remaining_today_usd !== null ? formatQuota(group.remaining_today_usd) : '不限' }}
+                </strong>
+              </span>
+              <span>
+                实时并发：{{ group.current_concurrency }} /
+                {{ group.max_concurrency > 0 ? group.max_concurrency : '全站上限' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="key-box">
+            <template v-if="!account">
+              <a v-if="overview?.github_oauth_ready" :href="charityGitHubLoginURL" class="btn btn-primary btn-sm">
+                使用 GitHub 登录领取专属 Key
+              </a>
+              <p v-else class="panel-sub">暂未开放 GitHub 登录</p>
+            </template>
+            <p v-else-if="!accountEligible" class="panel-sub">{{ accountStatus }}，无法管理本组 Key。</p>
+            <p v-else-if="!overview?.enabled || !group.enabled" class="panel-sub">当前暂停管理本组 Key。</p>
+            <button
+              v-else-if="!group.user_api_key"
+              type="button"
+              class="btn btn-primary btn-sm"
+              :disabled="loading || accountBusy"
+              @click="requestKeyAction(group, 'claim')"
+            >
+              领取本组专属 Key
+            </button>
+            <template v-else>
+              <div class="key-line">
+                <code class="key-value">
+                  {{ revealedKeys[group.group_id] ? group.user_api_key : maskAPIKey(group.user_api_key) }}
+                </code>
               </div>
-              <template v-if="lookupResult.account_used_today_usd != null">
+              <p v-if="group.user_api_key_created_at" class="key-created">
+                签发于 {{ formatDate(group.user_api_key_created_at) }}
+              </p>
+              <div class="key-actions">
+                <button type="button" class="btn btn-primary btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'copy')">
+                  复制 Key
+                </button>
+                <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'reveal')">
+                  {{ revealedKeys[group.group_id] ? '隐藏' : '显示完整 Key' }}
+                </button>
+                <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'guide')">
+                  {{ guideKeyGroupId === group.group_id ? '已填入接入指南' : '填入接入指南' }}
+                </button>
+                <button type="button" class="btn btn-sm" :disabled="loading || accountBusy" @click="requestKeyAction(group, 'reset')">
+                  重置 Key
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <!-- 可用模型与折前 1x 单价 -->
+          <div>
+            <button
+              type="button"
+              class="models-toggle"
+              :aria-expanded="!!expandedModels[group.id]"
+              @click="toggleModels(group.id)"
+            >
+              {{
+                expandedModels[group.id]
+                  ? group.models.length ? '收起模型与价格' : '收起模型获取方式'
+                  : group.models.length ? `查看模型与价格（${group.models.length} 个）` : '查看模型获取方式'
+              }}
+            </button>
+
+            <template v-if="expandedModels[group.id]">
+              <div
+                v-if="group.models.length"
+                class="models-table-wrap"
+                role="region"
+                :aria-label="`${group.name}的模型价格`"
+                tabindex="0"
+              >
+                <table class="models-table">
+                  <caption>每百万 token 的折前价格</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">模型</th>
+                      <th scope="col">输入</th>
+                      <th scope="col">输出</th>
+                      <th scope="col">缓存读取</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="m in group.models" :key="`${m.platform}:${m.name}`">
+                      <td class="mono">{{ m.name }}</td>
+                      <td class="tabular">{{ formatPricePerMillion(m.input_price_per_million, m.price_currency) }}</td>
+                      <td class="tabular">{{ formatPricePerMillion(m.output_price_per_million, m.price_currency) }}</td>
+                      <td class="tabular">{{ formatPricePerMillion(m.cache_read_per_million, m.price_currency) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-else class="models-empty">用本组专属 Key 请求 <code>/v1/models</code>，查看当前可用模型。</p>
+            </template>
+          </div>
+        </article>
+      </section>
+
+      <!-- 当前网络状态 + Key 状态查询 -->
+      <section class="two-col">
+        <div class="card panel">
+          <h3>当前网络（IP）今日状态</h3>
+          <p class="panel-sub">
+            当前公网 IP：<code>{{ overview?.ip_status.masked_ip || '—' }}</code>。如果多人共用同一个公网 IP，下方会显示大家的总用量。
+          </p>
+          <div class="kv-list tabular">
+            <div class="kv-item">
+              <div class="kv-k">今日已用（折前）</div>
+              <div class="kv-v">{{ overview ? formatQuota(overview.ip_status.used_today_usd) : '—' }}</div>
+            </div>
+            <div class="kv-item">
+              <div class="kv-k">单 IP 日限额</div>
+              <div v-if="overview" class="kv-v">
+                {{ overview.ip_status.daily_limit_usd > 0 ? formatQuota(overview.ip_status.daily_limit_usd) : '不限' }}
+              </div>
+              <div v-else class="kv-v">—</div>
+            </div>
+            <div class="kv-item">
+              <div class="kv-k">单 IP 并发 / 上限</div>
+              <div v-if="overview" class="kv-v">
+                {{ overview.ip_status.current_concurrency }} /
+                {{ overview.ip_status.max_concurrency > 0 ? overview.ip_status.max_concurrency : '不限' }}
+              </div>
+              <div v-else class="kv-v">—</div>
+            </div>
+            <div class="kv-item">
+              <div class="kv-k">单 IP 每分钟请求上限</div>
+              <div v-if="overview" class="kv-v">
+                {{ overview.ip_status.rpm_limit > 0 ? `${overview.ip_status.rpm_limit} 次/分` : '不限' }}
+              </div>
+              <div v-else class="kv-v">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card panel">
+          <h3>查询 Key 实时状态</h3>
+          <p class="panel-sub">粘贴公益专属 Key，查看有效状态、分组额度和所属账号用量。</p>
+          <form class="lookup-form" @submit.prevent="handleLookupKey">
+            <input
+              v-model="lookupInput"
+              type="text"
+              class="input mono"
+              placeholder="sk-free-..."
+              aria-label="公益专属 Key"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="submit" class="btn btn-primary" :disabled="lookupLoading || !lookupInput.trim()">
+              {{ lookupLoading ? '查询中…' : '查询' }}
+            </button>
+          </form>
+
+          <div v-if="lookupResult" class="lookup-result">
+            <template v-if="!lookupResult.found">
+              未找到该公益 Key，请检查是否已完整复制，或登录后查看该分组的专属 Key。
+            </template>
+            <template v-else>
+              <div>
+                <strong>{{ lookupResult.group_name }}</strong>
+                （状态：
+                <strong :class="lookupResult.status === 'active' ? 'status-ok' : 'status-danger'">
+                  {{ keyLookupLabels[lookupResult.status] }}
+                </strong>
+                ）
+              </div>
+              <dl class="lookup-quota tabular">
                 <div>
-                  <dt>账号日额度剩余</dt>
+                  <dt>{{ lookupResult.group_daily_limit_usd ? '本组独立额度剩余' : '共享额度剩余' }}</dt>
+                  <dd>{{ lookupResult.group_remaining_usd === null ? '不限' : formatQuota(lookupResult.group_remaining_usd) }}</dd>
+                </div>
+                <template v-if="lookupResult.account_used_today_usd != null">
+                  <div>
+                    <dt>账号日额度剩余</dt>
+                    <dd>
+                      {{ lookupResult.account_remaining_usd == null ? '不限' : formatQuota(lookupResult.account_remaining_usd) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>账号今日已用 / 日限额</dt>
+                    <dd>
+                      {{ formatQuota(lookupResult.account_used_today_usd) }} /
+                      {{ lookupResult.account_daily_limit_usd ? formatQuota(lookupResult.account_daily_limit_usd) : '不限' }}
+                    </dd>
+                  </div>
+                </template>
+                <div>
+                  <dt>本组今日已用</dt>
                   <dd>
-                    {{ lookupResult.account_remaining_usd == null ? '不限' : formatQuota(lookupResult.account_remaining_usd) }}
+                    {{ formatQuota(lookupResult.group_used_today_usd) }}
+                    <template v-if="lookupResult.group_daily_limit_usd">/ {{ formatQuota(lookupResult.group_daily_limit_usd) }}</template>
                   </dd>
                 </div>
-                <div>
-                  <dt>账号今日已用 / 日限额</dt>
-                  <dd>
-                    {{ formatQuota(lookupResult.account_used_today_usd) }} /
-                    {{ lookupResult.account_daily_limit_usd ? formatQuota(lookupResult.account_daily_limit_usd) : '不限' }}
-                  </dd>
-                </div>
-              </template>
-              <div>
-                <dt>本组今日已用</dt>
-                <dd>
-                  {{ formatQuota(lookupResult.group_used_today_usd) }}
-                  <template v-if="lookupResult.group_daily_limit_usd">/ {{ formatQuota(lookupResult.group_daily_limit_usd) }}</template>
-                </dd>
-              </div>
-            </dl>
-          </template>
+              </dl>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- Viewport 3: 快速接入指南 + Marching Blocks (Single Dominant Motion) -->
+      <div class="section-head">
+        <div class="section-head-copy">
+          <span class="section-kicker">02 / INTEGRATION</span>
+          <h2>快速接入指南</h2>
+          <p>
+            <template v-if="activeGroup">
+              <strong>{{ activeGroup.name }}</strong>（{{ activeGroup.daily_limit_usd ? '独立额度' : '共享额度' }}）
+            </template>
+            <template v-else-if="overview">当前没有可生成接入配置的分组。</template>
+          </p>
+        </div>
+        <div class="kc-marching-stage" aria-hidden="true">
+          <span class="kc-march-block b1" />
+          <span class="kc-march-block b2" />
+          <span class="kc-march-block b3" />
+          <span class="kc-march-block b4" />
         </div>
       </div>
-    </section>
 
-    <!-- 快速接入指南 -->
-    <div class="section-head">
-      <h2>快速接入指南</h2>
-      <p>
-        <template v-if="activeGroup">
-          <strong>{{ activeGroup.name }}</strong>（{{ activeGroup.daily_limit_usd ? '独立额度' : '共享额度' }}）
-        </template>
-        <template v-else-if="overview">当前没有可生成接入配置的分组。</template>
-      </p>
+      <section v-if="activeGroup" class="card panel guide-panel">
+        <div class="guide-diagonal-accent" aria-hidden="true" />
+        <p v-if="activeGroup.responses_only" class="panel-sub">
+          {{ responsesOnlyInstructions }}
+          <a href="/docs?page=responses#responses">查看 Responses 文档</a>
+        </p>
+        <p v-if="!activeGuideKey" class="panel-sub">
+          领取本组专属 Key 后，点击「填入接入指南」，用你的 Key 替换示例中的占位符。
+        </p>
+        <div class="tabs">
+          <button
+            v-for="tab in availableClientTabs"
+            :key="tab.id"
+            type="button"
+            class="tab"
+            :class="{ active: activeClient === tab.id }"
+            :aria-pressed="activeClient === tab.id"
+            @click="selectedClient = tab.id"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+
+        <div class="code-block" role="region" aria-label="接入代码示例" tabindex="0">
+          <pre><code>{{ activeSnippet }}</code></pre>
+        </div>
+
+        <div class="guide-actions">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="!!activeGuideKey && (loading || accountBusy)"
+            @click="copySnippet"
+          >
+            复制代码片段
+          </button>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>本站仅用于公益与技术学习交流 · 请合理使用，避免恶意并发与自动化刷量</span>
+        <span class="footer-marks" aria-hidden="true">
+          <span class="footer-mark-disc" />
+          <span class="footer-mark-tri" />
+          <span class="footer-mark-sq" />
+        </span>
+      </footer>
+
+      <dialog
+        ref="keyInstructionsDialog"
+        class="card panel key-instructions"
+        aria-labelledby="key-instructions-title"
+        @cancel.prevent="dismissKeyInstructions"
+      >
+        <h3 id="key-instructions-title" tabindex="-1" autofocus>
+          {{ pendingKeyAction?.action === 'reset' ? '重置专属 Key' : '专属 Key 使用说明' }}
+        </h3>
+        <p class="panel-sub">{{ pendingGroup?.name }}</p>
+        <p v-if="pendingKeyAction?.action === 'reset'" class="status-danger">
+          重置后，旧 Key 会立即失效。请用新 Key 更新正在使用的客户端。
+        </p>
+        <ul v-else>
+          <li v-for="instruction in personalKeyInstructions" :key="instruction">{{ instruction }}</li>
+          <template v-if="pendingGroup?.responses_only">
+            <li>{{ responsesOnlyInstructions }}</li>
+            <li>{{ responsesRequestInstructions }}</li>
+            <li v-if="pendingKeyAction?.action === 'claim' && pendingGroup.platform === 'openai'">
+              GPT 请求的输入上下文超过 272,000 token 时，按长上下文规则计费。
+            </li>
+          </template>
+        </ul>
+        <p v-if="pendingKeyAction?.action !== 'reset'" class="instruction-links">
+          <a href="/docs?page=quick-start#quickstart" target="_blank" rel="noopener">完整使用文档（新标签页）</a>
+          <a
+            v-if="pendingGroup?.responses_only"
+            href="/docs?page=responses#responses"
+            target="_blank"
+            rel="noopener"
+          >Responses 示例（新标签页）</a>
+          <a
+            v-else-if="pendingGroup?.platform === 'anthropic'"
+            href="/docs?page=protocols#anthropic-messages"
+            target="_blank"
+            rel="noopener"
+          >Anthropic Messages 示例（新标签页）</a>
+          <a
+            v-else-if="pendingGroup?.platform === 'openai'"
+            href="/docs?page=chat-completions#chat"
+            target="_blank"
+            rel="noopener"
+          >Chat Completions 示例（新标签页）</a>
+        </p>
+        <label class="read-confirmation">
+          <input v-model="readConfirmed" type="checkbox" />
+          {{ pendingKeyAction?.action === 'reset' ? '我确认旧 Key 将立即失效' : '我已阅读并理解以上说明' }}
+        </label>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-sm" @click="dismissKeyInstructions">取消</button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="!readConfirmed || !pendingGroup || loading || accountBusy"
+            @click="confirmKeyInstructions"
+          >
+            {{ keyActionLabels[pendingKeyAction?.action ?? 'copy'] }}
+          </button>
+        </div>
+      </dialog>
+
+      <div v-if="toastMessage" class="toast" role="status">{{ toastMessage }}</div>
     </div>
-
-    <section v-if="activeGroup" class="card panel">
-      <p v-if="activeGroup.responses_only" class="panel-sub">
-        {{ responsesOnlyInstructions }}
-        <a href="/docs?page=responses#responses">查看 Responses 文档</a>
-      </p>
-      <p v-if="!activeGuideKey" class="panel-sub">
-        领取本组专属 Key 后，点击「填入接入指南」，用你的 Key 替换示例中的占位符。
-      </p>
-      <div class="tabs">
-        <button
-          v-for="tab in availableClientTabs"
-          :key="tab.id"
-          type="button"
-          class="tab"
-          :class="{ active: activeClient === tab.id }"
-          :aria-pressed="activeClient === tab.id"
-          @click="selectedClient = tab.id"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
-
-      <div class="code-block" role="region" aria-label="接入代码示例" tabindex="0">
-        <pre><code>{{ activeSnippet }}</code></pre>
-      </div>
-
-      <div style="margin-top: 10px; display: flex; justify-content: flex-end">
-        <button
-          type="button"
-          class="btn btn-sm"
-          :disabled="!!activeGuideKey && (loading || accountBusy)"
-          @click="copySnippet"
-        >
-          复制代码片段
-        </button>
-      </div>
-    </section>
-
-    <footer class="footer">
-      本站仅用于公益与技术学习交流 · 请合理使用，避免恶意并发与自动化刷量
-    </footer>
-
-    <dialog
-      ref="keyInstructionsDialog"
-      class="card panel key-instructions"
-      aria-labelledby="key-instructions-title"
-      @cancel.prevent="dismissKeyInstructions"
-    >
-      <h3 id="key-instructions-title" tabindex="-1" autofocus>
-        {{ pendingKeyAction?.action === 'reset' ? '重置专属 Key' : '专属 Key 使用说明' }}
-      </h3>
-      <p class="panel-sub">{{ pendingGroup?.name }}</p>
-      <p v-if="pendingKeyAction?.action === 'reset'" class="status-danger">
-        重置后，旧 Key 会立即失效。请用新 Key 更新正在使用的客户端。
-      </p>
-      <ul v-else>
-        <li v-for="instruction in personalKeyInstructions" :key="instruction">{{ instruction }}</li>
-        <template v-if="pendingGroup?.responses_only">
-          <li>{{ responsesOnlyInstructions }}</li>
-          <li>{{ responsesRequestInstructions }}</li>
-          <li v-if="pendingKeyAction?.action === 'claim' && pendingGroup.platform === 'openai'">
-            GPT 请求的输入上下文超过 272,000 token 时，按长上下文规则计费。
-          </li>
-        </template>
-      </ul>
-      <p v-if="pendingKeyAction?.action !== 'reset'" class="instruction-links">
-        <a href="/docs?page=quick-start#quickstart" target="_blank" rel="noopener">完整使用文档（新标签页）</a>
-        <a
-          v-if="pendingGroup?.responses_only"
-          href="/docs?page=responses#responses"
-          target="_blank"
-          rel="noopener"
-        >Responses 示例（新标签页）</a>
-        <a
-          v-else-if="pendingGroup?.platform === 'anthropic'"
-          href="/docs?page=protocols#anthropic-messages"
-          target="_blank"
-          rel="noopener"
-        >Anthropic Messages 示例（新标签页）</a>
-        <a
-          v-else-if="pendingGroup?.platform === 'openai'"
-          href="/docs?page=chat-completions#chat"
-          target="_blank"
-          rel="noopener"
-        >Chat Completions 示例（新标签页）</a>
-      </p>
-      <label class="read-confirmation">
-        <input v-model="readConfirmed" type="checkbox" />
-        {{ pendingKeyAction?.action === 'reset' ? '我确认旧 Key 将立即失效' : '我已阅读并理解以上说明' }}
-      </label>
-      <div class="dialog-actions">
-        <button type="button" class="btn btn-sm" @click="dismissKeyInstructions">取消</button>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="!readConfirmed || !pendingGroup || loading || accountBusy"
-          @click="confirmKeyInstructions"
-        >
-          {{ keyActionLabels[pendingKeyAction?.action ?? 'copy'] }}
-        </button>
-      </div>
-    </dialog>
-
-    <div v-if="toastMessage" class="toast" role="status">{{ toastMessage }}</div>
   </div>
 </template>
 
@@ -935,49 +1004,55 @@ onUnmounted(() => {
 
 <style scoped>
 .key-instructions {
-  width: min(520px, calc(100% - 32px));
+  width: min(560px, calc(100% - 32px));
   max-height: calc(100% - 32px);
-  color: var(--text);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-top: 10px solid var(--color-red);
+  border-radius: 0;
 }
 
 .key-instructions::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: rgb(23 19 14 / 72%);
 }
 
 .key-instructions ul {
-  margin: 12px 0;
+  margin: 16px 0;
   padding-inline-start: 1.3em;
 }
 
 .key-instructions li + li {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .instruction-links,
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px 14px;
 }
 
 .instruction-links a,
 .panel-sub a {
-  color: var(--accent-text);
+  color: var(--link);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .read-confirmation {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 16px;
+  font-weight: var(--font-weight-black);
 }
 
 .read-confirmation input {
-  accent-color: var(--accent);
+  accent-color: var(--color-red);
 }
 
 .dialog-actions {
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: 20px;
 }
 </style>
