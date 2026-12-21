@@ -142,6 +142,14 @@ func explicitReasoningEffort(body []byte, protocol string, model string) (string
 	if found != "" {
 		return found, ReasoningEffortSourceExplicit, nil
 	}
+	if protocol != "messages" {
+		if _, latest := latestResponsesInputEffort(body, nil); latest != "" {
+			return latest, ReasoningEffortSourceExplicit, nil
+		}
+		if gjson.GetBytes(body, "reasoning.experimental.persistent").IsObject() {
+			return "persistent", ReasoningEffortSourceExplicit, nil
+		}
+	}
 	if suffix := canonicalReasoningEffortFromModelSuffix(model); suffix != "" {
 		return suffix, ReasoningEffortSourceModelSuffix, nil
 	}

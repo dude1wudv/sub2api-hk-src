@@ -1549,40 +1549,6 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(showSuccess).toHaveBeenCalledWith("上游倍率自动探测设置已保存");
   });
 
-  it("defaults Codex xhigh compatibility on and preserves an explicit off after reload", async () => {
-    const selector = '[data-testid="codex-reasoning-xhigh-compat-toggle"]';
-    const wrapper = mountView();
-    await flushPromises();
-    await openGatewayTab(wrapper);
-    const toggle = wrapper.get<HTMLInputElement>(selector);
-    expect(toggle.element.checked).toBe(true);
-
-    await toggle.setValue(false);
-    await wrapper.get("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
-      codex_reasoning_xhigh_compat_enabled: false,
-    }));
-    expect(toggle.element.checked).toBe(false);
-    wrapper.unmount();
-
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      codex_reasoning_xhigh_compat_enabled: false,
-    });
-    const reloaded = mountView();
-    await flushPromises();
-    await openGatewayTab(reloaded);
-    const savedToggle = reloaded.get<HTMLInputElement>(selector);
-    expect(savedToggle.element.checked).toBe(false);
-    await savedToggle.setValue(true);
-    await reloaded.get("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({
-      codex_reasoning_xhigh_compat_enabled: true,
-    }));
-  });
-
   it("loads and saves configurable Grok cross-client model mapping", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,

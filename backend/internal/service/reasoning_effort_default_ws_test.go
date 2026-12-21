@@ -68,7 +68,7 @@ func TestReasoningEffortDefaultWSMultiTurn(t *testing.T) {
 	}
 }
 
-func TestCodexReasoningXHighCompatWSMultiTurn(t *testing.T) {
+func TestCodexReasoningNativeWSMultiTurn(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, mode := range []string{"ingress", "passthrough"} {
 		t.Run(mode, func(t *testing.T) {
@@ -87,13 +87,13 @@ func TestCodexReasoningXHighCompatWSMultiTurn(t *testing.T) {
 					assert.Equal(t, "low", gjson.GetBytes(payload, "reasoning.effort").String(), "turn 3 top-level effort")
 					assert.JSONEq(t, `[
 						{"type":"configuration_update","reasoning":{"effort":"disabled"}},
-						{"type":"configuration_update","reasoning":{"effort":"xhigh"}},
+						{"type":"configuration_update","reasoning":{"effort":"disabled"}},
 						{"type":"configuration_update","text":{"verbosity":"low"}}
-					]`, gjson.GetBytes(payload, "input").Raw, "only the effective effort update should change")
+					]`, gjson.GetBytes(payload, "input").Raw, "preserve all updates")
 				} else {
-					assert.Equal(t, "xhigh", gjson.GetBytes(payload, "reasoning.effort").String(), "turn %d upstream JSON: %s", turn+1, payload)
+					assert.Equal(t, []string{"disabled", "ultra"}[turn], gjson.GetBytes(payload, "reasoning.effort").String(), "turn %d upstream JSON: %s", turn+1, payload)
 				}
-				assert.Equal(t, "xhigh", optionalStringValue(result.ReasoningEffort), "turn %d recorded effort", turn+1)
+				assert.Equal(t, []string{"persistent", "ultra", "persistent"}[turn], optionalStringValue(result.ReasoningEffort), "turn %d recorded effort", turn+1)
 			})
 		})
 	}

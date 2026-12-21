@@ -4470,28 +4470,6 @@
               </h2>
             </div>
             <div class="p-6 space-y-4">
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <label
-                      for="codex-reasoning-xhigh-compat"
-                      class="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.gatewayForwarding.codexReasoningXhighCompat") }}
-                    </label>
-                    <p
-                      id="codex-reasoning-xhigh-compat-desc"
-                      class="mt-1 text-xs text-gray-500 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.gatewayForwarding.codexReasoningXhighCompatDesc") }}
-                    </p>
-                  </div>
-                  <Toggle
-                    id="codex-reasoning-xhigh-compat"
-                    v-model="form.codex_reasoning_xhigh_compat_enabled"
-                    aria-describedby="codex-reasoning-xhigh-compat-desc"
-                    data-testid="codex-reasoning-xhigh-compat-toggle"
-                  />
-                </div>
                 <div>
                   <h3 class="text-base font-semibold text-gray-900 dark:text-white">
                     {{ t("admin.settings.gatewayForwarding.codexClientRestrictionTitle") }}
@@ -10081,7 +10059,6 @@ const form = reactive<SettingsForm>({
   // 只读展示：自动同步任务写入的官方最新稳定版，不参与提交（提交载荷按字段显式构造）
   openai_codex_client_version_synced: "",
   openai_codex_version_auto_sync_enabled: true,
-  codex_reasoning_xhigh_compat_enabled: true,
   claude_code_client_version: "",
   // 只读展示：自动同步任务写入的官方最新稳定版，不参与提交（提交载荷按字段显式构造）
   claude_code_client_version_synced: "",
@@ -11764,8 +11741,6 @@ async function saveSettings() {
         form.openai_codex_client_version?.trim() || "",
       openai_codex_version_auto_sync_enabled:
         form.openai_codex_version_auto_sync_enabled,
-      codex_reasoning_xhigh_compat_enabled:
-        form.codex_reasoning_xhigh_compat_enabled,
       claude_code_client_version: form.claude_code_client_version?.trim() || "",
       claude_code_version_auto_sync_enabled:
         form.claude_code_version_auto_sync_enabled,

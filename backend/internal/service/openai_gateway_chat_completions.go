@@ -111,16 +111,6 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	ctx, finishIncomplete := beginOpenAIIncompleteAttempt(ctx, c, body)
 	defer func() { finishIncomplete(&forwardResult, &forwardErr) }()
 	rememberOpenCodeInboundBody(c, body)
-	if account.IsOpenAI() {
-		mapped, err := s.normalizeMappedPersistent(ctx, account, body, resolveMappedUpstreamModel(account, body, defaultMappedModel), nil)
-		if err != nil {
-			if IsReasoningEffortPolicyDenied(err) {
-				writeOpenAIReasoningEffortPolicyDeniedResponse(c, err)
-			}
-			return nil, err
-		}
-		body = mapped
-	}
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
 	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {

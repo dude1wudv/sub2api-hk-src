@@ -301,18 +301,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", setErr)
 			}
 		}
-		var workflow string
-		if account.IsOpenAI() && s.settingService.IsCodexReasoningXHighCompatEnabled(ctx) {
-			header := ""
-			if turn == 1 {
-				header = c.GetHeader(openAIWSTurnMetadataHeader)
-			}
-			var err error
-			normalized, workflow, err = NormalizeCodexReasoning(normalized, originalModel, header)
-			if err != nil {
-				return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", err)
-			}
-		}
 		var requestedReasoningEffort *string
 		reasoningEffortSource := ""
 		if hooks != nil {
@@ -335,9 +323,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				value := *effort
 				requestedReasoningEffort = &value
 			}
-		}
-		if workflow != "" {
-			requestedReasoningEffort = &workflow
 		}
 		if next, policyErr := applyOpenAIWSReasoningEffortPolicy(normalized, hooks); policyErr != nil {
 			return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
@@ -385,13 +370,6 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 		} else if activeTurnMetadata != "" {
 			turnMetadata := activeTurnMetadata
-			if account.IsOpenAI() && codexMetadataWorkflow(turnMetadata) != "" && s.settingService.IsCodexReasoningXHighCompatEnabled(ctx) {
-				var err error
-				turnMetadata, err = sjson.Set(turnMetadata, "reasoning_effort", "xhigh")
-				if err != nil {
-					return openAIWSClientPayload{}, err
-				}
-			}
 			next, setErr := applyPayloadMutation(normalized, "client_metadata."+openAIWSTurnMetadataHeader, turnMetadata)
 
 			if setErr != nil {
@@ -482,7 +460,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			normalized = next
 		}
-		if next, policyErr := s.applyMappedWSReasoning(ctx, account, normalized, upstreamModel, hooks); policyErr != nil {
+		if next, policyErr := enforceOpenAIWSGPT63PersistentCeiling(normalized, upstreamModel, hooks); policyErr != nil {
 			return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
 		} else {
 			normalized = next

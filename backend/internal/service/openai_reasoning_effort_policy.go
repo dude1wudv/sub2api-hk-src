@@ -27,7 +27,7 @@ const (
 	ReasoningEffortMappingDeny = "deny"
 )
 
-var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
 var anthropicReasoningEffortValues = []string{"low", "medium", "high", "xhigh", "max"}
 
 func normalizeReasoningEffortMappingSource(raw string) string {
@@ -155,8 +155,8 @@ func NormalizeMaxReasoningEffort(raw string) string {
 		return "high"
 	case "xhigh", "extrahigh":
 		return "xhigh"
-	case "max":
-		return "max"
+	case "max", "ultra", "persistent":
+		return value
 	default:
 		return ""
 	}
@@ -253,6 +253,10 @@ func reasoningEffortRank(raw string) (int, bool) {
 		return 5, true
 	case "max":
 		return 6, true
+	case "ultra":
+		return 7, true
+	case "persistent":
+		return 8, true
 	default:
 		return 0, false
 	}
@@ -560,12 +564,11 @@ type effortPolicyScope int
 const (
 	effortPolicyAll effortPolicyScope = iota
 	effortPolicyPersistentCeiling
-	effortPolicyMappedPersistent
 )
 
 func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, mappings []ReasoningEffortMapping, overLimit, source string, scope effortPolicyScope) ([]byte, bool, error) {
 	maxRank, hasMax := reasoningEffortRank(maxEffort)
-	if len(body) == 0 || (!hasMax && len(mappings) == 0 && scope != effortPolicyMappedPersistent) {
+	if len(body) == 0 || (!hasMax && len(mappings) == 0) {
 		return body, false, nil
 	}
 	requestModel := strings.TrimSpace(modelOverride)
@@ -584,9 +587,6 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 		if scope != effortPolicyAll && !isGPT63PersistentEffort(requestModel, original) {
 			return original, false, nil
 		}
-		if scope == effortPolicyMappedPersistent {
-			effective = "xhigh"
-		}
 		if len(mappings) != 0 {
 			mappedVal, mapped := mapReasoningEffort(effective, mappings, requestModel)
 			if mapped && isReasoningEffortMappingDeny(mappedVal) {
@@ -595,7 +595,7 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 			effective = mappedVal
 		}
 		if isGPT63PersistentEffort(requestModel, effective) {
-			if hasMax {
+			if hasMax && canonicalMax != "persistent" {
 				if deny && !injected {
 					return "", false, &ReasoningEffortOverLimitError{Requested: "disabled", Max: canonicalMax}
 				}
@@ -655,7 +655,7 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 
 	// 公开 Responses API 用独立的持久推理配置，降档时不能同时保留该配置和固定档位。
 	const persistentPath = "reasoning.experimental.persistent"
-	if hasMax && openai.GPT63ModelID(requestModel) != "" && gjson.GetBytes(result, persistentPath).IsObject() {
+	if hasMax && canonicalMax != "persistent" && openai.GPT63ModelID(requestModel) != "" && gjson.GetBytes(result, persistentPath).IsObject() {
 		if deny {
 			return body, false, &ReasoningEffortOverLimitError{Requested: "persistent", Max: canonicalMax}
 		}
@@ -674,7 +674,13 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 			return body, false, err
 		}
 		if mutated {
-			updated, err := sjson.SetBytes(result, fmt.Sprintf("input.%d.reasoning.effort", lastIdx), effective)
+			path := fmt.Sprintf("input.%d.reasoning", lastIdx)
+			var updated []byte
+			if gjson.GetBytes(result, path+".experimental.persistent").IsObject() {
+				updated, err = replacePersistentReasoning(result, path, effective)
+			} else {
+				updated, err = sjson.SetBytes(result, path+".effort", effective)
+			}
 			if err == nil {
 				result = updated
 				changed = true
@@ -757,4 +763,16 @@ func ApplyOpenAIReasoningEffortPolicy(body []byte, maxEffort string, mappings []
 // GPT-6.3 Persistent mode, which runs beyond fixed reasoning ceilings.
 func isGPT63PersistentEffort(model, effort string) bool {
 	return openai.GPT63ModelID(model) != "" && strings.EqualFold(strings.TrimSpace(effort), "disabled")
+}
+
+func replacePersistentReasoning(body []byte, reasoningPath, effort string) ([]byte, error) {
+	path := reasoningPath + ".experimental"
+	if len(gjson.GetBytes(body, path).Map()) > 1 {
+		path += ".persistent"
+	}
+	out, err := sjson.DeleteBytes(body, path)
+	if err != nil {
+		return body, err
+	}
+	return sjson.SetBytes(out, reasoningPath+".effort", effort)
 }

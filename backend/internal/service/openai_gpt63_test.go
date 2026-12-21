@@ -105,12 +105,11 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 		require.Equal(t, effort, normalizeOpenAIReasoningEffortForModel(effort, base))
 	}
 
-	// Codex CLI UI aliases ("ultra", "persistent") are resolved client-side and
-	// must not be accepted as raw API effort spellings or bypass group policy.
+	// Effort names are independent of model suffixes.
 	for _, alias := range []string{"ultra", "persistent"} {
 		require.Empty(t, openai.GPT63ModelID(base+"-"+alias))
-		require.Empty(t, normalizeOpenAIReasoningEffortForModel(alias, base))
-		require.Error(t, validateGPT61CompatRequest([]byte(`{"reasoning":{"effort":"`+alias+`"}}`), base))
+		require.Equal(t, alias, normalizeOpenAIReasoningEffortForModel(alias, base))
+		require.NoError(t, validateGPT61CompatRequest([]byte(`{"reasoning":{"effort":"`+alias+`"}}`), base))
 	}
 	capped, changed, err := ApplyOpenAIReasoningEffortPolicy(
 		[]byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"max"}}`),
@@ -364,15 +363,8 @@ func TestGPT63WebSocketResolvedModel(t *testing.T) {
 func TestGPT63NativeResponsesOutbound(t *testing.T) {
 	const dated = "gpt-6.3-astra-2026-12-11"
 	for _, route := range []string{"native", "relay", "passthrough"} {
-		for _, tc := range []struct {
-			effort, want string
-			compatOff    bool
-		}{
-			{"none", "", false}, {"minimal", "", false}, {"high", "high", false},
-			{"disabled", "xhigh", false}, {"disabled", "disabled", true},
-		} {
-			effort := tc.effort
-			t.Run(fmt.Sprintf("%s/%s/compat=%t", route, effort, !tc.compatOff), func(t *testing.T) {
+		for _, effort := range []string{"none", "minimal", "high", "disabled", "persistent", "ultra"} {
+			t.Run(route+"/"+effort, func(t *testing.T) {
 				account := rawChatCompletionsTestAccount()
 				model := dated
 				switch route {
@@ -387,10 +379,6 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				body := []byte(fmt.Sprintf(`{"model":%q,"input":"hi","reasoning":{"effort":%q},"temperature":0.4,"top_p":0.8,"logprobs":true,"top_logprobs":2,"include":["message.output_text.logprobs","reasoning.encrypted_content"]}`, model, effort))
 				capture := &httpUpstreamRecorder{err: errors.New("capture outbound request")}
 				gateway := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: capture}
-				if tc.compatOff {
-					resetGatewayForwardingSettingsCacheForTest(t)
-					gateway.settingService = NewSettingService(&gatewayTTLSettingRepo{data: map[string]string{SettingKeyCodexReasoningXHighCompatEnabled: "false"}}, gateway.cfg)
-				}
 				request := adaptiveProtocolTestContext("/v1/responses", body)
 				_, err := gateway.Forward(context.Background(), request, account, body)
 				if effort == "none" || effort == "minimal" {
@@ -403,7 +391,7 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				var outbound map[string]any
 				require.NoError(t, json.Unmarshal(capture.lastBody, &outbound))
 				require.Equal(t, dated, outbound["model"])
-				require.Equal(t, tc.want, outbound["reasoning"].(map[string]any)["effort"])
+				require.Equal(t, effort, outbound["reasoning"].(map[string]any)["effort"])
 				require.Equal(t, []any{"reasoning.encrypted_content"}, outbound["include"])
 				for _, key := range []string{"temperature", "top_p", "logprobs", "top_logprobs"} {
 					require.NotContains(t, outbound, key)
