@@ -331,7 +331,7 @@ func DefaultCodexModelIDsForPlatform(platform string) []string {
 	case PlatformDeepseek:
 		return []string{"deepseek-v4-pro", "deepseek-v4-flash", "deepseek-flash"}
 	case PlatformMiniMax:
-		return []string{"MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5"}
+		return []string{"MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5"}
 	case PlatformStepFun:
 		return []string{"step-3.5-flash", "step-3.5-flash-2603", "step-3.7-flash", "step-5-preview", "step-image-edit-2", "step-router-v1", "stepaudio-2.5-asr", "stepaudio-2.5-chat", "stepaudio-2.5-realtime", "stepaudio-2.5-tts"}
 	default:

@@ -138,7 +138,15 @@
             @userClick="handleUserClick"
             @ipGeoBatchFailed="handleIpGeoBatchFailed"
           />
-          <Pagination v-if="usageTotal > 0" :page="pagination.page" :total="usageTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+          <Pagination
+            v-if="usageTotal > 0"
+            :page="pagination.page"
+            :total="usageTotal"
+            :total-is-lower-bound="usageTotalIsLowerBound"
+            :page-size="pagination.page_size"
+            @update:page="handlePageChange"
+            @update:pageSize="handlePageSizeChange"
+          />
         </div>
         <div v-show="activeTab === 'errors'" class="overflow-hidden rounded-b-xl motion-reduce:[&_.animate-pulse]:animate-none" :aria-busy="errLoading || errRefreshing">
           <OpsErrorLogTable
@@ -228,6 +236,10 @@ const usageRecords = useUsageRecords<AdminUsageLog>(cause => {
 const { loading, refreshing: recordsRefreshing } = usageRecords
 const usageLogs = computed(() => usageRecords.result.value?.items ?? [])
 const usageTotal = computed(() => usageRecords.result.value?.total ?? 0)
+const usageTotalIsLowerBound = computed(() => {
+  const result = usageRecords.result.value
+  return result !== null && 'total_is_lower_bound' in result && result.total_is_lower_bound === true
+})
 const trendData = ref<TrendDataPoint[]>([]); const requestedModelStats = ref<ModelStat[]>([]); const upstreamModelStats = ref<ModelStat[]>([]); const mappingModelStats = ref<ModelStat[]>([]); const groupStats = ref<GroupStat[]>([]); const chartsLoading = ref(false); const modelStatsLoading = ref(false); const granularity = ref<'day' | 'hour'>('hour')
 const modelDistributionMetric = ref<DistributionMetric>('tokens')
 const modelDistributionSource = ref<ModelDistributionSource>('requested')

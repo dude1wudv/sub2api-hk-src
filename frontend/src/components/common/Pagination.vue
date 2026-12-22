@@ -10,7 +10,7 @@
           <span class="font-medium">{{ fromItem }}</span>
           {{ t('pagination.to') }}
           <span class="font-medium">{{ toItem }}</span>
-          {{ t('pagination.of') }}
+          {{ totalIsLowerBound ? t('pagination.ofAtLeast') : t('pagination.of') }}
           <span class="font-medium">{{ total }}</span>
           {{ t('pagination.results') }}
         </p>
@@ -55,7 +55,7 @@
         {{ t('pagination.previous') }}
       </button>
       <span class="text-sm text-gray-700 dark:text-gray-300">
-        {{ t('pagination.pageOf', { page, total: totalPages }) }}
+        {{ pageStatus }}
       </span>
       <button
         @click="goToPage(page + 1)"
@@ -72,6 +72,7 @@
         class="relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
         aria-label="Pagination"
       >
+        <span class="sr-only">{{ pageStatus }}</span>
         <!-- Previous button -->
         <button
           @click="goToPage(page - 1)"
@@ -131,6 +132,7 @@ const { t } = useI18n()
 
 interface Props {
   total: number
+  totalIsLowerBound?: boolean
   page: number
   pageSize: number
   pageSizeOptions?: number[]
@@ -144,6 +146,7 @@ interface Emits {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  totalIsLowerBound: false,
   pageSizeOptions: () => getConfiguredTablePageSizeOptions(),
   showPageSizeSelector: true,
   showJump: false
@@ -153,6 +156,12 @@ const emit = defineEmits<Emits>()
 
 const totalPages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
 
+const pageStatus = computed(() =>
+  t(props.totalIsLowerBound ? 'pagination.pageOfAtLeast' : 'pagination.pageOf', {
+    page: props.page,
+    total: totalPages.value
+  })
+)
 const fromItem = computed(() => {
   if (props.total === 0) return 0
   return (props.page - 1) * props.pageSize + 1
