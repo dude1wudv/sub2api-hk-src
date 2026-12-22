@@ -24,7 +24,7 @@ const metadata = computed(() => {
     [copy('时间', 'Time'), new Date(row.created_at).toLocaleString(locale.value, { hour12: false })],
     [copy('请求 ID', 'Request ID'), row.request_id || '—'], ['API Key', row.api_key?.name || `#${row.api_key_id}`],
     [copy('分组', 'Group'), row.group?.name || (row.group_id ? `#${row.group_id}` : '—')],
-    [copy('模型', 'Model'), row.model], [copy('请求类型', 'Request type'), usageRowRequestLabel(row, !zh.value)], [copy('计费模式', 'Billing mode'), usageBillingLabel(row, !zh.value)],
+    [copy('计费模式', 'Billing mode'), usageBillingLabel(row, !zh.value)],
     [copy('扣费方式', 'Billing source'), row.billing_type === 1 ? copy('订阅额度', 'Subscription quota') : copy('账户余额', 'Account balance')],
     [copy('推理强度', 'Reasoning effort'), row.reasoning_effort || '—'],
     [copy('服务等级', 'Service tier'), row.service_tier || '—'], [copy('入站端点', 'Inbound endpoint'), row.inbound_endpoint || '—'],
@@ -64,12 +64,15 @@ const sizeSource = computed(() => {
 <template>
   <PortalDialog :open="open" :title="copy('请求详情', 'Request details')" wide @close="emit('close')">
     <p v-if="loading" class="portal-muted" role="status">{{ copy('正在加载完整记录…', 'Loading the complete record…') }}</p>
-    <p v-if="error" class="portal-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="text-sm text-[var(--atelier-err)]" role="alert"><Icon name="exclamationCircle" class="mr-1 inline-block" size="sm" aria-hidden="true" />{{ error }}</p>
     <template v-if="row">
-      <p v-for="estimate in usageEstimates(row)" :key="estimate.id" class="usage-estimate-notice" :data-testid="`${estimate.id}-notice`"><strong>{{ t(estimate.label) }}</strong> {{ t(estimate.hint) }}</p>
+      <p v-for="estimate in usageEstimates(row)" :key="estimate.id" class="usage-estimate-notice" :data-testid="`${estimate.id}-notice`"><Icon name="exclamationTriangle" class="mr-1 inline-block" size="sm" aria-hidden="true" /><strong>{{ t(estimate.label) }}</strong> {{ t(estimate.hint) }}</p>
       <p v-if="usageEstimationReasonKey(row)" class="usage-detail-note">{{ t('usage.estimationReason') }}：{{ t(usageEstimationReasonKey(row)!) }}</p>
       <div class="usage-detail-model"><ModelIcon :model="row.model" size="28px" aria-hidden="true" /><strong>{{ row.model }}</strong><span>{{ usageRowRequestLabel(row, !zh) }}</span></div>
-      <dl class="usage-detail-grid"><template v-for="[label, value] in metadata" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template></dl>
+      <div class="usage-detail-summary">
+        <span>{{ copy('实际扣费', 'Billed cost') }}</span>
+        <strong class="usage-detail-strong">{{ formatUsageMoney(row.actual_cost, 8) }}</strong>
+      </div>
       <section v-if="isTokenUsage(row)" class="usage-detail-section">
         <h3><Icon name="cpu" size="sm" class="usage-token-icon" aria-hidden="true" />{{ copy('Token 明细', 'Token details') }}</h3>
         <dl class="usage-detail-grid">
@@ -88,10 +91,28 @@ const sizeSource = computed(() => {
       <section v-else-if="usageBillingMode(row) === 'per_request' && !row.image_count" class="usage-detail-section"><h3>{{ row.chat_auxiliary_usage ? copy('独立辅助服务', 'Standalone auxiliary service') : copy('按次计费', 'Billed per request') }}</h3><template v-if="!row.chat_auxiliary_usage"><p class="usage-detail-note">{{ copy('此记录按请求次数计费。以下为服务返回的原始 Token 计数。', 'This record is billed per request. These are the raw token counts returned by the service.') }}</p><dl class="usage-detail-grid"><template v-for="[label, value] in tokenRows" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template></dl></template></section>
       <section v-else-if="usageBillingMode(row) === 'video'" class="usage-detail-section"><h3>{{ copy('视频计费', 'Video billing') }}</h3><p class="portal-muted">{{ copy('此记录按视频计费。下方耗时为请求耗时，Token 吞吐指标不适用。', 'This request uses video billing. Duration is the request duration; Token throughput does not apply.') }}</p></section>
       <section v-else class="usage-detail-section"><h3>{{ copy('图片计费', 'Image billing') }}</h3><dl class="usage-detail-grid"><dt>{{ copy('图片数量', 'Image count') }}</dt><dd>{{ formatUsageNumber(row.image_count) }} {{ copy('张', 'images') }}</dd><dt>{{ copy('计费尺寸', 'Billing size') }}</dt><dd>{{ row.image_size || copy('未记录', 'Not recorded') }}</dd><dt>{{ copy('输入尺寸', 'Input size') }}</dt><dd>{{ row.image_input_size || copy('未记录', 'Not recorded') }}</dd><dt>{{ copy('输出尺寸', 'Output size') }}</dt><dd>{{ row.image_output_size || copy('未记录', 'Not recorded') }}</dd><dt>{{ copy('尺寸来源', 'Size source') }}</dt><dd>{{ sizeSource }}</dd><template v-if="imageSizes"><dt>{{ copy('尺寸分布', 'Size breakdown') }}</dt><dd>{{ imageSizes }}</dd></template><dt>{{ copy('平均标准单价', 'Average standard unit price') }}</dt><dd>{{ row.image_count > 0 ? formatUsageMoney(row.total_cost / row.image_count, 8) : '—' }}</dd></dl></section>
-      <section class="usage-detail-section"><h3><Icon name="creditCard" size="sm" class="usage-cost-icon" aria-hidden="true" />{{ copy('费用明细 · USD', 'Cost breakdown · USD') }}</h3><dl class="usage-detail-grid"><template v-if="isTokenUsage(row)"><template v-for="[label, value] in costRows" :key="label"><dt>{{ label }}</dt><dd>{{ formatUsageMoney(value, 8) }}</dd></template></template><dt>{{ copy('标准费用', 'Standard cost') }}</dt><dd>{{ formatUsageMoney(row.total_cost, 8) }}</dd><dt>{{ copy('计费倍率', 'Rate multiplier') }}</dt><dd>{{ finiteNumber(row.rate_multiplier) }}×</dd><dt>{{ copy('实际扣费', 'Billed cost') }}</dt><dd class="usage-detail-strong">{{ formatUsageMoney(row.actual_cost, 8) }}</dd><template v-if="row.long_context_billing_applied"><dt>{{ copy('长上下文计费', 'Long-context pricing') }}</dt><dd>{{ copy('已应用', 'Applied') }}</dd></template></dl></section>
+      <section class="usage-detail-section">
+        <h3><Icon name="creditCard" size="sm" class="usage-cost-icon" aria-hidden="true" />{{ copy('费用明细 · USD', 'Cost breakdown · USD') }}</h3>
+        <dl class="usage-detail-grid">
+          <template v-if="isTokenUsage(row)">
+            <template v-for="[label, value] in costRows" :key="label">
+              <dt>{{ label }}</dt><dd>{{ formatUsageMoney(value, 8) }}</dd>
+            </template>
+          </template>
+          <dt>{{ copy('标准费用', 'Standard cost') }}</dt><dd>{{ formatUsageMoney(row.total_cost, 8) }}</dd>
+          <dt>{{ copy('计费倍率', 'Rate multiplier') }}</dt><dd>{{ finiteNumber(row.rate_multiplier) }}×</dd>
+          <template v-if="row.long_context_billing_applied">
+            <dt>{{ copy('长上下文计费', 'Long-context pricing') }}</dt><dd>{{ copy('已应用', 'Applied') }}</dd>
+          </template>
+        </dl>
+      </section>
       <section class="usage-detail-section">
         <h3><Icon name="clock" size="sm" class="usage-latency-icon" aria-hidden="true" />{{ t('usage.timingDetails') }}</h3>
         <UsageTimingDetails :row="row" class="text-[13px]" />
+      </section>
+      <section class="usage-detail-section">
+        <h3><Icon name="document" size="sm" aria-hidden="true" />{{ copy('请求信息', 'Request information') }}</h3>
+        <dl class="usage-detail-grid"><template v-for="[label, value] in metadata" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template></dl>
       </section>
       <ChatAuxiliaryUsageDetails :usage="row.chat_auxiliary_usage" />
       <section class="usage-detail-section"><h3>User-Agent</h3><p class="usage-detail-agent">{{ row.user_agent || copy('未记录', 'Not recorded') }}</p></section>
@@ -100,22 +121,35 @@ const sizeSource = computed(() => {
 </template>
 
 <style scoped>
-.usage-detail-model { display: flex; align-items: center; gap: 12px; padding-bottom: 22px; margin-bottom: 22px; border-bottom: 1px solid rgb(var(--line)); overflow-wrap: anywhere; }
-.usage-estimate-notice { padding:10px 12px; margin:0 0 18px; border:1px solid rgb(var(--text-accent) / .35); border-radius:6px; background:rgb(var(--surface-2)); color:rgb(var(--ink-2)); font-size:13px; line-height:1.6; }
-.usage-estimate-notice strong { color:rgb(var(--text-accent)); }
-.usage-detail-model strong { font-weight: 500; min-width: 0; }
-.usage-detail-model span { margin-left: auto; color: rgb(var(--ink-3)); font-size: 13px; }
-.usage-detail-model :deep(svg) { flex-shrink: 0; }
-.usage-token-icon { color: rgb(var(--text-accent)); }
-.usage-cost-icon { color: rgb(var(--text-link)); }
-.usage-latency-icon { color: rgb(var(--text-ok)); }
-.usage-detail-grid { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px 20px; font-size: 13px; line-height: 1.6; }
-.usage-detail-grid dt { color: rgb(var(--ink-3)); }
-.usage-detail-grid dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.usage-detail-section { margin-top: 24px; padding-top: 22px; border-top: 1px solid rgb(var(--line)); }
-.usage-detail-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 15px; font-weight: 500; }
-.usage-detail-note { color: rgb(var(--ink-3)); font-size: 13px; line-height: 1.8; margin-top: 14px; }
-.usage-detail-strong { font-weight: 600; }
-.usage-detail-agent { font-size: 13px; color: rgb(var(--ink-3)); overflow-wrap: anywhere; }
-@media (max-width: 560px) { .usage-detail-grid { grid-template-columns: 105px minmax(0, 1fr); gap: 12px; } }
+.usage-detail-model, .usage-detail-summary, .usage-detail-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.usage-detail-model strong { min-width: 0; font-family: var(--font-mono); font-weight: 500; }
+.usage-detail-model span { margin-left: auto; flex-shrink: 0; }
+.usage-detail-summary { flex-wrap: wrap; justify-content: space-between; margin-top: 12px; }
+.usage-detail-strong { font: 600 20px/1.3 var(--font-mono); color: var(--atelier-accent-text); }
+.usage-estimate-notice {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--atelier-warn-bg);
+  color: var(--atelier-warn);
+  font-size: 13px;
+}
+.usage-token-icon { color: var(--atelier-accent-text); }
+.usage-cost-icon { color: var(--atelier-info); }
+.usage-latency-icon { color: var(--atelier-ok); }
+.usage-detail-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--atelier-border); font-variant-numeric: tabular-nums; }
+.usage-detail-section h3 { margin-bottom: 12px; font-size: 15px; font-weight: 600; }
+.usage-detail-grid { display: grid; grid-template-columns: minmax(0, 35%) minmax(0, 1fr); gap: 8px 12px; font-size: 13px; line-height: 1.5; }
+.usage-detail-grid dd { overflow-wrap: anywhere; text-align: right; }
+.usage-detail-model span, .usage-detail-summary span, .usage-detail-grid dt, .usage-detail-note, .usage-detail-agent {
+  color: var(--atelier-ink-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.usage-detail-note { margin-block: 8px; }
 </style>

@@ -1,290 +1,177 @@
 <template>
-  <div class="min-w-0 space-y-5" data-admin-page="dashboard">
-    <h1 class="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] sm:text-[28px]">
-      {{ t('nav.dashboard') }}
-    </h1>
-    <!-- Loading State -->
-    <div v-if="loading" class="flex items-center justify-center py-16">
-      <LoadingSpinner />
-    </div>
+  <div class="min-w-0 space-y-4 text-sm tabular-nums text-[var(--atelier-ink)]" data-admin-page="dashboard">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">{{ zh ? '运营概览' : 'Operations overview' }}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <span v-if="stats?.stats_stale" role="status" class="status-link text-[var(--atelier-warn)]">
+          <ClockAlert :size="16" />
+          {{ zh ? '统计待更新' : 'Statistics awaiting refresh' }}
+        </span>
+        <UiButton variant="secondary" size="sm" :disabled="loading || chartsLoading" @click="loadDashboardStats">
+          <Icon name="refresh" size="sm" :class="{ 'motion-safe:animate-spin': chartsLoading }" />
+          {{ t('common.refresh') }}
+        </UiButton>
+      </div>
+    </header>
 
+    <div v-if="loading" class="flex justify-center py-16"><LoadingSpinner /></div>
     <template v-else-if="stats">
-      <!-- Single-Row Atelier Metric Ribbon (replaces 4-equal-grid KPI boxes) -->
       <UiMetricRibbon
+        :primary-icon="Activity"
         :primary-label="t('admin.dashboard.todayRequests')"
         :primary-value="formatNumber(stats.today_requests)"
-        :primary-meta="`${t('common.total')}: ${formatNumber(stats.total_requests)}`"
+        :primary-meta="`${t('common.total')} ${formatNumber(stats.total_requests)}`"
         :metrics="ribbonMetrics"
-        show-dots
-      >
-        <template #primaryAction>
-          <div class="flex flex-wrap items-center gap-2">
-            <span
-              v-if="stats.stats_stale"
-              role="status"
-              class="inline-flex items-center gap-1.5 rounded-full border border-[var(--atelier-border)] bg-[var(--atelier-warn-bg)] px-2.5 py-1 text-xs font-medium text-[var(--atelier-warn)]"
-            >
-              <UiStatusDot tone="warn" />
-              {{ zh ? '统计待更新' : 'Statistics awaiting refresh' }}
-            </span>
-            <UiButton
-              variant="secondary"
-              size="sm"
-              :disabled="loading || chartsLoading"
-              @click="loadDashboardStats"
-            >
-              <Icon name="refresh" size="sm" :class="chartsLoading ? 'animate-spin' : ''" />
-              {{ t('common.refresh') }}
-            </UiButton>
-            <router-link to="/admin/accounts" class="atelier-btn atelier-btn-secondary h-8 px-3 text-xs">
-              <Icon name="server" size="sm" />
-              {{ t('nav.accounts') }}
+      />
+
+      <div class="grid gap-4 lg:grid-cols-2">
+        <section class="atelier-surface min-w-0 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="section-title"><Server :size="16" />{{ zh ? '账号与用户' : 'Accounts & users' }}</h2>
+            <router-link to="/admin/accounts" class="status-link hover:underline">
+              {{ t('nav.accounts') }} <Icon name="arrowRight" size="sm" />
             </router-link>
           </div>
-        </template>
-      </UiMetricRibbon>
-
-      <!-- Asymmetric Operational Ledger (7 / 5 split) -->
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <!-- Left: Fleet, Keys, Users & Consumption Ledger -->
-        <section class="atelier-surface flex flex-col justify-between p-5 lg:col-span-7">
-          <div>
-            <div class="flex items-center justify-between gap-3 border-b border-[var(--atelier-border)] pb-3">
-              <div>
-                <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-                  {{ zh ? '资源与核心运营指标' : 'Resources & core operational metrics' }}
-                </h2>
-                <p class="mt-0.5 text-xs text-[var(--atelier-ink-muted)]">
-                  {{ zh ? '实时统计口径，点击异常账号可直接筛选排查' : 'Live operational totals — drill directly into error accounts or admin modules' }}
-                </p>
-              </div>
-              <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-                {{ formatTokens(stats.rpm) }} RPM · {{ formatTokens(stats.tpm) }} TPM
-              </span>
-            </div>
-
-            <dl class="divide-y divide-[var(--atelier-border-subtle)]">
-              <!-- API Keys -->
-              <div data-metric="keys" class="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <dt class="flex items-center gap-2.5 text-sm text-[var(--atelier-ink-secondary)]">
-                  <Icon name="key" size="sm" class="text-[var(--atelier-ink-muted)]" />
-                  <span>{{ t('admin.dashboard.apiKeys') }}</span>
-                </dt>
-                <dd class="flex items-baseline gap-3">
-                  <span class="font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-                    {{ formatNumber(stats.total_api_keys) }}
-                  </span>
-                  <span class="inline-flex items-center gap-1.5 text-xs text-[var(--atelier-ok)]">
-                    <UiStatusDot tone="ok" />
-                    <span class="font-mono tabular-nums">{{ formatNumber(stats.active_api_keys) }}</span>
-                    {{ t('common.active') }}
-                  </span>
-                </dd>
-              </div>
-
-              <!-- Accounts -->
-              <div data-metric="accounts" class="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <dt class="flex items-center gap-2.5 text-sm text-[var(--atelier-ink-secondary)]">
-                  <Icon name="server" size="sm" class="text-[var(--atelier-ink-muted)]" />
-                  <span>{{ t('admin.dashboard.accounts') }}</span>
-                </dt>
-                <dd class="flex flex-wrap items-center gap-3">
-                  <span class="font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-                    {{ formatNumber(stats.total_accounts) }}
-                  </span>
-                  <span class="inline-flex items-center gap-1.5 text-xs text-[var(--atelier-ok)]">
-                    <UiStatusDot tone="ok" />
-                    <span class="font-mono tabular-nums">{{ formatNumber(stats.normal_accounts) }}</span>
-                    {{ t('common.active') }}
-                  </span>
-                  <button
-                    v-if="stats.error_accounts > 0"
-                    type="button"
-                    data-test="error-account-drill"
-                    class="inline-flex items-center gap-1 rounded-full bg-[var(--atelier-err-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--atelier-err)] transition-opacity hover:opacity-85"
-                    @click="goToErrorAccounts"
-                  >
-                    <UiStatusDot tone="err" />
-                    <span class="font-mono tabular-nums">{{ stats.error_accounts }}</span>
-                    {{ t('common.error') }}
-                    <Icon name="arrowRight" size="xs" />
-                  </button>
-                </dd>
-              </div>
-
-              <!-- Users & Balance -->
-              <div data-metric="users" class="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <dt class="flex items-center gap-2.5 text-sm text-[var(--atelier-ink-secondary)]">
-                  <Icon name="userPlus" size="sm" class="text-[var(--atelier-ink-muted)]" />
-                  <span>{{ t('admin.dashboard.users') }}</span>
-                </dt>
-                <dd class="flex flex-wrap items-baseline gap-3">
-                  <span class="font-mono text-base font-semibold tabular-nums text-[var(--atelier-ok)]">
-                    +{{ formatNumber(stats.today_new_users) }}
-                  </span>
-                  <span class="text-xs text-[var(--atelier-ink-muted)]">
-                    {{ t('common.total') }}:
-                    <span class="font-mono font-medium tabular-nums text-[var(--atelier-ink-secondary)]">{{ formatNumber(stats.total_users) }}</span>
-                  </span>
-                  <span data-metric="user-balance" class="text-xs text-[var(--atelier-ink-muted)]">
-                    {{ zh ? '用户余额' : 'User balance' }}:
-                    <span class="font-mono font-semibold tabular-nums text-[var(--atelier-ink)]">${{ formatCost(stats.users_with_balance_total) }}</span>
-                    ({{ stats.users_with_balance ?? 0 }})
-                  </span>
-                </dd>
-              </div>
-
-              <!-- Today Tokens & Cost Breakdown -->
-              <div data-metric="tokens" class="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <dt class="flex items-center gap-2.5 text-sm text-[var(--atelier-ink-secondary)]">
-                  <Icon name="cube" size="sm" class="text-[var(--atelier-ink-muted)]" />
-                  <span>{{ t('admin.dashboard.todayTokens') }}</span>
-                </dt>
-                <dd class="flex flex-wrap items-baseline gap-3">
-                  <span class="font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-                    {{ formatTokens(stats.today_tokens) }}
-                  </span>
-                  <span class="font-mono text-xs tabular-nums">
-                    <span class="font-medium text-[var(--atelier-ok)]" :title="t('admin.dashboard.actual')">${{ formatCost(stats.today_actual_cost) }}</span>
-                    <span class="mx-1 text-[var(--atelier-ink-muted)]">/</span>
-                    <span class="font-medium text-[var(--atelier-warn)]" :title="t('admin.dashboard.accountCost')">${{ formatCost(stats.today_account_cost) }}</span>
-                    <span class="mx-1 text-[var(--atelier-ink-muted)]">/</span>
-                    <span class="text-[var(--atelier-ink-muted)]" :title="t('admin.dashboard.standard')">${{ formatCost(stats.today_cost) }}</span>
-                  </span>
-                </dd>
-              </div>
-
-              <!-- Total Tokens & Cost Breakdown -->
-              <div data-metric="total-tokens" class="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <dt class="flex items-center gap-2.5 text-sm text-[var(--atelier-ink-secondary)]">
-                  <Icon name="database" size="sm" class="text-[var(--atelier-ink-muted)]" />
-                  <span>{{ t('admin.dashboard.totalTokens') }}</span>
-                </dt>
-                <dd class="flex flex-wrap items-baseline gap-3">
-                  <span class="font-mono text-base font-semibold tabular-nums text-[var(--atelier-ink)]">
-                    {{ formatTokens(stats.total_tokens) }}
-                  </span>
-                  <span class="font-mono text-xs tabular-nums">
-                    <span class="font-medium text-[var(--atelier-ok)]" :title="t('admin.dashboard.actual')">${{ formatCost(stats.total_actual_cost) }}</span>
-                    <span class="mx-1 text-[var(--atelier-ink-muted)]">/</span>
-                    <span class="font-medium text-[var(--atelier-warn)]" :title="t('admin.dashboard.accountCost')">${{ formatCost(stats.total_account_cost) }}</span>
-                    <span class="mx-1 text-[var(--atelier-ink-muted)]">/</span>
-                    <span class="text-[var(--atelier-ink-muted)]" :title="t('admin.dashboard.standard')">${{ formatCost(stats.total_cost) }}</span>
-                  </span>
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <!-- Compact Operations Shortcuts -->
-          <nav
-            class="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--atelier-border)] pt-4"
-            :aria-label="zh ? '运营快捷入口' : 'Operations shortcuts'"
-          >
-            <router-link to="/admin/users" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
-              <Icon name="users" size="sm" />
-              {{ t('admin.users.title') }}
-            </router-link>
-            <router-link to="/admin/groups" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
-              <Icon name="grid" size="sm" />
-              {{ t('admin.groups.title') }}
-            </router-link>
-            <router-link to="/admin/usage" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
-              <Icon name="chart" size="sm" />
-              {{ t('admin.usage.title') }}
-            </router-link>
-            <router-link to="/admin/audit-logs" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
-              <Icon name="shield" size="sm" />
-              {{ t('admin.audit.title') }}
-            </router-link>
+          <div v-if="stats.error_accounts || stats.ratelimit_accounts || stats.overload_accounts" class="mt-2 flex flex-wrap gap-2">
             <button
-              v-if="canUseBatchImage"
-              type="button"
-              class="atelier-btn atelier-btn-ghost ml-auto h-8 px-2.5 text-xs"
-              @click="router.push('/batch-image')"
+              v-if="stats.error_accounts > 0" type="button" data-test="error-account-drill"
+              class="status-link rounded-md bg-[var(--atelier-err-bg)] px-2 text-[var(--atelier-err)] hover:underline"
+              @click="goToErrorAccounts"
             >
-              <Icon name="sparkles" size="sm" />
-              {{ t('admin.dashboard.batchImage') }}
+              <CircleAlert :size="16" />{{ t('admin.accounts.status.error') }} {{ formatNumber(stats.error_accounts) }}
+              <Icon name="arrowRight" size="xs" />
             </button>
-          </nav>
+            <button
+              v-if="stats.ratelimit_accounts > 0" type="button" data-test="rate-account-drill"
+              class="status-link rounded-md bg-[var(--atelier-warn-bg)] px-2 text-[var(--atelier-warn)] hover:underline"
+              @click="router.push({ path: '/admin/accounts', query: { status: 'rate_limited' } })"
+            >
+              <Gauge :size="16" />{{ t('admin.accounts.status.rateLimited') }} {{ formatNumber(stats.ratelimit_accounts) }}
+              <Icon name="arrowRight" size="xs" />
+            </button>
+            <span v-if="stats.overload_accounts > 0" class="status-link text-[var(--atelier-warn)]">
+              <TriangleAlert :size="16" />{{ t('admin.accounts.status.overloaded') }} {{ formatNumber(stats.overload_accounts) }}
+            </span>
+          </div>
+          <dl class="resource-list">
+            <div data-metric="accounts">
+              <dt>{{ t('admin.dashboard.accounts') }}</dt>
+              <dd>{{ t('admin.dashboard.ok') }} {{ formatNumber(stats.normal_accounts) }}</dd>
+              <dd>{{ formatNumber(stats.total_accounts) }}</dd>
+            </div>
+            <div data-metric="keys">
+              <dt>{{ t('admin.dashboard.apiKeys') }}</dt>
+              <dd>{{ t('common.active') }} {{ formatNumber(stats.active_api_keys) }}</dd>
+              <dd>{{ formatNumber(stats.total_api_keys) }}</dd>
+            </div>
+            <div data-metric="users">
+              <dt>{{ t('admin.dashboard.users') }}</dt>
+              <dd>{{ zh ? '今日新增' : 'New today' }} +{{ formatNumber(stats.today_new_users) }}</dd>
+              <dd>{{ formatNumber(stats.total_users) }}</dd>
+            </div>
+            <div data-metric="user-balance">
+              <dt>{{ zh ? '用户余额' : 'User balance' }}</dt>
+              <dd>{{ formatNumber(stats.users_with_balance) }} {{ zh ? '人' : 'users' }}</dd>
+              <dd>${{ formatCost(stats.users_with_balance_total) }}</dd>
+            </div>
+          </dl>
         </section>
 
-        <!-- Right: Upstream Balance & Consumption Panel -->
-        <section class="atelier-surface flex flex-col justify-between p-5 lg:col-span-5">
-          <div>
-            <div class="flex items-start justify-between gap-3 border-b border-[var(--atelier-border)] pb-3.5">
-              <div>
-                <p class="text-xs font-medium text-[var(--atelier-ink-muted)]">
-                  {{ t('admin.dashboard.upstreamBalance.title') }}
-                </p>
-                <p class="mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--atelier-ink)]">
-                  ${{ formatCost(upstreamBalances?.total || 0) }}
-                </p>
-                <p class="mt-0.5 text-xs text-[var(--atelier-ink-muted)]">
-                  {{ t('admin.dashboard.upstreamBalance.autoRefresh') }}
-                </p>
-              </div>
-              <UiButton variant="ghost" size="sm" @click="router.push('/admin/groups')">
-                {{ t('admin.dashboard.groupPricing') }}
-                <Icon name="chevronRight" size="xs" />
-              </UiButton>
-            </div>
-
-            <div v-if="upstreamBalancesLoading" class="flex justify-center py-8">
-              <LoadingSpinner size="sm" />
-            </div>
-            <template v-else-if="upstreamBalances?.items?.length">
-              <ul class="mt-3 max-h-48 divide-y divide-[var(--atelier-border-subtle)] overflow-y-auto pr-1">
-                <li
-                  v-for="item in upstreamBalances.items"
-                  :key="item.id"
-                  class="flex items-center justify-between gap-3 py-2.5"
-                >
-                  <div class="flex min-w-0 items-center gap-2">
-                    <UiStatusDot :tone="item.error ? 'err' : 'ok'" />
-                    <div class="min-w-0">
-                      <p class="truncate text-sm font-medium text-[var(--atelier-ink)]">
-                        {{ item.group_name || item.name }}
-                      </p>
-                      <p class="truncate text-xs text-[var(--atelier-ink-muted)]">{{ item.name }}</p>
-                    </div>
-                  </div>
-                  <div class="shrink-0 text-right">
-                    <span
-                      v-if="item.error"
-                      class="rounded-full bg-[var(--atelier-err-bg)] px-2 py-0.5 text-xs font-medium text-[var(--atelier-err)]"
-                    >
-                      {{ t('admin.dashboard.upstreamBalance.error') }}
-                    </span>
-                    <span
-                      v-else
-                      class="font-mono text-sm font-semibold tabular-nums text-[var(--atelier-ink)]"
-                    >
-                      ${{ formatCost(item.balance) }}
-                    </span>
-                  </div>
-                </li>
-              </ul>
-
-              <div class="mt-4 grid grid-cols-2 gap-2.5 border-t border-[var(--atelier-border)] pt-4">
-                <div
-                  v-for="entry in upstreamConsumptionCards"
-                  :key="entry.label"
-                  class="atelier-surface-subtle px-3 py-2.5"
-                >
-                  <p class="text-[11px] font-medium text-[var(--atelier-ink-muted)]">{{ entry.label }}</p>
-                  <p class="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--atelier-ink)]">
-                    ${{ formatCost(entry.value) }}
-                  </p>
-                </div>
-              </div>
-            </template>
-            <p v-else class="py-8 text-center text-sm text-[var(--atelier-ink-muted)]">
-              {{ t('admin.dashboard.upstreamBalance.empty') }}
-            </p>
+        <section class="atelier-surface min-w-0 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="section-title"><ReceiptText :size="16" />{{ zh ? '用量与费用' : 'Usage & costs' }}</h2>
+            <router-link to="/admin/usage" class="status-link hover:underline">
+              {{ t('admin.usage.title') }} <Icon name="arrowRight" size="sm" />
+            </router-link>
           </div>
+          <table class="costs w-full table-fixed text-right">
+            <thead>
+              <tr>
+                <th scope="col" class="text-left">{{ zh ? '项目' : 'Metric' }}</th>
+                <th scope="col" data-metric="tokens">{{ t('common.today') }}</th>
+                <th scope="col" data-metric="total-tokens">{{ t('common.total') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in costRows" :key="row.label">
+                <th scope="row" class="text-left">{{ row.label }}</th>
+                <td>{{ row.today }}</td>
+                <td>{{ row.total }}</td>
+              </tr>
+            </tbody>
+          </table>
         </section>
       </div>
+
+      <section class="atelier-surface p-4" data-metric="upstream" :aria-busy="upstreamBalancesLoading">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 class="section-title"><Wallet :size="16" />{{ t('admin.dashboard.upstreamBalance.title') }}</h2>
+          <strong v-if="upstreamBalances?.items?.length" class="font-mono text-2xl font-semibold">
+            ${{ formatCost(upstreamBalances.total) }}
+          </strong>
+          <span class="text-[13px] text-[var(--atelier-ink-muted)]">{{ t('admin.dashboard.upstreamBalance.autoRefresh') }}</span>
+          <LoadingSpinner v-if="upstreamBalancesLoading" size="sm" />
+          <p v-else-if="!upstreamBalances" role="status" class="status-link text-[var(--atelier-err)]">
+            <CircleAlert :size="16" />{{ zh ? '上游余额加载失败' : 'Unable to load balances' }}
+            <button type="button" class="underline" data-test="retry-upstream" @click="loadUpstreamBalances">
+              {{ t('common.refresh') }}
+            </button>
+          </p>
+          <p v-else-if="!upstreamBalances.items?.length" class="text-[13px] text-[var(--atelier-ink-secondary)]">
+            {{ t('admin.dashboard.upstreamBalance.empty') }}
+          </p>
+          <UiButton variant="ghost" size="sm" class="ml-auto" @click="router.push('/admin/groups')">
+            {{ t('admin.dashboard.groupPricing') }} <Icon name="chevronRight" size="xs" />
+          </UiButton>
+        </div>
+        <div v-if="upstreamBalances?.items?.length" class="mt-3 grid gap-4 border-t border-[var(--atelier-border)] pt-3 lg:grid-cols-2">
+          <ul class="max-h-44 divide-y divide-[var(--atelier-border-subtle)] overflow-y-auto pr-1">
+            <li v-for="item in upstreamBalances.items" :key="item.id" class="flex items-center justify-between gap-3 py-2">
+              <div class="min-w-0">
+                <p class="truncate font-medium" :title="item.group_name || item.name">{{ item.group_name || item.name }}</p>
+                <p v-if="item.group_name && item.name !== item.group_name" class="truncate text-[13px] text-[var(--atelier-ink-muted)]" :title="item.name">{{ item.name }}</p>
+              </div>
+              <span v-if="item.error" class="status-link shrink-0 text-[var(--atelier-err)]">
+                <CircleAlert :size="16" />{{ t('admin.dashboard.upstreamBalance.error') }}
+              </span>
+              <span v-else class="font-mono font-medium">${{ formatCost(item.balance) }}</span>
+            </li>
+          </ul>
+          <dl class="grid grid-cols-2 content-center gap-3">
+            <div v-for="entry in upstreamConsumptionCards" :key="entry.label">
+              <dt class="text-[13px] text-[var(--atelier-ink-secondary)]">{{ entry.label }}</dt>
+              <dd class="mt-1 font-mono text-base font-semibold">${{ formatCost(entry.value) }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <nav
+        class="flex flex-wrap items-center gap-2"
+        :aria-label="zh ? '运营快捷入口' : 'Operations shortcuts'"
+      >
+        <router-link to="/admin/users" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
+          <Icon name="users" size="sm" />
+          {{ t('admin.users.title') }}
+        </router-link>
+        <router-link to="/admin/groups" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
+          <Icon name="grid" size="sm" />
+          {{ t('admin.groups.title') }}
+        </router-link>
+        <router-link to="/admin/audit-logs" class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs">
+          <Icon name="shield" size="sm" />
+          {{ t('admin.audit.title') }}
+        </router-link>
+        <button
+          v-if="canUseBatchImage"
+          type="button"
+          class="atelier-btn atelier-btn-ghost h-8 px-2.5 text-xs"
+          @click="router.push('/batch-image')"
+        >
+          <Icon name="sparkles" size="sm" />
+          {{ t('admin.dashboard.batchImage') }}
+        </button>
+      </nav>
 
       <!-- Analytics Filter Bar -->
       <section class="atelier-surface p-4">
@@ -316,7 +203,7 @@
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border-subtle)] pt-3">
           <span class="text-xs text-[var(--atelier-ink-muted)]">
-            {{ zh ? '以下图表跟随所选时间；顶部指标保持今日或累计口径。' : 'Charts follow this range; headline metrics retain their today or all-time scope.' }}
+            {{ zh ? '时间范围仅影响下方图表' : 'Range applies to the charts below.' }}
           </span>
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex items-center gap-2" data-test="dashboard-drill-model">
@@ -345,8 +232,8 @@
       </section>
 
       <!-- Asymmetric Charts Grid (5 / 7 split) -->
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section class="atelier-surface flex flex-col justify-between p-5 lg:col-span-5">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <section class="atelier-surface chart-group min-w-0 p-4 lg:col-span-5">
           <ModelDistributionChart
             :model-stats="modelStats"
             :enable-ranking-view="true"
@@ -394,7 +281,7 @@
           </details>
         </section>
 
-        <section class="atelier-surface flex flex-col justify-between p-5 lg:col-span-7">
+        <section class="atelier-surface chart-group min-w-0 p-4 lg:col-span-7">
           <div class="min-h-0 flex-1">
             <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" fill />
           </div>
@@ -432,7 +319,7 @@
       </div>
 
       <!-- User Usage Trend (Full Width) -->
-      <section class="atelier-surface p-5">
+      <section class="atelier-surface p-4">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h3 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
             {{ t('admin.dashboard.recentUsage') }} (Top 12)
@@ -445,7 +332,7 @@
             @update:model-value="setUserTrendMetric"
           />
         </div>
-        <div class="h-64">
+        <div :class="userTrendChartData ? 'h-64' : 'h-20'">
           <div v-if="userTrendLoading" class="flex h-full items-center justify-center">
             <LoadingSpinner size="md" />
           </div>
@@ -459,10 +346,14 @@
         </div>
       </section>
     </template>
+    <p v-else class="status-link text-[var(--atelier-err)]" role="alert">
+      <CircleAlert :size="16" />{{ t('admin.dashboard.failedToLoad') }}
+    </p>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Activity, CircleAlert, ClockAlert, Gauge, ReceiptText, Server, Timer, TriangleAlert, Users, Wallet } from '@lucide/vue'
 import { useChartPalette, useChartTheme } from '@/composables/useChartPalette'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -489,7 +380,6 @@ import {
   UiMetricRibbon,
   UiSegmented,
   UiSelect,
-  UiStatusDot,
   type RibbonMetric,
   type SegmentedOption,
   type UiSelectOption
@@ -606,33 +496,26 @@ const onGranularityChange = (val: 'day' | 'hour') => {
   loadChartData()
 }
 
-// Ribbon headline metrics
 const ribbonMetrics = computed<RibbonMetric[]>(() => {
-  if (!stats.value) return []
+  const data = stats.value
+  if (!data) return []
   return [
-    {
-      label: t('admin.dashboard.todayTokens'),
-      value: formatTokens(stats.value.today_tokens),
-      sub: `$${formatCost(stats.value.today_actual_cost)} / $${formatCost(stats.value.today_account_cost)}`
-    },
-    {
-      label: t('admin.dashboard.performance'),
-      value: `${formatTokens(stats.value.rpm)} RPM`,
-      sub: `${formatTokens(stats.value.tpm)} TPM`,
-      dot: 'info'
-    },
-    {
-      label: t('admin.dashboard.avgResponse'),
-      value: formatDuration(stats.value.average_duration_ms),
-      sub: `${stats.value.active_users} ${t('admin.dashboard.activeUsers')}`
-    },
-    {
-      label: t('admin.dashboard.accounts'),
-      value: `${stats.value.normal_accounts}/${stats.value.total_accounts}`,
-      dot: stats.value.error_accounts > 0 ? 'err' : 'ok',
-      delta: stats.value.error_accounts > 0 ? `${stats.value.error_accounts} ${t('common.error')}` : undefined,
-      deltaTone: stats.value.error_accounts > 0 ? 'err' : 'neutral'
-    }
+    { icon: Users, label: t('admin.dashboard.activeUsers'), value: formatNumber(data.active_users),
+      sub: `${zh.value ? '本小时' : 'This hour'} ${formatNumber(data.hourly_active_users)}` },
+    { icon: Gauge, label: zh.value ? '近 5 分钟' : 'Last 5 minutes', value: `${formatTokens(data.rpm)} RPM`,
+      sub: `${formatTokens(data.tpm)} TPM` },
+    { icon: Timer, label: t('admin.dashboard.avgResponse'), value: formatDuration(data.average_duration_ms) }
+  ]
+})
+
+const costRows = computed(() => {
+  const data = stats.value
+  if (!data) return []
+  return [
+    { label: t('admin.dashboard.tokens'), today: formatTokens(data.today_tokens), total: formatTokens(data.total_tokens) },
+    { label: zh.value ? '实际扣费' : 'Charged', today: `$${formatCost(data.today_actual_cost)}`, total: `$${formatCost(data.total_actual_cost)}` },
+    { label: zh.value ? '账号成本' : 'Account cost', today: `$${formatCost(data.today_account_cost)}`, total: `$${formatCost(data.total_account_cost)}` },
+    { label: zh.value ? '标准计费' : 'Standard', today: `$${formatCost(data.today_cost)}`, total: `$${formatCost(data.total_cost)}` }
   ]
 })
 
@@ -1015,3 +898,36 @@ onUnmounted(() => {
   if (upstreamBalanceRefreshTimer) clearInterval(upstreamBalanceRefreshTimer)
 })
 </script>
+
+<style scoped>
+.section-title, .status-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.section-title { font-size: 15px; font-weight: 600; }
+.status-link { font-size: 13px; font-weight: 500; }
+.resource-list > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(26%, auto);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--atelier-border-subtle);
+}
+.resource-list { margin-top: 8px; }
+.resource-list dd { text-align: right; }
+.resource-list dd:first-of-type, .costs thead th { color: var(--atelier-ink-secondary); font-size: 13px; }
+.resource-list dd:last-child, .costs td { font-weight: 600; overflow-wrap: anywhere; }
+.costs th { font-weight: 400; }
+.costs td { font-family: var(--font-mono, monospace); }
+.costs tbody tr { border-top: 1px solid var(--atelier-border-subtle); }
+.costs th, .costs td { padding-block: 6px; }
+.chart-group :deep(.chart-panel.card) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+</style>

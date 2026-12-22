@@ -38,7 +38,7 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
     <p v-if="!rows.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</p>
     <article v-for="row in rows" :key="row.id" class="error-card">
       <header class="error-card-head">
-        <span v-if="shown('status_code')" class="error-status">{{ statusLabel(row) }}</span>
+        <span v-if="shown('status_code')" class="error-status"><Icon name="exclamationTriangle" size="sm" class="shrink-0" aria-hidden="true" />{{ statusLabel(row) }}</span>
         <span v-if="shown('category')">{{ categoryName(row) }}</span>
         <button v-if="shown('created_at')" type="button" class="error-detail" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button>
       </header>
@@ -65,7 +65,7 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
     <template v-if="column.key === 'created_at'"><time>{{ date(row.created_at) }}</time><button class="error-detail" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button></template>
     <template v-else-if="column.key === 'type'">{{ usageErrorRequestLabel(row, !zh) }}</template>
     <template v-else-if="column.key === 'model'"><span class="error-wrap">{{ row.model || '—' }}</span></template>
-    <template v-else-if="column.key === 'status_code'"><span class="error-status">{{ statusLabel(row) }}</span></template>
+    <template v-else-if="column.key === 'status_code'"><span class="error-status"><Icon name="exclamationTriangle" size="sm" class="shrink-0" aria-hidden="true" />{{ statusLabel(row) }}</span></template>
     <template v-else-if="column.key === 'category'">{{ categoryName(row) }}</template>
     <template v-else-if="column.key === 'message'"><span class="error-message" :title="messageText(row)">{{ messageText(row) }}</span></template>
     <template v-else-if="column.key === 'key_name'">{{ row.key_name || '—' }}<small v-if="row.key_deleted">{{ copy('已删除', 'Deleted') }}</small></template>
@@ -87,19 +87,19 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .error-sort > svg { color: var(--atelier-ink-secondary); }
 .error-detail, .error-table small { display: block; font-size: 13px; color: var(--atelier-ink-secondary); margin-top: 8px; }
 .error-detail { text-decoration: underline; }
-.error-status { font: 500 14px/1.5 var(--font-mono); }
+.error-status { display: inline-flex; align-items: center; gap: 4px; color: var(--atelier-err); font: 600 14px/1.5 var(--font-mono); }
 .error-message { display: -webkit-box; max-width: 260px; min-width: 180px; white-space: normal; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; }
 .error-wrap { display: block; max-width: 220px; min-width: 140px; white-space: normal; overflow-wrap: break-word; }
 .error-empty { height: 170px; text-align: center; color: var(--atelier-ink-secondary); }
 .error-cards { display:grid; gap:12px; }
 .error-card-sort { display:flex; flex-wrap:wrap; gap:8px 16px; }
 .error-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 0; border-top: 1px solid var(--atelier-border); }
-.error-card-head { display:flex; align-items:center; gap:8px; }
+.error-card-head { display:flex; flex-wrap:wrap; overflow-wrap:anywhere; align-items:center; gap:8px; }
 .error-card-head .error-detail { margin-top:0; margin-left:auto; }
 .error-card-time { color:var(--atelier-ink-secondary); font-size:13px; }
 .error-card-model { margin:0; font-weight:600; overflow-wrap:anywhere; }
 .error-card-type { margin:0; color:var(--atelier-ink-secondary); font-size:13px; }
-.error-card .error-message { max-width:none; min-width:0; margin:0; }
+.error-card .error-message { font-size:14px; overflow-wrap:anywhere; max-width:none; min-width:0; margin:0; }
 .error-card-extra { display:grid; gap:8px; margin:0; }
 .error-card-extra div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; }
 .error-card-extra dt { color:var(--atelier-ink-secondary); font-size:13px; }

@@ -1,11 +1,18 @@
 <template>
-  <div :key="userId()" class="desk-page api-workspace mx-auto w-full max-w-[88rem] space-y-4">
+  <div :key="userId()" class="desk-page api-workspace mx-auto w-full max-w-[88rem] space-y-3">
     <header class="desk-toolbar justify-between">
-      <div class="flex min-w-0 items-baseline gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="desk-heading">{{ text('API 密钥', 'API keys') }}</h1>
-        <span class="portal-api-count text-sm tabular-nums text-[var(--atelier-ink-muted)]">
+        <span class="portal-api-count font-mono tabular-nums">
           {{ keysKnown ? keyTotal : '—' }}
         </span>
+        <div v-if="keys.length && !keysError" class="page-status hidden flex-wrap items-center gap-3 lg:flex">
+          <span>{{ text('本页', 'This page') }}</span>
+          <span v-for="item in pageStatus" :key="item.label" :class="item.color" class="inline-flex items-center gap-1">
+            <Icon :name="item.icon" size="xs" aria-hidden="true" />
+            {{ item.label }} <strong class="font-mono tabular-nums">{{ item.count }}</strong>
+          </span>
+        </div>
       </div>
       <div class="desk-toolbar key-tools">
         <TeamWorkspaceLink />
@@ -70,19 +77,19 @@
           @click="copyAssistantSetup"
         >
           <Icon name="copy" size="xs" aria-hidden="true" />
-          {{ text('复制给编程助手', 'Copy for coding assistant') }}
+          {{ mobile ? text('复制给助手', 'Copy setup') : text('复制给编程助手', 'Copy for coding assistant') }}
         </UiButton>
         <UiButton variant="ghost" size="sm" class="h-9" @click="quickstartOpen = true">
           <Icon name="bolt" size="xs" aria-hidden="true" />
-          {{ text('一键接入配置', 'Quickstart hub') }}
+          {{ mobile ? text('一键接入', 'Setup') : text('一键接入配置', 'Quickstart hub') }}
         </UiButton>
         <RouterLink to="/playground" class="atelier-btn atelier-btn-ghost min-h-8 px-2.5 text-xs">
           <Icon name="play" size="xs" aria-hidden="true" />
-          {{ text('在线调试', 'Playground') }}
+          {{ mobile ? text('调试', 'Test') : text('在线调试', 'Playground') }}
         </RouterLink>
         <RouterLink to="/connect" class="atelier-btn atelier-btn-ghost min-h-8 px-2.5 text-xs">
           <Icon name="book" size="xs" aria-hidden="true" />
-          {{ text('接入指南', 'Guide') }}
+          {{ mobile ? text('指南', 'Guide') : text('接入指南', 'Guide') }}
         </RouterLink>
       </div>
     </div>
@@ -97,7 +104,7 @@
       class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]"
       role="alert"
     >
-      <span>{{ groupsError }}</span>
+      <span><Icon name="exclamationTriangle" size="sm" class="inline" aria-hidden="true" /> {{ groupsError }}</span>
       <UiButton variant="ghost" size="sm" class="min-h-9" :disabled="retryRemaining > 0" @click="loadGroups">
         {{ retryRemaining > 0 ? `${retryRemaining}s` : text('重试分组加载', 'Retry groups') }}
       </UiButton>
@@ -152,7 +159,7 @@
       <form
         v-if="keysKnown && (keyTotal > 0 || hasKeyFilters)"
         class="portal-api-filters relative z-10 space-y-2"
-      aria-controls="portal-api-key-results"
+        aria-controls="portal-api-key-results"
         autocomplete="off"
         :aria-label="text('密钥筛选与排序', 'Key filters and sorting')"
         @submit.prevent="applyKeyFilters"
@@ -205,7 +212,7 @@
               data-test="more-filters-toggle"
               @click="moreFiltersOpen = !moreFiltersOpen"
             >
-              <Icon :name="moreFiltersOpen ? 'chevronUp' : 'chevronDown'" size="xs" aria-hidden="true" />
+              <Icon :name="moreFiltersOpen ? 'chevronUp' : 'filter'" size="xs" aria-hidden="true" />
               {{ text('筛选', 'Filters') }}{{ extraFilterCount > 0 ? ` (${extraFilterCount})` : '' }}
             </UiButton>
             <details
@@ -292,7 +299,7 @@
 
       <!-- Action / Load Errors -->
       <p v-if="actionError" class="rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]" role="alert">
-        {{ actionError }}
+        <Icon name="exclamationTriangle" size="sm" class="inline" aria-hidden="true" /> {{ actionError }}
       </p>
       <div v-if="keysLoading && !keys.length" class="py-12 text-center text-sm text-[var(--atelier-ink-muted)]" role="status">
         {{ text('正在加载密钥…', 'Loading API keys…') }}
@@ -302,7 +309,7 @@
         class="flex items-center justify-between gap-2 rounded-lg border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-2.5 text-xs text-[var(--atelier-err)]"
         role="alert"
       >
-        <span>{{ keysError }}</span>
+        <span><Icon name="exclamationTriangle" size="sm" class="inline" aria-hidden="true" /> {{ keysError }}</span>
         <UiButton variant="ghost" size="sm" class="min-h-9" :disabled="retryRemaining > 0" @click="loadKeys">
           {{ retryRemaining > 0 ? `${retryRemaining}s` : text('重试', 'Retry') }}
         </UiButton>
@@ -339,7 +346,9 @@
         :retry-label="text('重试用量', 'Retry usage') + (retryRemaining > 0 ? ` (${retryRemaining}s)` : '')"
         :retry-disabled="usageLoading || retryRemaining > 0"
         @retry="retryUsage"
-      />
+      >
+        <Icon name="exclamationTriangle" class="order-first shrink-0" size="sm" aria-hidden="true" />
+      </PortalDataState>
       <p v-if="usageLoading" role="status" class="text-xs text-[var(--atelier-ink-muted)]">
         {{ text('正在刷新密钥用量…', 'Refreshing key usage…') }}
       </p>
@@ -774,7 +783,7 @@ import { UiButton, UiSelect } from '@/ui'
 import Icon from '@/components/icons/Icon.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 import PortalMagpieImport from '@/components/portal/PortalMagpieImport.vue'
-import PortalApiKeyTable from '@/components/portal/PortalApiKeyTable.vue'
+import PortalApiKeyTable, { keyStatuses } from '@/components/portal/PortalApiKeyTable.vue'
 import PortalApiExamples from '@/components/portal/PortalApiExamples.vue'
 import PortalApiBulkForm from '@/components/portal/PortalApiBulkForm.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
@@ -966,6 +975,9 @@ const busyKeyIds = ref(new Set<number>())
 const bulkMode = ref(false)
 const bulkFormOpen = ref(false)
 const selectedKeyIds = ref<number[]>([])
+const pageStatus = computed(() => Object.entries(keyStatuses(text))
+  .map(([status, item]) => ({ ...item, count: keys.value.filter(key => key.status === status).length }))
+  .filter(item => item.count > 0))
 const selectedKeys = computed(() => keys.value.filter((key) => selectedKeyIds.value.includes(key.id)))
 const allPageKeysSelected = computed(() => keys.value.length > 0 && selectedKeys.value.length === keys.value.length)
 const somePageKeysSelected = computed(() => selectedKeys.value.length > 0 && !allPageKeysSelected.value)
@@ -1517,6 +1529,30 @@ onBeforeUnmount(() => {
 <style scoped>
 /* Hallmark: shape: app screen | theme: Patrick console (by request) | signature: name and masked key paired with effective rate and spend. */
 /* Keep the shared table's mobile and keyboard behavior, with one continuous work surface. */
+.api-workspace .desk-heading { font-size: 24px; }
+.api-workspace .desk-section { padding-block: 12px; }
+
+.portal-api-count {
+  color: var(--atelier-ink-secondary);
+  font-size: 20px;
+  font-weight: 550;
+}
+
+.page-status {
+  margin-inline-start: 8px;
+  border-inline-start: 1px solid var(--atelier-border);
+  padding-inline-start: 16px;
+  color: var(--atelier-ink-muted);
+  font-size: 13px;
+}
+
+.portal-api-endpoint { font-size: 13px; }
+.key-tools [aria-pressed='true'],
+.portal-api-filters [aria-expanded='true'] {
+  background: var(--atelier-subtle);
+  color: var(--atelier-ink);
+}
+
 .key-tools .atelier-btn,
 .portal-api-filters :deep([role='combobox']),
 .portal-api-pagination :deep([role='combobox']) {
@@ -1537,11 +1573,10 @@ onBeforeUnmount(() => {
 .key-row-actions {
   display: inline-flex;
   align-items: center;
-}
-
-.key-row-actions.w-full {
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
+.key-row-actions.w-full { justify-content: space-between; }
 
 .key-row-actions .atelier-btn {
   min-height: 36px;
@@ -1566,7 +1601,7 @@ onBeforeUnmount(() => {
 
 .api-workspace :deep(.portal-api-table),
 .api-workspace :deep(.portal-api-cards) {
-  font-size: 14px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1584,9 +1619,9 @@ onBeforeUnmount(() => {
 }
 
 .api-workspace :deep(.portal-api-table tbody td) {
-  padding: 16px 8px;
+  padding-inline: 8px;
   vertical-align: middle;
-  font-size: 14px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1594,9 +1629,7 @@ onBeforeUnmount(() => {
 .api-workspace :deep(.portal-api-table tr > :last-child) { padding-right: 12px; }
 
 .api-workspace :deep(.portal-api-table td > div:has(> code)),
-.api-workspace :deep(.portal-api-cards article > div:has(> code)),
-.api-workspace :deep(.portal-api-concurrency),
-.api-workspace :deep([data-status]) {
+.api-workspace :deep(.portal-api-cards article > div:has(> code)) {
   border: 0;
   background: transparent;
   padding: 0;
@@ -1648,22 +1681,8 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.api-workspace :deep([data-status='active']) { color: var(--atelier-ok); }
-
-.api-workspace :deep(.portal-api-concurrency[data-full='false']) {
-  color: var(--atelier-ink);
-}
-
-.api-workspace :deep([data-status]),
-.api-workspace :deep(.portal-api-concurrency),
-.api-workspace :deep(dd) {
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.api-workspace :deep(.portal-api-table dl) {
-  grid-template-columns: max-content 1fr;
-}
+.api-workspace :deep(.portal-api-table dd) { font-size: 13px; }
+.api-workspace :deep(.portal-api-cards dd) { font-variant-numeric: tabular-nums; }
 
 .api-workspace :deep(.portal-api-table td.tabular-nums > div + div),
 .api-workspace :deep(.portal-api-waiting) {
@@ -1674,7 +1693,7 @@ onBeforeUnmount(() => {
 .api-workspace :deep(.portal-api-cards) { gap: 0; }
 .api-workspace :deep(.portal-api-cards article) {
   border-top: 1px solid var(--atelier-border);
-  padding: 16px 0;
+  padding: 12px 0;
 }
 
 .api-workspace :deep(.portal-api-cards article[data-selected='true']) {
@@ -1690,20 +1709,23 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 767px) {
-  .api-workspace :deep(.portal-api-cards article > * + *) { margin-top: 8px; }
+  .api-workspace :deep(.portal-api-cards article > * + *) { margin-top: 4px; }
   .key-tools { gap: 0; }
+  #api-quick-start { gap: 0; margin-top: 4px; }
+  #portal-api-keys { margin-top: 8px; }
   #api-quick-start .key-tools {
-    display: grid;
     width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: space-between;
   }
   #api-quick-start .key-tools .atelier-btn {
-    justify-content: flex-start;
-    height: auto;
-    padding-inline: 0;
-    text-align: left;
-    white-space: normal;
+    padding-inline: 2px;
+    gap: 4px;
+    font-size: 13px;
   }
+  .api-workspace .portal-api-count { font-size: 16px; }
+  .api-workspace .desk-section { padding-block: 8px; }
+  .portal-api-filters + #portal-api-key-results { margin-top: 8px; }
+  .api-workspace > header .key-tools .atelier-btn { padding-inline: 6px; }
   .api-workspace :deep(.portal-api-cards [data-test='edit-group'] > span.inline-flex) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

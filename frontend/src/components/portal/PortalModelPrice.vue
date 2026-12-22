@@ -33,64 +33,64 @@ defineProps<{
 .portal-model-price + .portal-model-price {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed rgb(var(--line) / 0.85);
+  border-top: 1px dashed var(--atelier-border);
 }
 
 .portal-model-price-adjusted {
   display: inline-flex;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: nowrap;
 }
 
 .portal-model-price-caption-tag {
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgb(var(--surface-2));
-  border: 1px solid rgb(var(--line));
-  color: rgb(var(--ink-2));
-  font-size: 10.5px;
+  background: var(--atelier-subtle);
+  border: 1px solid var(--atelier-border);
+  color: var(--atelier-ink-secondary);
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .portal-model-price-adjusted-value {
-  color: rgb(var(--ink));
+  color: var(--atelier-ink);
   font-family: var(--font-mono);
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;
 }
 
 .portal-model-price-unit {
-  font-size: 11px;
-  color: rgb(var(--ink-3));
+  font-size: 12px;
+  color: var(--atelier-ink-muted);
   white-space: nowrap;
 }
 
 .portal-model-price-base {
-  color: rgb(var(--ink));
+  color: var(--atelier-ink);
   font-family: var(--font-mono);
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 550;
   line-height: 1.4;
 }
 
 .portal-model-price-base.is-muted {
-  color: rgb(var(--ink-3));
-  font-size: 11px;
+  color: var(--atelier-ink-muted);
+  font-size: 12px;
   font-weight: 450;
   text-decoration: line-through;
-  text-decoration-color: rgb(var(--ink-3) / 0.55);
+  text-decoration-color: var(--atelier-border-strong);
 }
 
 .portal-model-price-caption {
-  color: rgb(var(--ink-3));
+  color: var(--atelier-ink-muted);
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: 12px;
   text-decoration: none;
 }
 

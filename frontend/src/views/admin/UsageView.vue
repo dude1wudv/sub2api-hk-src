@@ -1,22 +1,22 @@
 <template>
   <div class="admin-page admin-page--analysis" data-admin-page="usage">
-    <div class="space-y-6">
+    <div class="space-y-4">
+      <h1 class="text-2xl font-semibold tracking-tight text-[var(--atelier-ink)]">{{ t('admin.usage.title') }}</h1>
       <InflightRequests admin />
-      <UsageStatsCards :stats="usageStats" />
       <!-- Charts Section -->
       <div class="space-y-4 dashboard-analytics">
-        <div class="atelier-surface p-3.5 sm:p-4 dashboard-analytics-controls">
-          <div class="flex flex-wrap items-center gap-4">
+        <div class="atelier-surface p-3 sm:p-4 dashboard-analytics-controls">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-border)] pb-3">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.dashboard.timeRange') }}:</span>
+              <span class="text-[13px] font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.dashboard.timeRange') }}</span>
               <DateRangePicker
                 v-model:start-date="startDate"
                 v-model:end-date="endDate"
                 @change="onDateRangeChange"
               />
             </div>
-            <div class="ml-auto flex items-center gap-2">
-              <span class="text-xs font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.dashboard.granularity') }}:</span>
+            <div class="flex items-center gap-2 max-sm:min-w-[12rem] max-sm:justify-between">
+              <span class="text-[13px] font-medium text-[var(--atelier-ink-secondary)]">{{ t('admin.dashboard.granularity') }}</span>
               <UiSegmented
                 :model-value="granularity"
                 :options="granularityOptions"
@@ -25,8 +25,9 @@
               />
             </div>
           </div>
+          <UsageStatsCards :stats="usageStats" />
         </div>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 dashboard-chart-row">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2 dashboard-chart-row">
           <ModelDistributionChart class="dashboard-models"
             v-model:source="modelDistributionSource"
             v-model:metric="modelDistributionMetric"
@@ -50,7 +51,7 @@
             :filters="breakdownFilters"
           />
         </div>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 dashboard-chart-row">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2 dashboard-chart-row">
           <EndpointDistributionChart class="dashboard-endpoints"
             v-model:source="endpointDistributionSource"
             v-model:metric="endpointDistributionMetric"

@@ -69,7 +69,7 @@
         </template>
 
         <template #cell-api_key="{ row }">
-          <span class="atelier-serif block max-w-48 whitespace-normal break-words text-[15px] font-semibold text-gray-900 dark:text-white">{{ row.api_key?.name || '-' }}</span>
+          <span class="block whitespace-normal text-sm font-medium text-[var(--atelier-ink)] [overflow-wrap:anywhere] md:max-w-48">{{ row.api_key?.name || '-' }}</span>
         </template>
 
         <template #cell-account="{ row }">
@@ -234,13 +234,13 @@
             <div class="min-w-0 space-y-1 text-sm">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <div class="inline-flex min-w-0 flex-wrap items-center gap-1">
-                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-emerald-500" />
+                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-[var(--atelier-info)]" />
                   <span class="font-mono font-medium tabular-nums text-gray-900 dark:text-white">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
                 </div>
                 <div class="inline-flex min-w-0 flex-wrap items-center gap-1">
-                  <Icon name="arrowUp" size="sm" class="h-3.5 w-3.5 text-violet-500" />
+                  <Icon name="arrowUp" size="sm" class="h-3.5 w-3.5 text-[var(--atelier-ok)]" />
                   <span class="font-mono font-medium tabular-nums text-gray-900 dark:text-white">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
-                  <span v-for="estimate in usageEstimates(row)" :key="estimate.id" :data-testid="estimate.id" :title="t(estimate.hint)" class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30">{{ t(estimate.label) }}</span>
+                  <span v-for="estimate in usageEstimates(row)" :key="estimate.id" :data-testid="estimate.id" :title="t(estimate.hint)" class="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30"><Icon name="exclamationTriangle" size="xs" class="mr-1" aria-hidden="true" />{{ t(estimate.label) }}</span>
                 </div>
               </div>
               <div v-if="row.cache_read_tokens > 0 || row.cache_creation_tokens > 0" class="flex min-w-0 flex-wrap items-center gap-2">
@@ -400,7 +400,7 @@
         <template #cell-cost="{ row }">
           <div class="text-sm">
             <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="font-semibold tabular-nums text-[rgb(var(--text-ok))]">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
+              <span class="font-mono font-semibold tabular-nums text-[var(--atelier-accent-text)]">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
               <span
                 v-if="row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
@@ -948,6 +948,41 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
   text-align: right;
 }
 
+.usage-records-table, .usage-detail-popover { font-variant-numeric: tabular-nums; }
+.usage-records-table :deep(.table-record-card) {
+  margin-top: 0;
+  padding: 16px;
+  border: 0;
+  border-top: 1px solid var(--atelier-border);
+  border-radius: 0;
+  background: var(--atelier-surface);
+  box-shadow: none;
+}
+.usage-records-table :deep(.table-record-fields) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.usage-records-table :deep(.table-record-fields > [data-field]) {
+  grid-column: 1 / -1;
+  margin-block: 0;
+  flex-flow: row nowrap;
+  gap: 8px;
+}
+.usage-records-table :deep(.table-record-fields > [data-field] > span:first-child) {
+  width: 21%;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--atelier-ink-secondary);
+}
+.usage-records-table :deep(.table-record-fields > :is([data-field="user"], [data-field="username"], [data-field="stream"], [data-field="billing_mode"])) {
+  grid-column: auto;
+  flex-flow: column nowrap;
+  gap: 4px;
+}
+.usage-records-table :deep(.table-record-fields > :is([data-field="user"], [data-field="username"], [data-field="stream"], [data-field="billing_mode"]) > span:first-child) {
+  width: auto;
+}
 .usage-detail-popover .flex {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
