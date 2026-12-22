@@ -2023,13 +2023,13 @@ func normalizeModelNameForPricing(model string) string {
 	return normalizeAntigravityClaudeTierAlias(normalizeGeminiThinkingTierAlias(model))
 }
 
-// normalizeAntigravityClaudeTierAlias maps Antigravity's Claude 5.5 thinking-tier
+// normalizeAntigravityClaudeTierAlias maps Antigravity's Claude thinking-tier
 // model IDs (claude-opus-5-5-high, claude-sonnet-5-5-low, ...) to the public base
 // model. Like the Gemini tiers, the suffix selects reasoning depth rather than a
 // separate token rate; without this the IDs fall into substring family matching
 // and are billed as claude-opus-5 / claude-sonnet-4-5.
 func normalizeAntigravityClaudeTierAlias(model string) string {
-	for _, baseModel := range []string{"claude-opus-5-5", "claude-sonnet-5-5"} {
+	for _, baseModel := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
 		for _, tier := range []string{"-high", "-low", "-medium"} {
 			if model == baseModel+tier {
 				return baseModel
@@ -2126,6 +2126,17 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 		name    string   // 系列名称
 		match   []string // 用于将模型归类到此系列的模式（strings.Contains 匹配）
 		pricing []string // 用于在定价数据中查找价格的模式（nil 则复用 match；可包含低版本 fallback）
+	}
+	// 5.6 has the same published rates as 5.5. Never inherit custom 5.5
+	// prices or let a stale catalog match the more expensive Opus 5 family.
+	if id := claude.Claude56ModelID(normalizeAntigravityClaudeTierAlias(lastSegment(model))); id != "" {
+		if pricing, ok := s.pricingData[id]; ok {
+			return pricing
+		}
+		if id == "claude-opus-5-6" {
+			return claudeOpus55FallbackPricing
+		}
+		return claudeSonnet55FallbackPricing
 	}
 
 	// Opus 5.5 精确拦截：claude-opus-5-5 含子串 "claude-opus-5"，
@@ -2261,6 +2272,12 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 	for _, pattern := range lookups {
 		for key, pricing := range s.pricingData {
 			keyLower := strings.ToLower(key)
+			if matched.name == "opus-5" {
+				claudeKey := normalizeAntigravityClaudeTierAlias(lastSegment(keyLower))
+				if claude.IsOpus55(claudeKey) || claude.Claude56ModelID(claudeKey) == "claude-opus-5-6" {
+					continue
+				}
+			}
 			if strings.Contains(keyLower, pattern) {
 				logger.LegacyPrintf("service.pricing", "[Pricing] Fuzzy matched %s -> %s", model, key)
 				return pricing
