@@ -177,10 +177,7 @@
         </template>
 
         <template #cell-endpoint="{ row }">
-          <div v-if="showUpstreamEndpoint && row.inbound_endpoint?.trim() && row.inbound_endpoint.trim() === row.upstream_endpoint?.trim()" class="max-w-[320px] text-xs [overflow-wrap:anywhere]">
-            {{ row.inbound_endpoint.trim() }}
-          </div>
-          <div v-else class="max-w-[320px] space-y-1 text-xs">
+          <div class="max-w-[320px] space-y-1 text-xs">
             <div class="break-all text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '-' }}</span>
