@@ -49,7 +49,7 @@
             </HelpTooltip>
             <button
               v-if="row.user?.email"
-              class="min-w-0 break-all font-medium text-primary-600 underline decoration-dashed underline-offset-2 transition-colors hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="min-w-0 text-left [overflow-wrap:anywhere] font-medium text-primary-600 underline decoration-dashed underline-offset-2 transition-colors hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
               @click="$emit('userClick', row.user_id, row.user?.email)"
               :title="t('admin.usage.clickToViewBalance')"
             >
@@ -59,7 +59,7 @@
             <span v-if="row.user?.deleted_at" class="ml-1 inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
               {{ t('admin.usage.userDeletedBadge') }}
             </span>
-            <span class="ml-1 text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
+            <span class="ml-1 shrink-0 text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
           </div>
         </template>
 
@@ -177,7 +177,10 @@
         </template>
 
         <template #cell-endpoint="{ row }">
-          <div class="max-w-[320px] space-y-1 text-xs">
+          <div v-if="showUpstreamEndpoint && row.inbound_endpoint?.trim() && row.inbound_endpoint.trim() === row.upstream_endpoint?.trim()" class="max-w-[320px] text-xs [overflow-wrap:anywhere]">
+            {{ row.inbound_endpoint.trim() }}
+          </div>
+          <div v-else class="max-w-[320px] space-y-1 text-xs">
             <div class="break-all text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '-' }}</span>
@@ -230,8 +233,8 @@
             <span class="text-gray-400">({{ formatImageBillingSize(row, t) }})</span>
           </div>
           <!-- Token 请求 -->
-          <div v-else class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <div class="min-w-0 space-y-1 text-sm">
+          <div v-else class="token-summary flex min-w-0 flex-wrap items-center gap-1.5">
+            <div class="token-values min-w-0 space-y-1 text-sm">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <div class="inline-flex min-w-0 flex-wrap items-center gap-1">
                   <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-[var(--atelier-info)]" />
@@ -268,7 +271,7 @@
                   <span class="font-medium text-pink-600 dark:text-pink-400">{{ row.image_output_tokens.toLocaleString() }}</span>
                 </div>
               </div>
-              <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold leading-tight tabular-nums">
+              <div class="token-rates flex flex-wrap gap-1.5 text-[10px] font-semibold leading-tight tabular-nums">
                 <span
                   v-if="!row.input_tokens_estimated && !row.cache_read_tokens_estimated"
                   class="inline-flex items-center rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 ring-1 ring-inset ring-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30"
@@ -951,7 +954,7 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
 .usage-records-table, .usage-detail-popover { font-variant-numeric: tabular-nums; }
 .usage-records-table :deep(.table-record-card) {
   margin-top: 0;
-  padding: 16px;
+  padding: 12px;
   border: 0;
   border-top: 1px solid var(--atelier-border);
   border-radius: 0;
@@ -966,26 +969,66 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
 .usage-records-table :deep(.table-record-fields > [data-field]) {
   grid-column: 1 / -1;
   margin-block: 0;
-  flex-flow: row nowrap;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: baseline;
   gap: 8px;
 }
 .usage-records-table :deep(.table-record-fields > [data-field] > span:first-child) {
-  width: 21%;
-  flex-shrink: 0;
   font-size: 13px;
   color: var(--atelier-ink-secondary);
 }
-.usage-records-table :deep(.table-record-fields > :is([data-field="user"], [data-field="username"], [data-field="stream"], [data-field="billing_mode"])) {
+.usage-records-table :deep(.table-record-fields > :is([data-field="stream"], [data-field="billing_mode"])) {
   grid-column: auto;
-  flex-flow: column nowrap;
-  gap: 4px;
 }
-.usage-records-table :deep(.table-record-fields > :is([data-field="user"], [data-field="username"], [data-field="stream"], [data-field="billing_mode"]) > span:first-child) {
-  width: auto;
+.usage-records-table :deep([data-field="model"] .break-all) {
+  padding-left: 0 !important;
+  word-break: normal;
+  text-wrap: balance;
+}
+.usage-records-table :deep(.table-record-fields > [data-field="group"]:lang(zh)) {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.usage-records-table :deep([data-field="cost"] .group) {
+  margin-left: auto !important;
+}
+.usage-records-table :deep([data-field="group"] .rounded-full) {
+  display: block;
+  width: fit-content;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-wrap: balance;
+}
+.usage-records-table :deep([data-field="tokens"]),
+.usage-records-table :deep([data-field="cost"]) {
+  align-items: center;
+}
+.usage-records-table :deep([data-field="tokens"]) {
+  padding-top: 12px;
+  border-top: 1px solid var(--atelier-border);
+}
+.usage-records-table :deep(.table-record-fields .token-summary) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 0;
+}
+.usage-records-table :deep(.table-record-fields .token-values) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.usage-records-table :deep(.table-record-fields .token-values > *) {
+  margin: 0;
+}
+.usage-records-table :deep(.table-record-fields .token-rates) {
+  flex-basis: 100%;
+  gap: 4px;
 }
 .usage-detail-popover .flex {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 0.75rem;
 }
 .usage-detail-popover .flex > * {

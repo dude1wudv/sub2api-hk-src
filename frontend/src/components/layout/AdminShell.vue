@@ -238,7 +238,7 @@
       :inert="overlayOpen || undefined"
     >
       <!-- Unified Global 52px Topbar -->
-      <header class="admin-topbar atelier-nav-surface sticky top-0 z-30 flex h-[52px] shrink-0 items-center gap-3 border-b border-[var(--atelier-border)] px-4 sm:px-6">
+      <header class="admin-topbar atelier-nav-surface sticky top-0 z-30 flex h-[52px] shrink-0 items-center gap-1 border-b border-[var(--atelier-border)] px-2 sm:gap-3 sm:px-6">
         <button
           ref="navToggle"
           type="button"
@@ -258,7 +258,7 @@
           <strong class="truncate font-semibold text-[var(--atelier-ink)]">{{ pageTitle }}</strong>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1.5">
+        <div class="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <WorkspaceCommandPalette :items="commands" />
           <button
             type="button"
