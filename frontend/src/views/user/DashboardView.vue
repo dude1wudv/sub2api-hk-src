@@ -1121,7 +1121,7 @@ onBeforeUnmount(() => {
 .model-row:hover { background: var(--atelier-hover); }
 .model-row strong { font-size: 14px; font-weight: 620; }
 .model-requests { grid-column: 2; grid-row: 2; justify-self: start; }
-.model-row :deep(.atelier-progress-track) { grid-column: 2; grid-row: 2; margin-left: 68px; height: 5px; }
+.model-row :deep(.atelier-progress-track) { grid-column: 2; grid-row: 2; margin-left: 68px; width: auto; min-width: 0; justify-self: stretch; height: 5px; }
 .model-share { grid-column: 3; grid-row: 2; }
 .quick-connect {
   display: grid;
