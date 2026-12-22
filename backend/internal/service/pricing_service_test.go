@@ -1559,6 +1559,8 @@ func TestClaude56PricingIsolatedFromOlderCatalogEntries(t *testing.T) {
 	}}
 	require.Same(t, opus, s.GetModelPricing("anthropic/claude-opus-5.6"))
 	require.Same(t, sonnet, s.GetModelPricing("claude-sonnet-5-6-high"))
+	require.Same(t, sonnet, s.GetModelPricing("anthropic/claude-sonnet-5-6-high"))
+	s.pricingData["anthropic/claude-opus-5-6-high"] = opus
 	require.Nil(t, s.GetModelPricing("claude-opus-5"))
 	delete(s.pricingData, "claude-opus-5-6")
 	delete(s.pricingData, "claude-sonnet-5-6")

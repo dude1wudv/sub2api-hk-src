@@ -995,7 +995,7 @@ func (s *BillingService) initFallbackPricing() {
 	s.fallbackPrices["kimi-k2.6"] = &ModelPricing{
 		InputPricePerToken:     0.95e-6, // $0.95 per MTok (cache miss)
 		OutputPricePerToken:    4e-6,    // $4.00 per MTok
-		CacheReadPricePerToken: 0.15e-6, // $0.15 per MTok (cache hit)
+		CacheReadPricePerToken: 0.15e-6, // $0.15 per MTok (cache hit, ¥1.10)
 		SupportsCacheBreakdown: false,
 	}
 	// kimi-for-coding has no public API rate; keep the existing proxy price.
@@ -2544,7 +2544,7 @@ func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing
 		}
 	}
 	claudeModel := normalizeAntigravityClaudeTierAlias(lastSegment(strings.ToLower(strings.TrimSpace(model))))
-	needsOpusFastMultiplier := pricing.FastMultiplier == nil && (claude.IsOpus55(claudeModel) || claude.Claude56ModelID(claudeModel) == "claude-opus-5-6")
+	needsOpusFastMultiplier := pricing.FastMultiplier == nil && (claude.IsOpus55(model) || claude.Claude56ModelID(claudeModel) == "claude-opus-5-6")
 	if !needsCacheCreationPolicy && fastRatio <= 0 && !needsOpusFastMultiplier {
 		return pricing
 	}

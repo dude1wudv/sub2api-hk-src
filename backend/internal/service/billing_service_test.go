@@ -911,7 +911,7 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 			model:             "kimi-k2.6",
 			expectedInput:     0.95e-6,
 			expectedOutput:    floatPtr(4e-6),
-			expectedCacheRead: floatPtr(0.16e-6),
+			expectedCacheRead: floatPtr(0.15e-6),
 		},
 		{
 			name:              "kimi for coding explicit alias",
@@ -947,7 +947,7 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 			model:             "kimi-k2.6",
 			expectedInput:     0.95e-6,
 			expectedOutput:    floatPtr(4e-6),
-			expectedCacheRead: floatPtr(0.16e-6),
+			expectedCacheRead: floatPtr(0.15e-6),
 		},
 		{
 			name:              "kimi k2 thinking hyphenated variant",
@@ -2385,6 +2385,7 @@ func TestNewModelPricingCatalogFallbackAndContext(t *testing.T) {
 			"claude-opus-5-5", "anthropic/claude-opus-5.5",
 			"claude-opus-5-6", "anthropic/claude-opus-5.6",
 			"global.anthropic.claude-opus-5-6",
+			"claude-opus-5-6-high", "anthropic/claude-opus-5-6-medium",
 		} {
 			t.Run(source+"/"+model, func(t *testing.T) {
 				tokens := UsageTokens{InputTokens: 300000, OutputTokens: 500, CacheReadTokens: 1000, CacheCreationTokens: 1000, CacheCreation5mTokens: 400, CacheCreation1hTokens: 600}
