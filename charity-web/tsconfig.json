@@ -17,6 +17,7 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "@docs/*": ["../frontend/src/components/docs/*"],
+      "@lucide/vue": ["./node_modules/@lucide/vue"],
       "vue": ["./node_modules/vue"]
     }
   },

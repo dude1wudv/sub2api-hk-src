@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: { '@docs': resolve(__dirname, '../frontend/src/components/docs') },
-    dedupe: ['vue']
+    dedupe: ['vue', '@lucide/vue']
   },
   base: '/',
   build: {
