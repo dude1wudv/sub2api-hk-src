@@ -8,6 +8,7 @@ import { formatCurrency } from '@/utils/format'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { SubscriptionPlan } from '@/types/payment'
 import PortalDialog from './PortalDialog.vue'
+import { AlertTriangle, WalletCards } from '@lucide/vue'
 
 const props = defineProps<{ plan: SubscriptionPlan | null; unavailable?: string }>()
 const emit = defineEmits<{ close: []; purchased: [warning: string] }>()
@@ -51,15 +52,15 @@ async function purchase() {
 <template>
   <PortalDialog :open="!!plan" :title="text('确认订阅', 'Confirm subscription')" @close="close">
     <template v-if="plan">
-      <h3>{{ plan.name }}</h3>
+      <h3 class="flex items-center gap-2"><WalletCards :size="18" aria-hidden="true" />{{ plan.name }}</h3>
       <dl class="subscription-confirm-summary">
         <div><dt>{{ text('账户余额', 'Account balance') }}</dt><dd>{{ usd(balance) }}</dd></div>
         <div><dt>{{ text('本次扣除', 'Amount to deduct') }}</dt><dd><strong>{{ usd(plan.price) }}</strong></dd></div>
         <div><dt>{{ text('支付方式', 'Payment method') }}</dt><dd>{{ text('账户余额', 'Account balance') }}</dd></div>
       </dl>
       <p class="portal-muted">{{ text('确认后从余额扣款并开通或续期此订阅。', 'Confirm to deduct your balance and activate or extend this subscription.') }}</p>
-      <p v-if="validation" class="portal-error" role="alert">{{ validation }}</p>
-      <p v-if="error" class="portal-error" role="alert">{{ error }}</p>
+      <p v-if="validation" class="portal-error flex items-start gap-2" role="alert"><AlertTriangle :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />{{ validation }}</p>
+      <p v-if="error" class="portal-error flex items-start gap-2" role="alert"><AlertTriangle :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />{{ error }}</p>
     </template>
     <template v-if="plan" #footer>
       <div class="portal-dialog-actions">

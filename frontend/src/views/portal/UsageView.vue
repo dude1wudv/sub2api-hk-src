@@ -620,13 +620,13 @@ function handleSectionTabChange(val: string) {
             </div>
 
             <p v-if="optionsLoading" role="status" class="mt-3 text-xs text-[var(--atelier-ink-muted)]">{{ copy('正在加载筛选选项…', 'Loading filter options…') }}</p>
-            <p v-if="optionsError" role="alert" class="mt-3 text-xs text-[var(--atelier-ink-muted)]">
-              {{ optionsError }}
+            <p v-if="optionsError" role="alert" class="mt-3 text-sm text-[var(--atelier-err)]">
+              <Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ optionsError }}
               <button type="button" class="ml-1.5 underline hover:text-[var(--atelier-ink)]" @click="loadOptions">
                 {{ copy('重试', 'Retry') }}
               </button>
             </p>
-            <p v-if="filterError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert">{{ filterError }}</p>
+            <p v-if="filterError" class="mt-3 text-xs text-[var(--atelier-err)]" role="alert"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ filterError }}</p>
 
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] pt-3.5">
               <span class="min-w-0 break-words text-xs text-[var(--atelier-ink-secondary)]">
@@ -659,10 +659,10 @@ function handleSectionTabChange(val: string) {
             :options="recordTypeOptions"
             :aria-label="copy('明细类别', 'Record type')"
           />
-          <div class="desk-toolbar sm:ml-auto">
-            <span v-if="rowsAvailable" class="text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-              {{ zh ? `共 ${rowsTotal} 条记录` : `${rowsTotal} records` }}
-            </span>
+          <span v-if="rowsAvailable" class="text-xs tabular-nums text-[var(--atelier-ink-muted)]">
+            {{ zh ? `共 ${rowsTotal} 条记录` : `${rowsTotal} records` }}
+          </span>
+          <div class="desk-toolbar sm:ml-auto usage-record-actions">
             <UiButton variant="secondary" :disabled="rowsLoading || rowsRefreshing" :aria-busy="rowsRefreshing"
               :aria-label="copy('刷新明细', 'Refresh details')" @click="loadRows()">
               <Icon name="refresh" size="sm" :class="{ 'motion-safe:animate-spin': rowsRefreshing }" />
@@ -692,7 +692,7 @@ function handleSectionTabChange(val: string) {
           </button>
         </p>
         <p v-if="exportError" class="mb-3 rounded-lg border border-[var(--atelier-err)]/20 bg-[var(--atelier-err-bg)] px-3.5 py-2.5 text-xs text-[var(--atelier-err)]" role="alert">
-          {{ exportError }}
+          <Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ exportError }}
         </p>
 
         <div
@@ -712,7 +712,7 @@ function handleSectionTabChange(val: string) {
           class="mb-3 rounded-xl border border-[var(--atelier-err)]/25 bg-[var(--atelier-err-bg)] px-4 py-3 text-sm text-[var(--atelier-err)]"
           role="alert"
         >
-          {{ rowsError }}
+          <Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ rowsError }}
           <button type="button" class="ml-2 font-medium underline" @click="loadRows()">
             {{ copy('重试', 'Retry') }}
           </button>
@@ -788,14 +788,14 @@ function handleSectionTabChange(val: string) {
         <summary class="cursor-pointer select-none text-sm font-medium text-[var(--atelier-ink-secondary)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]">
           {{ copy('查看过去 12 个月的消费', 'View spending over the last 12 months') }}
         </summary>
-        <p v-if="currentMonth && !overviewLoading && !trendError" class="desk-toolbar mt-4 text-sm tabular-nums">
-          <span>{{ copy('本月消费', 'Month-to-date spend') }} {{ formatUsageMoney(currentMonth.cost, 2) }}</span>
-          <span>{{ copy('本月请求', 'Requests this month') }} {{ formatUsageNumber(currentMonth.requests) }}</span>
+        <p v-if="currentMonth && !overviewLoading && !trendError" class="mt-4 grid grid-cols-2 gap-4 text-[13px] text-[var(--atelier-ink-secondary)] tabular-nums sm:max-w-lg">
+          <span>{{ copy('本月消费', 'Month-to-date spend') }} <strong class="block font-mono text-xl text-[var(--atelier-ink)]">{{ formatUsageMoney(currentMonth.cost, 2) }}</strong></span>
+          <span>{{ copy('本月请求', 'Requests this month') }} <strong class="block font-mono text-xl text-[var(--atelier-ink)]">{{ formatUsageNumber(currentMonth.requests) }}</strong></span>
         </p>
-        <section class="mt-5" aria-labelledby="usage-monthly-title">
+        <section class="mt-4" aria-labelledby="usage-monthly-title">
           <div class="mb-3 flex items-center justify-between">
             <h2 id="usage-monthly-title" class="text-sm font-semibold text-[var(--atelier-ink)]">
-              {{ copy('每月用量', 'Monthly usage') }}
+              {{ copy('每月用量 · 全部请求', 'Monthly usage · All requests') }}
             </h2>
             <UiButton variant="ghost" size="sm" :disabled="overviewLoading" @click="loadOverview">
               {{ overviewLoading ? copy('加载中…', 'Loading…') : copy('刷新', 'Refresh') }}
@@ -805,7 +805,7 @@ function handleSectionTabChange(val: string) {
             {{ copy('正在加载每月用量…', 'Loading monthly usage…') }}
           </div>
           <div v-else-if="trendError" class="rounded-lg bg-[var(--atelier-err-bg)] px-3.5 py-2.5 text-xs text-[var(--atelier-err)]" role="alert">
-            {{ trendError }}
+            <Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ trendError }}
             <button type="button" class="ml-2 underline" @click="loadOverview">{{ copy('重新加载', 'Reload') }}</button>
           </div>
           <PortalUsageChart v-else :months="months" />
@@ -833,9 +833,9 @@ function handleSectionTabChange(val: string) {
       <p v-if="errorDetailLoading" class="text-sm text-[var(--atelier-ink-muted)]" role="status">
         {{ copy('正在加载详情…', 'Loading details…') }}
       </p>
-      <p v-if="errorDetailError" class="text-sm text-[var(--atelier-err)]" role="alert">{{ errorDetailError }}</p>
+      <p v-if="errorDetailError" class="text-sm text-[var(--atelier-err)]" role="alert"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ errorDetailError }}</p>
       <template v-if="errorDetail">
-        <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-5 gap-y-2.5 text-xs">
+        <dl class="grid grid-cols-[minmax(80px,28%)_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px] tabular-nums [overflow-wrap:anywhere]">
           <dt class="text-[var(--atelier-ink-muted)]">{{ copy('时间', 'Time') }}</dt>
           <dd class="font-mono text-[var(--atelier-ink)]">{{ new Date(errorDetail.created_at).toLocaleString(locale, { hour12: false }) }}</dd>
           <dt class="text-[var(--atelier-ink-muted)]">{{ copy('模型', 'Model') }}</dt>
@@ -843,7 +843,7 @@ function handleSectionTabChange(val: string) {
           <dt class="text-[var(--atelier-ink-muted)]">{{ copy('类型', 'Type') }}</dt>
           <dd class="text-[var(--atelier-ink)]">{{ usageErrorRequestLabel(errorDetail, !zh) }}</dd>
           <dt class="text-[var(--atelier-ink-muted)]">{{ copy('状态码', 'Status code') }}</dt>
-          <dd class="font-mono text-[var(--atelier-ink)]">{{ errorDetail.status_code }}</dd>
+          <dd class="font-mono font-semibold text-[var(--atelier-err)]"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ errorDetail.status_code }}</dd>
           <template v-if="errorDetail.upstream_status_code">
             <dt class="text-[var(--atelier-ink-muted)]">{{ copy('上游状态码', 'Upstream status code') }}</dt>
             <dd class="font-mono text-[var(--atelier-ink)]">{{ errorDetail.upstream_status_code }}</dd>
@@ -873,8 +873,12 @@ function handleSectionTabChange(val: string) {
 </template>
 
 <style scoped>
+.usage-page .desk-heading { font-size: 24px; }
 .usage-page .desk-toolbar .atelier-btn { min-height: 36px; }
 .usage-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #usage-filters input { width: 100%; height: 36px; }
 .usage-page :is(button, summary, a):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+@media (max-width: 639px) {
+  .usage-record-actions { width: 100%; gap: 8px; }
+}
 </style>

@@ -40,7 +40,7 @@
       @keydown="handleDrawerKeydown"
     >
       <!-- Brand row -->
-      <div class="flex h-[56px] shrink-0 items-center justify-between gap-2 px-4">
+      <div class="flex h-[52px] shrink-0 items-center justify-between gap-2 px-4">
         <RouterLink
           to="/home"
           class="flex min-w-0 items-center gap-2"
@@ -103,12 +103,12 @@
             </span>
             <span class="font-medium text-[var(--atelier-accent-text)]">{{ isBranchSite ? (zh ? '兑换' : 'Redeem') : (zh ? '充值' : 'Top up') }}</span>
           </span>
-          <span class="mt-1 block text-lg font-semibold tabular-nums tracking-tight text-[var(--atelier-ink)]">
+          <span class="mt-1 block overflow-x-auto whitespace-nowrap text-xl font-semibold tabular-nums tracking-tight" :class="availableBalance < 0 ? 'text-[var(--atelier-err)]' : 'text-[var(--atelier-ink)]'">
             {{ formatMoney(availableBalance) }}
           </span>
-          <span class="mt-1 flex items-center justify-between gap-2 text-[var(--atelier-ink-muted)]">
+          <span v-if="route.path !== '/dashboard'" class="mt-1 flex flex-wrap items-center justify-between gap-1 text-[var(--atelier-ink-muted)]">
             <span>{{ zh ? '今日已用' : 'Spent today' }}</span>
-            <span class="font-medium tabular-nums text-[var(--atelier-ink-secondary)]">{{ todayCost === null ? '—' : formatMoney(todayCost) }}</span>
+            <span class="font-medium tabular-nums text-[var(--atelier-ink-secondary)]">{{ todayCost === null ? '—' : formatUsageMoney(todayCost, 2) }}</span>
           </span>
         </RouterLink>
       </div>
@@ -351,7 +351,7 @@
           </button>
           <div class="flex min-w-0 items-center gap-1.5 text-xs">
             <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ zh ? '工作台' : 'Workspace' }}</span>
-            <span class="hidden text-[var(--atelier-ink-muted)] sm:inline" aria-hidden="true">/</span>
+            <span class="hidden text-[var(--atelier-ink-muted)] sm:inline" aria-hidden="true"><Icon name="chevronRight" size="xs" /></span>
             <strong id="user-page-title" class="truncate font-semibold text-[var(--atelier-ink)]">{{ pageTitle }}</strong>
           </div>
         </div>
@@ -454,7 +454,7 @@
       <main
         id="user-workspace-content"
         ref="contentRef"
-        class="mx-auto w-full max-w-[1512px] flex-1 px-4 py-5 pb-24 sm:px-7 sm:py-7 md:pb-10 xl:px-10"
+        class="mx-auto w-full max-w-[1512px] flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-5 md:pb-10 xl:px-8"
         aria-labelledby="user-page-title"
         tabindex="-1"
       >
@@ -472,7 +472,7 @@
           v-for="item in mobileBottomItems"
           :key="item.path"
           :to="{ path: item.path, query: item.query }"
-          class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
+          class="user-tab flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
           :class="isActive(item) ? 'font-semibold text-[var(--atelier-ink)]' : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
         >
@@ -481,7 +481,7 @@
         </RouterLink>
         <button
           type="button"
-          class="flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[11px]"
+          class="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
           :class="mobileOpen ? 'font-semibold text-[var(--atelier-ink)]' : 'text-[var(--atelier-ink-muted)]'"
           :aria-label="zh ? '更多菜单' : 'More navigation'"
           @click="toggleNavigation"
@@ -510,6 +510,7 @@ import MotionPreferenceToggle from '@/components/common/MotionPreferenceToggle.v
 import LiveActivityStrip from '@/components/portal/LiveActivityStrip.vue'
 import { keysAPI } from '@/api/keys'
 import { getDashboardStats } from '@/api/usage'
+import { formatUsageMoney } from '@/utils/portalUsage'
 import { useTeamsStore } from '@/stores/teams'
 import type { ApiKey } from '@/types'
 import { useClipboard } from '@/composables/useClipboard'
@@ -947,7 +948,7 @@ watch(
 )
 
 watch(
-  () => authStore.isSimpleMode ? undefined : authStore.user?.id,
+  () => authStore.isSimpleMode || route.path === '/dashboard' ? undefined : authStore.user?.id,
   async (userId, _, onCleanup) => {
     todayCost.value = null
     if (!userId) return

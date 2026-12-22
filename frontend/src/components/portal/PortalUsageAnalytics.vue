@@ -26,6 +26,15 @@ const end = ref(dateText(now))
 const preset = ref('month')
 const granularity = ref<'day' | 'hour'>('day')
 const applied = ref({ start: start.value, end: end.value })
+const scopeLabel = computed(() => {
+  const { start, end } = applied.value
+  const today = new Date()
+  if (end === dateText(today)) {
+    if (start === end) return tx('今日', 'Today')
+    if (start === dateText(new Date(today.getFullYear(), today.getMonth(), 1))) return tx('本月至今', 'Month to date')
+  }
+  return tx('所选时段', 'Selected period')
+})
 const rangeError = ref('')
 const summaryLoading = ref(false)
 const snapshotLoading = ref(false)
@@ -241,6 +250,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
       <UiButton variant="ghost" :aria-label="tx('刷新用量分析', 'Refresh usage analytics')" :disabled="loading" @click="refresh">
         <Icon name="refresh" size="sm" />
       </UiButton>
+      <span class="scope" data-testid="analytics-scope">{{ scopeLabel }}</span>
       <span class="period" data-testid="analytics-range">{{ applied.start }} {{ tx('至', 'to') }} {{ applied.end }}</span>
       <span class="text-xs text-[var(--atelier-ink-muted)]">{{ timezone }}</span>
     </div>
@@ -255,33 +265,35 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
       </label>
       <UiButton variant="secondary" type="submit">{{ tx('应用', 'Apply') }}</UiButton>
     </form>
-    <p v-if="rangeError" role="alert">{{ rangeError }}</p>
+    <p v-if="rangeError" role="alert"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ rangeError }}</p>
     <slot name="filters" />
-    <p v-if="errors.stats" role="alert">
+    <p v-if="errors.stats" role="alert"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />
       {{ tx('汇总与端点统计暂时无法加载，请重试。', 'Summary and endpoint statistics could not be loaded. Please retry.') }}
     </p>
 
-    <dl class="totals">
+    <dl class="totals atelier-surface" :aria-label="tx('筛选范围内的用量', 'Usage in selected range')">
       <div>
-        <dt>{{ tx('实际消费', 'Actual cost') }}</dt>
+        <dt><Icon name="creditCard" size="sm" aria-hidden="true" />{{ tx('实际消费', 'Actual cost') }}</dt>
         <dd data-testid="analytics-actual-cost">{{ stats ? money(stats.total_actual_cost) : '—' }}</dd>
         <dd v-if="stats" class="note">{{ tx('标准费用', 'Standard cost') }} {{ money(stats.total_cost) }}</dd>
         <dd v-if="stats?.total_downstream_cost !== undefined" class="note">{{ tx('下游账面', 'Downstream billed') }} {{ money(stats.total_downstream_cost) }}</dd>
       </div>
       <div>
-        <dt>{{ tx('总请求数', 'Total requests') }}</dt>
+        <dt><Icon name="document" size="sm" aria-hidden="true" />{{ tx('总请求数', 'Total requests') }}</dt>
         <dd data-testid="analytics-requests">{{ stats ? number(stats.total_requests) : '—' }}</dd>
         <dd v-if="stats" class="note">{{ tx('平均耗时', 'Avg duration') }} {{ duration(stats.average_duration_ms) }}</dd>
       </div>
       <div>
-        <dt>{{ tx('总 Token', 'Total tokens') }}</dt>
+        <dt><Icon name="cpu" size="sm" aria-hidden="true" />{{ tx('总 Token', 'Total tokens') }}</dt>
         <dd>{{ stats ? number(stats.total_tokens) : '—' }}</dd>
-        <dd v-if="stats" class="note">{{ tx('输入', 'In') }} {{ number(stats.total_input_tokens) }} / {{ tx('输出', 'Out') }} {{ number(stats.total_output_tokens) }}</dd>
+        <dd v-if="stats" class="note">{{ tx('输入', 'In') }} {{ number(stats.total_input_tokens) }}</dd>
+        <dd v-if="stats" class="note">{{ tx('输出', 'Out') }} {{ number(stats.total_output_tokens) }}</dd>
       </div>
       <div>
-        <dt>{{ t('usage.cacheHitRate') }}</dt>
+        <dt><Icon name="database" size="sm" aria-hidden="true" />{{ t('usage.cacheHitRate') }}</dt>
         <dd data-testid="analytics-cache-hit-rate">{{ hitRate === null ? '—' : hitRate + '%' }}</dd>
-        <dd v-if="stats" class="note">{{ tx('缓存写', 'Cache W') }} {{ number(stats.total_cache_creation_tokens) }} / {{ tx('读', 'R') }} {{ number(stats.total_cache_read_tokens) }}</dd>
+        <dd v-if="stats" class="note">{{ tx('缓存写', 'Cache W') }} {{ number(stats.total_cache_creation_tokens) }}</dd>
+        <dd v-if="stats" class="note">{{ tx('缓存读', 'Cache R') }} {{ number(stats.total_cache_read_tokens) }}</dd>
       </div>
     </dl>
 
@@ -302,7 +314,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
           </form>
         </div>
         <p v-if="snapshotLoading" role="status">{{ tx('正在加载统计…', 'Loading statistics…') }}</p>
-        <p v-else-if="errors.snapshot" role="alert">{{ tx('趋势加载失败，点击刷新重试。', 'Could not load trend. Refresh to retry.') }}</p>
+        <p v-else-if="errors.snapshot" role="alert"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ tx('趋势加载失败，点击刷新重试。', 'Could not load trend. Refresh to retry.') }}</p>
         <p v-else-if="!trend.length" class="note">{{ tx('所选时间段暂无记录', 'No requests in this period') }}</p>
         <div v-else class="trend">
           <Line :data="trendData" :options="lineOptions" role="img"
@@ -319,7 +331,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
         <section v-for="section in sections" v-show="section.id === activeSection" :key="section.id"
           :data-distribution="section.id" :aria-label="section.title">
           <p v-if="section.pending" role="status">{{ tx('正在加载统计…', 'Loading statistics…') }}</p>
-          <p v-else-if="section.error" role="alert">{{ tx('分布加载失败，请刷新重试。', 'Could not load distribution. Refresh to retry.') }}</p>
+          <p v-else-if="section.error" role="alert"><Icon name="exclamationCircle" size="sm" class="mr-1 inline-block align-text-bottom" aria-hidden="true" />{{ tx('分布加载失败，请刷新重试。', 'Could not load distribution. Refresh to retry.') }}</p>
           <p v-else-if="!section.rows.length" class="note">{{ tx('所选时间段暂无记录', 'No requests in this period') }}</p>
           <template v-else>
             <p v-if="section.zero" class="note">{{ tx('当前指标合计为 0', 'Metric total is 0') }}</p>
@@ -366,24 +378,35 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 16px;
   color: var(--atelier-ink);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.period { font-family: var(--font-mono); }
+.scope { margin-inline-start: auto; font-size: 13px; font-weight: 600; }
+.period { font: 13px/1.5 var(--font-mono); color: var(--atelier-ink-secondary); }
 .range { align-items: end; }
 .range label { display: grid; min-width: 0; gap: 4px; font-size: 12px; }
 .range input { height: 36px; width: 100%; }
 [role="alert"] { color: var(--atelier-err); }
 .note, dt, [role="status"] { color: var(--atelier-ink-secondary); font-size: 12px; }
-.totals, .analysis-grid { display: grid; gap: 16px; border-top: 1px solid var(--atelier-border); padding-top: 16px; }
-.totals { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: 4px; }
-.totals > div { overflow-wrap: anywhere; }
-dd { margin-top: 4px; }
-dd:first-of-type { font: 600 clamp(18px, 1.55vw, 24px)/1.4 var(--font-sans); letter-spacing: -.025em; }
+.totals {
+  display: grid;
+  grid-template-columns: 1.28fr .95fr 1fr 1.04fr;
+  padding-block: 16px;
+  row-gap: 16px;
+}
+.totals > div { padding-inline: clamp(12px, 2cqi, 24px); overflow-wrap: anywhere; }
+.totals > div + div { border-left: 1px solid var(--atelier-border); }
+.totals dt { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.totals dd:first-of-type {
+  margin-block: 4px;
+  font: 600 clamp(20px, 2.4cqi, 26px)/1.3 var(--font-mono);
+  letter-spacing: -.04em;
+}
 .totals > div:first-child dd:first-of-type { color: var(--atelier-accent-text); }
-.analysis-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.totals .note { font-size: 13px; line-height: 1.55; }
+.analysis-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 article { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
 .trend { min-width: 0; height: 220px; }
@@ -404,8 +427,14 @@ h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
 @container (min-width: 70rem) {
   .analysis-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
 }
-@container (max-width: 42rem) {
+@container (max-width: 38rem) {
   .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .totals > div:nth-child(odd) { border: 0; }
+  .scope { margin-inline-start: 0; }
+  .totals dd:first-of-type { font-size: clamp(20px, 5.6cqi, 24px); }
+}
+@container (max-width: 42rem) {
+
   .trend { height: 184px; }
   .range label { flex: 1 1 42%; }
   .ranking table, .ranking thead, .ranking tbody { display: block; }

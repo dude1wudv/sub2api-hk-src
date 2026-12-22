@@ -1,57 +1,25 @@
 <template>
-  <div class="desk-page min-w-0 space-y-6">
-    <!-- Minimal Page Header -->
-    <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2.5">
-          <h1 class="text-2xl font-bold tracking-tight text-[var(--atelier-ink)] sm:text-[28px]">
-            {{ zh ? '工作台概览' : 'Workspace Overview' }}
-          </h1>
-          <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-            {{ formattedToday }}
-          </span>
-        </div>
+  <div class="desk-page usage-overview space-y-4">
+    <header class="overview-header">
+      <div class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+        <h1>{{ zh ? '用量概览' : 'Usage overview' }}</h1>
+        <span class="whitespace-nowrap text-xs text-[var(--atelier-ink-muted)]">{{ formattedToday }}</span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <UiButton variant="ghost" size="sm" :loading="loading" @click="refreshAll">
-          <Icon name="refresh" size="xs" aria-hidden="true" />
-          {{ t('common.refresh') }}
+      <div class="overview-tools">
+        <UiButton variant="ghost" size="sm" :aria-label="t('common.refresh')" :title="t('common.refresh')" :loading="loading" @click="refreshAll">
+          <Icon v-if="!loading" name="refresh" size="sm" />
+          <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
         </UiButton>
         <UiButton variant="secondary" size="sm" @click="router.push('/playground')">
-          <Icon name="play" size="xs" aria-hidden="true" />
-          {{ zh ? 'API 调试台' : 'Playground' }}
+          <Icon name="play" size="xs" />
+          {{ zh ? '调试台' : 'Playground' }}
         </UiButton>
-        <UiButton variant="primary" size="sm" @click="router.push('/keys?create=1')">
-          <Icon name="plus" size="xs" aria-hidden="true" />
+        <UiButton size="sm" @click="router.push('/keys?create=1')">
+          <Icon name="plus" size="sm" />
           {{ zh ? '创建密钥' : 'Create key' }}
         </UiButton>
       </div>
     </header>
-
-    <!-- Compact Base URL Quick-Connect Strip -->
-    <div
-      v-if="openAIBase"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-4 py-2.5"
-    >
-      <div class="flex min-w-0 flex-wrap items-center gap-2.5">
-        <span class="rounded-md bg-[var(--atelier-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
-          Base URL
-        </span>
-        <code class="min-w-0 font-mono text-xs text-[var(--atelier-ink)] [overflow-wrap:anywhere] sm:text-[13px]">
-          {{ openAIBase }}
-        </code>
-      </div>
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <UiButton variant="ghost" size="sm" @click="copyBaseUrl">
-          <Icon name="copy" size="xs" aria-hidden="true" />
-          {{ zh ? '复制地址' : 'Copy URL' }}
-        </UiButton>
-        <UiButton variant="secondary" size="sm" @click="router.push('/keys?quickstart=1')">
-          <Icon name="bolt" size="xs" aria-hidden="true" />
-          {{ zh ? '一键接入配置' : 'Quickstart' }}
-        </UiButton>
-      </div>
-    </div>
 
     <!-- Error Alert -->
     <div
@@ -75,24 +43,41 @@
     </div>
 
     <template v-if="stats">
-      <!-- Top: Single-Row Borderless Balance & Core Metrics Ribbon (NO 4-equal-grid KPI boxes) -->
       <UiMetricRibbon
-        :primary-label="ribbonPrimaryLabel"
-        :primary-value="ribbonPrimaryValue"
-        :primary-meta="ribbonPrimaryMeta"
+        :primary-label="zh ? '今日消费' : 'Spent today'"
+        :primary-value="money(stats.today_actual_cost, 4)"
+        :primary-meta="spendMeta"
+        :primary-icon="Wallet"
         :metrics="ribbonMetrics"
-        :show-dots="true"
+        :aria-label="zh ? '用量统计' : 'Usage statistics'"
       >
-        <template v-if="!authStore.isSimpleMode" #primaryAction>
-          <div class="flex items-center gap-2">
-            <UiButton variant="primary" size="sm" @click="router.push('/redeem')">
-              {{ zh ? '兑换卡密' : 'Redeem' }}
-            </UiButton>
-            <UiButton v-if="!isBranchSite" variant="secondary" size="sm" @click="router.push('/purchase')">
-              {{ zh ? '充值' : 'Top up' }}
-            </UiButton>
+        <div class="overview-status">
+          <RouterLink
+            to="/keys"
+            class="key-state"
+            :data-state="stats.active_api_keys ? 'active' : 'inactive'"
+          >
+            <CircleCheck v-if="stats.active_api_keys" :size="15" aria-hidden="true" />
+            <TriangleAlert v-else :size="15" aria-hidden="true" />
+            {{ stats.active_api_keys ? (zh ? '已启用密钥' : 'Active keys') : (zh ? '无可用密钥' : 'No active keys') }}
+            <strong>{{ stats.active_api_keys }} / {{ stats.total_api_keys }}</strong>
+            <Icon name="chevronRight" size="xs" />
+          </RouterLink>
+          <div v-if="!authStore.isSimpleMode" class="overview-wallet">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span class="overview-balance" :class="{ 'text-[var(--atelier-err)]': balance < 0 }">
+                {{ zh ? '可用余额' : 'Balance' }} <strong>{{ money(balance, 2) }}</strong>
+              </span>
+              <span v-if="balanceHint" :class="{ 'balance-alert': balance <= 0 }">
+                {{ balanceHint }}
+              </span>
+            </div>
+            <div class="flex shrink-0 items-center gap-4">
+              <RouterLink to="/redeem">{{ zh ? '兑换卡密' : 'Redeem' }}</RouterLink>
+              <RouterLink v-if="!isBranchSite" to="/purchase">{{ zh ? '充值' : 'Top up' }}</RouterLink>
+            </div>
           </div>
-        </template>
+        </div>
       </UiMetricRibbon>
 
       <!-- Onboarding Checklist for Zero-Usage New Accounts -->
@@ -101,23 +86,11 @@
         :key-count="stats.total_api_keys"
       />
 
-      <!-- Middle: Asymmetric 7:5 Two-Column Layout -->
-      <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <!-- Left (7 cols): Usage Trend Chart -->
-        <section class="flex min-w-0 flex-col py-4 lg:col-span-7 lg:pr-6">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-                {{ zh ? '用量趋势' : 'Usage trend' }}
-              </h2>
-              <p class="mt-0.5 font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">
-                {{ startDate }} {{ zh ? '至' : 'to' }} {{ endDate }}
-                <span v-if="trendSummaryText" class="ml-2 text-[var(--atelier-ink-secondary)]">
-                  · {{ trendSummaryText }}
-                </span>
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
+      <div v-else class="overview-grid">
+        <section class="overview-panel trend-panel">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2>{{ zh ? '用量趋势' : 'Usage trend' }}</h2>
+            <div class="chart-options">
               <UiSegmented
                 v-model="rangePreset"
                 :options="rangeOptions"
@@ -134,6 +107,13 @@
             </div>
           </div>
 
+          <div class="period-summary">
+            <strong v-if="trendSummaryText" :aria-label="(zh ? '区间合计 ' : 'Period total ') + trendSummaryText">
+              {{ trendSummaryText }}
+            </strong>
+            <span>{{ startDate }} – {{ endDate }}</span>
+          </div>
+
           <div
             v-if="chartError"
             role="alert"
@@ -145,7 +125,7 @@
             </UiButton>
           </div>
 
-          <div class="relative mt-5 h-[260px] w-full flex-1" :aria-busy="loadingCharts">
+          <div class="usage-chart" :aria-busy="loadingCharts">
             <div
               v-if="loadingCharts && !trendData.length"
               class="flex h-full items-center justify-center"
@@ -168,33 +148,19 @@
             />
           </div>
 
-          <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs text-[var(--atelier-ink-muted)]">
-            <span class="font-mono tabular-nums">
-              {{ zh ? '点击图表数据点可下钻明细' : 'Click any chart point to drill down' }}
-            </span>
-            <RouterLink
-              to="/usage"
-              class="inline-flex items-center gap-1 font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:text-[var(--atelier-ink)]"
-            >
-              {{ zh ? '查看完整用量明细' : 'View full usage' }}
-              <Icon name="arrowRight" size="xs" aria-hidden="true" />
+          <footer class="chart-footer">
+            <span>{{ zh ? '点选日期查看明细' : 'Select a point for details' }}</span>
+            <RouterLink to="/usage" class="overview-link">
+              {{ zh ? '全部用量' : 'All usage' }} <Icon name="arrowRight" size="xs" />
             </RouterLink>
           </footer>
         </section>
 
-        <!-- Right (5 cols): Active Model Usage Breakdown -->
-        <section class="flex min-w-0 flex-col py-4 lg:col-span-5 lg:border-l lg:border-[var(--atelier-border)] lg:pl-7">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-                {{ zh ? '主力模型分布' : 'Active models' }}
-              </h2>
-              <p class="mt-0.5 text-xs text-[var(--atelier-ink-muted)]">
-                {{ zh ? '选择模型查看实际费用明细' : 'Select a model to inspect actual spend' }}
-              </p>
-            </div>
-            <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
-              {{ formatUsageMoney(totalModelCost, 4) }}
+        <section class="overview-panel models-panel">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2>{{ zh ? '模型用量' : 'Model usage' }}</h2>
+            <span class="text-xs text-[var(--atelier-ink-muted)]">
+              {{ totalModelCost > 0 ? (zh ? '费用占比' : 'Spend share') : (zh ? '请求占比' : 'Request share') }}
             </span>
           </div>
 
@@ -211,35 +177,20 @@
           >
             {{ t('dashboard.noDataAvailable') }}
           </div>
-          <ul v-else class="mt-4 flex-1 space-y-3.5">
+          <ul v-else class="model-list">
             <li v-for="item in rankedModels" :key="item.model">
               <button
                 type="button"
-                class="group block w-full rounded-lg p-1.5 -mx-1.5 text-left transition-colors hover:bg-[var(--atelier-hover)]"
+                class="model-row"
+                :title="item.model"
                 @click="drilldown({ start: startDate, end: endDate, model: item.model })"
               >
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex min-w-0 items-center gap-2">
-                    <BrandModelIcon :model="item.model" size="sm" />
-                    <span class="truncate text-sm font-medium text-[var(--atelier-ink)]">
-                      {{ item.model }}
-                    </span>
-                  </div>
-                  <div class="shrink-0 font-mono text-xs tabular-nums">
-                    <span class="font-medium text-[var(--atelier-ink)]">
-                      {{ formatUsageMoney(item.actual_cost, 2) }}
-                    </span>
-                    <span class="text-[var(--atelier-ink-muted)]">
-                      · {{ item.sharePct }}%
-                    </span>
-                  </div>
-                </div>
-                <div class="mt-2 flex items-center gap-3">
-                  <UiProgressBar :value="item.sharePct" class="flex-1" />
-                  <span class="w-16 shrink-0 text-right font-mono text-[11px] tabular-nums text-[var(--atelier-ink-muted)]">
-                    {{ formatCompact(item.requests) }} {{ zh ? '次' : 'req' }}
-                  </span>
-                </div>
+                <BrandModelIcon :model="item.model" size="sm" />
+                <span class="truncate text-left text-sm font-medium">{{ item.model }}</span>
+                <strong>{{ money(item.actual_cost, 2) }}</strong>
+                <span class="model-requests">{{ formatCompact(item.requests) }} {{ zh ? '次' : 'req' }}</span>
+                <UiProgressBar :value="item.sharePct" tone="ok" :aria-label="item.model" />
+                <span class="model-share">{{ item.sharePct }}%</span>
               </button>
             </li>
           </ul>
@@ -262,6 +213,10 @@
                   <span class="flex min-w-0 items-center gap-1.5 font-medium text-[var(--atelier-ink)]">
                     <BrandPlatformIcon :platform="row.platform" size="xs" />
                     <span class="truncate">{{ row.label }}</span>
+                    <span v-if="row.pct >= 80" class="quota-flag" :class="{ exhausted: row.pct >= 100 }">
+                      <TriangleAlert :size="13" aria-hidden="true" />
+                      {{ row.pct >= 100 ? (zh ? '已用尽' : 'Exhausted') : (zh ? '即将用尽' : 'Near limit') }}
+                    </span>
                   </span>
                   <span class="shrink-0 font-mono tabular-nums">
                     <span class="text-[var(--atelier-ink)]">${{ row.used.toFixed(2) }}</span>
@@ -269,8 +224,9 @@
                   </span>
                 </div>
                 <UiProgressBar
+                  :aria-label="row.label"
                   :value="row.pct"
-                  :tone="row.pct >= 100 ? 'err' : row.pct >= 80 ? 'warn' : 'ink'"
+                  :tone="row.pct >= 100 ? 'err' : row.pct >= 80 ? 'warn' : 'ok'"
                 />
               </div>
             </div>
@@ -278,56 +234,58 @@
         </section>
       </div>
 
-      <!-- Bottom: Separated by >=32px gap & hairline divider -->
-      <div class="mt-8 grid grid-cols-1 gap-6 border-t border-[var(--atelier-border)] pt-8 lg:grid-cols-12">
-        <!-- Bottom Left: Quick-Copy Frequent API Keys Strip (up to 3 keys) -->
-        <section class="min-w-0 lg:col-span-6">
-          <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-              {{ zh ? '常用 API 密钥' : 'Frequent API keys' }}
-            </h2>
-            <RouterLink
-              to="/keys"
-              class="inline-flex items-center gap-1 text-xs font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:text-[var(--atelier-ink)]"
-            >
-              {{ zh ? '管理全部密钥' : 'Manage all keys' }}
-              <Icon name="arrowRight" size="xs" aria-hidden="true" />
+      <div class="overview-grid">
+        <section class="overview-panel">
+          <div class="panel-heading">
+            <h2>{{ zh ? 'API 接入' : 'API access' }}</h2>
+            <RouterLink to="/keys" class="overview-link">
+              {{ zh ? '管理密钥' : 'Manage keys' }}
+              <Icon name="arrowRight" size="xs" />
             </RouterLink>
           </div>
+          <div v-if="openAIBase" class="quick-connect">
+            <span class="text-xs font-medium">Base URL</span>
+            <code :title="openAIBase">{{ openAIBase }}</code>
+            <UiButton
+              variant="ghost" size="sm"
+              :title="zh ? '复制地址' : 'Copy URL'"
+              :aria-label="zh ? '复制地址' : 'Copy URL'"
+              @click="copyBaseUrl"
+            >
+              <Icon name="copy" size="sm" />
+            </UiButton>
+            <UiButton variant="secondary" size="sm" @click="router.push('/keys?quickstart=1')">
+              <Icon name="bolt" size="xs" />
+              {{ zh ? '一键接入' : 'Quickstart' }}
+            </UiButton>
+          </div>
 
+          <div v-if="keysError" class="overview-error" role="alert">
+            {{ zh ? '密钥加载失败' : 'Could not load keys' }}
+            <UiButton variant="secondary" size="sm" @click="loadQuickKeys">{{ zh ? '重试' : 'Retry' }}</UiButton>
+          </div>
           <div
-            v-if="loadingKeys && !quickKeys.length"
-            class="atelier-surface flex items-center justify-center py-10"
+            v-else-if="loadingKeys && !quickKeys.length"
+            class="flex items-center justify-center py-10"
             role="status"
           >
             <LoadingSpinner />
           </div>
           <div
             v-else-if="!quickKeys.length"
-            class="atelier-surface relative overflow-hidden px-5 py-8 text-center"
+            class="py-5 text-center text-sm text-[var(--atelier-ink-muted)]"
           >
-            <DotMatrixBackdrop mask="edges" />
-            <div class="relative z-10 flex flex-col items-center gap-2.5">
-              <p class="text-sm font-medium text-[var(--atelier-ink)]">
-                {{ zh ? '暂无活跃 API 密钥' : 'No active API keys yet' }}
-              </p>
-              <p class="text-xs text-[var(--atelier-ink-muted)]">
-                {{ zh ? '创建一个密钥，立即接入 OpenAI、Claude 或 Gemini 客户端。' : 'Create a key to connect OpenAI, Claude, or Gemini clients.' }}
-              </p>
-              <UiButton variant="primary" size="sm" class="mt-1" @click="router.push('/keys?create=1')">
-                <Icon name="plus" size="xs" aria-hidden="true" />
-                {{ zh ? '创建密钥' : 'Create key' }}
-              </UiButton>
-            </div>
+            {{ zh ? '暂无启用的密钥' : 'No active keys' }}
+            <RouterLink class="overview-link ml-2" to="/keys?create=1">{{ zh ? '创建密钥' : 'Create key' }}</RouterLink>
           </div>
           <ul
             v-else
-            class="atelier-surface divide-y divide-[var(--atelier-border-subtle)] overflow-hidden"
+            class="divide-y divide-[var(--atelier-border-subtle)]"
           >
             <li
               v-for="apiKey in quickKeys"
               :key="apiKey.id"
-              class="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--atelier-hover)]"
+              class="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-[var(--atelier-hover)]"
             >
               <div class="flex min-w-0 items-center gap-3">
                 <BrandPlatformIcon :platform="apiKey.group?.platform" size="sm" />
@@ -344,7 +302,7 @@
                       {{ apiKey.group.name }}
                     </span>
                   </div>
-                  <div class="mt-0.5 flex items-center gap-2 font-mono text-xs text-[var(--atelier-ink-muted)]">
+                  <div class="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-xs text-[var(--atelier-ink-muted)]">
                     <span class="truncate">{{ maskApiKey(apiKey.key) }}</span>
                     <span v-if="apiKey.quota > 0" class="tabular-nums">
                       · ${{ apiKey.quota_used.toFixed(2) }} / ${{ apiKey.quota.toFixed(2) }}
@@ -356,6 +314,7 @@
                 <UiButton
                   variant="secondary"
                   size="sm"
+                  :aria-label="(zh ? '复制密钥 ' : 'Copy key ') + apiKey.name"
                   @click="copyQuickKey(apiKey)"
                 >
                   <Icon :name="copiedKeyId === apiKey.id ? 'check' : 'copy'" size="xs" aria-hidden="true" />
@@ -366,12 +325,9 @@
           </ul>
         </section>
 
-        <!-- Bottom Right: Recent Activity / Announcements Feed -->
-        <section class="min-w-0 lg:col-span-6">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
-              {{ zh ? '近期动态与公告' : 'Recent activity & notices' }}
-            </h2>
+        <section class="overview-panel">
+          <div class="panel-heading">
+            <h2>{{ zh ? '近期动态' : 'Recent activity' }}</h2>
             <UiSegmented
               v-model="feedTab"
               :options="feedTabOptions"
@@ -381,7 +337,7 @@
           </div>
 
           <!-- Recent Usage Activity -->
-          <div v-if="feedTab === 'activity'" class="atelier-surface overflow-hidden">
+          <div v-if="feedTab === 'activity'" class="min-w-0">
             <div
               v-if="recentError"
               role="alert"
@@ -409,11 +365,10 @@
               <li v-for="log in recentUsage" :key="log.id">
                 <RouterLink
                   :to="usageLocation(log)"
-                  class="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--atelier-hover)]"
+                  class="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-[var(--atelier-hover)]"
                 >
                   <div class="flex min-w-0 items-center gap-2.5">
-                    <UiStatusDot tone="ok" />
-                    <BrandModelIcon :model="log.model" size="xs" />
+                      <BrandModelIcon :model="log.model" size="xs" />
                     <div class="min-w-0">
                       <p class="truncate text-sm font-medium text-[var(--atelier-ink)]">
                         {{ log.model }}
@@ -437,9 +392,13 @@
           </div>
 
           <!-- System Announcements Feed -->
-          <div v-else class="atelier-surface overflow-hidden">
+          <div v-else class="min-w-0">
+            <div v-if="noticesError" class="overview-error" role="alert">
+              {{ zh ? '公告加载失败' : 'Could not load notices' }}
+              <UiButton variant="secondary" size="sm" @click="loadAnnouncements">{{ zh ? '重试' : 'Retry' }}</UiButton>
+            </div>
             <div
-              v-if="loadingAnnouncements && !announcements.length"
+              v-else-if="loadingAnnouncements && !announcements.length"
               class="flex items-center justify-center py-10"
               role="status"
             >
@@ -455,7 +414,8 @@
               <li v-for="item in announcements" :key="item.id">
                 <button
                   type="button"
-                  class="block w-full px-4 py-3 text-left transition-colors hover:bg-[var(--atelier-hover)]"
+                  class="block w-full py-3 text-left transition-colors hover:bg-[var(--atelier-hover)]"
+                  :aria-expanded="expandedAnnouncementId === item.id"
                   @click="toggleAnnouncement(item)"
                 >
                   <div class="flex items-center justify-between gap-3">
@@ -513,7 +473,6 @@ import {
   UiStatusDot,
   BrandModelIcon,
   BrandPlatformIcon,
-  DotMatrixBackdrop,
   type RibbonMetric,
   type SegmentedOption
 } from '@/ui'
@@ -524,7 +483,8 @@ import { usageAPI, type UserDashboardStats as UserStatsType } from '@/api/usage'
 import { keysAPI } from '@/api/keys'
 import announcementsAPI from '@/api/announcements'
 import { getMyPlatformQuotas } from '@/api/user'
-import { useColorMode } from '@/composables/useColorMode'
+import { useChartPalette, useChartTheme } from '@/composables/useChartPalette'
+import { Activity, CircleCheck, Coins, Timer, TriangleAlert, Wallet } from '@lucide/vue'
 import { usePatrickApiBase } from '@/composables/usePatrickApiBase'
 import { useClipboard } from '@/composables/useClipboard'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -549,7 +509,8 @@ const zh = computed(() => locale.value.startsWith('zh'))
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const router = useRouter()
-const { isDark } = useColorMode()
+const palette = useChartPalette()
+const chartTheme = useChartTheme()
 const { openAIBase } = usePatrickApiBase()
 const { copyToClipboard } = useClipboard()
 
@@ -567,6 +528,8 @@ const loadingAnnouncements = ref(false)
 const error = ref('')
 const chartError = ref('')
 const recentError = ref('')
+const keysError = ref(false)
+const noticesError = ref(false)
 
 const trendData = ref<TrendDataPoint[]>([])
 const modelStats = ref<ModelStat[]>([])
@@ -669,8 +632,8 @@ async function toggleAnnouncement(item: UserAnnouncement) {
 }
 
 // Formatting helpers
-function formatBalance(val: number): string {
-  return Number.isFinite(val) ? val.toFixed(2) : '0.00'
+function money(val: number, digits: number): string {
+  return formatUsageMoney(val, digits).replace('USD ', '$')
 }
 
 function formatNumber(val: number): string {
@@ -707,84 +670,68 @@ function usageLocation(log: UsageLog) {
   }
 }
 
-// Metric Ribbon Computed
-const ribbonPrimaryLabel = computed(() =>
-  !authStore.isSimpleMode
-    ? (zh.value ? '可用余额' : 'Available balance')
-    : (zh.value ? '今日请求' : 'Today requests')
-)
-
-const ribbonPrimaryValue = computed(() => {
-  if (!authStore.isSimpleMode) {
-    return `$${formatBalance(user.value?.balance || 0)}`
-  }
-  return formatNumber(stats.value?.today_requests || 0)
+const balance = computed(() => user.value?.balance ?? 0)
+const balanceHint = computed(() => {
+  if (!stats.value) return ''
+  if (balance.value <= 0) return zh.value ? '余额不足' : 'Low balance'
+  const daysInRange = rangePreset.value === '30d' ? 30 : rangePreset.value === '24h' ? 1 : 7
+  const avgDaily = trendData.value.length
+    ? trendData.value.reduce((sum, d) => sum + (d.actual_cost || 0), 0) / daysInRange
+    : stats.value.today_actual_cost
+  if (avgDaily <= 0.01) return ''
+  const days = Math.floor(balance.value / avgDaily)
+  if (days < 1) return zh.value ? '预计可用不足 1 天' : 'Less than a day left'
+  if (days > 999) return zh.value ? '预计可用 999 天以上' : 'Over 999 days left'
+  return zh.value ? `预计可用 ${days} 天` : `~${days} days left`
 })
 
-const ribbonPrimaryMeta = computed(() => {
-  if (!stats.value) return ''
-  if (!authStore.isSimpleMode) {
-    const balance = user.value?.balance || 0
-    const avgDaily = trendData.value.length
-      ? trendData.value.reduce((s, d) => s + (d.actual_cost || 0), 0) / Math.max(1, rangePreset.value === '30d' ? 30 : rangePreset.value === '24h' ? 1 : 7)
-      : stats.value.today_actual_cost
-    if (balance > 0 && avgDaily > 0.01) {
-      const days = Math.min(999, Math.floor(balance / avgDaily))
-      return zh.value ? `约 ${days} 天续航` : `~${days}d runway`
-    }
-    return t('common.available')
-  }
-  return `${t('common.total')} ${formatNumber(stats.value.total_requests)}`
+const spendMeta = computed(() => {
+  const s = stats.value
+  if (!s) return ''
+  return s.today_cost > s.today_actual_cost
+    ? `${zh.value ? '标准价' : 'List price'} ${money(s.today_cost, 2)}`
+    : `${t('common.total')} ${money(s.total_actual_cost, 2)}`
 })
 
 const ribbonMetrics = computed<RibbonMetric[]>(() => {
   const s = stats.value
   if (!s) return []
-  const todayCache = (s.today_cache_creation_tokens || 0) + (s.today_cache_read_tokens || 0)
-  const items: RibbonMetric[] = [
+  const cache = (s.today_cache_creation_tokens || 0) + (s.today_cache_read_tokens || 0)
+  return [
     {
-      label: zh.value ? '今日消费' : "Today's spend",
-      value: formatUsageMoney(s.today_actual_cost, 4),
-      sub: s.today_cost > s.today_actual_cost
-        ? `${zh.value ? '标准价' : 'Std'} ${formatUsageMoney(s.today_cost, 2)}`
-        : `${zh.value ? '累计' : 'Total'} ${formatUsageMoney(s.total_actual_cost, 2)}`
-    },
-    {
-      label: zh.value ? '今日调用 / Tokens' : 'Today calls / tokens',
+      label: zh.value ? '今日请求' : 'Requests today',
       value: formatNumber(s.today_requests),
-      sub: `${formatCompact(s.today_tokens)} tok` + (todayCache > 0 ? ` · ${formatCompact(todayCache)} ${zh.value ? '缓存' : 'cache'}` : '')
+      icon: Activity,
+      sub: `${t('common.total')} ${formatNumber(s.total_requests)}`
     },
     {
-      label: zh.value ? '平均响应 / 吞吐' : 'Avg latency / rate',
+      label: zh.value ? '今日 Token' : 'Tokens today',
+      value: formatCompact(s.today_tokens),
+      title: formatNumber(s.today_tokens),
+      icon: Coins,
+      sub: `${zh.value ? '缓存' : 'Cached'} ${formatCompact(cache)}`
+    },
+    {
+      label: zh.value ? '平均响应' : 'Avg. response',
       value: formatDuration(s.average_duration_ms),
+      icon: Timer,
       sub: `RPM ${formatCompact(s.rpm)} · TPM ${formatCompact(s.tpm)}`
-    },
-    {
-      label: zh.value ? '密钥状态' : 'API keys',
-      value: `${s.active_api_keys} / ${s.total_api_keys}`,
-      dot: s.active_api_keys > 0 ? 'ok' : 'neutral',
-      sub: s.active_api_keys > 0
-        ? (zh.value ? '运行正常' : 'Operational')
-        : (zh.value ? '未启用密钥' : 'No active keys')
     }
   ]
-  return items
 })
 
-// Chart.js Data & Options (monotone smooth spline + whisper-light vertical gradient fill)
 const trendSummaryText = computed(() => {
   if (!trendData.value.length) return ''
   if (chartMetric.value === 'cost') {
     const sum = trendData.value.reduce((acc, item) => acc + (item.actual_cost || 0), 0)
-    return `${zh.value ? '区间合计' : 'Period'} ${formatUsageMoney(sum, 4)}`
+    return money(sum, 4)
   }
   const sumTokens = trendData.value.reduce((acc, item) => acc + (item.total_tokens || 0), 0)
-  return `${zh.value ? '区间合计' : 'Period'} ${formatCompact(sumTokens)} tok`
+  return `${formatCompact(sumTokens)} tokens`
 })
 
 const chartJsData = computed(() => {
-  const dark = isDark.value
-  const stroke = dark ? '#f5f5f7' : '#14171f'
+  const stroke = palette.value[0]
   const values = trendData.value.map((item) =>
     chartMetric.value === 'cost' ? Number(item.actual_cost || 0) : Number(item.total_tokens || 0)
   )
@@ -799,30 +746,23 @@ const chartJsData = computed(() => {
           : (zh.value ? '总 Tokens' : 'Total tokens'),
         data: values,
         borderColor: stroke,
-        borderWidth: 1.75,
+        borderWidth: 2.25,
         fill: true,
         cubicInterpolationMode: 'monotone' as const,
         tension: 0.35,
         pointRadius: trendData.value.length > 36 ? 0 : 2.5,
         pointHoverRadius: 5,
         pointHitRadius: 14,
-        pointBackgroundColor: dark ? '#15171a' : '#ffffff',
+        pointBackgroundColor: chartTheme.value.tooltip.backgroundColor,
         pointBorderColor: stroke,
         pointBorderWidth: 1.75,
         backgroundColor: (ctx: ScriptableContext<'line'>) => {
           const chart = ctx.chart
           const { ctx: canvasCtx, chartArea } = chart
-          if (!chartArea) {
-            return dark ? 'rgba(245, 245, 247, 0.08)' : 'rgba(20, 23, 31, 0.06)'
-          }
+          if (!chartArea) return stroke + '12'
           const gradient = canvasCtx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom)
-          if (dark) {
-            gradient.addColorStop(0, 'rgba(245, 245, 247, 0.08)')
-            gradient.addColorStop(1, 'rgba(245, 245, 247, 0)')
-          } else {
-            gradient.addColorStop(0, 'rgba(20, 23, 31, 0.06)')
-            gradient.addColorStop(1, 'rgba(20, 23, 31, 0)')
-          }
+          gradient.addColorStop(0, stroke + '36')
+          gradient.addColorStop(1, stroke + '03')
           return gradient
         }
       }
@@ -831,9 +771,7 @@ const chartJsData = computed(() => {
 })
 
 const chartJsOptions = computed<ChartOptions<'line'>>(() => {
-  const dark = isDark.value
-  const tickColor = dark ? '#7e8592' : '#868c98'
-  const gridColor = dark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(20, 23, 31, 0.06)'
+  const { text: tickColor, grid: gridColor, tooltip } = chartTheme.value
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -848,12 +786,7 @@ const chartJsOptions = computed<ChartOptions<'line'>>(() => {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: dark ? '#1a1c20' : '#ffffff',
-        titleColor: dark ? '#f5f5f7' : '#14171f',
-        bodyColor: dark ? '#a0a6b1' : '#525866',
-        borderColor: dark ? '#363a42' : '#e4e4de',
-        borderWidth: 1,
-        padding: 10,
+        ...tooltip,
         displayColors: false,
         callbacks: {
           title: (items) => {
@@ -877,7 +810,7 @@ const chartJsOptions = computed<ChartOptions<'line'>>(() => {
           color: tickColor,
           maxTicksLimit: 7,
           maxRotation: 0,
-          font: { size: 11, family: "'JetBrains Mono', ui-monospace, monospace" }
+          font: { size: 11, family: "'IBM Plex Mono', ui-monospace, monospace" }
         }
       },
       y: {
@@ -888,7 +821,7 @@ const chartJsOptions = computed<ChartOptions<'line'>>(() => {
           color: tickColor,
           padding: 8,
           maxTicksLimit: 5,
-          font: { size: 11, family: "'JetBrains Mono', ui-monospace, monospace" },
+          font: { size: 11, family: "'IBM Plex Mono', ui-monospace, monospace" },
           callback: (value) => {
             const n = Number(value)
             return chartMetric.value === 'cost' ? `$${n < 1 ? n.toFixed(2) : n.toFixed(0)}` : formatCompact(n)
@@ -940,13 +873,13 @@ const platformQuotaRows = computed(() => {
     const windows: Array<{ k: 'daily' | 'weekly' | 'monthly'; zh: string; en: string }> = [
       { k: 'daily', zh: '日额', en: 'Daily' },
       { k: 'weekly', zh: '周额', en: 'Weekly' },
-      { k: 'monthly', zh: '月額', en: 'Monthly' }
+      { k: 'monthly', zh: '月额', en: 'Monthly' }
     ]
     for (const w of windows) {
       const limit = Number(q[`${w.k}_limit_usd` as keyof PlatformQuotaItem])
       if (Number.isFinite(limit) && limit > 0) {
         const used = Number(q[`${w.k}_usage_usd` as keyof PlatformQuotaItem]) || 0
-        const pct = Math.min(100, Math.round((used / limit) * 100))
+        const pct = Math.min(100, Math.floor((used / limit) * 100))
         rows.push({
           key: `${q.platform}-${w.k}`,
           platform: q.platform,
@@ -958,7 +891,7 @@ const platformQuotaRows = computed(() => {
       }
     }
   }
-  return rows.slice(0, 4)
+  return rows.sort((a, b) => b.pct - a.pct).slice(0, 4)
 })
 
 // Real API Data Loaders
@@ -1038,6 +971,7 @@ async function loadPlatformQuotas() {
 }
 
 async function loadQuickKeys() {
+  keysError.value = false
   loadingKeys.value = true
   try {
     const res = await keysAPI.list(1, 3, {
@@ -1047,19 +981,20 @@ async function loadQuickKeys() {
     })
     if (!disposed) quickKeys.value = res.items || []
   } catch {
-    if (!disposed) quickKeys.value = []
+    if (!disposed) keysError.value = true
   } finally {
     if (!disposed) loadingKeys.value = false
   }
 }
 
 async function loadAnnouncements() {
+  noticesError.value = false
   loadingAnnouncements.value = true
   try {
     const items = await announcementsAPI.list()
     if (!disposed) announcements.value = (items || []).slice(0, 5)
   } catch {
-    if (!disposed) announcements.value = []
+    if (!disposed) noticesError.value = true
   } finally {
     if (!disposed) loadingAnnouncements.value = false
   }
@@ -1081,3 +1016,163 @@ onBeforeUnmount(() => {
   clearTimeout(copyResetTimer)
 })
 </script>
+
+<style scoped>
+.overview-header, .overview-tools, .overview-status, .overview-wallet, .key-state,
+.panel-heading, .overview-link, .chart-options, .chart-footer, .overview-error, .period-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.overview-header, .overview-status, .panel-heading, .chart-footer, .overview-error {
+  justify-content: space-between;
+}
+
+.overview-header, .overview-status, .overview-wallet, .panel-heading, .period-summary {
+  flex-wrap: wrap;
+}
+
+.overview-tools :deep(.atelier-btn) {
+  min-height: 36px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.overview-status {
+  border-top: 1px solid var(--atelier-border);
+  background: var(--atelier-header-band);
+  border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
+  padding: 4px clamp(16px, 2cqi, 28px);
+  color: var(--atelier-ink-secondary);
+  font-size: 13px;
+}
+
+.key-state, .overview-wallet a, .overview-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  white-space: nowrap;
+  font-weight: 540;
+}
+
+.key-state[data-state='active'] > :first-child { color: var(--atelier-ok); }
+.key-state[data-state='inactive'], .balance-alert, .quota-flag { color: var(--atelier-warn); }
+.overview-wallet { gap: 4px 20px; font-size: 12px; }
+.overview-wallet a, .overview-link { font-size: 13px; color: var(--atelier-accent-text); }
+.overview-wallet a:hover, .key-state:hover, .overview-link:hover { text-decoration: underline; }
+.overview-balance { white-space: nowrap; }
+:global(.user-portal[data-navigation-mode='desktop'][data-sidebar-collapsed='false'] .overview-balance) { display: none; }
+
+.overview-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+}
+
+.overview-panel {
+  min-width: 0;
+  border-radius: var(--radius-overlay);
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  padding: 16px 20px;
+}
+
+.overview-panel h2 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.panel-heading { margin-bottom: 8px; }
+.trend-panel, .models-panel { display: flex; flex-direction: column; }
+.period-summary { align-items: baseline; margin-top: 8px; gap: 4px 12px; }
+.period-summary strong { font-weight: 620; font-size: 21px; line-height: 1.2; }
+.period-summary span, .chart-footer, .model-requests, .model-share {
+  font-size: 12px;
+  color: var(--atelier-ink-muted);
+}
+.usage-chart {
+  position: relative;
+  margin-top: 16px;
+  width: 100%;
+  min-height: 180px;
+  flex: 1 1 180px;
+  max-height: 360px;
+}
+.chart-footer { padding-top: 8px; }
+.quota-flag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.quota-flag.exhausted, .overview-error { color: var(--atelier-err); }
+.models-panel > :first-child { min-height: 36px; }
+.model-list { margin: 12px -8px 0; }
+.model-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: 6px 8px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  width: 100%;
+  text-align: end;
+  transition: background-color var(--motion-fast);
+}
+.model-row:hover { background: var(--atelier-hover); }
+.model-row strong { font-size: 14px; font-weight: 620; }
+.model-requests { grid-column: 2; grid-row: 2; justify-self: start; }
+.model-row :deep(.atelier-progress-track) { grid-column: 2; grid-row: 2; margin-left: 68px; height: 5px; }
+.model-share { grid-column: 3; grid-row: 2; }
+.quick-connect {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  background: var(--atelier-header-band);
+  color: var(--atelier-ink-secondary);
+}
+.quick-connect code { font-size: 12px; overflow-wrap: anywhere; }
+.quick-connect :deep(.atelier-btn-ghost) { padding: 0; width: 32px; }
+
+@media (max-width: 1023px) {
+  .overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .overview-wallet { justify-content: space-between; }
+}
+
+@media (max-width: 767px) {
+  .overview-status { gap: 0; padding: 4px 14px; }
+  .overview-wallet { width: 100%; flex-wrap: nowrap; gap: 8px; }
+  .overview-panel { padding: 12px 14px; }
+  .overview-header, .chart-options { gap: 4px; }
+  .overview-tools { gap: 6px; }
+  .overview-tools :deep(.atelier-btn) { padding-inline: 10px; }
+  .overview-tools :deep(.atelier-btn-ghost) { padding: 0; width: 40px; }
+  .usage-overview :deep(.atelier-btn), .overview-link, .overview-wallet a, .key-state { min-height: 40px; }
+  .usage-overview :deep(.atelier-segmented-item) { min-height: 34px; }
+  .usage-overview :deep(.atelier-segmented) { padding: 3px; }
+  .quick-connect { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 8px; gap: 0 8px; }
+  .quick-connect code { grid-row: 2; grid-column: 1 / -1; padding: 4px 0 8px; }
+  .quick-connect :deep(.atelier-btn-ghost) { grid-row: 1; grid-column: 1; margin-left: 64px; }
+  .quick-connect > span { grid-row: 1; grid-column: 1; width: max-content; }
+  .usage-chart { margin-top: 12px; }
+}
+
+@media (max-width: 540px) {
+  .overview-grid { gap: 12px; }
+  .overview-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .overview-header > :first-child { flex-direction: column; }
+  .overview-tools :deep(.atelier-btn) { font-size: 12px; padding-inline: 8px; gap: 4px; }
+  .overview-tools :deep(.atelier-btn-ghost) { width: 32px; }
+  .chart-options { flex-wrap: wrap; width: 100%; justify-content: space-between; }
+  .period-summary strong { font-size: 18px; }
+  .period-summary span { font-size: 11px; }
+}
+
+@media (max-width: 359px) {
+  .overview-header { display: flex; }
+  .overview-header > :first-child { flex-direction: row; }
+}
+</style>

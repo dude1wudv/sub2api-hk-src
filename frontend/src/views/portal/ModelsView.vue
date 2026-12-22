@@ -186,8 +186,8 @@ onBeforeUnmount(() => request?.abort())
       </div>
     </header>
 
-    <div class="desk-page" :role="embedded ? undefined : 'main'" :class="embedded ? 'min-w-0' : 'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8'">
-      <div class="desk-toolbar models-actions mb-4 justify-between">
+    <div class="desk-page models-workspace" :role="embedded ? undefined : 'main'" :class="embedded ? 'min-w-0' : 'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8'">
+      <div class="desk-toolbar models-actions mb-2 justify-between">
         <h1 class="desk-heading">{{ text('模型与价格', 'Models & pricing') }}</h1>
         <div class="desk-toolbar">
           <UiButton variant="secondary" @click="estimatorOpen = true">
@@ -212,13 +212,14 @@ onBeforeUnmount(() => request?.abort())
       <UiTabs
         v-if="tabs.length > 1"
         v-model="activeTab"
-        class="mb-4"
+        class="mb-3"
         :tabs="tabs"
         :aria-label="text('模型广场视图', 'Model plaza views')"
       />
 
       <!-- Tab Content -->
       <p v-if="activeTab === 'catalog' && !enabled" class="py-6 text-sm text-[var(--atelier-ink-secondary)]">
+        <Icon name="infoCircle" size="sm" class="inline" aria-hidden="true" />
         {{ text('模型价格目录暂未开放。', 'The pricing catalogue is unavailable.') }}
       </p>
       <ModelPlazaContent
@@ -252,9 +253,71 @@ onBeforeUnmount(() => request?.abort())
 </template>
 
 <style scoped>
+.models-actions .desk-heading { font-size: 24px; }
 .models-actions :deep(.atelier-btn) { height: 36px; min-height: 36px; }
-.models-actions :deep(.font-mono) { font-variant-numeric: tabular-nums; }
-@media (max-width: 639px) {
+.models-workspace :deep(.catalogue-state[role='alert']) { color: var(--atelier-err); }
+.models-workspace :deep(.catalogue-note) { margin-bottom: 8px; }
+.models-workspace :deep(.catalogue-toolbar) { padding-bottom: 12px; }
+.models-workspace :deep(.catalogue-meta) { padding-block: 8px; }
+.models-workspace :deep(.catalogue-meta [role='status']) { font-weight: 600; font-size: 14px; }
+.models-workspace :deep(.catalogue-table .numeric) {
+  font-weight: 600;
+  color: var(--atelier-ink);
+  font-variant-numeric: tabular-nums;
+}
+.models-workspace :deep(.catalogue-table .model-name code) { font-size: 13px; font-weight: 600; }
+.models-workspace :deep(.catalogue-table .model-button) { gap: 8px; }
+.models-workspace :deep(.catalogue-layout.has-inspector) { gap: 16px; }
+.models-workspace :deep(.desktop-detail) { padding: 8px 0 12px 16px; }
+.models-workspace :deep(.desktop-detail .detail-actions) { margin-block: 12px; }
+.models-workspace :deep(.desktop-detail .price-section .price-block dl) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.models-workspace :deep(.desktop-detail .price-section .price-block dl > div:nth-child(-n+2) dd) {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+.models-workspace :deep(.desktop-detail .price-section .price-block dl > div:nth-child(n+3)) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  grid-row: auto;
+}
+.models-workspace :deep(.desktop-detail .price-section .price-block dl > div:nth-child(n+3) dd) { margin: 0; }
+
+@media (min-width: 768px) {
+  .models-workspace :deep(.catalogue-toolbar) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, min(20%, 160px));
+  }
+  .models-workspace :deep(.catalogue-table thead th) { padding-block: 4px; }
+  .models-workspace :deep(.catalogue-table .column-name) { width: 40%; }
+  .models-workspace :deep(.catalogue-table .column-groups) { width: 24%; }
+  .models-workspace :deep(.catalogue-table tbody .column-groups) { padding-block: 4px; }
+}
+@media (max-width: 767px) {
   header .max-w-7xl { flex-wrap: wrap; padding-block: 8px; }
+  .models-actions > .desk-toolbar { width: 100%; }
+  .models-actions :deep(.atelier-btn) { flex: 1 0 auto; padding-inline: 8px; }
+  .models-workspace :deep(.catalogue-table tbody tr) { padding-block: 4px 8px; column-gap: 16px; }
+  .models-workspace :deep(.catalogue-table tbody td) { padding-inline: 0; }
+  .models-workspace :deep(.catalogue-table tbody .column-groups) { padding-inline-start: 28px; }
+  .models-workspace :deep(.catalogue-table .model-button) { min-height: 44px; padding-block: 0; }
+  .models-workspace :deep(.catalogue-table tbody td.numeric) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-size: 16px;
+    padding-top: 4px;
+  }
+  .models-workspace :deep(.catalogue-table tbody td.column-output) {
+    border-inline-start: 1px solid var(--atelier-border);
+    padding-inline-start: 16px;
+  }
 }
 </style>

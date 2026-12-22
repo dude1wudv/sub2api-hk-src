@@ -251,8 +251,10 @@
           <Icon name="menu" size="sm" />
         </button>
         <div class="mr-auto flex min-w-0 items-center gap-1.5 text-xs">
-          <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ activeSection }}</span>
-          <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">/</span>
+          <template v-if="activeSection && activeSection !== pageTitle">
+            <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ activeSection }}</span>
+            <Icon name="chevronRight" size="xs" class="hidden text-[var(--atelier-ink-muted)] sm:inline" />
+          </template>
           <strong class="truncate font-semibold text-[var(--atelier-ink)]">{{ pageTitle }}</strong>
         </div>
 
@@ -327,8 +329,8 @@
         class="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-8"
         tabindex="-1"
       >
-        <header v-if="route.path !== '/admin/ops'" class="mb-6">
-          <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
+        <header v-if="route.path !== '/admin/ops'" class="admin-page-heading mb-4">
+          <h1 class="text-2xl font-semibold tracking-[-0.02em] text-[var(--atelier-ink)]">
             {{ pageTitle }}
           </h1>
           <p v-if="pageDescription" class="mt-1 text-sm text-[var(--atelier-ink-secondary)]">
@@ -635,3 +637,10 @@ onMounted(() => {
 })
 onBeforeUnmount(rememberScroll)
 </script>
+
+<style>
+/* Views with their own heading also own its description and actions. */
+#admin-content > .admin-page-heading:has(~ h1, ~ * h1) {
+  display: none;
+}
+</style>

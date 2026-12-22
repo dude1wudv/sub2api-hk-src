@@ -1,9 +1,9 @@
 <template>
   <div class="admin-page admin-page--analysis" data-admin-page="payment-dashboard">
-    <div class="space-y-6">
+    <div class="min-w-0 space-y-4 tabular-nums">
       <!-- Header with Day Switcher -->
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <span class="text-xs font-medium uppercase tracking-wider text-[var(--atelier-ink-muted)]">{{ t('admin.dashboard.timeRange') }}</span>
+        <h1 class="text-2xl font-semibold tracking-tight text-[var(--atelier-ink)]">{{ t('nav.paymentDashboard') }}</h1>
         <div class="flex items-center gap-2">
           <UiSegmented
             v-model="days"
@@ -11,8 +11,8 @@
             size="sm"
             :aria-label="t('admin.dashboard.timeRange')"
           />
-          <UiButton variant="secondary" size="sm" :disabled="loading" :title="t('common.refresh')" @click="loadDashboard">
-            <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
+          <UiButton variant="secondary" size="sm" :disabled="loading" :aria-label="t('common.refresh')" :title="t('common.refresh')" @click="loadDashboard">
+            <Icon name="refresh" size="sm" :class="loading ? 'motion-safe:animate-spin' : ''" />
           </UiButton>
         </div>
       </div>
@@ -25,33 +25,33 @@
         <UiMetricRibbon
           :primary-label="t('payment.admin.totalRevenue')"
           :primary-value="formatCurrencySummary(stats.total_amount)"
-          :primary-meta="`${stats.total_count} ${t('payment.admin.orders')}`"
+          :primary-icon="Wallet"
           :metrics="ribbonMetrics"
         />
 
         <DailyRevenueChart :data="stats.daily_series || []" :loading="loading" />
 
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div class="atelier-surface p-5 lg:col-span-5">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div class="atelier-surface min-w-0 p-4 lg:col-span-5">
             <h3 class="mb-4 text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">{{ t('payment.admin.paymentDistribution') }}</h3>
-            <div v-if="!stats.payment_methods?.length" class="flex h-32 items-center justify-center text-sm text-[var(--atelier-ink-muted)]">{{ t('payment.admin.noData') }}</div>
+            <div v-if="!stats.payment_methods?.length" class="flex h-20 items-center justify-center text-sm text-[var(--atelier-ink-muted)]">{{ t('payment.admin.noData') }}</div>
             <div v-else class="divide-y divide-[var(--atelier-border-subtle)]">
-              <div v-for="method in stats.payment_methods" :key="method.type" class="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+              <div v-for="method in stats.payment_methods" :key="method.type" class="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
                 <div class="flex items-center gap-2.5">
                   <UiStatusDot :tone="methodTone(method.type)" />
                   <span class="text-sm text-[var(--atelier-ink)]">{{ t('payment.methods.' + method.type, method.type) }}</span>
                 </div>
                 <div class="text-right">
                   <span v-for="[currency, amount] in sortedAmounts(method.amount)" :key="currency" class="block font-mono text-sm font-medium tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(currency, amount) }}</span>
-                  <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">({{ method.count }})</span>
+                  <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-muted)]">{{ method.count.toLocaleString() }} {{ t('payment.admin.orders') }}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="atelier-surface p-5 lg:col-span-7">
+          <div class="atelier-surface min-w-0 p-4 lg:col-span-7">
             <h3 class="mb-4 text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">{{ t('payment.admin.topUsers') }}</h3>
-            <div v-if="!hasTopUsers(stats.top_users)" class="flex h-32 items-center justify-center text-sm text-[var(--atelier-ink-muted)]">{{ t('payment.admin.noData') }}</div>
+            <div v-if="!hasTopUsers(stats.top_users)" class="flex h-20 items-center justify-center text-sm text-[var(--atelier-ink-muted)]">{{ t('payment.admin.noData') }}</div>
             <div v-else class="space-y-4">
               <div v-for="[currency, users] in sortedTopUsers(stats.top_users)" :key="currency" class="space-y-1.5">
                 <p class="font-mono text-xs font-medium uppercase tracking-wider text-[var(--atelier-ink-muted)]">{{ currency }}</p>
@@ -59,7 +59,7 @@
                   <div v-for="(user, idx) in users" :key="user.user_id" class="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[var(--atelier-hover)]">
                     <div class="flex min-w-0 items-center gap-3">
                       <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums" :class="rankClass(idx)">{{ idx + 1 }}</span>
-                      <span class="truncate text-sm text-[var(--atelier-ink)]">{{ user.email }}</span>
+                      <span class="truncate text-sm text-[var(--atelier-ink)]" :title="user.email">{{ user.email }}</span>
                     </div>
                     <span class="ml-3 shrink-0 font-mono text-sm font-medium tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(currency, user.amount) }}</span>
                   </div>
@@ -69,11 +69,15 @@
           </div>
         </div>
       </template>
+      <p v-else role="alert" class="flex items-center gap-2 text-sm text-[var(--atelier-err)]">
+        <CircleAlert :size="16" />{{ t('admin.dashboard.failedToLoad') }}
+      </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { CalendarDays, CircleAlert, CreditCard, ReceiptText, Wallet } from '@lucide/vue'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -91,6 +95,7 @@ const appStore = useAppStore()
 const DAYS_OPTIONS = [7, 30, 90] as const
 const days = ref<number>(30)
 const loading = ref(false)
+let loadSequence = 0
 const stats = ref<DashboardStats | null>(null)
 
 const daysSegmentedOptions = computed<SegmentedOption<number>[]>(() =>
@@ -101,17 +106,18 @@ const ribbonMetrics = computed<RibbonMetric[]>(() => {
   if (!stats.value) return []
   return [
     {
+      icon: ReceiptText,
+      label: t('payment.admin.orderCount'),
+      value: stats.value.total_count.toLocaleString(),
+    },
+    {
+      icon: CalendarDays,
       label: t('payment.admin.todayRevenue'),
       value: formatCurrencySummary(stats.value.today_amount),
-      sub: `${stats.value.today_count} ${t('payment.admin.orders')}`,
-      dot: 'ok',
+      sub: `${t('payment.admin.todayOrders')} ${stats.value.today_count.toLocaleString()}`,
     },
     {
-      label: t('payment.admin.todayOrders'),
-      value: String(stats.value.today_count),
-      dot: 'info',
-    },
-    {
+      icon: CreditCard,
       label: t('payment.admin.avgAmount'),
       value: formatCurrencySummary(stats.value.avg_amount),
     },
@@ -153,14 +159,17 @@ function formatMoney(currency: string, amount: number): string {
 }
 
 async function loadDashboard() {
+  const sequence = ++loadSequence
   loading.value = true
   try {
     const res = await adminPaymentAPI.getDashboard(days.value)
-    stats.value = res.data
+    if (sequence === loadSequence) stats.value = res.data
   } catch (err: unknown) {
+    if (sequence !== loadSequence) return
+    stats.value = null
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 

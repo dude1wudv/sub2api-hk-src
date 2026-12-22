@@ -38,7 +38,7 @@ function compact(value: number) {
     <small v-if="row.image_input_tokens > 0">{{ copy('图像输入', 'Image input') }} {{ formatUsageNumber(row.image_input_tokens) }} Token</small>
     <small v-if="row.image_output_tokens > 0">{{ copy('图像输出', 'Image output') }} {{ formatUsageNumber(row.image_output_tokens) }} Token</small>
     <div class="usage-token-rates">
-      <span v-for="estimate in usageEstimates(row)" :key="estimate.id" :data-testid="estimate.id" :title="t(estimate.hint)">{{ t(estimate.label) }}</span>
+      <span v-for="estimate in usageEstimates(row)" :key="estimate.id" class="usage-estimate" :data-testid="estimate.id" :title="t(estimate.hint)"><Icon name="exclamationTriangle" size="xs" aria-hidden="true" />{{ t(estimate.label) }}</span>
       <span v-if="hitRate !== null" class="usage-cache-rate" data-testid="usage-cache-hit-rate-badge" :title="t('usage.cacheReadRateFormula')">
         {{ t('usage.cacheHitRate') }} {{ hitRate }}%
       </span>
@@ -63,12 +63,13 @@ function compact(value: number) {
 
 <style scoped>
 small { display:block; margin-top:4px; color:var(--atelier-ink-secondary); font-size:13px; line-height:1.45; }
-.usage-estimate-note { max-width:32em; }
+.usage-estimate-note { max-width:32em; white-space: normal; }
+.usage-token-rates > span.usage-estimate { color:var(--atelier-warn); background:var(--atelier-warn-bg); }
 .usage-detail-link { display:inline-block; margin-top:8px; color:var(--atelier-ink-secondary); font-size:13px; text-decoration:underline; }
 .usage-token-counts { @apply font-mono font-medium; display:flex; gap:12px; font-size:14px; font-variant-numeric:tabular-nums; }
 .usage-token-counts > span, .usage-cache > span { display:inline-flex; align-items:center; gap:4px; }
 .usage-token-counts, .usage-cache { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.usage-cache { display: flex; gap: 12px; margin-top: 4px; font: 14px/1.5 var(--font-mono); color: var(--atelier-ink-secondary); }
+.usage-cache { display: flex; gap: 4px 12px; margin-top: 4px; font: 14px/1.5 var(--font-mono); color: var(--atelier-ink-secondary); }
 .usage-cache i { margin-left:4px; padding:0 4px; border:1px solid var(--atelier-border); border-radius:3px; font-size:13px; font-style:normal; }
 .usage-token-rates { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--atelier-ink-secondary); }
 .usage-token-rates:empty { display: none; }

@@ -59,6 +59,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
       </div>
       <PortalUsageTokens v-if="shown('tokens')" :row="row" @detail="emit('detail', $event)" />
       <div v-if="shown('cost')" class="usage-card-cost">
+        <span>{{ copy('扣费', 'Billed') }}</span>
         <strong class="usage-actual-cost">{{ formatUsageMoney(row.actual_cost) }}</strong>
         <small class="usage-standard-cost">{{ copy('标准', 'Standard') }} {{ formatUsageMoney(row.total_cost) }}</small>
         <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
@@ -194,22 +195,23 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-empty { height: 170px; text-align: center; color: var(--atelier-ink-secondary); }
 .usage-cards { display:grid; gap:12px; }
 .usage-card-sort { display:flex; flex-wrap:wrap; gap:8px 16px; }
-.usage-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border: 1px solid var(--atelier-border); border-radius: 12px; background: var(--atelier-surface); }
+.usage-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 0; border-top: 1px solid var(--atelier-border); }
 .usage-card-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:8px 12px; }
 .usage-card .usage-model-name { min-width:0; flex:1 1 auto; }
 .usage-card .usage-model-text { min-width:0; max-width:none; }
 .usage-card-time { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--atelier-ink-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
 .usage-card-time .usage-detail-link { margin-top:0; }
-.usage-card-cost { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px; }
+.usage-card-cost { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; font-size:13px; }
+.usage-card-cost .usage-actual-cost { font-size:16px; }
 .usage-card-latency { display:flex; flex-wrap:wrap; gap:8px 14px; font-size:12px; }
 .usage-card-latency > span { display:grid; gap:2px; }
 .usage-card-latency > span > b { display:block; }
 .usage-card-latency span { color:var(--atelier-ink-secondary); }
 .usage-card-latency b { color:var(--atelier-ink); font-weight:600; font-variant-numeric:tabular-nums; }
-.usage-card-extra { display:grid; gap:6px; margin:0; padding-top:10px; border-top:1px solid var(--atelier-border); }
+.usage-card-extra { display:grid; gap:8px; margin:0; padding-top:12px; border-top:1px solid var(--atelier-border); }
 .usage-card-extra div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; }
 .usage-card-extra dt { color:var(--atelier-ink-secondary); font-size:12px; }
-.usage-card-extra dd { margin:0; overflow-wrap:anywhere; font-size:12px; }
+.usage-card-extra dd { margin:0; overflow-wrap:anywhere; font-size:13px; }
 .usage-card-extra .usage-key-name { max-width: none; font-size: 0.875rem; }
 .usage-cards .usage-empty { display:grid; place-items:center; margin:0;  }
 .usage-latency-values, .usage-card-latency {

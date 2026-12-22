@@ -4,13 +4,13 @@
     <article
       v-for="apiKey in keys"
       :key="apiKey.id"
-      class="atelier-surface min-w-0 space-y-3 p-4 transition-colors"
+      class="min-w-0 transition-colors"
       :class="selectable && selectedIds.includes(apiKey.id) ? 'border-[var(--atelier-ink)] bg-[var(--atelier-selected-row)]' : ''"
       :data-key-id="apiKey.id"
       :data-selected="selectable && selectedIds.includes(apiKey.id)"
       data-test="api-key-card"
     >
-      <header class="flex items-center gap-2.5">
+      <header class="flex items-start gap-2.5">
         <label v-if="selectable" class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
           <input
             type="checkbox"
@@ -22,20 +22,20 @@
             @change="emit('select', apiKey.id, ($event.target as HTMLInputElement).checked)"
           />
         </label>
-        <strong class="portal-api-card-name min-w-0 flex-1 [overflow-wrap:anywhere] text-base font-semibold text-[var(--atelier-ink)]">
+        <strong class="portal-api-card-name min-w-0 flex-1 [overflow-wrap:anywhere] text-[15px] font-semibold leading-5 text-[var(--atelier-ink)]">
           {{ apiKey.name }}
         </strong>
         <span
-          class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium"
-          :class="statusBadgeClass(apiKey.status)"
+          class="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium"
+          :class="statuses[apiKey.status]?.color"
           :data-status="apiKey.status"
         >
-          <UiStatusDot :tone="statusDotTone(apiKey.status)" />
-          {{ statusName(apiKey.status) }}
+          <Icon :name="statuses[apiKey.status]?.icon ?? 'infoCircle'" size="sm" aria-hidden="true" />
+          {{ statuses[apiKey.status]?.label ?? apiKey.status }}
         </span>
       </header>
 
-      <div class="flex min-h-11 items-center justify-between gap-2 rounded-lg bg-[var(--atelier-subtle)] pl-3 pr-1">
+      <div class="flex items-center justify-between gap-2">
         <code class="min-w-0 flex-1 truncate font-mono text-xs text-[var(--atelier-ink)]">{{ displayKey(apiKey) }}</code>
         <div class="flex shrink-0 items-center gap-1">
           <button
@@ -89,7 +89,7 @@
       <PortalRouteDetails :api-key="apiKey" :groups="groupsById" :rates="groupRates" />
       <GroupChangeIndicator :group="groupFor(apiKey)" />
 
-      <dl class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-x-4 gap-y-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs [overflow-wrap:anywhere]">
+      <dl class="key-facts grid grid-cols-2 gap-x-4 gap-y-1 border-t border-[var(--atelier-border-subtle)] pt-2 text-xs [overflow-wrap:anywhere]">
         <div>
           <dt class="text-[var(--atelier-ink-muted)]">{{ text('今日', 'Today') }}</dt>
           <dd class="mt-0.5 font-mono font-medium tabular-nums text-[var(--atelier-ink)]">
@@ -103,9 +103,12 @@
           </dd>
         </div>
         <div>
-          <dt class="text-[var(--atelier-ink-muted)]">{{ text('此 Key 当前请求数', 'Active requests for this key') }}</dt>
+          <dt class="text-[var(--atelier-ink-muted)]">{{ text('当前并发', 'Concurrency') }}</dt>
           <dd class="mt-0.5 font-mono tabular-nums text-[var(--atelier-ink)]">
-            <span class="portal-api-concurrency">{{ concurrency(apiKey) }}</span>
+            <span class="portal-api-concurrency" :data-full="isConcurrencyFull(apiKey)" :data-unavailable="concurrencyUnavailable(apiKey)">
+              <Icon v-if="isConcurrencyFull(apiKey) || concurrencyUnavailable(apiKey)" name="exclamationTriangle" size="xs" aria-hidden="true" />
+              {{ concurrency(apiKey) }}
+            </span>
             <small v-if="waiting(apiKey)" class="portal-api-waiting ml-1.5 text-[var(--atelier-ink-muted)]">{{ waiting(apiKey) }}</small>
           </dd>
         </div>
@@ -193,9 +196,11 @@
           <th
             v-for="column in visibleColumns"
             :key="column.id"
+            :data-column="column.id"
             scope="col"
             :aria-sort="column.sort && column.sort === sortBy ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined"
           >
+            <span v-if="column.id === 'name'" class="compact-label">{{ text('排序', 'Sort by') }}</span>
             <button
               v-if="column.sort"
               type="button"
@@ -231,7 +236,7 @@
           </td>
 
           <!-- Name + Masked Secret Quick-Copy -->
-          <td class="min-w-36 align-top">
+          <td class="key-name min-w-36 align-top">
             <div class="flex min-h-6 flex-wrap items-center gap-1.5 font-medium text-[var(--atelier-ink)]" :title="apiKey.name">
               <span class="line-clamp-2 max-w-[15rem] break-words text-sm font-semibold leading-5">{{ apiKey.name }}</span>
               <span
@@ -267,7 +272,7 @@
           </td>
 
           <!-- Group with Full-Color BrandPlatformIcon -->
-          <td v-if="!hiddenColumns.includes('group')" class="min-w-32 align-top">
+          <td v-if="!hiddenColumns.includes('group')" class="key-group min-w-32 align-top">
             <button
               type="button"
               class="group -mx-2 inline-flex min-h-6 max-w-[260px] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-transparent px-2 text-left transition-colors hover:border-[var(--atelier-border)] hover:bg-[var(--atelier-hover)] disabled:opacity-50"
@@ -293,24 +298,26 @@
           </td>
 
           <!-- Usage & 4px Quota Progress -->
-          <td v-if="!hiddenColumns.includes('usage')" class="min-w-28 align-top">
-            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_max-content] gap-x-2 gap-y-0.5 text-xs leading-6 tabular-nums">
+          <td v-if="!hiddenColumns.includes('usage')" class="key-usage min-w-28 align-top">
+            <dl v-if="usageFor(apiKey.id)" class="grid grid-cols-[max-content_1fr] gap-x-2 text-xs leading-5 tabular-nums">
               <dt class="text-[var(--atelier-ink-secondary)]">{{ text('今日', 'Today') }}</dt>
-              <dd class="text-right font-semibold text-[var(--atelier-ink)]">{{ money(usageFor(apiKey.id)?.today_actual_cost ?? 0) }}</dd>
+              <dd class="text-right font-mono font-semibold text-[var(--atelier-ink)]">{{ money(usageFor(apiKey.id)?.today_actual_cost ?? 0) }}</dd>
               <dt class="text-[var(--atelier-ink-secondary)]">{{ text('累计', 'Total') }}</dt>
-              <dd class="text-right text-[var(--atelier-ink-secondary)]">{{ money(usageFor(apiKey.id)?.total_actual_cost ?? 0) }}</dd>
+              <dd class="text-right font-mono text-[var(--atelier-ink-secondary)]">{{ money(usageFor(apiKey.id)?.total_actual_cost ?? 0) }}</dd>
             </dl>
             <span v-else class="text-xs leading-6 text-[var(--atelier-ink-muted)]">{{ text('暂无用量数据', 'No usage data') }}</span>
             <PortalKeyUsageLimits :api-key="apiKey" />
           </td>
 
           <!-- Concurrency & Queue -->
-          <td v-if="!hiddenColumns.includes('concurrency')" class="whitespace-nowrap">
+          <td v-if="!hiddenColumns.includes('concurrency')" class="key-requests whitespace-nowrap">
+            <span class="compact-label">{{ text('并发', 'Concurrency') }}</span>
             <span
-              class="portal-api-concurrency inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs tabular-nums"
-              :class="isConcurrencyFull(apiKey) ? 'border-[var(--atelier-warn)]/30 bg-[var(--atelier-warn-bg)] text-[var(--atelier-warn)]' : 'border-[var(--atelier-border)] bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]'"
+              class="portal-api-concurrency font-mono tabular-nums"
               :data-full="isConcurrencyFull(apiKey)"
+              :data-unavailable="concurrencyUnavailable(apiKey)"
             >
+              <Icon v-if="isConcurrencyFull(apiKey) || concurrencyUnavailable(apiKey)" name="exclamationTriangle" size="xs" aria-hidden="true" />
               {{ concurrency(apiKey) }}
             </span>
             <small v-if="waiting(apiKey)" class="portal-api-waiting mt-1 block font-mono text-[11px] tabular-nums text-[var(--atelier-ink-muted)]">
@@ -319,20 +326,21 @@
           </td>
 
           <!-- Status -->
-          <td v-if="!hiddenColumns.includes('status')" class="whitespace-nowrap">
+          <td v-if="!hiddenColumns.includes('status')" class="key-status whitespace-nowrap">
             <span
-              class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium"
-              :class="statusBadgeClass(apiKey.status)"
+              class="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium"
+              :class="statuses[apiKey.status]?.color"
               :data-status="apiKey.status"
             >
-              <UiStatusDot :tone="statusDotTone(apiKey.status)" />
-              {{ statusName(apiKey.status) }}
+              <Icon :name="statuses[apiKey.status]?.icon ?? 'infoCircle'" size="sm" aria-hidden="true" />
+              {{ statuses[apiKey.status]?.label ?? apiKey.status }}
             </span>
           </td>
 
           <!-- Last Used & Expiry -->
-          <td v-if="!hiddenColumns.includes('dates')" class="whitespace-nowrap text-xs tabular-nums">
+          <td v-if="!hiddenColumns.includes('dates')" class="key-dates whitespace-nowrap text-xs tabular-nums">
             <div class="text-[var(--atelier-ink-secondary)]">
+              <span class="compact-label">{{ text('最近使用', 'Last used') }}</span>
               {{ apiKey.last_used_at ? date(apiKey.last_used_at) : text('尚未使用', 'Never used') }}
             </div>
             <div
@@ -447,12 +455,23 @@
   </div>
 </template>
 
+<script lang="ts">
+export function keyStatuses(text: (zh: string, en: string) => string) {
+  return {
+    active: { label: text('活跃', 'Active'), icon: 'checkCircle', color: 'text-[var(--atelier-ok)]' },
+    inactive: { label: text('停用', 'Inactive'), icon: 'ban', color: 'text-[var(--atelier-ink-secondary)]' },
+    expired: { label: text('过期', 'Expired'), icon: 'clock', color: 'text-[var(--atelier-err)]' },
+    quota_exhausted: { label: text('额度用尽', 'Quota exhausted'), icon: 'exclamationTriangle', color: 'text-[var(--atelier-err)]' }
+  } as const
+}
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMediaQuery } from '@vueuse/core'
 import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
-import { BrandPlatformIcon, UiStatusDot } from '@/ui'
+import { BrandPlatformIcon } from '@/ui'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupChangeIndicator from '@/components/common/GroupChangeIndicator.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -528,7 +547,12 @@ const allSelected = computed(() => props.keys.length > 0 && selectedOnPage.value
 const someSelected = computed(() => selectedOnPage.value.length > 0 && !allSelected.value)
 
 function isConcurrencyFull(key: ApiKey) {
-  return (props.queueCounts[key.id]?.current_concurrency ?? 0) >= (key.concurrency_limit || Infinity)
+  return !props.queueUnavailable && (props.queueCounts[key.id]?.current_concurrency ?? 0) >= (key.concurrency_limit || Infinity)
+}
+
+function concurrencyUnavailable(key: ApiKey) {
+  return props.queueUnavailable ||
+    (props.queueCounts[key.id]?.current_concurrency === undefined && key.current_concurrency_status !== 'available')
 }
 
 function concurrency(key: ApiKey) {
@@ -585,26 +609,7 @@ function displayKey(apiKey: ApiKey): string {
   return 'sk-...'
 }
 
-function statusName(status: ApiKey['status']) {
-  return {
-    active: text('活跃', 'Active'),
-    inactive: text('停用', 'Inactive'),
-    expired: text('过期', 'Expired'),
-    quota_exhausted: text('额度用尽', 'Quota exhausted')
-  }[status]
-}
-
-function statusDotTone(status: ApiKey['status']): 'ok' | 'neutral' | 'err' {
-  if (status === 'active') return 'ok'
-  if (status === 'inactive') return 'neutral'
-  return 'err'
-}
-
-function statusBadgeClass(status: ApiKey['status']): string {
-  if (status === 'active') return 'bg-[var(--atelier-ok-bg)] text-[var(--atelier-ok)]'
-  if (status === 'inactive') return 'bg-[var(--atelier-subtle)] text-[var(--atelier-ink-muted)]'
-  return 'bg-[var(--atelier-err-bg)] text-[var(--atelier-err)]'
-}
+const statuses = computed(() => keyStatuses(text))
 
 function date(value: string) {
   const parsed = new Date(value)
@@ -624,7 +629,13 @@ function money(value: number) {
 </script>
 
 <style scoped>
-/* Hallmark: use Atelier tokens and preserve the existing mobile cards. */
+.portal-api-table-region { container-type: inline-size; }
+.compact-label { display: none; }
+.portal-api-concurrency { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.portal-api-concurrency:is([data-full='true'], [data-unavailable='true']) { color: var(--atelier-warn); }
+.key-facts > div:nth-child(-n+2) dd { font-size: 16px; font-weight: 600; }
+.key-facts > div:nth-child(2) { border-inline-start: 1px solid var(--atelier-border); padding-inline-start: 12px; }
+.key-facts > div:nth-child(2) dd { color: var(--atelier-ink-secondary); }
 .portal-api-table {
   border-collapse: separate;
   border-spacing: 0;
@@ -632,7 +643,7 @@ function money(value: number) {
 
 .portal-api-cards button {
   min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-height: 2.25rem;
 }
 
 .portal-api-table-region:focus-visible,
@@ -683,5 +694,34 @@ button:enabled:active {
 
 .portal-api-table tr:not([data-selected='true']):focus-within {
   background: var(--atelier-hover);
+}
+
+/* Keep all column controls available when the shell leaves too little room for one line. */
+@container (max-width: 960px) {
+  .portal-api-table, .portal-api-table thead, .portal-api-table tbody { display: block; }
+  .portal-api-table thead tr { display: flex; align-items: center; flex-wrap: wrap; }
+  .portal-api-table thead { position: sticky; top: 0; z-index: 2; background: var(--atelier-header-band); }
+  .portal-api-table thead tr th[data-column] { position: static; border: 0; }
+  .portal-api-table thead .compact-label { margin-inline-end: 12px; }
+  .portal-api-table thead th[aria-sort] button { color: var(--atelier-accent-text); }
+  .portal-api-table thead :is([data-column='usage'], [data-column='concurrency'], .portal-api-actions-heading) { display: none; }
+  .portal-api-table tbody tr {
+    display: grid;
+    grid-template-columns: auto repeat(2, minmax(0, 1fr)) minmax(172px, 1fr) minmax(88px, max-content);
+    grid-template-areas: "select name group usage status" "select dates requests actions actions";
+    align-items: center;
+    border-bottom: 1px solid var(--atelier-border);
+    padding-block: 4px;
+  }
+  .portal-api-table tbody tr td { border: 0; padding-block: 6px; min-width: 0; }
+  .portal-api-table td.w-10 { grid-area: select; }
+  .key-name { grid-area: name; }
+  .key-group { grid-area: group; }
+  .key-usage { grid-area: usage; }
+  .key-status { grid-area: status; white-space: normal; max-width: 112px; }
+  .key-requests { grid-area: requests; white-space: normal; }
+  .key-dates { grid-area: dates; white-space: normal; }
+  .portal-api-table .portal-api-actions-cell { grid-area: actions; width: auto; }
+  .compact-label { display: inline-block; font-size: 12px; color: var(--atelier-ink-muted); margin-inline-end: 4px; }
 }
 </style>
