@@ -43,6 +43,7 @@ function navigate(value: string) {
 <template>
   <UiTabs
     v-if="tabs.length > 1"
+    sliding
     :model-value="active"
     :tabs="tabs"
     :aria-label="copy('计费与兑换导航', 'Billing and redemption navigation')"

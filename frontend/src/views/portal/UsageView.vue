@@ -456,6 +456,7 @@ function handleSectionTabChange(val: string) {
       </div>
     </header>
     <UiTabs
+      sliding
       :model-value="sectionTab"
       :tabs="sectionTabs"
       :aria-label="copy('用量与流量视图', 'Usage and traffic views')"
@@ -648,7 +649,7 @@ function handleSectionTabChange(val: string) {
     </KeepAlive>
 
     <template v-if="sectionTab === 'usage'">
-      <section id="usage-records" class="desk-section min-w-0 scroll-mt-6" aria-labelledby="usage-records-title">
+      <section id="usage-records" class="atelier-surface min-w-0 scroll-mt-6 p-3 sm:p-5" aria-labelledby="usage-records-title">
         <div class="desk-toolbar mb-3">
           <h2 id="usage-records-title" class="text-base font-semibold">
             {{ copy('请求明细', 'Request details') }}
@@ -784,7 +785,7 @@ function handleSectionTabChange(val: string) {
       </section>
 
       <!-- Last 12 months spending -->
-      <details class="desk-section min-w-0" @toggle="toggleOverview">
+      <details class="atelier-surface min-w-0 p-4" @toggle="toggleOverview">
         <summary class="cursor-pointer select-none text-sm font-medium text-[var(--atelier-ink-secondary)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)]">
           {{ copy('查看过去 12 个月的消费', 'View spending over the last 12 months') }}
         </summary>

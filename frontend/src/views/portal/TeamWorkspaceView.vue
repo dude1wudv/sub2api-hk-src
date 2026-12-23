@@ -122,7 +122,7 @@ watch(id, () => {
       <p v-if="team.status === 'disabled'" role="status" class="text-sm text-[var(--atelier-err)]">{{ t('teams.workspace.disabledNotice') }}</p>
       <UiTabs class="workspace-tabs min-w-0" :key="team.id" v-model="tab" :tabs="tabs" :aria-label="t('teams.workspace.tabsLabel')">
         <TabsContent value="overview" class="mt-6 space-y-6">
-          <dl class="team-summary">
+          <dl class="team-summary atelier-surface p-5">
             <div>
               <dt>{{ t('teams.overview.membersLabel') }}</dt>
               <dd>{{ team.member_count }} / {{ team.max_members }}</dd>
@@ -150,11 +150,11 @@ watch(id, () => {
           </dl>
           <TeamUsagePanel v-if="team.status === 'active'" class="desk-section" :team-id="team.id" overview />
         </TabsContent>
-        <TabsContent value="members" class="mt-6"><TeamMembersPanel :team="team" @changed="refresh" /></TabsContent>
-        <TabsContent value="keys" class="mt-6"><TeamKeysPanel :team="team" @changed="refresh" /></TabsContent>
-        <TabsContent value="usage" class="mt-6"><TeamUsagePanel :team-id="team.id" /></TabsContent>
-        <TabsContent v-if="canManage" value="billing" class="mt-6"><TeamWalletPanel :team="team" @changed="refresh" /></TabsContent>
-        <TabsContent value="settings" class="mt-6"><TeamSettingsPanel :team="team" :key-count="keyCount" @changed="refresh" /></TabsContent>
+        <TabsContent value="members" class="atelier-surface mt-4 p-4"><TeamMembersPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="keys" class="atelier-surface mt-4 p-4"><TeamKeysPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="usage" class="atelier-surface mt-4 p-4"><TeamUsagePanel :team-id="team.id" /></TabsContent>
+        <TabsContent v-if="canManage" value="billing" class="atelier-surface mt-4 p-4"><TeamWalletPanel :team="team" @changed="refresh" /></TabsContent>
+        <TabsContent value="settings" class="atelier-surface mt-4 p-4"><TeamSettingsPanel :team="team" :key-count="keyCount" @changed="refresh" /></TabsContent>
       </UiTabs>
     </template>
   </div>
@@ -183,8 +183,8 @@ h1 {
 }
 .team-summary dd {
   margin-top: 8px;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 18px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 767px) {

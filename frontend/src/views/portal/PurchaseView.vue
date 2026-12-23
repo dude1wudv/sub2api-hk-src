@@ -26,7 +26,7 @@ const historyVersion = ref(0)
     </h1>
     <PortalBillingTabs active="purchase" />
 
-    <section class="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1" aria-labelledby="purchase-balance-title">
+    <section class="wallet-band atelier-surface flex min-w-0 p-5 sm:px-7 flex-wrap items-center justify-between gap-x-3 gap-y-1" aria-labelledby="purchase-balance-title">
       <div class="min-w-0">
         <h2 id="purchase-balance-title" class="flex items-center gap-2 text-[13px] text-[var(--atelier-ink-secondary)]">
           <Wallet :size="16" aria-hidden="true" />
@@ -34,15 +34,15 @@ const historyVersion = ref(0)
         </h2>
         <p class="mt-1 font-mono text-2xl font-semibold tabular-nums sm:text-[28px]">{{ balance }}</p>
       </div>
-      <RouterLink to="/usage" class="atelier-btn atelier-btn-ghost min-h-10 px-2 text-[13px]">
+      <RouterLink to="/usage" class="atelier-btn min-h-10 px-3 text-[13px]">
         {{ copy('查看用量', 'View usage') }}
         <ArrowRight :size="15" aria-hidden="true" />
       </RouterLink>
     </section>
 
     <PortalRedeemForm v-if="isBranchSite" @redeemed="historyVersion++" />
-    <div v-else class="atelier-surface grid min-w-0 divide-y divide-[var(--atelier-border)] overflow-hidden md:grid-cols-2 md:divide-x md:divide-y-0">
-      <section class="min-w-0 p-4 sm:p-5" aria-labelledby="purchase-shop-title">
+    <div v-else class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section class="atelier-surface min-w-0 p-4 sm:p-6" aria-labelledby="purchase-shop-title">
         <div class="atelier-section-kicker mb-1.5">{{ copy('步骤 1 · 获取兑换码', 'Step 1 · Purchase') }}</div>
         <h2 id="purchase-shop-title" class="text-lg font-semibold">{{ copy('购买兑换码', 'Purchase a code') }}</h2>
         <p class="mt-2 text-[var(--atelier-ink-secondary)]">
@@ -50,7 +50,7 @@ const historyVersion = ref(0)
         </p>
         <div v-if="denominations.length" class="mt-3">
           <p class="text-[13px] text-[var(--atelier-ink-secondary)]">{{ copy('到账面额', 'Balance denominations') }}</p>
-          <ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono text-sm font-semibold tabular-nums">
+          <ul class="denominations mt-2 flex flex-wrap gap-2 font-mono text-sm font-semibold tabular-nums">
             <li v-for="amount in denominations" :key="amount">{{ formatPortalBalance(amount, locale) }}</li>
           </ul>
         </div>
@@ -84,3 +84,18 @@ const historyVersion = ref(0)
     <PortalBillingHistory compact :refresh-key="historyVersion" />
   </div>
 </template>
+
+<style scoped>
+.wallet-band .atelier-btn {
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  background-color: var(--atelier-showcase);
+}
+.wallet-band .atelier-btn:hover { text-decoration: underline; text-underline-offset: 4px; }
+.wallet-band .atelier-btn:focus-visible { outline-color: currentColor; }
+.denominations li {
+  background: var(--atelier-header-band);
+  border: 1px dashed var(--atelier-border-strong);
+  border-radius: var(--radius-control);
+  padding: 6px 12px;
+}
+</style>
