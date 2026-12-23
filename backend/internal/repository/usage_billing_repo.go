@@ -551,7 +551,7 @@ func readUsageBillingBalance(ctx context.Context, db sqlExecutor, userID int64) 
 	if err != nil {
 		return decimal.Zero, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return decimal.Zero, err

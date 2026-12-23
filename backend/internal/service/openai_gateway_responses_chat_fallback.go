@@ -83,7 +83,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
 	if RequiresNativeResponsesMedia(body) {
-		const msg = "This media input requires a native Responses endpoint"
+		const msg = "this media input requires a native Responses endpoint"
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", msg)
 		return nil, errors.New(msg)
 	}

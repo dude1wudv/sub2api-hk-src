@@ -89,9 +89,8 @@ func confirmedEmptyOpenAIOutput(envelope gjson.Result, chat bool) bool {
 				return false
 			}
 			msg.ForEach(func(k, v gjson.Result) bool {
-				if k.String() != "role" && v.Type != gjson.Null && !(v.Type == gjson.String && v.Str == "") && !(v.IsArray() && v.Get("#").Int() == 0) {
-					empty = false
-				}
+				empty = k.String() == "role" || v.Type == gjson.Null ||
+					(v.Type == gjson.String && v.Str == "") || (v.IsArray() && v.Get("#").Int() == 0)
 				return empty
 			})
 			return empty
