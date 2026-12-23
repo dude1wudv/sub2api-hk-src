@@ -432,7 +432,7 @@
                     @select="action.run"
                   >
                     <component :is="action.icon" :size="15" aria-hidden="true" />
-                    {{ action.label }}
+                    <span>{{ action.label }}</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenuPortal>
