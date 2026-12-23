@@ -224,3 +224,23 @@ func TestAuditRecordsEveryMCPOAuthReadWithGrant(t *testing.T) {
 	require.Equal(t, "grant-1", logs[0].Extra["mcp_grant_id"])
 	require.Equal(t, "admin_list_users", logs[0].Extra["mcp_tool"])
 }
+
+func TestCredentialAuditBodiesOmitted(t *testing.T) {
+	require.Equal(t, service.AuditActionStepUpVerify, auditActionOverrides["POST /api/v1/user/step-up/passkey/finish"])
+	for _, route := range []string{
+		"POST /api/v1/admin/proxies/data",
+		"POST /api/v1/admin/accounts/:id/apply-oauth-credentials",
+		"POST /api/v1/admin/accounts/batch-update-credentials",
+		"PUT /api/v1/user/bark",
+		"POST /api/v1/user/totp/disable",
+		"POST /api/v1/user/totp/step-up",
+		"PUT /api/v1/user/password",
+		"POST /api/v1/user/account-bindings/email",
+		"POST /api/v1/admin/accounts/data",
+		"POST /api/v1/user/personal-api-key",
+		"PUT /api/v1/user/personal-api-key",
+		"POST /api/v1/user/step-up/passkey/finish",
+	} {
+		require.Contains(t, auditBodyOmittedRoutes, route)
+	}
+}

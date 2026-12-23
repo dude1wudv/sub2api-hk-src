@@ -387,6 +387,11 @@ func (s *BillingCacheService) GetUserBalance(ctx context.Context, userID int64) 
 			return nil, err
 		}
 
+		// A delayed cache fill can overwrite a later synchronous debit.
+		if s.mergeSettlementEnabled() {
+			s.setBalanceCache(loadCtx, userID, balance)
+			return balance, nil
+		}
 		// 异步建立缓存
 		_ = s.enqueueCacheWrite(cacheWriteTask{
 			kind:    cacheWriteSetBalance,
@@ -405,8 +410,23 @@ func (s *BillingCacheService) GetUserBalance(ctx context.Context, userID int64) 
 	return balance, nil
 }
 
+type userEffectiveBalanceReader interface {
+	GetUserEffectiveBalance(context.Context, int64) (float64, error)
+}
+
 // getUserBalanceFromDB 从数据库获取用户余额
 func (s *BillingCacheService) getUserBalanceFromDB(ctx context.Context, userID int64) (float64, error) {
+	if s.mergeSettlementEnabled() {
+		reader, ok := s.userRepo.(userEffectiveBalanceReader)
+		if !ok {
+			return 0, fmt.Errorf("get user balance: merge settlement requires an effective balance reader")
+		}
+		balance, err := reader.GetUserEffectiveBalance(ctx, userID)
+		if err != nil {
+			return 0, fmt.Errorf("get effective user balance: %w", err)
+		}
+		return balance, nil
+	}
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return 0, fmt.Errorf("get user balance: %w", err)

@@ -1947,8 +1947,12 @@ func applyChannelServiceTierOverrides(pricing *ModelPricing, channelPricing *Cha
 	if pricing == nil || channelPricing == nil {
 		return
 	}
-	pricing.FastMultiplier = channelPricing.FastMultiplier
-	pricing.FlexMultiplier = channelPricing.FlexMultiplier
+	if channelPricing.FastMultiplier != nil {
+		pricing.FastMultiplier = channelPricing.FastMultiplier
+	}
+	if channelPricing.FlexMultiplier != nil {
+		pricing.FlexMultiplier = channelPricing.FlexMultiplier
+	}
 	pricing.UltrafastMultiplier = 8
 	if channelPricing.UltrafastMultiplier != nil {
 		pricing.UltrafastMultiplier = *channelPricing.UltrafastMultiplier

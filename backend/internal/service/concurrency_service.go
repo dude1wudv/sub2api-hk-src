@@ -3,17 +3,18 @@ package service
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"os"
+	"slices"
+	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/cespare/xxhash/v2"
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 )
@@ -689,6 +690,9 @@ func (s *ConcurrencyService) GetAccountsLoadBatchFresh(ctx context.Context, acco
 }
 
 func (s *ConcurrencyService) getAccountsLoadBatch(ctx context.Context, accounts []AccountWithConcurrency, allowCache bool) (map[int64]*AccountLoadInfo, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if len(accounts) == 0 {
 		return map[int64]*AccountLoadInfo{}, nil
 	}
@@ -706,12 +710,15 @@ func (s *ConcurrencyService) getAccountsLoadBatch(ctx context.Context, accounts 
 		return cached, nil
 	}
 
-	value, err, _ := s.accountLoadGroup.Do(key, func() (any, error) {
+	// The shared read may still be running when a canceled caller reuses its slice.
+	accounts = slices.Clone(accounts)
+	resultCh := s.accountLoadGroup.DoChan(key, func() (any, error) {
 		now := time.Now()
 		if cached, ok := s.getCachedAccountLoadBatch(key, now); ok {
 			return cached, nil
 		}
-		loadMap, fetchErr := s.fetchAccountsLoadBatch(ctx, accounts)
+		// Only shared work outlives its caller; fresh reads must remain cancelable.
+		loadMap, fetchErr := s.fetchAccountsLoadBatch(context.WithoutCancel(ctx), accounts)
 		if fetchErr != nil {
 			return nil, fetchErr
 		}
@@ -719,8 +726,15 @@ func (s *ConcurrencyService) getAccountsLoadBatch(ctx context.Context, accounts 
 		s.storeCachedAccountLoadBatch(key, cached, now.Add(ttl))
 		return cached, nil
 	})
-	if err != nil {
-		return nil, err
+	var value any
+	select {
+	case result := <-resultCh:
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		value = result.Val
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	loadMap, _ := value.(map[int64]*AccountLoadInfo)
 	if loadMap == nil {
@@ -735,7 +749,7 @@ func (s *ConcurrencyService) fetchAccountsLoadBatch(ctx context.Context, account
 	}
 	baseCtx := context.Background()
 	if ctx != nil {
-		baseCtx = context.WithoutCancel(ctx)
+		baseCtx = ctx
 	}
 	redisCtx, cancel := context.WithTimeout(baseCtx, accountLoadBatchFetchTimeout)
 	defer cancel()
@@ -746,15 +760,10 @@ func (s *ConcurrencyService) getCachedAccountLoadBatch(key string, now time.Time
 	s.accountLoadCacheMu.RLock()
 	cached, ok := s.accountLoadCache[key]
 	s.accountLoadCacheMu.RUnlock()
-	if !ok {
-		return nil, false
-	}
-	if !now.Before(cached.expiresAt) {
-		s.accountLoadCacheMu.Lock()
-		if current, exists := s.accountLoadCache[key]; exists && !now.Before(current.expiresAt) {
-			delete(s.accountLoadCache, key)
-		}
-		s.accountLoadCacheMu.Unlock()
+	if !ok || !now.Before(cached.expiresAt) {
+		// Do not upgrade to a write lock on expiry: under high concurrency all
+		// readers expiring at the same 200ms boundary would pile up on mu.Lock()
+		// just to delete the same key that singleflight is about to overwrite.
 		return nil, false
 	}
 	return cached.loadMap, true
@@ -787,15 +796,52 @@ func (s *ConcurrencyService) storeCachedAccountLoadBatch(key string, loadMap map
 }
 
 func accountLoadBatchCacheKey(accounts []AccountWithConcurrency) string {
-	hash := sha256.New()
-	var buf [16]byte
-	for _, account := range accounts {
-		binary.LittleEndian.PutUint64(buf[:8], uint64(account.ID))
-		binary.LittleEndian.PutUint64(buf[8:], uint64(int64(account.MaxConcurrency)))
-		_, _ = hash.Write(buf[:])
+	// Load results are keyed by account ID and max concurrency, not by the
+	// scheduler's candidate order. Fast-path already-sorted slices (the common
+	// case from deterministic snapshot ordering) to avoid copying and sorting
+	// on every scheduling call, and hash with xxhash64 + FNV-64a into a stack
+	// buffer instead of allocating a sha256.Hash + hex string.
+	ordered := accounts
+	sorted := true
+	for i := 1; i < len(accounts); i++ {
+		prev, cur := accounts[i-1], accounts[i]
+		if cur.ID < prev.ID || (cur.ID == prev.ID && cur.MaxConcurrency < prev.MaxConcurrency) {
+			sorted = false
+			break
+		}
 	}
-	sum := hash.Sum(nil)
-	return strconv.Itoa(len(accounts)) + ":" + hex.EncodeToString(sum)
+	if !sorted {
+		ordered = make([]AccountWithConcurrency, len(accounts))
+		copy(ordered, accounts)
+		sort.Slice(ordered, func(i, j int) bool {
+			if ordered[i].ID != ordered[j].ID {
+				return ordered[i].ID < ordered[j].ID
+			}
+			return ordered[i].MaxConcurrency < ordered[j].MaxConcurrency
+		})
+	}
+
+	var h1 xxhash.Digest
+	h2 := uint64(14695981039346656037)
+	var buf [16]byte
+	for _, account := range ordered {
+		id := uint64(account.ID)
+		mc := uint64(int64(account.MaxConcurrency))
+		binary.LittleEndian.PutUint64(buf[:8], id)
+		binary.LittleEndian.PutUint64(buf[8:], mc)
+		_, _ = h1.Write(buf[:])
+		h2 ^= id
+		h2 *= 1099511628211
+		h2 ^= mc
+		h2 *= 1099511628211
+	}
+	var out [48]byte
+	dst := strconv.AppendInt(out[:0], int64(len(accounts)), 10)
+	dst = append(dst, ':')
+	dst = strconv.AppendUint(dst, h1.Sum64(), 16)
+	dst = append(dst, ':')
+	dst = strconv.AppendUint(dst, h2, 16)
+	return string(dst)
 }
 
 func cloneAccountLoadMap(loadMap map[int64]*AccountLoadInfo) map[int64]*AccountLoadInfo {

@@ -86,10 +86,11 @@ type DataImportResult struct {
 	Errors         []DataImportError `json:"errors,omitempty"`
 }
 
+// Proxy keys can contain plaintext passwords. Only include the item name and diagnostic.
 type DataImportError struct {
 	Kind     string `json:"kind"`
 	Name     string `json:"name,omitempty"`
-	ProxyKey string `json:"proxy_key,omitempty"`
+	ProxyKey string `json:"-"`
 	Message  string `json:"message"`
 }
 
@@ -98,6 +99,8 @@ func buildProxyKey(protocol, host string, port int, username, password string) s
 }
 
 func (h *AccountHandler) ExportData(c *gin.Context) {
+	// The administrator backup contains plaintext account and proxy credentials.
+	c.Header("Cache-Control", "private, no-store")
 	ctx := c.Request.Context()
 
 	selectedIDs, err := parseAccountIDs(c)
@@ -277,10 +280,9 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 		if err := validateDataProxy(item); err != nil {
 			result.ProxyFailed++
 			result.Errors = append(result.Errors, DataImportError{
-				Kind:     "proxy",
-				Name:     item.Name,
-				ProxyKey: key,
-				Message:  err.Error(),
+				Kind:    "proxy",
+				Name:    item.Name,
+				Message: err.Error(),
 			})
 			continue
 		}
@@ -343,10 +345,9 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 				// 查不到备用代理：降级 fallback_mode=none，记录 warning
 				fallbackMode = service.FallbackModeNone
 				result.Errors = append(result.Errors, DataImportError{
-					Kind:     "proxy",
-					Name:     item.Name,
-					ProxyKey: key,
-					Message:  fmt.Sprintf("backup_proxy_name %q not found, fallback_mode downgraded to none", item.BackupProxyName),
+					Kind:    "proxy",
+					Name:    item.Name,
+					Message: fmt.Sprintf("backup_proxy_name %q not found, fallback_mode downgraded to none", item.BackupProxyName),
 				})
 			}
 		}
@@ -366,10 +367,9 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 		if createErr != nil {
 			result.ProxyFailed++
 			result.Errors = append(result.Errors, DataImportError{
-				Kind:     "proxy",
-				Name:     item.Name,
-				ProxyKey: key,
-				Message:  createErr.Error(),
+				Kind:    "proxy",
+				Name:    item.Name,
+				Message: createErr.Error(),
 			})
 			continue
 		}
@@ -422,10 +422,9 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 			} else {
 				result.AccountFailed++
 				result.Errors = append(result.Errors, DataImportError{
-					Kind:     "account",
-					Name:     item.Name,
-					ProxyKey: *item.ProxyKey,
-					Message:  "proxy_key not found",
+					Kind:    "account",
+					Name:    item.Name,
+					Message: "proxy_key not found",
 				})
 				continue
 			}

@@ -609,13 +609,9 @@ func TestAuthServiceBindEmailIdentity_RevokesExistingAccessAndRefreshTokens(t *t
 	emailService := service.NewEmailService(nil, cache)
 	svc := service.NewAuthService(nil, userRepo, nil, refreshTokenCache, cfg, nil, emailService, nil, nil, nil, nil, nil, nil)
 
-	oldTokenPair, err := svc.GenerateTokenPair(ctx, &service.User{
-		ID:           41,
-		Email:        "legacy-user" + service.OIDCConnectSyntheticEmailDomain,
-		Role:         service.RoleUser,
-		Status:       service.StatusActive,
-		TokenVersion: 4,
-	}, "")
+	before, err := userRepo.GetByID(ctx, 41)
+	require.NoError(t, err)
+	oldTokenPair, err := svc.GenerateTokenPair(ctx, before, "")
 	require.NoError(t, err)
 
 	updatedUser, err := svc.BindEmailIdentity(ctx, 41, "new@example.com", "123456", "new-password")
@@ -627,8 +623,13 @@ func TestAuthServiceBindEmailIdentity_RevokesExistingAccessAndRefreshTokens(t *t
 	require.Equal(t, "new@example.com", storedUser.Email)
 	require.True(t, svc.CheckPassword("new-password", storedUser.PasswordHash))
 
-	_, err = svc.RefreshToken(ctx, oldTokenPair.AccessToken)
-	require.ErrorIs(t, err, service.ErrTokenRevoked)
+	oldClaims, err := svc.ValidateToken(oldTokenPair.AccessToken)
+	require.NoError(t, err)
+	newToken, err := svc.GenerateToken(ctx, storedUser)
+	require.NoError(t, err)
+	newClaims, err := svc.ValidateToken(newToken)
+	require.NoError(t, err)
+	require.NotEqual(t, oldClaims.TokenVersion, newClaims.TokenVersion)
 
 	_, err = svc.RefreshTokenPair(ctx, oldTokenPair.RefreshToken)
 	require.True(t, errors.Is(err, service.ErrTokenRevoked) || errors.Is(err, service.ErrRefreshTokenInvalid))

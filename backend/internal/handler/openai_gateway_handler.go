@@ -854,7 +854,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	// 仅对 OpenAI 平台生效：Grok 生图走独立的 forwardGrokResponses 路径，不应被过滤。
 	// 复用前置权限与并发阶段在未修改 body 上确认的显式生图意图，避免大 tools 请求重复扫描。
 	// 该判断已排除 Codex 被动 image_gen namespace，避免 CC-only 账号被误过滤（#4476）。
-	needsResponses := nativeV2 || legacyCompact
+	needsResponses := nativeV2 || legacyCompact || service.RequiresNativeResponsesMedia(body)
 	requiredCapability := openAIResponsesRequiredCapabilityForRequest(imageIntent, needsResponses, requestPlatform)
 	requiredTransport := service.OpenAIUpstreamTransportAny
 	if videoRead {
@@ -899,7 +899,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		selection, scheduleDecision, err := selectAcrossSmartRoutes(c, h.apiKeyService, h.billingCacheService, h.gatewayService,
 			smartRouteBinding{PoolSelectionCtx: selectionCtx, Key: &apiKey, Subscription: &subscription, Mapping: &channelMapping, InflightDone: &inflightRelease, Model: reqModel, Body: body,
 				Accept: func(candidate *service.APIKey) bool {
-					return candidate.Group.Platform != service.PlatformAnthropic && !candidate.Group.ClaudeCodeOnly
+					return candidate.Group.Platform != service.PlatformAnthropic && !candidate.Group.ClaudeCodeOnly &&
+						(!videoRead || h.gatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), candidate))
 				}},
 			func(routeCtx context.Context, candidate *service.APIKey, routeModel string) (*service.AccountSelectionResult, service.OpenAIAccountScheduleDecision, error) {
 				if previousResponseID != "" && len(apiKey.RoutingGroupIDs) > 0 {

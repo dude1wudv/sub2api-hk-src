@@ -13,6 +13,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
+	"github.com/shopspring/decimal"
 )
 
 const usageBillingMergeFallbackLogInterval = time.Minute
@@ -258,6 +259,16 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 			newBalance, sufficient, err := deductUsageBillingBalance(ctx, tx, cmd.UserID, cmd.BalanceCost)
 			if err != nil {
 				return err
+			}
+			// The UPDATE owns the user row until commit. A fresh READ COMMITTED
+			// snapshot now sees either a settled debit or its pending row, once.
+			if r.mergeBalanceSettlement {
+				effective, err := readUsageBillingBalance(ctx, tx, cmd.UserID)
+				if err != nil {
+					return err
+				}
+				newBalance = effective.InexactFloat64()
+				sufficient = !effective.IsNegative()
 			}
 			result.NewBalance = &newBalance
 			result.BalanceOverdrafted = !sufficient
@@ -514,6 +525,43 @@ func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscrip
 		return nil
 	}
 	return service.ErrSubscriptionNotFound
+}
+
+// GetUserEffectiveBalance reads cash and outstanding personal liabilities in
+// one snapshot. Once finalized, amount_usd supersedes the authorization hold.
+func (r *userRepository) GetUserEffectiveBalance(ctx context.Context, userID int64) (float64, error) {
+	amount, err := readUsageBillingBalance(ctx, r.sql, userID)
+	if err != nil {
+		return 0, err
+	}
+	return amount.InexactFloat64(), nil
+}
+
+func readUsageBillingBalance(ctx context.Context, db sqlExecutor, userID int64) (decimal.Decimal, error) {
+	var amount decimal.Decimal
+	rows, err := db.QueryContext(ctx, `
+        SELECT u.balance - COALESCE((
+            SELECT SUM(CASE WHEN s.status = 1 THEN s.hold_usd ELSE s.amount_usd END)
+            FROM billing_balance_settlements s
+            WHERE s.user_id = u.id AND s.user_id > 0 AND s.team_id IS NULL
+                AND s.status IN (1, 2, 3)
+        ), 0)
+        FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL
+    `, userID)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return decimal.Zero, err
+		}
+		return decimal.Zero, service.ErrUserNotFound
+	}
+	if err := rows.Scan(&amount); err != nil {
+		return decimal.Zero, err
+	}
+	return amount, rows.Close()
 }
 
 func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount float64) (float64, bool, error) {

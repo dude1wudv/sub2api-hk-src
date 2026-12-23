@@ -1493,6 +1493,9 @@ func extractOpenAIUsageFromPayload(body []byte, rawChat bool) (OpenAIUsage, bool
 		}
 		chat := (path == "" || path == "data") && isChatCompletionPayload(envelope, rawChat)
 		usage := parseOpenAIUsage(value, chat)
+		if usage.OutputTokens == 0 {
+			usage.confirmedEmptyOutput = confirmedEmptyOpenAIOutput(envelope, chat)
+		}
 		mergeHostedImageGenToolUsage(envelope.Get("tool_usage.image_gen"), &usage)
 		return usage, true
 	}

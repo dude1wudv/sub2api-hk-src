@@ -2143,6 +2143,11 @@ func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *
 			}
 		}
 	}
+	if next, patched, err := normalizeOpenAIResponsesInputAudioParts(normalized); err != nil {
+		return body, false, err
+	} else if patched {
+		normalized, changed = next, true
+	}
 	if next, dropped, err := dropOpenAIPlaceholderTools(normalized); err != nil {
 		return body, false, err
 	} else if dropped {

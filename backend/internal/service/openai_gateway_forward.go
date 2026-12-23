@@ -21,6 +21,14 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	if account != nil && account.Platform == PlatformOpenAI {
+		normalized, _, err := normalizeOpenAIResponsesInputAudioParts(body)
+		if err != nil {
+			writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", "Invalid input audio")
+			return nil, err
+		}
+		body = normalized
+	}
 	if openaivideo.File(ctx) != nil {
 		return s.forwardOpenAICodexVideoRead(ctx, c, account, body)
 	}

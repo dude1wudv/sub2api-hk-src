@@ -479,6 +479,46 @@ func convertChatContentPartsToResponses(parts []ChatContentPart) []ResponsesCont
 					ImageURL:              p.ImageURL.URL,
 				})
 			}
+		case "video_url", "input_video":
+			videoURL := ""
+			if p.VideoURL != nil && p.VideoURL.URL != "" && !isEmptyBase64DataURI(p.VideoURL.URL) {
+				videoURL = p.VideoURL.URL
+			}
+			fileID := strings.TrimSpace(p.FileID)
+			if videoURL != "" || fileID != "" {
+				responseParts = append(responseParts, ResponsesContentPart{
+					PromptCacheBreakpoint: p.PromptCacheBreakpoint,
+					Type:                  "input_video",
+					VideoURL:              videoURL,
+					FileID:                fileID,
+				})
+			}
+		case "input_audio", "audio_url":
+			audioURL := ""
+			if p.InputAudio != nil {
+				rawData := strings.TrimSpace(p.InputAudio.Data)
+				if rawData != "" {
+					if len(rawData) >= 5 && strings.EqualFold(rawData[:5], "data:") {
+						if !isEmptyBase64DataURI(rawData) {
+							audioURL = rawData
+						}
+					} else {
+						audioURL = "data:" + AudioFormatToMIME(p.InputAudio.Format) + ";base64," + rawData
+					}
+				}
+			}
+			if audioURL == "" && p.AudioURL != nil && p.AudioURL.URL != "" && !isEmptyBase64DataURI(p.AudioURL.URL) {
+				audioURL = p.AudioURL.URL
+			}
+			fileID := strings.TrimSpace(p.FileID)
+			if audioURL != "" || fileID != "" {
+				responseParts = append(responseParts, ResponsesContentPart{
+					PromptCacheBreakpoint: p.PromptCacheBreakpoint,
+					Type:                  "input_audio",
+					AudioURL:              audioURL,
+					FileID:                fileID,
+				})
+			}
 		case "file":
 			if p.File != nil && (p.File.FileData != "" || p.File.FileID != "") {
 				responseParts = append(responseParts, ResponsesContentPart{
@@ -494,20 +534,24 @@ func convertChatContentPartsToResponses(parts []ChatContentPart) []ResponsesCont
 	return responseParts
 }
 
-func isEmptyBase64DataURI(raw string) bool {
-	if !strings.HasPrefix(raw, "data:") {
+func isEmptyBase64DataURI(raw string) bool { return IsEmptyBase64DataURI(raw) }
+
+// IsEmptyBase64DataURI also handles parameters such as codecs=opus.
+func IsEmptyBase64DataURI(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) < len("data:;base64,") || !strings.EqualFold(trimmed[:5], "data:") {
 		return false
 	}
-	rest := strings.TrimPrefix(raw, "data:")
-	semicolonIdx := strings.Index(rest, ";")
-	if semicolonIdx < 0 {
+	rest := trimmed[5:]
+	commaIdx := strings.IndexByte(rest, ',')
+	if commaIdx < 0 {
 		return false
 	}
-	rest = rest[semicolonIdx+1:]
-	if !strings.HasPrefix(rest, "base64,") {
+	meta := strings.ToLower(rest[:commaIdx])
+	if !strings.HasSuffix(meta, ";base64") {
 		return false
 	}
-	return strings.TrimSpace(strings.TrimPrefix(rest, "base64,")) == ""
+	return strings.TrimSpace(rest[commaIdx+1:]) == ""
 }
 
 func flattenChatContentParts(parts []ChatContentPart) string {

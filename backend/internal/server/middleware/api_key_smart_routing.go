@@ -10,6 +10,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openaivideo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -34,13 +35,17 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 	messages := path == "/messages" || path == "/messages/count_tokens"
 	countTokens := path == "/messages/count_tokens"
 	textRequest := c.Request.Method == http.MethodPost && (messages || path == "/chat/completions" || path == "/responses" || path == "/responses/compact")
-	if !discovery && !inspection && !textRequest && !websocket && !extra {
+	// Keep DeepSeek documents and the Anthropic files alias on their existing paths.
+	upload := c.Request.Method == http.MethodPost && (c.Request.URL.Path == "/files" || c.Request.URL.Path == "/v1/files")
+	cleanup := c.Request.Method == http.MethodDelete && (strings.HasPrefix(c.Request.URL.Path, "/files/") || strings.HasPrefix(c.Request.URL.Path, "/v1/files/")) && openaivideo.IsStagedFileID(c.Param("file_id"))
+	if !upload && !cleanup && !discovery && !inspection && !textRequest && !websocket && !extra {
 		abortSmartRoutingError(c, 400, "SMART_ROUTING_ENDPOINT_UNSUPPORTED", "Use a fixed-group key for this endpoint")
 		return nil, false
 	}
 	model, previousResponseID := "", ""
 	compact := path == "/responses/compact"
 	needsResponses := compact
+	stagedVideo := false
 	imageIntent := false
 	var parsed *service.ParsedRequest
 	if textRequest || extra {
@@ -69,6 +74,10 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 		}
 		if path == "/responses" || compact {
 			previousResponseID = strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String())
+			needsResponses = needsResponses || service.RequiresNativeResponsesMedia(body)
+			if id, matched, _ := openaivideo.Reference(body); matched && openaivideo.IsStagedFileID(id) {
+				stagedVideo = true
+			}
 		}
 		if extra {
 			return resolveSmartEndpoint(c, keys, gateways, key, path, model)
@@ -126,6 +135,18 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 	}
 	if len(candidates) == 0 {
 		abortSmartRoutingError(c, 403, "SMART_ROUTING_NO_ACCESS", "No accessible routing groups")
+		return nil, false
+	}
+	if upload || cleanup {
+		if cleanup || openaivideo.IsVideoUpload(c.Request) {
+			candidate := smartVideoFileGroup(candidates, cleanup, func(key *service.APIKey) bool {
+				return gateway != nil && gateway.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), key)
+			})
+			if candidate != nil {
+				return candidate, true
+			}
+		}
+		abortSmartRoutingError(c, http.StatusBadRequest, "SMART_ROUTING_ENDPOINT_UNSUPPORTED", "No permitted group supports this file operation")
 		return nil, false
 	}
 	if inspection {
@@ -205,6 +226,10 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 			continue
 		}
 		platform := candidate.Group.Platform
+		if stagedVideo && (gateway == nil || !gateway.IsCodexVideoReadBridgeEnabledForAPIKey(ctx, candidate)) {
+			reasons["protocol"]++
+			continue
+		}
 		if imageIntent && platform != service.PlatformOpenAI && platform != service.PlatformComposite {
 			reasons["protocol"]++
 			continue
@@ -260,6 +285,9 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 				capability := service.OpenAIEndpointCapabilityChatCompletions
 				if imageIntent || needsResponses {
 					capability = service.OpenAIEndpointCapabilityResponses
+				}
+				if stagedVideo {
+					capability = service.OpenAIEndpointCapabilityCodexVideoRead
 				}
 				mapping, restricted := gateway.SmartRouteMapping(routeCtx, candidate.GroupID, decision.UpstreamModel)
 				if restricted {
@@ -362,6 +390,9 @@ func resolveSmartRoutingKey(c *gin.Context, keys *service.APIKeyService, gateway
 		capability := service.OpenAIEndpointCapabilityChatCompletions
 		if (needsResponses || imageIntent) && candidate.Group.Platform == service.PlatformOpenAI {
 			capability = service.OpenAIEndpointCapabilityResponses
+		}
+		if stagedVideo {
+			capability = service.OpenAIEndpointCapabilityCodexVideoRead
 		}
 		if imageIntent || countTokens {
 			available, err := gateway.SmartEndpointAvailable(service.WithSmartRouting(ctx), candidate, platform, routeModel, "", capability, "")
@@ -559,4 +590,21 @@ func abortSmartRoutingError(c *gin.Context, status int, code, message string) {
 		return
 	}
 	AbortWithError(c, status, code, message)
+}
+
+// File staging has no model or charge. Re-check group and account capabilities on inference.
+func smartVideoFileGroup(keys []*service.APIKey, cleanup bool, enabled func(*service.APIKey) bool) *service.APIKey {
+	for _, key := range keys {
+		if key == nil || key.Group == nil || key.GroupID == nil {
+			continue
+		}
+		if key.Group.Platform != service.PlatformOpenAI && key.Group.Platform != service.PlatformComposite {
+			continue
+		}
+		// A caller may remove their own upload even if video was disabled since upload.
+		if cleanup || (!key.Group.ClaudeCodeOnly && enabled(key)) {
+			return key
+		}
+	}
+	return nil
 }

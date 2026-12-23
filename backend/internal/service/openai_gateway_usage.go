@@ -673,6 +673,10 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			accountStatsLongContextPricingEnabled(longContextBillingGate) && !modelLongContextExempt, 1,
 		)
 	}
+	applyZeroOutputBilling(usageLog, cost, !result.Usage.confirmedEmptyOutput || result.FirstTokenMs != nil || result.ImageEndpoint || isVideoUsage || result.AudioUsage != nil ||
+		result.SearchCount > 0 || result.WebSearchCalls > 0 || result.DeepSeekToolKind != "" ||
+		result.BillableToolCalls > 0 || result.chatAuxiliaryOnly || result.ChatAuxiliaryUsage != nil ||
+		(result.UpstreamTerminalEvent != "" && result.UpstreamTerminalEvent != "response.completed" && result.UpstreamTerminalEvent != "response.done"))
 	slowTTFTConfig := account.SlowTTFTConfig()
 	if input.SlowTTFTConfig != nil {
 		slowTTFTConfig = *input.SlowTTFTConfig

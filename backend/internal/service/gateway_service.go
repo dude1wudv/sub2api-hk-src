@@ -714,8 +714,9 @@ func (r *AccountSelectionResult) StickySessionBound() bool {
 
 // ClaudeUsage 表示Claude API返回的usage信息
 type ClaudeUsage struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
+	confirmedEmptyOutput bool // Explicit zero usage and a completed, empty upstream product.
+	InputTokens          int  `json:"input_tokens"`
+	OutputTokens         int  `json:"output_tokens"`
 	// OutputTokensEstimated is internal provenance and must not be accepted from upstream JSON.
 	OutputTokensEstimated    bool   `json:"-"`
 	InputTokensEstimated     bool   `json:"-"`

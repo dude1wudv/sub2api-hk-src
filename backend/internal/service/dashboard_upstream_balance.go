@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -67,6 +68,11 @@ func (s *DashboardService) GetUpstreamBalances(ctx context.Context) (*UpstreamBa
 	}
 	repo, _ := s.aggRepo.(upstreamBalanceConsumptionRepository)
 	observedAt := time.Now()
+	// Snapshots are keyed by account ID in HK. Keep the smallest member ID
+	// stable even if its own probe fails or ListActive changes order.
+	type walletSample struct{ owner, reading int }
+	wallets := make(map[dashboardWalletKey]walletSample)
+
 	for i := range accounts {
 		account := &accounts[i]
 		groupID, groupName, ok := balanceMonitorGroup(account)
@@ -82,14 +88,35 @@ func (s *DashboardService) GetUpstreamBalances(ctx context.Context) (*UpstreamBa
 			if unit != "" {
 				item.Unit = unit
 			}
-			out.Total += item.Balance
-			if repo != nil {
-				if err := repo.RecordUpstreamBalance(ctx, item, observedAt); err != nil {
-					slog.Warn("record upstream balance failed", "account_id", item.ID, "error", err)
-				}
+		}
+		index := len(out.Items)
+		out.Items = append(out.Items, item)
+		key := dashboardWalletIdentity(account)
+		sample, known := wallets[key]
+		if !known {
+			sample = walletSample{owner: index, reading: -1}
+		}
+		if item.ID < out.Items[sample.owner].ID {
+			sample.owner = index
+		}
+		if fetchErr == nil && (sample.reading < 0 || item.ID < out.Items[sample.reading].ID) {
+			sample.reading = index
+		}
+		wallets[key] = sample
+	}
+	for _, sample := range wallets {
+		if sample.reading < 0 {
+			continue
+		}
+		item := out.Items[sample.reading]
+		out.Total += item.Balance
+		if repo != nil {
+			owner := out.Items[sample.owner]
+			item.ID, item.Name, item.GroupID, item.GroupName = owner.ID, owner.Name, owner.GroupID, owner.GroupName
+			if err := repo.RecordUpstreamBalance(ctx, item, observedAt); err != nil {
+				slog.Warn("record upstream balance failed", "account_id", item.ID, "error", err)
 			}
 		}
-		out.Items = append(out.Items, item)
 	}
 	if repo != nil {
 		if consumption, err := repo.GetUpstreamBalanceConsumptionSummary(ctx, observedAt); err == nil {
@@ -97,6 +124,69 @@ func (s *DashboardService) GetUpstreamBalances(ctx context.Context) (*UpstreamBa
 		}
 	}
 	return out, nil
+}
+
+// Only explicit billing identities can establish that two accounts share a
+// wallet. A relay hostname, route-only key (r1:) or equal balance cannot.
+type dashboardWalletKey struct {
+	host      string
+	userID    int64
+	group     string
+	accountID int64
+}
+
+func dashboardWalletIdentity(account *Account) dashboardWalletKey {
+	fallback := dashboardWalletKey{accountID: account.ID}
+	base, err := url.Parse(strings.TrimSpace(account.GetCredential("base_url")))
+	if err != nil || base.Hostname() == "" || (base.Scheme != "https" && base.Scheme != "http") {
+		return fallback
+	}
+	host := strings.ToLower(base.Host)
+	if (base.Scheme == "https" && base.Port() == "443") || (base.Scheme == "http" && base.Port() == "80") {
+		host = strings.TrimSuffix(host, ":"+base.Port())
+	}
+	data := account.Extra
+	var probe map[string]any
+	if snap := decodeUpstreamBillingProbeSnapshot(data); snap != nil && snap.Status == UpstreamBillingProbeStatusOK {
+		probe = snap.Data
+	}
+	for _, fields := range []map[string]any{data, probe} {
+		if id := dashboardBillingUserID(fields["upstream_billing_user_id"]); id > 0 {
+			return dashboardWalletKey{host: host, userID: id}
+		}
+	}
+	for _, fields := range []map[string]any{data, probe} {
+		group, _ := fields["wallet_group_key"].(string)
+		group = strings.TrimSpace(group)
+		if strings.HasPrefix(group, "u1:") && strings.TrimSpace(group[3:]) != "" {
+			return dashboardWalletKey{host: host, group: group}
+		}
+	}
+	return fallback
+}
+
+func dashboardBillingUserID(value any) int64 {
+	switch v := value.(type) {
+	case int:
+		return int64(v)
+	case int64:
+		return v
+	case float64:
+		if v > 0 && v < 1<<53 && v == float64(int64(v)) {
+			return int64(v)
+		}
+	case json.Number:
+		id, err := v.Int64()
+		if err == nil {
+			return id
+		}
+	case string:
+		id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+		if err == nil {
+			return id
+		}
+	}
+	return 0
 }
 
 func balanceMonitorGroup(account *Account) (int64, string, bool) {
