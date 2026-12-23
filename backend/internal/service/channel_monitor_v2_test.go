@@ -616,14 +616,16 @@ func TestChannelMonitorV2HealthTTFTAtTargetIsHealthy(t *testing.T) {
 	require.InDelta(t, 100.0, *h.TTFTScore, 0.01)
 }
 
-func TestChannelMonitorV2HealthCacheBelowThirtyPercentIsCritical(t *testing.T) {
+func TestChannelMonitorV2HealthLowCacheUsesConfiguredWeight(t *testing.T) {
 	health := ChannelMonitorV2HealthForWithThresholds(ChannelMonitorV2Metric{
 		RequestCount:         100,
 		ErrorRate:            0,
 		CacheRate:            0.29,
 		CacheRateDenominator: 100,
 	}, ChannelMonitorV2HealthThresholds{WarningCacheRate: 0.85, CriticalCacheRate: 0.6})
-	require.Equal(t, "critical", health.Overall)
+	require.NotNil(t, health.Score)
+	require.InDelta(t, 82.25, *health.Score, 0.01)
+	require.Equal(t, "healthy", health.Overall)
 	require.Equal(t, "critical", health.Cache)
 }
 

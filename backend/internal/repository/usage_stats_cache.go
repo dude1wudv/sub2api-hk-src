@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
@@ -67,9 +68,17 @@ func loadUsageStatsCached[T any](ctx context.Context, cache *usageStatsCache, ke
 	digest := sha256.Sum256(raw)
 	id := string(digest[:])
 	// Serialized entries also give every caller its own slices and pointers.
-	decode := func(raw []byte) (T, error) { var value T; err := json.Unmarshal(raw, &value); return value, err }
+	decode := func(entry any) (T, error) {
+		raw, ok := entry.([]byte)
+		if !ok {
+			return zero, errors.New("unexpected usage stats cache entry type")
+		}
+		var value T
+		err := json.Unmarshal(raw, &value)
+		return value, err
+	}
 	if hit, ok := cache.entries.Get(id); ok {
-		return decode(hit.([]byte))
+		return decode(hit)
 	}
 	pending := cache.requests.DoChan(id, func() (any, error) {
 		if hit, ok := cache.entries.Get(id); ok {
@@ -103,7 +112,7 @@ func loadUsageStatsCached[T any](ctx context.Context, cache *usageStatsCache, ke
 		if res.Err != nil {
 			return zero, res.Err
 		}
-		return decode(res.Val.([]byte))
+		return decode(res.Val)
 	}
 }
 
