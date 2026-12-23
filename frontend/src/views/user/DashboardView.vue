@@ -2,7 +2,7 @@
   <div class="desk-page usage-overview space-y-4">
     <header class="overview-header">
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-3">
-        <h1>{{ zh ? '用量概览' : 'Usage overview' }}</h1>
+        <h1>{{ zh ? '工作台' : 'Dashboard' }}</h1>
         <span class="whitespace-nowrap text-xs text-[var(--atelier-ink-muted)]">{{ formattedToday }}</span>
       </div>
       <div class="overview-tools">
@@ -44,6 +44,7 @@
 
     <template v-if="stats">
       <UiMetricRibbon
+        class="dashboard-metrics"
         :primary-label="zh ? '今日消费' : 'Spent today'"
         :primary-value="money(stats.today_actual_cost, 4)"
         :primary-meta="spendMeta"
@@ -87,7 +88,7 @@
       />
 
       <div v-else class="overview-grid">
-        <section class="overview-panel trend-panel">
+        <section class="overview-panel atelier-surface trend-panel">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2>{{ zh ? '用量趋势' : 'Usage trend' }}</h2>
             <div class="chart-options">
@@ -156,7 +157,7 @@
           </footer>
         </section>
 
-        <section class="overview-panel models-panel">
+        <section class="overview-panel atelier-surface models-panel">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2>{{ zh ? '模型用量' : 'Model usage' }}</h2>
             <span class="text-xs text-[var(--atelier-ink-muted)]">
@@ -235,7 +236,7 @@
       </div>
 
       <div class="overview-grid">
-        <section class="overview-panel">
+        <section class="overview-panel atelier-surface">
           <div class="panel-heading">
             <h2>{{ zh ? 'API 接入' : 'API access' }}</h2>
             <RouterLink to="/keys" class="overview-link">
@@ -325,7 +326,7 @@
           </ul>
         </section>
 
-        <section class="overview-panel">
+        <section class="overview-panel atelier-surface">
           <div class="panel-heading">
             <h2>{{ zh ? '近期动态' : 'Recent activity' }}</h2>
             <UiSegmented
@@ -1039,10 +1040,17 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
+.dashboard-metrics {
+  border: 0;
+  background: transparent;
+}
+.dashboard-metrics :deep(.metric-grid) { padding: 0; gap: 12px; }
+.dashboard-metrics :deep(.metric) { padding: clamp(12px, 1.6cqi, 20px); }
 .overview-status {
-  border-top: 1px solid var(--atelier-border);
-  background: var(--atelier-header-band);
-  border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
+  margin-top: 12px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
   padding: 4px clamp(16px, 2cqi, 28px);
   color: var(--atelier-ink-secondary);
   font-size: 13px;
@@ -1072,9 +1080,7 @@ onBeforeUnmount(() => {
 
 .overview-panel {
   min-width: 0;
-  border-radius: var(--radius-overlay);
-  background: var(--atelier-surface);
-  border: 1px solid var(--atelier-border);
+
   padding: 16px 20px;
 }
 

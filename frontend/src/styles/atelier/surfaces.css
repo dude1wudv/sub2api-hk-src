@@ -524,7 +524,6 @@ body {
 }
 
 /* Patrick public workspace */
-.user-portal .user-workspace:has(.usage-overview),
 .admin-workspace:has([data-admin-page="dashboard"]) {
   background: var(--atelier-canvas);
 }
@@ -603,7 +602,7 @@ body {
 }
 
 .user-portal .user-workspace {
-  background: var(--atelier-surface);
+  background: var(--atelier-canvas);
   font-variant-numeric: tabular-nums;
 }
 
@@ -611,6 +610,54 @@ body {
 .patrick-site :is(a, button, summary):focus-visible {
   outline: 2px solid var(--atelier-focus);
   outline-offset: 2px;
+}
+
+/* Use the same hierarchy for today's spend, filtered costs and the wallet. */
+.user-portal :is(.dashboard-metrics .metric-grid .metric, .analytics .totals > div) {
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background-color: var(--atelier-surface);
+  box-shadow: var(--atelier-shadow-xs);
+}
+.user-portal :is(.dashboard-metrics .metric:first-child, .analytics .totals > div:first-child, .wallet-band) {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--atelier-showcase);
+  color: var(--atelier-showcase-ink);
+  --atelier-ink: var(--atelier-showcase-ink);
+  --atelier-ink-secondary: color-mix(in srgb, var(--atelier-showcase-ink) 85%, transparent);
+  --atelier-ink-muted: var(--atelier-ink-secondary);
+  --atelier-accent: var(--atelier-showcase-ink);
+}
+.user-portal :is(.dashboard-metrics .metric:first-child, .analytics .totals > div:first-child, .wallet-band)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  mask: url('./contours.svg') right center / auto 100% no-repeat;
+  opacity: .16;
+  pointer-events: none;
+}
+.user-portal :is(.dashboard-metrics .metric, .analytics .totals > div) dt svg {
+  color: var(--atelier-accent);
+}
+.user-portal :is(.dashboard-metrics .metric, .analytics .totals > div):nth-child(2) dt svg {
+  color: var(--atelier-plat-gemini);
+}
+.user-portal :is(.dashboard-metrics .metric, .analytics .totals > div):nth-child(3) dt svg {
+  color: var(--atelier-plat-anthropic);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .user-portal :is(.dashboard-metrics .metric-value, .analytics .totals dd:first-of-type, .wallet-band p) {
+    animation: portal-value-in 200ms ease-out;
+  }
+  .user-portal .user-nav-item { transition: background-color 140ms ease-out, color 140ms ease-out; }
+}
+@keyframes portal-value-in {
+  from { opacity: .6; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .user-portal .user-topbar {
@@ -631,8 +678,8 @@ body {
 .user-portal .user-navigation .user-nav-item[aria-current='page'] {
   font-weight: 620;
   color: var(--atelier-accent-text);
-  background: var(--atelier-accent-soft);
-  box-shadow: var(--atelier-shadow-xs);
+  background: var(--atelier-nav-current-bg);
+  box-shadow: inset 3px 0 var(--atelier-accent), var(--atelier-shadow-xs);
 }
 
 .user-navigation .user-nav-item[aria-current='page'] > svg {
@@ -645,9 +692,10 @@ body {
 }
 
 .user-portal .user-balance-pill {
-  border-bottom: 1px solid var(--atelier-border);
-  border-radius: 0;
-  padding-block: 10px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  padding: 12px;
 }
 
 .user-portal .user-nav-item svg {

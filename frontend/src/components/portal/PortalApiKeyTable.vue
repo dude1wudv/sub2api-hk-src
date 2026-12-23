@@ -4,7 +4,7 @@
     <article
       v-for="apiKey in keys"
       :key="apiKey.id"
-      class="min-w-0 transition-colors"
+      class="atelier-surface min-w-0 p-3 transition-colors"
       :class="selectable && selectedIds.includes(apiKey.id) ? 'border-[var(--atelier-ink)] bg-[var(--atelier-selected-row)]' : ''"
       :data-key-id="apiKey.id"
       :data-selected="selectable && selectedIds.includes(apiKey.id)"
@@ -681,6 +681,7 @@ function money(value: number) {
 
 .portal-api-table .portal-api-actions-cell {
   width: 1%;
+  white-space: nowrap;
   vertical-align: middle;
 }
 
@@ -697,7 +698,7 @@ button:enabled:active {
 }
 
 /* Keep all column controls available when the shell leaves too little room for one line. */
-@container (max-width: 960px) {
+@container (max-width: 1020px) {
   .portal-api-table, .portal-api-table thead, .portal-api-table tbody { display: block; }
   .portal-api-table thead tr { display: flex; align-items: center; flex-wrap: wrap; }
   .portal-api-table thead { position: sticky; top: 0; z-index: 2; background: var(--atelier-header-band); }

@@ -242,7 +242,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
 
 <template>
   <section class="analytics" :aria-label="tx('用量分析', 'Usage analytics')" :aria-busy="loading">
-    <div class="desk-toolbar">
+    <div class="desk-toolbar analysis-tools">
       <div class="w-32" data-testid="analytics-preset">
         <UiSelect :model-value="preset" :options="presetOptions" :aria-label="tx('时间范围', 'Period')" @update:model-value="changePreset" />
       </div>
@@ -271,7 +271,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
       {{ tx('汇总与端点统计暂时无法加载，请重试。', 'Summary and endpoint statistics could not be loaded. Please retry.') }}
     </p>
 
-    <dl class="totals atelier-surface" :aria-label="tx('筛选范围内的用量', 'Usage in selected range')">
+    <dl class="totals" :aria-label="tx('筛选范围内的用量', 'Usage in selected range')">
       <div>
         <dt><Icon name="creditCard" size="sm" aria-hidden="true" />{{ tx('实际消费', 'Actual cost') }}</dt>
         <dd data-testid="analytics-actual-cost">{{ stats ? money(stats.total_actual_cost) : '—' }}</dd>
@@ -298,7 +298,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
     </dl>
 
     <div class="analysis-grid">
-      <article>
+      <article class="atelier-surface p-3 sm:p-4">
         <div class="desk-toolbar">
           <h2>{{ tx('Token 使用趋势', 'Token trend') }}</h2>
           <div class="w-28" data-testid="analytics-granularity">
@@ -323,7 +323,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
         <p class="note">{{ t('usage.cacheHitRate') }} = {{ t('usage.cacheReadRateFormula') }}</p>
       </article>
 
-      <article>
+      <article class="atelier-surface p-3 sm:p-4">
         <div class="desk-toolbar">
           <h2>{{ tx('用量分布', 'Breakdown') }}</h2>
           <UiSegmented v-model="activeSection" :options="sectionOptions" :aria-label="tx('用量分布', 'Breakdown')" />
@@ -393,18 +393,16 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
 .totals {
   display: grid;
   grid-template-columns: 1.28fr .95fr 1fr 1.04fr;
-  padding-block: 16px;
-  row-gap: 16px;
+  gap: 12px;
 }
-.totals > div { padding-inline: clamp(12px, 2cqi, 24px); overflow-wrap: anywhere; }
-.totals > div + div { border-left: 1px solid var(--atelier-border); }
+.totals > div { padding: clamp(12px, 1.6cqi, 20px); min-width: 0; overflow-wrap: anywhere; }
 .totals dt { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
 .totals dd:first-of-type {
   margin-block: 4px;
-  font: 600 clamp(20px, 2.4cqi, 26px)/1.3 var(--font-mono);
+  font: 650 clamp(20px, 2.4cqi, 28px)/1.3 var(--font-sans);
   letter-spacing: -.04em;
 }
-.totals > div:first-child dd:first-of-type { color: var(--atelier-accent-text); }
+.analysis-tools { gap: 8px 12px; }
 .totals .note { font-size: 13px; line-height: 1.55; }
 .analysis-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 article { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
@@ -424,14 +422,15 @@ h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
 .model { display: flex; align-items: center; gap: 8px; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--atelier-border-strong); }
 .model:hover { text-decoration-color: currentColor; }
 .analytics :is(button, .ranking):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: -2px; }
-@container (min-width: 70rem) {
+@container (min-width: 62rem) {
   .analysis-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
 }
-@container (max-width: 38rem) {
+@container (max-width: 48rem) {
   .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .totals > div:nth-child(odd) { border: 0; }
+  .totals { gap: 8px; }
+  .totals .note { font-size: 12px; }
   .scope { margin-inline-start: 0; }
-  .totals dd:first-of-type { font-size: clamp(20px, 5.6cqi, 24px); }
+  .totals dd:first-of-type { font-size: clamp(16px, 4.8cqi, 24px); }
 }
 @container (max-width: 42rem) {
 

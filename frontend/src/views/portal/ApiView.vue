@@ -50,9 +50,10 @@
       </div>
     </header>
 
-    <div id="api-quick-start" class="desk-toolbar justify-between text-sm">
+    <div id="api-quick-start" class="atelier-surface desk-toolbar justify-between text-sm">
       <div class="portal-api-endpoint flex min-w-0 items-center gap-2">
-        <span class="shrink-0 text-[var(--atelier-ink-muted)]">Base URL</span>
+        <Icon name="terminal" size="sm" class="shrink-0 text-[var(--atelier-accent-text)]" aria-hidden="true" />
+        <span class="shrink-0 font-medium">Base URL</span>
         <code class="truncate font-mono text-[var(--atelier-ink)]" :title="apiBaseUrl">
           {{ apiBaseUrl || '—' }}
         </code>
@@ -121,7 +122,7 @@
     <!-- Main Key List Section -->
     <section
       id="portal-api-keys"
-      class="desk-section min-w-0 space-y-3"
+      class="atelier-surface min-w-0 space-y-3"
       :class="{ 'rates-unavailable': groupsLoading || !!groupsError }"
       aria-labelledby="portal-api-keys-title"
     >
@@ -225,7 +226,7 @@
                 {{ text('显示列', 'Columns') }}
               </summary>
               <div class="absolute right-0 top-full z-20 mt-1.5 w-44 max-w-[calc(100vw-2rem)] space-y-1 rounded-lg border border-[var(--atelier-border-strong)] bg-[var(--atelier-surface)] p-2 shadow-[var(--atelier-shadow-md)]">
-                <label v-for="column in keyColumns" :key="column.id" class="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
+                <label v-for="column in keyColumns" :key="column.id" class="flex min-h-9 cursor-pointer gap-2 items-center gap-2 rounded px-2 text-xs hover:bg-[var(--atelier-hover)]">
                   <input
                     type="checkbox"
                     class="h-4 w-4 accent-[var(--atelier-accent)]"
@@ -405,13 +406,6 @@
             >
               {{ text('用量', 'Usage') }}
             </UiButton>
-            <UiButton
-              variant="ghost" size="sm" data-test="magpie-key"
-              :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name"
-              :disabled="busyKeyIds.has(apiKey.id)" @click="openMagpie(apiKey.id)"
-            >
-              Magpie
-            </UiButton>
             <DropdownMenuRoot :modal="false">
               <DropdownMenuTrigger as-child>
                 <UiButton
@@ -420,8 +414,8 @@
                   :aria-label="text('更多密钥操作：', 'More key actions: ') + apiKey.name"
                   @pointerdown.stop
                 >
-                  {{ text('更多', 'More') }}
-                  <Icon name="chevronDown" size="xs" aria-hidden="true" />
+                  <Ellipsis :size="18" aria-hidden="true" />
+                  <span class="sr-only">{{ text('更多', 'More') }}</span>
                 </UiButton>
               </DropdownMenuTrigger>
               <DropdownMenuPortal :to="overlayHost ?? 'body'">
@@ -437,6 +431,7 @@
                     class="flex min-h-9 cursor-pointer select-none items-center rounded-md px-3 text-sm outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-[var(--atelier-hover)]"
                     @select="action.run"
                   >
+                    <component :is="action.icon" :size="15" aria-hidden="true" />
                     {{ action.label }}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -780,6 +775,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { UiButton, UiSelect } from '@/ui'
+import { Ban, Copy, Ellipsis, Link2, Pencil, Play, Plug, Terminal, Trash2 } from '@lucide/vue'
 import Icon from '@/components/icons/Icon.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 import PortalMagpieImport from '@/components/portal/PortalMagpieImport.vue'
@@ -1194,16 +1190,17 @@ function openMagpie(id: number) {
 function keyMenuItems(key: ApiKey) {
   const disabled = busyKeyIds.value.has(key.id)
   return [
-    { id: 'downstream-key', label: text('下游对接设置', 'Downstream settings'), disabled, run: () => openDownstream(key) },
+    { id: 'magpie-key', icon: Plug, label: text('用 Magpie 接入', 'Connect with Magpie'), disabled, run: () => openMagpie(key.id) },
+    { id: 'downstream-key', icon: Link2, label: text('下游对接设置', 'Downstream settings'), disabled, run: () => openDownstream(key) },
     ...(key.downstream_enabled && key.downstream_slug ? [
-      { id: 'copy-downstream', label: text('复制下游链接', 'Copy downstream link'), disabled: false, run: () => void copyDownstreamUrl(key) }
+      { id: 'copy-downstream', icon: Copy, label: text('复制下游链接', 'Copy downstream link'), disabled: false, run: () => void copyDownstreamUrl(key) }
     ] : []),
     ...(!hideCcsImport.value && hasPlaintextApiKey(key.key) ? [
-      { id: 'import-ccs', label: text('导入到 CCS', 'Import to CCS'), disabled, run: () => importToCcs(key) }
+      { id: 'import-ccs', icon: Terminal, label: text('导入到 CCS', 'Import to CCS'), disabled, run: () => importToCcs(key) }
     ] : []),
-    { id: 'toggle-key', label: key.status === 'active' ? text('禁用密钥', 'Disable key') : text('启用密钥', 'Enable key'), disabled, run: () => void toggleKey(key) },
-    { id: 'edit-key', label: text('编辑密钥', 'Edit key'), disabled, run: () => openEdit(key) },
-    { id: 'delete-key', label: text('删除密钥', 'Delete key'), disabled, run: () => confirmDelete(key) }
+    { id: 'toggle-key', icon: key.status === 'active' ? Ban : Play, label: key.status === 'active' ? text('禁用密钥', 'Disable key') : text('启用密钥', 'Enable key'), disabled, run: () => void toggleKey(key) },
+    { id: 'edit-key', icon: Pencil, label: text('编辑密钥', 'Edit key'), disabled, run: () => openEdit(key) },
+    { id: 'delete-key', icon: Trash2, label: text('删除密钥', 'Delete key'), disabled, run: () => confirmDelete(key) }
   ]
 }
 function resetKeyFilters() {
@@ -1527,17 +1524,23 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* Hallmark: shape: app screen | theme: Patrick console (by request) | signature: name and masked key paired with effective rate and spend. */
-/* Keep the shared table's mobile and keyboard behavior, with one continuous work surface. */
 .api-workspace .desk-heading { font-size: 24px; }
-.api-workspace .desk-section { padding-block: 12px; }
-
 .portal-api-count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--atelier-subtle);
   color: var(--atelier-ink-secondary);
-  font-size: 20px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 600;
 }
-
+#api-quick-start { padding: 10px 14px; }
+#portal-api-keys { padding: 14px; }
+.portal-api-endpoint {
+  padding-inline: 10px 2px;
+  background: var(--atelier-header-band);
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-control);
+}
 .page-status {
   margin-inline-start: 8px;
   border-inline-start: 1px solid var(--atelier-border);
@@ -1573,31 +1576,26 @@ onBeforeUnmount(() => {
 .key-row-actions {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  gap: 4px;
   justify-content: flex-end;
-}
-.key-row-actions.w-full { justify-content: space-between; }
-
-.key-row-actions .atelier-btn {
-  min-height: 36px;
-  color: var(--atelier-ink-secondary);
-}
-
-.key-row-actions .key-connect {
-  color: var(--atelier-ink);
-  font-weight: 600;
   white-space: nowrap;
 }
-
-.key-row-actions .atelier-btn:hover { color: var(--atelier-ink); }
-
-.api-workspace :deep(.portal-api-table-region),
-.api-workspace :deep(.portal-api-cards article) {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
+.key-row-actions.w-full { justify-content: space-between; border-top: 1px solid var(--atelier-border); padding-top: 10px; }
+.key-row-actions .atelier-btn { min-height: 32px; color: var(--atelier-ink-secondary); }
+.key-row-actions .key-connect { font-weight: 600; color: var(--atelier-accent-text); }
+.key-row-actions [data-test='key-more'] { width: 32px; padding: 0; }
+.key-row-actions [aria-expanded='true'] { background: var(--atelier-subtle); }
+.api-workspace :deep(.portal-api-table-region) { scrollbar-gutter: stable; }
+.api-workspace :deep(.portal-api-table .key-usage dl) { max-width: 13rem; }
+.api-workspace :deep(.portal-api-table .key-usage dd) { white-space: nowrap; }
+.api-workspace :deep([data-status]) {
+  background: var(--atelier-header-band);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
 }
+.api-workspace :deep([data-status='active']) { background: var(--atelier-ok-bg); }
+.api-workspace :deep([data-status='expired']) { background: var(--atelier-warn-bg); }
 
 .api-workspace :deep(.portal-api-table),
 .api-workspace :deep(.portal-api-cards) {
@@ -1607,7 +1605,7 @@ onBeforeUnmount(() => {
 
 .api-workspace :deep(.portal-api-table thead th) {
   background: var(--atelier-header-band);
-  border-block: 1px solid var(--atelier-border);
+  border-bottom: 1px solid var(--atelier-border);
   padding: 8px;
   color: var(--atelier-ink-muted);
 }
@@ -1669,9 +1667,10 @@ onBeforeUnmount(() => {
 }
 
 .api-workspace :deep([data-test='edit-group'] > .tabular-nums) {
-  grid-column: 1 / -1;
-  padding: 0;
-  background: transparent;
+  grid-column: 2;
+  justify-self: start;
+  padding: 0 5px;
+  background: var(--atelier-subtle);
   font-size: 12px;
 }
 
@@ -1690,12 +1689,6 @@ onBeforeUnmount(() => {
   margin-top: 4px;
 }
 
-.api-workspace :deep(.portal-api-cards) { gap: 0; }
-.api-workspace :deep(.portal-api-cards article) {
-  border-top: 1px solid var(--atelier-border);
-  padding: 12px 0;
-}
-
 .api-workspace :deep(.portal-api-cards article[data-selected='true']) {
   background: var(--atelier-selected-row);
 }
@@ -1711,11 +1704,13 @@ onBeforeUnmount(() => {
 @media (max-width: 767px) {
   .api-workspace :deep(.portal-api-cards article > * + *) { margin-top: 4px; }
   .key-tools { gap: 0; }
-  #api-quick-start { gap: 0; margin-top: 4px; }
-  #portal-api-keys { margin-top: 8px; }
+  #api-quick-start { padding: 10px; }
+  #portal-api-keys { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .portal-api-endpoint { flex: 1 1 100%; }
   #api-quick-start .key-tools {
     width: 100%;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #api-quick-start .key-tools .atelier-btn {
     padding-inline: 2px;
@@ -1734,7 +1729,7 @@ onBeforeUnmount(() => {
   .api-workspace :deep(.portal-api-cards [data-test='edit-group'] .whitespace-normal ~ span) {
     justify-self: start;
   }
-  .key-row-actions .atelier-btn { padding-inline: 4px; }
+  .key-row-actions .atelier-btn { min-height: 40px; flex: 1; padding-inline: 4px; }
   .portal-api-filters > .desk-toolbar > :first-child { min-width: min(100%, 10rem); }
   .portal-api-pagination { justify-content: center; }
 }

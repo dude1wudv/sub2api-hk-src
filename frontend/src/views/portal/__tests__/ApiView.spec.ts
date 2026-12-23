@@ -168,19 +168,20 @@ describe('API key workspace', () => {
     wrapper.unmount()
   })
 
-  it('keeps four row actions visible and moves management actions into the keyboard menu', async () => {
+  it('keeps connect and usage visible and exposes Magpie and management via keyboard', async () => {
     api.list.mockResolvedValue({ items: [{ id: 3, name: 'pro', key_prefix: 'sk-qa', status: 'active', quota: 0 }], total: 1 })
     const wrapper = render(true)
     try {
       await flushPromises()
       const actions = wrapper.get('[data-test="key-row-actions"]')
-      expect(actions.findAll('button').map(button => button.text())).toEqual(['接入', '用量', 'Magpie', '更多'])
+      expect(actions.findAll('button').map(button => button.text())).toEqual(['接入', '用量', '更多'])
       const trigger = actions.get('[data-test="key-more"]')
       expect(trigger.attributes('aria-label')).toBe('更多密钥操作：pro')
       await trigger.trigger('keydown', { key: 'Enter' })
       await flushPromises()
       const menu = document.body.querySelector('[role="menu"]')
-      expect(menu?.querySelectorAll('[role="menuitem"]')).toHaveLength(4)
+      expect(menu?.querySelectorAll('[role="menuitem"]')).toHaveLength(5)
+      expect(menu?.querySelector('[data-test="magpie-key"]')?.textContent).toContain('Magpie')
       expect(menu?.querySelector('[data-test="toggle-key"]')?.textContent).toBe('禁用密钥')
       expect(menu?.querySelector('[data-test="import-ccs"]')).toBeNull()
       const edit = menu?.querySelector<HTMLElement>('[data-test="edit-key"]')

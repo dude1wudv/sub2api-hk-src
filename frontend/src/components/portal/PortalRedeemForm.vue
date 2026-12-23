@@ -91,8 +91,7 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
 
 <template>
   <section
-    class="min-w-0"
-    :class="embedded ? 'bg-[var(--atelier-header-band)] p-4 sm:p-5' : 'atelier-surface p-4 sm:p-6'"
+    class="atelier-surface min-w-0 p-4 sm:p-6"
     aria-labelledby="portal-redeem-title"
   >
     <div v-if="embedded" class="atelier-section-kicker mb-1.5">{{ copy('步骤 2 · 站内兑换', 'Step 2 · Redeem') }}</div>
@@ -136,7 +135,7 @@ onBeforeUnmount(() => { disposed = true; code.value = '' })
         <p v-if="error" id="portal-redeem-error" class="break-words text-sm text-[var(--atelier-err)]" role="alert">{{ error }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <UiButton type="submit" class="min-h-11 sm:min-h-9" :loading="submitting" :disabled="refreshing || !code.trim()">
+        <UiButton type="submit" class="min-h-11 w-full sm:w-auto sm:min-w-36" :loading="submitting" :disabled="refreshing || !code.trim()">
           {{ submitting ? copy('正在兑换…', 'Redeeming…') : copy('确认兑换', 'Redeem code') }}
         </UiButton>
         <span v-if="!code.trim() && !submitting && !refreshing" class="text-xs text-[var(--atelier-ink-muted)]">
