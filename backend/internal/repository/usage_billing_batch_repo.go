@@ -80,7 +80,7 @@ func (r *usageBillingRepository) ApplyBatch(ctx context.Context, cmds []*service
 	if err := applyUsageBillingBatchSubscriptions(ctx, tx, cmds, applied); err != nil {
 		return nil, err
 	}
-	if err := applyUsageBillingBatchBalance(ctx, tx, userID, cmds, applied, outcomes); err != nil {
+	if err := r.applyUsageBillingBatchBalance(ctx, tx, userID, cmds, applied, outcomes); err != nil {
 		return nil, err
 	}
 	if err := applyUsageBillingBatchAPIKeys(ctx, tx, cmds, applied, outcomes); err != nil {
@@ -113,7 +113,7 @@ func validateUsageBillingBatch(cmds []*service.UsageBillingCommand) (int64, erro
 		if cmd == nil {
 			return 0, errUsageBillingBatchNilCommand
 		}
-		if cmd.TeamID != nil {
+		if cmd.TeamID != nil || cmd.BalancePreauthorized {
 			return 0, service.ErrUsageBillingRequestConflict
 		}
 		cmd.Normalize()
@@ -350,12 +350,22 @@ func applyUsageBillingBatchSubscriptions(ctx context.Context, tx *sql.Tx, cmds [
 	return nil
 }
 
-func applyUsageBillingBatchBalance(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand, applied []bool, outcomes []service.UsageBillingBatchOutcome) error {
+func (r *usageBillingRepository) applyUsageBillingBatchBalance(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand, applied []bool, outcomes []service.UsageBillingBatchOutcome) error {
 	groups, _ := groupUsageBillingAmounts(cmds, applied, func(cmd *service.UsageBillingCommand) (int64, float64, bool) {
 		return userID, cmd.BalanceCost, true
 	})
 	group := groups[userID]
 	if group == nil {
+		return nil
+	}
+
+	if r.balanceMergeSettlementActive() {
+		for _, i := range group.indexes {
+			if err := enqueueUsageBillingBalance(ctx, tx, cmds[i]); err != nil {
+				return err
+			}
+			outcomes[i].Result.BalanceSettlementDeferred = true
+		}
 		return nil
 	}
 
@@ -374,6 +384,12 @@ func applyUsageBillingBatchBalance(ctx context.Context, tx *sql.Tx, userID int64
 		return err
 	}
 
+	if r.mergeBalanceSettlement {
+		newBalance, err = readUsageBillingBalance(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+	}
 	running := newBalance.Add(group.sum)
 	for _, i := range group.indexes {
 		cost := usageBillingAmount(cmds[i].BalanceCost)

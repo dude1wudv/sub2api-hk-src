@@ -17,6 +17,10 @@ const (
 	OpenAISIWCCapabilityHostedTools
 	OpenAISIWCCapabilityItemReference
 	OpenAISIWCCapabilityMaxToolCalls
+	OpenAISIWCCapabilityAudio
+	OpenAISIWCCapabilityVideo
+	OpenAISIWCCapabilityClientVideoRead
+	OpenAISIWCCapabilityServerVideoRead
 )
 
 const (
@@ -28,6 +32,14 @@ const (
 // arbitrary strings resembling unsupported parameters or error codes.
 func ExtractOpenAISIWCRequiredCapabilities(body []byte) OpenAISIWCCapabilityMask {
 	return extractSIWCMask(openAIRequestPayloadView(body))
+}
+
+// Keep inline media, client-side video tools, and server-side uploads independent.
+func videoReadCapability(part gjson.Result) OpenAISIWCCapabilityMask {
+	if part.Get("execution").String() == "client" {
+		return OpenAISIWCCapabilityClientVideoRead
+	}
+	return OpenAISIWCCapabilityServerVideoRead
 }
 
 func extractSIWCMask(request gjson.Result) OpenAISIWCCapabilityMask {
@@ -43,19 +55,31 @@ func extractSIWCMask(request gjson.Result) OpenAISIWCCapabilityMask {
 	})
 	request.Get("tools").ForEach(func(_, tool gjson.Result) bool {
 		switch strings.ToLower(strings.TrimSpace(tool.Get("type").String())) {
+		case "video_read":
+			mask |= videoReadCapability(tool)
+			return true
 		case "", "function", "custom", "web_search", "web_search_preview", "web_search_preview_2025_03_11", "namespace", "programmatic_tool_calling", "apply_patch":
 			return true
 		}
 		mask |= OpenAISIWCCapabilityHostedTools
-		return false
+		return true
 	})
 	inspectPart := func(_, part gjson.Result) bool {
 		switch strings.ToLower(strings.TrimSpace(part.Get("type").String())) {
+		case "input_audio", "audio_url":
+			mask |= OpenAISIWCCapabilityAudio
+			return true
+		case "input_video", "video_url":
+			mask |= OpenAISIWCCapabilityVideo
+			return true
+		case "input_video_reference":
+			mask |= videoReadCapability(part)
+			return true
 		case "", "text", "input_text", "output_text", "image", "refusal", "image_url", "input_image", "input_file", "file", "summary_text", "reasoning_text":
 			return true
 		}
 		mask |= OpenAISIWCCapabilityUnsupportedInput
-		return false
+		return true
 	}
 	for _, field := range []string{"input", "messages"} {
 		items := request.Get(field)
@@ -65,6 +89,8 @@ func extractSIWCMask(request gjson.Result) OpenAISIWCCapabilityMask {
 		items.ForEach(func(_, item gjson.Result) bool {
 			if field == "input" {
 				switch strings.ToLower(strings.TrimSpace(item.Get("type").String())) {
+				case "input_audio", "audio_url", "input_video", "video_url", "input_video_reference":
+					inspectPart(gjson.Result{}, item)
 				case "item_reference":
 					mask |= OpenAISIWCCapabilityItemReference
 				case "", "text", "input_text", "output_text", "input_image", "input_file", "message", "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "reasoning", "web_search_call", "compaction":
@@ -169,9 +195,19 @@ func rejectedSIWCCapability(mask OpenAISIWCCapabilityMask, body []byte) OpenAISI
 		return OpenAISIWCCapabilityMaxToolCalls
 	case param == "item_reference" || strings.Contains(message, "item_reference"):
 		return OpenAISIWCCapabilityItemReference
+	case strings.Contains(message, "video_read") || param == "video_read":
+		mode := mask & (OpenAISIWCCapabilityClientVideoRead | OpenAISIWCCapabilityServerVideoRead)
+		if mode == OpenAISIWCCapabilityClientVideoRead || mode == OpenAISIWCCapabilityServerVideoRead {
+			return mode
+		}
+		return 0
+	case strings.Contains(message, "audio") || strings.Contains(message, "音频") || param == "input_audio":
+		return mask & OpenAISIWCCapabilityAudio
+	case strings.Contains(message, "video") || strings.Contains(message, "视频") || param == "input_video":
+		return mask & OpenAISIWCCapabilityVideo
 	case param == "tools" || strings.HasPrefix(param, "tools[") || strings.Contains(message, "hosted tool") || strings.Contains(message, "supports only 'web_search'"):
 		return OpenAISIWCCapabilityHostedTools
-	case strings.Contains(message, "unsupported content") || strings.Contains(message, "text, image, and file input") || strings.Contains(message, "input_audio") || strings.Contains(message, "agent_message") || strings.Contains(message, "音频") || strings.Contains(message, "视频") || strings.Contains(message, "智能体任务"):
+	case strings.Contains(message, "unsupported content") || strings.Contains(message, "text, image, and file input") || strings.Contains(message, "agent_message") || strings.Contains(message, "智能体任务"):
 		return OpenAISIWCCapabilityUnsupportedInput
 	}
 	if mask != 0 && mask&(mask-1) == 0 && !strings.EqualFold(siwcErrorField(body, "code"), "unsupported_parameter") {
@@ -212,7 +248,8 @@ func (s *OpenAIGatewayService) RecordOpenAISIWCUnsupportedCapability(ctx context
 	if s == nil || account == nil || account.Platform != PlatformOpenAI || account.ID <= 0 || !IsOpenAISubscriptionSharingUnsupportedCapabilityError(status, body) {
 		return
 	}
-	capability := rejectedSIWCCapability(siwcRequestFromContext(ctx).mask, body)
+	mask := siwcRequestFromContext(ctx).mask
+	capability := rejectedSIWCCapability(mask, body) & mask
 	if capability == 0 {
 		return
 	}

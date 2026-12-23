@@ -848,3 +848,26 @@ func TestSharedWorkingLeaseBoundsConcurrentFrameAndReplayMemory(t *testing.T) {
 		t.Fatalf("Connection header = %q, want close", stalledRec.Header().Get("Connection"))
 	}
 }
+
+func TestValidateMP4SelfContainedMedia(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind string
+		flags      byte
+		location   string
+		valid      bool
+	}{
+		{"local", "url ", 1, "", true}, {"external", "url ", 0, "", false},
+		{"location", "url ", 1, "external", false}, {"urn", "urn ", 1, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := mp4TestBox(tc.kind, []byte{0, 0, 0, tc.flags}, []byte(tc.location))
+			refs := mp4TestBox("dref", []byte{0, 0, 0, 0, 0, 0, 0, 1}, entry)
+			info := mp4TestBox("minf", mp4TestBox("dinf", refs))
+			media := mp4TestBox("mdia", mp4TestBox("hdlr", make([]byte, 8), []byte("vide")), info)
+			data := bytes.Join([][]byte{mp4TestBox("ftyp", []byte("isom"), make([]byte, 4)), mp4TestBox("moov", mp4TestBox("trak", media)), mp4TestBox("mdat", []byte{1})}, nil)
+			if err := ValidateMP4(data); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v err=%v", tc.valid, err)
+			}
+		})
+	}
+}

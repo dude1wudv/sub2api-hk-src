@@ -22,6 +22,57 @@ import (
 	"go.uber.org/zap"
 )
 
+// RequiresNativeResponsesMedia reports media that cannot survive a Chat conversion.
+// Only inspect typed parts, never fetch a client-provided URL.
+func RequiresNativeResponsesMedia(body []byte) bool {
+	if !bytes.Contains(body, []byte("video")) && !bytes.Contains(body, []byte("audio")) && !bytes.Contains(body, []byte("\\u")) {
+		return false
+	}
+	root := gjson.Parse(jsonView(body))
+	required := false
+	root.Get("tools").ForEach(func(_, tool gjson.Result) bool {
+		required = tool.Get("type").String() == "video_read"
+		return !required
+	})
+	if required {
+		return true
+	}
+	inspect := func(_, p gjson.Result) bool {
+		switch p.Get("type").String() {
+		case "input_video_reference", "video_read_call", "video_read_call_output":
+			required = true
+		case "input_video", "video_url":
+			required = p.Get("file_id").String() != ""
+		case "input_audio", "audio_url":
+			url := p.Get("audio_url")
+			if url.IsObject() {
+				url = url.Get("url")
+			}
+			required = p.Get("file_id").String() != ""
+			if !required && url.String() != "" {
+				_, _, ok := apicompat.ParseAudioDataURI(url.String())
+				required = !ok
+			}
+		}
+		return !required
+	}
+	root.Get("input").ForEach(func(k, item gjson.Result) bool {
+		if !inspect(k, item) {
+			return false
+		}
+		for _, field := range []string{"content", "output"} {
+			if parts := item.Get(field); parts.IsArray() {
+				parts.ForEach(inspect)
+				if required {
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return required
+}
+
 // forwardResponsesViaRawChatCompletions serves /v1/responses clients through an
 // upstream that only supports /v1/chat/completions.
 func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
@@ -31,6 +82,11 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	body []byte,
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
+	if RequiresNativeResponsesMedia(body) {
+		const msg = "this media input requires a native Responses endpoint"
+		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", msg)
+		return nil, errors.New(msg)
+	}
 	var responsesReq apicompat.ResponsesRequest
 	if err := json.Unmarshal(body, &responsesReq); err != nil {
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")

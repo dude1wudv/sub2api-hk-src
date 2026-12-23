@@ -1180,6 +1180,9 @@ func newFileID() (string, error) {
 	return fileIDPrefix + hex.EncodeToString(b[:]), nil
 }
 
+// IsStagedFileID recognizes local handles. The store still verifies ownership.
+func IsStagedFileID(id string) bool { return validStoreFileID(id) }
+
 func validStoreFileID(id string) bool {
 	if len(id) != len(fileIDPrefix)+2*fileIDRandomBytes || !strings.HasPrefix(id, fileIDPrefix) {
 		return false
@@ -1339,6 +1342,19 @@ func ValidateMP4(data []byte) error {
 				return nil
 			}
 			return childBoxes(mdia.body, func(hdlr mp4Box) error {
+				if hdlr.typ == "minf" {
+					return childBoxes(hdlr.body, func(box mp4Box) error {
+						if box.typ != "dinf" {
+							return nil
+						}
+						return childBoxes(box.body, func(ref mp4Box) error {
+							if ref.typ == "dref" {
+								return validateMediaReferences(ref.body)
+							}
+							return nil
+						})
+					})
+				}
 				if hdlr.typ == "hdlr" && len(hdlr.body) >= 12 && string(hdlr.body[8:12]) == "vide" {
 					hasVideo = true
 				}
@@ -1351,6 +1367,33 @@ func ValidateMP4(data []byte) error {
 	}
 	if !hasVideo {
 		return errors.New("missing video track")
+	}
+	return nil
+}
+
+// ISO BMFF media references must be self-contained. A URL entry with a
+// location is never needed to decode the uploaded bytes (Kiss #1391).
+func validateMediaReferences(payload []byte) error {
+	if len(payload) < 8 {
+		return errors.New("truncated MP4 data reference")
+	}
+	count := binary.BigEndian.Uint32(payload[4:8])
+	if count == 0 || count > 1024 {
+		return errors.New("invalid MP4 data reference count")
+	}
+	payload = payload[8:]
+	for range count {
+		entry, n, err := nextBox(payload)
+		if err != nil {
+			return err
+		}
+		if entry.typ != "url " || len(entry.body) < 4 || entry.body[3]&1 == 0 || len(entry.body) > 5 || (len(entry.body) == 5 && entry.body[4] != 0) {
+			return errors.New("MP4 media must be self-contained")
+		}
+		payload = payload[n:]
+	}
+	if len(payload) != 0 {
+		return errors.New("trailing MP4 data references")
 	}
 	return nil
 }

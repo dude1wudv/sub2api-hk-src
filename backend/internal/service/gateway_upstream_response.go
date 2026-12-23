@@ -1675,6 +1675,9 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 	mergeRawAnthropicCacheCreationUsage(usageNode, &response.Usage)
 	normalizeAnthropicCompatiblePromptUsage(usageNode, &response.Usage)
 	MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), body, &response.Usage)
+	if response.Usage.OutputTokens == 0 && resp.StatusCode == http.StatusOK {
+		response.Usage.confirmedEmptyOutput = confirmedEmptyClaudeOutput(gjson.ParseBytes(body))
+	}
 
 	// 兼容 Kimi cached_tokens → cache_read_input_tokens
 	if cachedTokens := usageNode.Get("cached_tokens").Int(); cachedTokens > 0 && usageNode.Get("cache_read_input_tokens").Int() == 0 {

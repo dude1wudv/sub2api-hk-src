@@ -478,6 +478,7 @@ func (s *AuthService) ValidatePasswordCredentials(ctx context.Context, email, pa
 	user, err := s.userRepo.GetByEmail(ctx, strings.TrimSpace(strings.ToLower(email)))
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
+			s.EqualizePasswordTiming(password)
 			return nil, ErrInvalidCredentials
 		}
 		return nil, ErrServiceUnavailable
@@ -485,7 +486,7 @@ func (s *AuthService) ValidatePasswordCredentials(ctx context.Context, email, pa
 	if !user.IsActive() {
 		return nil, ErrUserNotActive
 	}
-	if !s.CheckPassword(password, user.PasswordHash) {
+	if !s.checkPasswordWithTimingEqualization(password, user.PasswordHash) {
 		return nil, ErrInvalidCredentials
 	}
 	return user, nil

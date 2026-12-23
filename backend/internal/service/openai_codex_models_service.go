@@ -1057,7 +1057,7 @@ func buildCodexModelsManifest(
 		if imageInputModels[modelID] {
 			// Apply the capability-derived modality after upstream metadata so
 			// a stale official Astra snapshot cannot downgrade the catalog.
-			descriptor.InputModalities = []string{"text", "image"}
+			descriptor.InputModalities = codexImageInputModalities(descriptor.InputModalities)
 		}
 		descriptor.InputModalities = codexAudioInputModalities(descriptor.InputModalities, modelMetadata[modelID].audioInput)
 		if metadataModelID != modelID {
@@ -1084,6 +1084,17 @@ func buildCodexModelsManifest(
 	return json.Marshal(struct {
 		Models []json.RawMessage `json:"models"`
 	}{Models: models})
+}
+
+// Keep declared media when adding the required text and image defaults.
+func codexImageInputModalities(declared []string) []string {
+	result := []string{"text", "image"}
+	for _, m := range declared {
+		if (m == "audio" || m == "video") && !slices.Contains(result, m) {
+			result = append(result, m)
+		}
+	}
+	return result
 }
 
 func codexAudioInputModalities(modalities []string, supported bool) []string {
@@ -2438,9 +2449,10 @@ func convertOpenAIModelListToCodexManifestForAccount(body []byte, account *Accou
 			synced, _ := account.GetUpstreamModelMetadata(capabilityModel)
 			modalities = synced.InputModalities
 		}
+		modalities = normalizeCodexInputModalities(modalities)
 		modelMetadata[id] = codexModelMetadataOverride{
-			UpstreamModelMetadata: UpstreamModelMetadata{CodexToolCapabilities: capabilities},
-			audioInput:            accountCodexModelSupportsAudioInput(account, capabilityModel, normalizeCodexInputModalities(modalities)),
+			UpstreamModelMetadata: UpstreamModelMetadata{CodexToolCapabilities: capabilities, InputModalities: modalities},
+			audioInput:            accountCodexModelSupportsAudioInput(account, capabilityModel, modalities),
 		}
 	}
 	if len(modelIDs) == 0 {
@@ -2713,15 +2725,15 @@ func completeAPIKeyCodexModelsManifestMetadata(body []byte, completeAll bool, ac
 			modelChanged = merged || modelChanged
 		}
 		if forceOfficialImage {
-			audioModalities := declaredModalities
-			if len(audioModalities) == 0 && account != nil {
+			sourceModalities := declaredModalities
+			if len(sourceModalities) == 0 && account != nil {
 				if synced, ok := account.GetUpstreamModelMetadata(capabilityModel); ok {
-					audioModalities = synced.InputModalities
+					sourceModalities = synced.InputModalities
 				}
 			}
 			officialModalities := codexAudioInputModalities(
-				[]string{"text", "image"},
-				account != nil && accountCodexModelSupportsAudioInput(account, capabilityModel, audioModalities),
+				codexImageInputModalities(sourceModalities),
+				account != nil && accountCodexModelSupportsAudioInput(account, capabilityModel, sourceModalities),
 			)
 			modalities, err := json.Marshal(officialModalities)
 			if err != nil {

@@ -210,7 +210,34 @@ func sleepContext(ctx context.Context, d time.Duration) {
 	}
 }
 
-func (r *channelMonitorV2Repository) RecomputeRange(ctx context.Context, start, end time.Time) (err error) {
+const (
+	channelMonitorV2ErrorLookbackBackfill = 90 * time.Minute
+	channelMonitorV2ErrorLookbackLive     = 5 * time.Minute
+)
+
+type channelMonitorV2RecomputeOpts struct {
+	errorLookback          time.Duration
+	prune                  bool
+	rebuildBoundaryAligned bool
+}
+
+func (r *channelMonitorV2Repository) RecomputeRange(ctx context.Context, start, end time.Time) error {
+	return r.recomputeRange(ctx, start, end, channelMonitorV2RecomputeOpts{
+		errorLookback:          channelMonitorV2ErrorLookbackBackfill,
+		prune:                  true,
+		rebuildBoundaryAligned: true,
+	})
+}
+
+func (r *channelMonitorV2Repository) RecomputeLiveRange(ctx context.Context, start, end time.Time) error {
+	return r.recomputeRange(ctx, start, end, channelMonitorV2RecomputeOpts{
+		errorLookback:          channelMonitorV2ErrorLookbackLive,
+		prune:                  false,
+		rebuildBoundaryAligned: false,
+	})
+}
+
+func (r *channelMonitorV2Repository) recomputeRange(ctx context.Context, start, end time.Time, opts channelMonitorV2RecomputeOpts) (err error) {
 	start = start.UTC().Truncate(time.Minute)
 	end = end.UTC().Truncate(time.Minute)
 	now := time.Now().UTC().Truncate(time.Minute)
@@ -231,7 +258,7 @@ func (r *channelMonitorV2Repository) RecomputeRange(ctx context.Context, start, 
 			_ = tx.Rollback()
 		}
 	}()
-	// Error overlap scans 90 minutes of ops_error_logs and incremental syncs
+	// Backfills scan 90 minutes of ops_error_logs and incremental syncs
 	// hash-join window keys; force hash joins for this transaction and raise
 	// local statement_timeout so production bursts don't freeze the watermark.
 	if _, err = tx.ExecContext(ctx, `SET LOCAL statement_timeout = '180s'`); err != nil {
@@ -246,19 +273,21 @@ func (r *channelMonitorV2Repository) RecomputeRange(ctx context.Context, start, 
 	// Idempotent incremental window sync: only insert new keys, update changed
 	// rows (IS DISTINCT FROM), and delete vanished keys without rewriting
 	// unchanged tuples.
-	if _, err = tx.ExecContext(ctx, channelMonitorV2FactSyncSQL, start, end); err != nil {
+	if _, err = tx.ExecContext(ctx, channelMonitorV2FactSyncSQL, start, end, int64(opts.errorLookback/time.Second)); err != nil {
 		return fmt.Errorf("sync channel monitor v2 usage and error facts: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, channelMonitorV2HistogramSyncSQL, start, end); err != nil {
 		return fmt.Errorf("sync channel monitor v2 histograms: %w", err)
 	}
-	if err = r.recomputeFixedRollups(ctx, tx, start, end); err != nil {
+	if err = r.recomputeFixedRollups(ctx, tx, start, end, now, opts.rebuildBoundaryAligned); err != nil {
 		return err
 	}
 	// Drop rows past per-tier TTL (1m short, coarse rollups long). Safe after rollup
 	// so a backfill chunk can build 1d rollups from temporary 1m rows then discard 1m.
-	if err = r.pruneChannelMonitorV2Retention(ctx, tx, now); err != nil {
-		return err
+	if opts.prune {
+		if err = r.pruneChannelMonitorV2Retention(ctx, tx, now); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, channelMonitorV2WatermarkSQL, start, end); err != nil {
 		return err
@@ -331,8 +360,8 @@ WHEN ` + column + ` <= 300000 THEN 300000 WHEN ` + column + ` <= 600000 THEN 600
 ELSE 2147483647 END`
 }
 
-// Error dedup lookback: request_id branch is bounded by chunk start minus 90
-// minutes so candidate_ids never forces a full-history scan of ops_error_logs.
+// $3 bounds error deduplication in seconds before the start of the chunk.
+// Live refreshes use a shorter window than historical backfills.
 const channelMonitorV2ErrorClassifiedCTEs = `
 dedup AS (
   WITH candidate_ids AS MATERIALIZED (
@@ -366,7 +395,7 @@ dedup AS (
       (NULLIF(current_error.request_id, '') IS NULL AND current_error.created_at >= $1 AND current_error.created_at < $2)
       OR (
         current_error.request_id IN (SELECT request_id FROM candidate_ids)
-        AND current_error.created_at >= $1 - INTERVAL '90 minutes'
+        AND current_error.created_at >= $1 - ($3::bigint * INTERVAL '1 second')
         AND current_error.created_at < $2
       )
     )
@@ -382,7 +411,7 @@ dedup AS (
     WHEN text LIKE ANY(ARRAY['%failed to deserialize%','%missing required parameter%','%invalid request%','%invalid_request%','%tool_choice%']) THEN 'invalid_request'
     WHEN text LIKE ANY(ARRAY['%does not support the requested model%','%not supported by any configured account%','%model not supported%','%unsupported model%']) THEN 'model_unsupported'
     WHEN text LIKE ANY(ARRAY['%group not allowed%','%group_not_allowed%','%group access%']) THEN 'group_access'
-    WHEN text LIKE ANY(ARRAY['%run out of credits%','%insufficient balance%','%insufficient quota%','%subscription%','%quota exceeded%','%billing hard limit%']) THEN 'quota_or_balance'
+    WHEN text LIKE ANY(ARRAY['%run out of credits%','%insufficient balance%','%insufficient account balance%','%insufficient quota%','%subscription%','%quota exceeded%','%billing hard limit%']) THEN 'quota_or_balance'
     WHEN text LIKE ANY(ARRAY['%no available accounts%','%no healthy account%','%no healthy upstream account%','%failover budget exhausted%','%account pool%']) THEN 'account_pool_unavailable'
     WHEN status_code = 429 OR upstream_status_code = 429 OR text LIKE ANY(ARRAY['%rate limit%','%rate_limit%','%high demand%','%overloaded%','%concurrency limit%','%capacity%']) THEN 'rate_or_capacity'
     WHEN status_code IN (408,504) OR text LIKE ANY(ARRAY['%timeout%','%deadline exceeded%','%error code: 524%','%gateway time-out%','%gateway timeout%']) THEN 'timeout'
@@ -423,13 +452,13 @@ ON CONFLICT (id) DO UPDATE SET
 
 var channelMonitorV2FixedRollupSeconds = []int{300, 3600, 43200, 86400}
 
-func (r *channelMonitorV2Repository) recomputeFixedRollups(ctx context.Context, tx *sql.Tx, start, end time.Time) error {
+func (r *channelMonitorV2Repository) recomputeFixedRollups(ctx context.Context, tx *sql.Tx, start, end, now time.Time, rebuildBoundaryAligned bool) error {
 	for _, seconds := range channelMonitorV2FixedRollupSeconds {
 		// Coarse buckets are immutable between boundaries during the normal
 		// trailing refresh. Historical backfills and boundary-crossing windows
 		// still rebuild them; this avoids repeatedly regrouping the full current
 		// day/user table every few minutes.
-		if seconds >= 43200 && sameFixedRollupBucket(start, end, seconds) {
+		if seconds >= 43200 && shouldSkipFixedRollup(start, end, now, seconds, rebuildBoundaryAligned) {
 			continue
 		}
 		interval := fmt.Sprintf("%d seconds", seconds)
@@ -440,6 +469,36 @@ func (r *channelMonitorV2Repository) recomputeFixedRollups(ctx context.Context, 
 		}
 	}
 	return nil
+}
+
+// shouldSkipFixedRollup decides whether a coarse rollup tier stays unbuilt for
+// [start, end). Live ticks keep the existing same-bucket skip so in-progress
+// boundary-starting windows drop rather than freeze a partial 12h/1d bucket;
+// RecomputeRange rebuilds boundary-aligned windows once the coarse bucket has
+// closed (bucketEnd <= now), avoiding partial freezes during cold-start
+// bootstrap or same-day backfill chunks.
+func shouldSkipFixedRollup(start, end, now time.Time, seconds int, rebuildBoundaryAligned bool) bool {
+	if !sameFixedRollupBucket(start, end, seconds) {
+		return false
+	}
+	if !rebuildBoundaryAligned {
+		return true
+	}
+	if canSkipFixedRollup(start, end, seconds) {
+		return true
+	}
+	interval := time.Duration(seconds) * time.Second
+	bucketEnd := start.Truncate(interval).Add(interval)
+	return !now.IsZero() && bucketEnd.After(now)
+}
+
+// canSkipFixedRollup reports whether a coarse rollup can be left as is. The
+// window must stay inside one bucket and must not start on its boundary: a
+// window starting on a 12h/1d boundary (for example a day-aligned historical
+// backfill chunk) must rebuild that bucket instead of skipping or dropping it.
+func canSkipFixedRollup(start, end time.Time, seconds int) bool {
+	interval := time.Duration(seconds) * time.Second
+	return sameFixedRollupBucket(start, end, seconds) && !start.Equal(start.Truncate(interval))
 }
 
 func sameFixedRollupBucket(start, end time.Time, seconds int) bool {

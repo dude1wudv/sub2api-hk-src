@@ -66,6 +66,41 @@ func TestCodexCatalogAudioInput(t *testing.T) {
 	}
 }
 
+func TestCodexCatalogDeclaredVideoInput(t *testing.T) {
+	const model = "gpt-6.2-sol"
+	account := Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
+	for _, tc := range []struct {
+		body      string
+		converted bool
+	}{
+		{`{"models":[{"slug":"gpt-6.2-sol","input_modalities":["text","image","audio","video"]}]}`, false},
+		{`{"data":[{"id":"gpt-6.2-sol","input_modalities":["text","image","audio","video"]}]}`, true},
+		{`{"data":[{"id":"gpt-6.2-sol","modalities":{"input":["text","image","audio"," VIDEO ","video","invalid"]}}]}`, true},
+	} {
+		raw := []byte(tc.body)
+		resp := &OpenAIModelsResponse{Body: convertOpenAIModelListToCodexManifestForAccount(raw, &account), upstreamSourceBody: raw, convertedFromOpenAIModelList: tc.converted}
+		require.NoError(t, (&OpenAIGatewayService{}).CompleteAPIKeyCodexModelsManifestForClient(resp, &account))
+		require.Equal(t, []any{"text", "image", "audio", "video"}, decodeCodexManifestModels(t, resp.Body)[0]["input_modalities"])
+	}
+	video := account
+	video.SetUpstreamModelMetadataSnapshot(UpstreamModelMetadataSnapshot{Models: map[string]UpstreamModelMetadata{model: {InputModalities: []string{"text", "image", "video"}}}})
+	other := Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
+	other.SetUpstreamModelMetadataSnapshot(UpstreamModelMetadataSnapshot{Models: map[string]UpstreamModelMetadata{model: {InputModalities: []string{"text", "image"}}}})
+	for _, tc := range []struct {
+		accounts []Account
+		want     []any
+	}{
+		{[]Account{video}, []any{"text", "image", "video"}},
+		{[]Account{video, other}, []any{"text", "image"}},
+		{[]Account{other}, []any{"text", "image"}},
+	} {
+		svc := &GatewayService{accountRepo: codexModelsVisibilityAccountRepo{byGroup: map[int64][]Account{1: tc.accounts}}}
+		body, err := svc.BuildCodexModelsManifestForGroup(context.Background(), &Group{ID: 1, Platform: PlatformOpenAI}, "", []string{model})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, decodeCodexManifestModels(t, body)[0]["input_modalities"])
+	}
+}
+
 func TestCodexCatalogAudioFromLiveAPIKeyManifest(t *testing.T) {
 	native := Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
 		Credentials: map[string]any{"base_url": "https://native.example/v1"}}

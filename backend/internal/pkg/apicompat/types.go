@@ -445,16 +445,59 @@ type ResponsesAnnotation struct {
 // ResponsesContentPart is a typed content part in a Responses message.
 type ResponsesContentPart struct {
 	PromptCacheBreakpoint json.RawMessage       `json:"prompt_cache_breakpoint,omitempty"`
-	Type                  string                `json:"type"` // "input_text" | "output_text" | "refusal" | "input_image" | "input_file"
+	Type                  string                `json:"type"` // "input_text" | "output_text" | "refusal" | "input_image" | "input_file" | "input_audio" | "input_video" | "input_video_reference"
 	Text                  string                `json:"text,omitempty"`
 	Refusal               string                `json:"refusal,omitempty"`   // type=refusal
 	ImageURL              string                `json:"image_url,omitempty"` // data URI for input_image
+	VideoURL              string                `json:"video_url,omitempty"` // data URI or HTTP(S) URL for input_video
+	AudioURL              string                `json:"audio_url,omitempty"` // data URI or HTTP(S) URL for input_audio
+	Execution             string                `json:"execution,omitempty"` // "server" | "client" for input_video_reference
+	VideoID               string                `json:"video_id,omitempty"`  // client-side video handle for input_video_reference
 	Annotations           []ResponsesAnnotation `json:"annotations,omitempty"`
 
 	// input_file fields.
 	Filename string `json:"filename,omitempty"`
 	FileData string `json:"file_data,omitempty"` // data URI
 	FileID   string `json:"file_id,omitempty"`
+}
+
+// UnmarshalJSON accepts both string and {"url": "..."} forms of image_url/video_url/audio_url so
+// multimodal input_image/input_video/input_audio parts from OpenAI-compatible SDKs are never dropped.
+func (p *ResponsesContentPart) UnmarshalJSON(data []byte) error {
+	type alias ResponsesContentPart
+	var wire struct {
+		*alias
+		ImageURL json.RawMessage `json:"image_url,omitempty"`
+		VideoURL json.RawMessage `json:"video_url,omitempty"`
+		AudioURL json.RawMessage `json:"audio_url,omitempty"`
+	}
+	*p = ResponsesContentPart{}
+	wire.alias = (*alias)(p)
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	p.ImageURL = parseResponsesMediaURL(wire.ImageURL)
+	p.VideoURL = parseResponsesMediaURL(wire.VideoURL)
+	p.AudioURL = parseResponsesMediaURL(wire.AudioURL)
+	return nil
+}
+
+func parseResponsesMediaURL(raw json.RawMessage) string {
+	rawURL := bytes.TrimSpace(raw)
+	if len(rawURL) == 0 || bytes.Equal(rawURL, []byte("null")) {
+		return ""
+	}
+	var asString string
+	if err := json.Unmarshal(rawURL, &asString); err == nil {
+		return asString
+	}
+	var asObj struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(rawURL, &asObj); err == nil && asObj.URL != "" {
+		return asObj.URL
+	}
+	return ""
 }
 
 // ResponsesTool describes a tool in the Responses API.
@@ -879,10 +922,42 @@ type ChatMessage struct {
 // ChatContentPart is a typed content part in a multi-modal message.
 type ChatContentPart struct {
 	PromptCacheBreakpoint json.RawMessage `json:"prompt_cache_breakpoint,omitempty"`
-	Type                  string          `json:"type"` // "text" | "image_url" | "file"
+	Type                  string          `json:"type"` // text, image_url, audio_url, input_audio, video_url, input_video, file
 	Text                  string          `json:"text,omitempty"`
 	ImageURL              *ChatImageURL   `json:"image_url,omitempty"`
+	VideoURL              *ChatVideoURL   `json:"video_url,omitempty"`
+	InputAudio            *ChatInputAudio `json:"input_audio,omitempty"`
+	AudioURL              *ChatVideoURL   `json:"audio_url,omitempty"`
+	FileID                string          `json:"file_id,omitempty"`
 	File                  *ChatFile       `json:"file,omitempty"`
+}
+
+// ChatInputAudio contains base64-encoded audio data and its format for Chat Completions input_audio parts.
+type ChatInputAudio struct {
+	Data   string `json:"data"`
+	Format string `json:"format"`
+}
+
+// ChatVideoURL contains the URL for a video content part.
+type ChatVideoURL struct {
+	URL string `json:"url"`
+}
+
+// UnmarshalJSON tolerates plain string video_url values in addition to the
+// canonical {"url": "..."} object form.
+func (u *ChatVideoURL) UnmarshalJSON(data []byte) error {
+	var raw string
+	if err := json.Unmarshal(data, &raw); err == nil {
+		*u = ChatVideoURL{URL: raw}
+		return nil
+	}
+	type alias ChatVideoURL
+	var decoded alias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*u = ChatVideoURL(decoded)
+	return nil
 }
 
 // ChatImageURL contains the URL for an image content part.

@@ -327,7 +327,11 @@ func (c *schedulerCache) GetSnapshot(ctx context.Context, bucket service.Schedul
 
 	now := c.now()
 	if entry := c.lookupSnapshotEntry(bucketKey); entry != nil && entry.matches(activeVal, revisions, now) {
-		accounts, err := c.snapshotAccountsFromEntry(ctx, entry)
+		_, lastUsed, err := c.snapshotValues(ctx, nil, entry.lastUsedKeys)
+		if err != nil {
+			return nil, false, err
+		}
+		accounts, err := entry.materialize(lastUsed)
 		if err != nil {
 			return nil, false, err
 		}
@@ -351,7 +355,7 @@ func (c *schedulerCache) GetSnapshot(ctx context.Context, bucket service.Schedul
 		keys = append(keys, schedulerAccountMetaKey(id))
 		lastUsedKeys = append(lastUsedKeys, schedulerLastUsedKey(id))
 	}
-	values, err := c.mgetChunked(ctx, keys)
+	values, lastUsed, err := c.snapshotValues(ctx, keys, lastUsedKeys)
 	if err != nil {
 		return nil, false, err
 	}
@@ -388,7 +392,7 @@ func (c *schedulerCache) GetSnapshot(ctx context.Context, bucket service.Schedul
 	}
 	c.storeSnapshotEntry(bucketKey, entry)
 
-	accounts, err := c.snapshotAccountsFromEntry(ctx, entry)
+	accounts, err := entry.materialize(lastUsed)
 	if err != nil {
 		return nil, false, err
 	}
@@ -403,12 +407,37 @@ func (e *schedulerSnapshotEntry) matches(active string, revisions []string, now 
 	return age >= 0 && age < schedulerSnapshotCacheMaxAge
 }
 
-// snapshotAccountsFromEntry 读取最新 last_used，并为本次调用一次性分配一组母本副本。
-func (c *schedulerCache) snapshotAccountsFromEntry(ctx context.Context, entry *schedulerSnapshotEntry) ([]*service.Account, error) {
-	lastUsedValues, err := c.mgetChunked(ctx, entry.lastUsedKeys)
-	if err != nil {
-		return nil, err
+// Fetch all chunks in a single round trip. A memo hit only needs fresh last_used values.
+func (c *schedulerCache) snapshotValues(ctx context.Context, metaKeys, lastUsedKeys []string) ([]any, []any, error) {
+	size := c.mgetChunkSize
+	if size <= 0 {
+		size = defaultSchedulerSnapshotMGetChunkSize
 	}
+	if len(metaKeys) == 0 && len(lastUsedKeys) <= size {
+		values, err := c.mgetChunked(ctx, lastUsedKeys)
+		return nil, values, err
+	}
+	pipe := c.rdb.Pipeline()
+	var cmds []*redis.SliceCmd
+	for _, keys := range [][]string{metaKeys, lastUsedKeys} {
+		for chunk := range slices.Chunk(keys, size) {
+			cmds = append(cmds, pipe.MGet(ctx, chunk...))
+		}
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, nil, err
+	}
+	values := make([]any, 0, len(metaKeys)+len(lastUsedKeys))
+	for _, cmd := range cmds {
+		values = append(values, cmd.Val()...)
+	}
+	if len(values) != len(metaKeys)+len(lastUsedKeys) {
+		return nil, nil, fmt.Errorf("unexpected scheduler snapshot value count: got %d, want %d", len(values), len(metaKeys)+len(lastUsedKeys))
+	}
+	return values[:len(metaKeys)], values[len(metaKeys):], nil
+}
+
+func (entry *schedulerSnapshotEntry) materialize(lastUsedValues []any) ([]*service.Account, error) {
 	if len(lastUsedValues) != len(entry.accounts) {
 		return nil, fmt.Errorf("unexpected scheduler last_used value count: got %d, want %d", len(lastUsedValues), len(entry.accounts))
 	}
@@ -806,7 +835,12 @@ func (c *schedulerCache) UpdateLastUsed(ctx context.Context, updates map[int64]t
 	}
 
 	pipe := c.rdb.Pipeline()
-	queued := 0
+	type lastUsedBatch struct {
+		cmd  *redis.Cmd
+		keys []string
+		args []any
+	}
+	var batches []lastUsedBatch
 	metaDeleted := false
 	keys := make([]string, 0, schedulerLastUsedUpdateChunkSize*2)
 	args := make([]any, 0, schedulerLastUsedUpdateChunkSize)
@@ -814,8 +848,8 @@ func (c *schedulerCache) UpdateLastUsed(ctx context.Context, updates map[int64]t
 		if len(args) == 0 {
 			return
 		}
-		updateSchedulerLastUsedScript.Eval(ctx, pipe, keys, args...)
-		queued++
+		cmd := updateSchedulerLastUsedScript.EvalSha(ctx, pipe, keys, args...)
+		batches = append(batches, lastUsedBatch{cmd, keys, args})
 		keys = make([]string, 0, schedulerLastUsedUpdateChunkSize*2)
 		args = make([]any, 0, schedulerLastUsedUpdateChunkSize)
 	}
@@ -831,7 +865,7 @@ func (c *schedulerCache) UpdateLastUsed(ctx context.Context, updates map[int64]t
 			)
 			idText := strconv.FormatInt(id, 10)
 			pipe.Del(ctx, schedulerAccountKey(idText), schedulerAccountMetaKey(idText), schedulerLastUsedKey(idText))
-			queued++
+
 			metaDeleted = true
 			continue
 		}
@@ -843,14 +877,33 @@ func (c *schedulerCache) UpdateLastUsed(ctx context.Context, updates map[int64]t
 		}
 	}
 	queueBatch()
-	if queued == 0 {
+	if len(batches) == 0 && !metaDeleted {
 		return nil
 	}
 	if metaDeleted {
 		// 被删账号的平台未知，全局修订号排在同一 pipeline 的 DEL 之后。
 		pipe.Set(ctx, schedulerAccountMetaRevisionKey, newSchedulerAccountMetaRevision(), 0)
 	}
-	_, err := pipe.Exec(ctx)
+	cmds, err := pipe.Exec(ctx)
+	if err == nil || !redis.HasErrorPrefix(err, "NOSCRIPT") {
+		return err
+	}
+	// Only replay missing scripts. Never repeat the DEL or revision write.
+	for _, cmd := range cmds {
+		if e := cmd.Err(); e != nil && !redis.HasErrorPrefix(e, "NOSCRIPT") {
+			return e
+		}
+	}
+	if err := updateSchedulerLastUsedScript.Load(ctx, c.rdb).Err(); err != nil {
+		return err
+	}
+	retry := c.rdb.Pipeline()
+	for _, batch := range batches {
+		if batch.cmd.Err() != nil {
+			updateSchedulerLastUsedScript.EvalSha(ctx, retry, batch.keys, batch.args...)
+		}
+	}
+	_, err = retry.Exec(ctx)
 	return err
 }
 

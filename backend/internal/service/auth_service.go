@@ -12,6 +12,7 @@ import (
 	"net/mail"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -90,6 +91,8 @@ type AuthService struct {
 	defaultSubAssigner    DefaultSubscriptionAssigner
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	mcpGrantRevoker       MCPGrantRevoker
+	// Test hook for observing dummy comparisons without measuring wall time.
+	passwordTimingEqualizer func(string)
 }
 
 type CaptchaProof struct {
@@ -548,12 +551,44 @@ func (s *AuthService) IsEmailVerifyEnabled(ctx context.Context) bool {
 	return s.settingService.IsEmailVerifyEnabled(ctx)
 }
 
+// passwordHashCost 是 HashPassword 与登录防枚举占位哈希共用的 bcrypt cost。
+// 二者必须一致，否则「账号不存在」与「密码错误」的响应耗时会重新拉开差距。
+const passwordHashCost = bcrypt.DefaultCost
+
+// loginTimingFallbackHash 仅在进程内生成占位哈希失败时兜底（cost 与
+// passwordHashCost 一致，由单测校验）。它不属于任何账号，比对结果总被丢弃。
+const loginTimingFallbackHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+
+var (
+	loginTimingDummyHashOnce  sync.Once
+	loginTimingDummyHashValue []byte
+)
+
+// loginTimingDummyHash 返回进程级占位 bcrypt 哈希：首次调用时用随机口令按
+// passwordHashCost 生成一次并缓存，之后每次请求只做比对、绝不重新生成。
+func loginTimingDummyHash() []byte {
+	loginTimingDummyHashOnce.Do(func() {
+		loginTimingDummyHashValue = []byte(loginTimingFallbackHash)
+		secret := make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return
+		}
+		hashed, err := bcrypt.GenerateFromPassword(secret, passwordHashCost)
+		if err != nil {
+			return
+		}
+		loginTimingDummyHashValue = hashed
+	})
+	return loginTimingDummyHashValue
+}
+
 // Login 用户登录，返回JWT token
 func (s *AuthService) Login(ctx context.Context, email, password string) (string, *User, error) {
 	// 查找用户
 	user, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
+			s.EqualizePasswordTiming(password)
 			return "", nil, ErrInvalidCredentials
 		}
 		// 记录数据库错误但不暴露给用户
@@ -567,7 +602,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 	}
 
 	// 验证密码
-	if !s.CheckPassword(password, user.PasswordHash) {
+	if !s.checkPasswordWithTimingEqualization(password, user.PasswordHash) {
 		return "", nil, ErrInvalidCredentials
 	}
 
@@ -1412,7 +1447,7 @@ func (s *AuthService) ValidateToken(tokenString string) (*JWTClaims, error) {
 
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
-			// token 过期但仍返回 claims（用于 RefreshToken 等场景）
+			// 保留已签名且过期的 claims，调用方仍须处理 ErrTokenExpired。
 			// jwt-go 在解析时即使遇到过期错误，token.Claims 仍会被填充
 			if claims, ok := token.Claims.(*JWTClaims); ok {
 				return claims, ErrTokenExpired
@@ -1423,6 +1458,10 @@ func (s *AuthService) ValidateToken(tokenString string) (*JWTClaims, error) {
 	}
 
 	if claims, ok := token.Claims.(*JWTClaims); ok && token.Valid {
+		// All HK access tokens include an issuance time, including OAuth binding tokens.
+		if claims.IssuedAt == nil || claims.IssuedAt.Unix() <= 0 {
+			return nil, ErrInvalidToken
+		}
 		return claims, nil
 	}
 
@@ -1544,7 +1583,7 @@ func (s *AuthService) HashNewPassword(password string) (string, error) {
 }
 
 func (s *AuthService) HashPassword(password string) (string, error) {
-	hashedBytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashedBytes, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
 	if err != nil {
 		return "", err
 	}
@@ -1557,45 +1596,28 @@ func (s *AuthService) CheckPassword(password, hashedPassword string) bool {
 	return err == nil
 }
 
-// RefreshToken 刷新token
-func (s *AuthService) RefreshToken(ctx context.Context, oldTokenString string) (string, error) {
-	// 验证旧token（即使过期也允许，用于刷新）
-	claims, err := s.ValidateToken(oldTokenString)
-	if err != nil && !errors.Is(err, ErrTokenExpired) {
-		return "", err
+// checkPasswordWithTimingEqualization 校验密码；失败时若库里哈希缺失/损坏（bcrypt
+// 会立即返回）或 cost 低于现行值（比对明显更快），补一次等成本比对，避免据此
+// 区分账号是否存在。
+func (s *AuthService) checkPasswordWithTimingEqualization(password, hashedPassword string) bool {
+	err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
+	if err == nil {
+		return true
 	}
-
-	// 获取最新的用户信息
-	user, err := s.userRepo.GetByID(ctx, claims.UserID)
-	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			return "", ErrInvalidToken
-		}
-		logger.LegacyPrintf("service.auth", "[Auth] Database error refreshing token: %v", err)
-		return "", ErrServiceUnavailable
+	if cost, costErr := bcrypt.Cost([]byte(hashedPassword)); !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) || costErr != nil || cost < passwordHashCost {
+		s.EqualizePasswordTiming(password)
 	}
+	return false
+}
 
-	// 检查用户状态
-	if !user.IsActive() {
-		return "", ErrUserNotActive
+// EqualizePasswordTiming 执行一次等成本的 bcrypt 比对，用于「账号不存在」分支
+// 减小响应时间差，比对结果不参与认证。
+func (s *AuthService) EqualizePasswordTiming(password string) {
+	if s != nil && s.passwordTimingEqualizer != nil {
+		s.passwordTimingEqualizer(password)
+		return
 	}
-
-	// Security: Check TokenVersion to prevent refreshing revoked tokens
-	// This ensures tokens issued before a password change cannot be refreshed
-	if claims.TokenVersion != resolvedTokenVersion(user) {
-		return "", ErrTokenRevoked
-	}
-
-	// 会话绑定检查：指纹变化的旧 token 不允许换发新 token。
-	if s.settingService != nil && s.settingService.IsSessionBindingEnabled(ctx) && claims.BindingHash != "" {
-		if current := sessionBindingHashFromContext(ctx); current != "" && current != claims.BindingHash {
-			_ = s.RevokeSessionFamily(ctx, claims.SessionID)
-			return "", ErrSessionBindingMismatch
-		}
-	}
-
-	// 生成新token
-	return s.GenerateToken(ctx, user)
+	_ = bcrypt.CompareHashAndPassword(loginTimingDummyHash(), []byte(password))
 }
 
 // IsPasswordResetEnabled 检查是否启用密码重置功能

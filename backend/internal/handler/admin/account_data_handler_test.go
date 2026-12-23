@@ -119,6 +119,7 @@ func TestExportDataIncludesSecrets(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts/data", nil)
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
 
 	var resp dataResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
@@ -316,4 +317,34 @@ func TestImportDataReusesProxyAndSkipsDefaultGroup(t *testing.T) {
 	require.Len(t, adminSvc.createdProxies, 0)
 	require.Len(t, adminSvc.createdAccounts, 1)
 	require.True(t, adminSvc.createdAccounts[0].SkipDefaultGroupBind)
+}
+
+func TestImportDataErrorsOmitProxyCredentials(t *testing.T) {
+	router, _ := setupAccountDataRouter()
+	payload := dataPayload{
+		Proxies: []dataProxy{{
+			Name: "invalid", Protocol: "http", Host: "localhost", Port: -1, Password: "private-proxy-password",
+		}},
+		Accounts: []dataAccount{{
+			Name: "orphan", Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth,
+			Credentials: map[string]any{"token": "synthetic"},
+			ProxyKey:    new("http|localhost|8080|test|private-proxy-password"),
+		}},
+	}
+	body, err := json.Marshal(map[string]any{"data": payload})
+	require.NoError(t, err)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/accounts/data", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), "proxy port is invalid")
+	require.Contains(t, rec.Body.String(), "proxy_key not found")
+	require.NotContains(t, rec.Body.String(), "private-proxy-password")
+}
+
+func TestDataImportErrorNeverSerializesProxyKey(t *testing.T) {
+	data, err := json.Marshal(DataImportError{Kind: "proxy", ProxyKey: "private-proxy-password", Message: "invalid port"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"kind":"proxy","message":"invalid port"}`, string(data))
 }

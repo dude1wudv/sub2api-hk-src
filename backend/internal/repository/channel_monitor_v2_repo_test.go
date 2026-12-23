@@ -309,8 +309,10 @@ func TestChannelMonitorV2ErrorAggregationCountsFinalUserErrorsOnly(t *testing.T)
 	require.Contains(t, query, "upstream_affected_requests")
 	require.Contains(t, query, "jsonb_array_length(current_error.upstream_errors) > 0")
 	// request_id dedup must be time-bounded (no full-history scan).
-	require.Contains(t, query, "interval '90 minutes'")
-	require.Contains(t, query, "current_error.created_at >= $1 - interval '90 minutes'")
+	require.Contains(t, query, "current_error.created_at >= $1 - ($3::bigint * interval '1 second')")
+	require.Contains(t, query, "%insufficient account balance%")
+	require.Equal(t, 90*time.Minute, channelMonitorV2ErrorLookbackBackfill)
+	require.Equal(t, 5*time.Minute, channelMonitorV2ErrorLookbackLive)
 }
 
 func TestChannelMonitorV2ErrorAggregationResolvesCompositePlatform(t *testing.T) {
@@ -555,4 +557,17 @@ func TestChannelMonitorV2MetricAccumulatorUsesOutlierFilteredCacheRate(t *testin
 	})
 	rawMetric := rawAcc.metric(5, false)
 	require.InDelta(t, 0.60, rawMetric.CacheRate, 0.0001)
+}
+
+func TestChannelMonitorV2ClosedBoundaryRollups(t *testing.T) {
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, seconds := range []int{43200, 86400} {
+		end := start.Add(time.Duration(seconds) * time.Second)
+		require.False(t, shouldSkipFixedRollup(start, end, end, seconds, true), "closed historical bucket")
+		require.False(t, shouldSkipFixedRollup(start, start.Add(time.Hour), end, seconds, true), "last backward chunk reaches boundary")
+		require.True(t, shouldSkipFixedRollup(start, start.Add(time.Hour), end.Add(-time.Minute), seconds, true), "current bucket")
+		require.True(t, shouldSkipFixedRollup(start, end, end, seconds, false), "live tick")
+		require.True(t, shouldSkipFixedRollup(start.Add(time.Minute), end, end, seconds, true), "interior historical chunk")
+		require.False(t, shouldSkipFixedRollup(start.Add(-time.Minute), start.Add(time.Minute), end, seconds, false), "crossed boundary")
+	}
 }

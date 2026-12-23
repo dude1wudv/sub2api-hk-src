@@ -54,8 +54,8 @@ func TestExtractOpenAISIWCRequiredCapabilities(t *testing.T) {
 	}
 
 	// Unsupported input parts & items.
-	require.Equal(t, OpenAISIWCCapabilityUnsupportedInput, ExtractOpenAISIWCRequiredCapabilities([]byte(`{"model":"gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"text","text":"listen"},{"type":"input_audio","input_audio":{"data":"AA==","format":"wav"}}]}]}`)))
-	require.Equal(t, OpenAISIWCCapabilityUnsupportedInput, ExtractOpenAISIWCRequiredCapabilities([]byte(`{"model":"gpt-6.3-astra","input":[{"type":"message","role":"user","content":[{"type":"input_video","video_url":"https://example.com/a.mp4"}]}]}`)))
+	require.Equal(t, OpenAISIWCCapabilityAudio, ExtractOpenAISIWCRequiredCapabilities([]byte(`{"model":"gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"text","text":"listen"},{"type":"input_audio","input_audio":{"data":"AA==","format":"wav"}}]}]}`)))
+	require.Equal(t, OpenAISIWCCapabilityVideo, ExtractOpenAISIWCRequiredCapabilities([]byte(`{"model":"gpt-6.3-astra","input":[{"type":"message","role":"user","content":[{"type":"input_video","video_url":"https://example.com/a.mp4"}]}]}`)))
 	require.Equal(t, OpenAISIWCCapabilityUnsupportedInput, ExtractOpenAISIWCRequiredCapabilities([]byte(`{"model":"gpt-6.3-astra","input":[{"type":"agent_message","content":"run"}]}`)))
 	require.Equal(t, OpenAISIWCCapabilityUnsupportedInput, ExtractOpenAISIWCRequiredCapabilities([]byte(`{"model":"gpt-6.3-astra","modalities":["text","audio"],"messages":[{"role":"user","content":"hi"}]}`)))
 
@@ -268,5 +268,26 @@ func TestSIWCWSHTTPBridgeBeforeAndAfterOutput(t *testing.T) {
 			require.True(t, failure.ShouldRetryNextAccount())
 			require.Equal(t, 1, writes, "only the heartbeat may precede failover")
 		}
+	}
+}
+
+func TestSIWCMediaRejectionsAreIndependent(t *testing.T) {
+	s := &OpenAIGatewayService{}
+	a := &Account{ID: 42, Platform: PlatformOpenAI}
+	inputs := []string{
+		`{"input":[{"type":"input_audio"}]}`,
+		`{"messages":[{"role":"user","content":[{"type":"video_url"}]}]}`,
+		`{"tools":[{"type":"video_read","execution":"client"}]}`,
+		`{"input":[{"role":"user","content":[{"type":"input_video_reference","execution":"server"}]}]}`,
+	}
+	for i, raw := range inputs {
+		ctx := WithOpenAISIWCRequiredCapabilities(context.Background(), []byte(raw))
+		s.RecordOpenAISIWCUnsupportedCapability(ctx, a, 400, []byte(`{"error":{"code":"codex_unsupported_capability"}}`))
+		for j, other := range inputs {
+			_, excluded := s.siwcExclusions(WithOpenAISIWCRequiredCapabilities(context.Background(), []byte(other)), nil)[a.ID]
+			require.Equal(t, i == j, excluded, other)
+		}
+		s.ObserveOpenAISIWCCapabilitySuccess(ctx, a)
+		require.Empty(t, s.siwcExclusions(ctx, nil))
 	}
 }

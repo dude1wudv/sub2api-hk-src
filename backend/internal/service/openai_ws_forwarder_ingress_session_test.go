@@ -4586,7 +4586,12 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_ClientDisconnect
 	err = clientConn.Write(writeCtx, coderws.MessageText, []byte(`{"type":"response.create","model":"custom-original-model","stream":false,"service_tier":"flex","input":"hello"}`))
 	cancelWrite()
 	require.NoError(t, err)
-	// 立即关闭客户端，模拟客户端在 relay 期间断连。
+	// 先确认上游已经收到请求。获取连接之前断开会取消排队，尚无用量可结算。
+	require.Eventually(t, func() bool {
+		captureConn.mu.Lock()
+		defer captureConn.mu.Unlock()
+		return len(captureConn.writes) > 0
+	}, 3*time.Second, time.Millisecond, "upstream did not receive the turn before disconnect")
 	require.NoError(t, clientConn.CloseNow(), "模拟 ingress 客户端提前断连")
 
 	select {

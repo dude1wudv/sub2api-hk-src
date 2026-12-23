@@ -384,7 +384,7 @@ func isResponsesToolOutputContent(output any) bool {
 			return false
 		}
 		switch stringValue(typed["type"]) {
-		case "input_text", "input_image", "input_file":
+		case "input_text", "input_image", "input_file", "input_audio", "input_video", "input_video_reference":
 		default:
 			return false
 		}

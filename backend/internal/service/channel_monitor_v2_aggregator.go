@@ -272,7 +272,13 @@ func (s *ChannelMonitorV2Aggregator) runOnce() {
 
 	// Always refresh the trailing overlap so late usage/error writes land in 1m facts.
 	overlapStarted := time.Now()
-	if err := s.repo.RecomputeRange(ctx, now.Add(-channelMonitorV2RecentOverlap), now); err != nil {
+	refresh := s.repo.RecomputeRange
+	if live, ok := s.repo.(interface {
+		RecomputeLiveRange(context.Context, time.Time, time.Time) error
+	}); ok {
+		refresh = live.RecomputeLiveRange
+	}
+	if err := refresh(ctx, now.Add(-channelMonitorV2RecentOverlap), now); err != nil {
 		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] overlap aggregation failed: %v", err)
 		return
 	}

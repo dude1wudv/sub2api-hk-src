@@ -490,36 +490,13 @@ func (c *openAIWSConn) tryAcquire() bool {
 }
 
 func (c *openAIWSConn) acquire(ctx context.Context) error {
-	if c == nil {
-		return errOpenAIWSConnClosed
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-c.closedCh:
-			return errOpenAIWSConnClosed
-		case <-c.leaseCh:
-			// A cancellation and a lease delivery can become ready together. Once
-			// the semaphore token has been consumed, check the context again and
-			// return it before reporting cancellation so a canceled waiter cannot
-			// strand a pooled connection.
-			if err := ctx.Err(); err != nil {
-				c.release()
-				return err
-			}
-			if !c.leaseTokenUsable() {
-				return errOpenAIWSConnClosed
-			}
-			return nil
-		}
-	}
+	return c.acquireOrPoolChanged(ctx, nil, nil)
 }
 
 // acquireOrPoolChanged 与 acquire 相同，但同时监听账号池的变更信号：
 // 别的连接释放、连接被剔除或新拨号完成都会触发它，此时返回 errOpenAIWSPoolChanged，
 // 调用方应放弃只等这一条连接，回到选择逻辑重新挑选。
-func (c *openAIWSConn) acquireOrPoolChanged(ctx context.Context, poolChanged <-chan struct{}) error {
+func (c *openAIWSConn) acquireOrPoolChanged(ctx context.Context, poolChanged, poolStop <-chan struct{}) error {
 	if c == nil {
 		return errOpenAIWSConnClosed
 	}
@@ -528,6 +505,8 @@ func (c *openAIWSConn) acquireOrPoolChanged(ctx context.Context, poolChanged <-c
 		return ctx.Err()
 	case <-c.closedCh:
 		return errOpenAIWSConnClosed
+	case <-poolStop:
+		return errOpenAIWSPoolChanged
 	case <-poolChanged:
 		return errOpenAIWSPoolChanged
 	case <-c.leaseCh:
@@ -1139,6 +1118,9 @@ type openAIWSAcquireQueueWait struct {
 }
 
 func (p *openAIWSConnPool) Acquire(ctx context.Context, req openAIWSAcquireRequest) (*openAIWSConnLease, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if p != nil {
 		p.metrics.acquireTotal.Add(1)
 	}
@@ -1176,6 +1158,13 @@ func (p *openAIWSConnPool) acquire(ctx context.Context, req openAIWSAcquireReque
 	}
 
 retryAcquire:
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-p.workerStopCh:
+		return nil, errOpenAIWSConnClosed
+	default:
+	}
 	accountID := req.Account.ID
 	compatibility := normalizeOpenAIWSHandshakeCompatibility(req.Account, req.Headers)
 	routingAffinity := normalizeOpenAIWSRoutingAffinity(req.Headers)
@@ -1256,11 +1245,16 @@ retryAcquire:
 			preferredConn.waiters.Add(1)
 			ap.mu.Unlock()
 			closeOpenAIWSConns(evicted)
-			defer preferredConn.waiters.Add(-1)
+
 			waitStart := time.Now()
 			p.metrics.acquireQueueWaitTotal.Add(1)
 
-			if err := preferredConn.acquire(ctx); err != nil {
+			err := preferredConn.acquireOrPoolChanged(ctx, nil, p.workerStopCh)
+			p.finishConnWait(accountID, preferredConn)
+			if errors.Is(err, errOpenAIWSPoolChanged) {
+				return nil, errOpenAIWSConnClosed
+			}
+			if err != nil {
 				if errors.Is(err, errOpenAIWSConnClosed) {
 					p.evictConn(accountID, preferredConn.id)
 					if retry < 1 {
@@ -1412,6 +1406,8 @@ retryAcquire:
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
+			case <-p.workerStopCh:
+				return nil, errOpenAIWSConnClosed
 			case <-changedCh:
 				goto retryAcquire
 			}
@@ -1423,6 +1419,26 @@ retryAcquire:
 			delete(ap.conns, idle.id)
 			evicted = append(evicted, idle)
 			p.metrics.scaleDownTotal.Add(1)
+		} else {
+			// A fresh dial must never borrow a busy or pinned connection.
+			changedCh := ap.changeChannelLocked()
+			ap.mu.Unlock()
+			closeOpenAIWSConns(evicted)
+			waitStart := time.Now()
+			if !queueWait.queued {
+				queueWait.queued = true
+				p.metrics.acquireQueueWaitTotal.Add(1)
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-p.workerStopCh:
+				return nil, errOpenAIWSConnClosed
+			case <-changedCh:
+				queueWait.total += time.Since(waitStart)
+				queueWait.rewoken = true
+				goto retryAcquire
+			}
 		}
 	}
 
@@ -1514,8 +1530,8 @@ acquireAtCapacity:
 		p.metrics.acquireQueueWaitTotal.Add(1)
 	}
 
-	waitErr := target.acquireOrPoolChanged(ctx, changedCh)
-	target.waiters.Add(-1)
+	waitErr := target.acquireOrPoolChanged(ctx, changedCh, p.workerStopCh)
+	p.finishConnWait(accountID, target)
 	queueWait.total += time.Since(waitStart)
 	if waitErr != nil {
 		if errors.Is(waitErr, errOpenAIWSPoolChanged) {
@@ -1653,6 +1669,14 @@ func (p *openAIWSConnPool) getAccountPool(accountID int64) (*openAIWSAccountPool
 	}
 	ap, typed := value.(*openAIWSAccountPool)
 	return ap, typed && ap != nil
+}
+
+// A release can wake a fresh dial while a canceled waiter still protects the
+// idle connection from eviction. Wake the dial again once the last waiter leaves.
+func (p *openAIWSConnPool) finishConnWait(accountID int64, conn *openAIWSConn) {
+	if conn.waiters.Add(-1) == 0 && !conn.isLeased() {
+		p.notifyAccountPoolChanged(accountID)
+	}
 }
 
 func (p *openAIWSConnPool) notifyAccountPoolChanged(accountID int64) {

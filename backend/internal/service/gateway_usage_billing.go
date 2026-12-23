@@ -711,6 +711,20 @@ func syncBalanceCacheAfterDeduction(ctx context.Context, p *postUsageBillingPara
 		}
 		return
 	}
+	if deps.billingCacheService.mergeSettlementEnabled() {
+		// Both deferred charges and fallback UPDATEs are already reflected in
+		// the effective DB balance. Never replay an ambiguous Redis decrement.
+		amount := QuantizeUsageBillingAmount(p.Cost.ActualCost)
+		if amount > 0 {
+			if err := deps.billingCacheService.DeductBalanceCache(ctx, p.User.ID, amount); err != nil {
+				slog.Warn("billing.balance_cache_debit_failed", "user_id", p.User.ID, "error", err)
+				invalidateCtx, cancel := context.WithTimeout(context.Background(), cacheWriteTimeout)
+				defer cancel()
+				_ = deps.billingCacheService.InvalidateUserBalance(invalidateCtx, p.User.ID)
+			}
+		}
+		return
+	}
 	if deps.billingCacheService.InflightReservationEnabled() || (result != nil && (result.BalanceSettlementDeferred || result.BalanceFinalizationPending)) {
 		// 在途预留或合并结算开启时同步扣减余额缓存，防止缓存回源读到尚未落库的更高余额。
 		err := deps.billingCacheService.DeductBalanceCache(ctx, p.User.ID, p.Cost.ActualCost)
@@ -1167,7 +1181,6 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
 	applyServiceTierUsageMetadata(usageLog, tierResolution)
-	applyDownstreamUsageLogSnapshot(usageLog, apiKey, cost.TotalCost)
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
 	// 账号统计成本回落 total_cost（官方存储价）。
@@ -1182,6 +1195,9 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		)
 		addCacheStorageToAccountStatsCost(usageLog, cacheStorageCost)
 	}
+	applyZeroOutputBilling(usageLog, cost, !result.Usage.confirmedEmptyOutput || result.FirstTokenMs != nil || result.ImageEndpoint || result.geminiImageOutputObserved ||
+		result.AudioUsage != nil || result.SearchCount > 0 || result.CacheStorageTokenHours > 0)
+	applyDownstreamUsageLogSnapshot(usageLog, apiKey, cost.TotalCost)
 	if capturePreparedCachedContentCharge(ctx, usageLog, input, cost, accountRateMultiplier, isSubscriptionBilling, s.cfg) {
 		return nil
 	}
