@@ -90,13 +90,13 @@ export function useUserNavigation() {
     const enabled = (flag: keyof typeof FeatureFlags) => resolveFeatureFlag(settings.value, FeatureFlags[flag])
     const entries: UserNavigationItem[] = [
       // Domain 1: Core Workspace & API
+      { path: '/dashboard', label: zh.value ? '工作台' : 'Overview', icon: 'home', group: 'primary' },
+      { path: '/keys', label: zh.value ? 'API 密钥' : 'API keys', icon: 'key', group: 'primary' },
       {
-        path: redemptionPath,
-        activePaths: ['/purchase', '/redeem', '/orders'],
-        label: purchaseLabel.value,
-        icon: 'creditCard',
-        group: 'primary',
-        hideInSimpleMode: true
+        path: '/playground',
+        label: zh.value ? 'API 调试台' : 'Playground',
+        icon: 'play',
+        group: 'primary'
       },
       {
         path: '/usage',
@@ -106,13 +106,13 @@ export function useUserNavigation() {
         group: 'primary',
         hideInSimpleMode: true
       },
-      { path: '/dashboard', label: zh.value ? '工作台' : 'Overview', icon: 'home', group: 'primary' },
-      { path: '/keys', label: zh.value ? 'API 密钥' : 'API keys', icon: 'key', group: 'primary' },
       {
-        path: '/playground',
-        label: zh.value ? 'API 调试台' : 'Playground',
-        icon: 'play',
-        group: 'primary'
+        path: redemptionPath,
+        activePaths: ['/purchase', '/redeem', '/orders'],
+        label: purchaseLabel.value,
+        icon: 'creditCard',
+        group: 'primary',
+        hideInSimpleMode: true
       },
 
       { path: '/teams', label: t('teams.title'), icon: 'users', group: 'primary', enabled: settings.value?.teams_enabled === true },

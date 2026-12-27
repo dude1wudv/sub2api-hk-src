@@ -133,8 +133,8 @@ describe('personal workspace navigation', () => {
   it('prioritises common routes and lets users expand the AI apps', async () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
-      '/purchase', '/usage', '/dashboard', '/keys', '/playground',
-      '/connect', '/model-plaza', '/available-channels', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
+      '/dashboard', '/keys', '/playground', '/usage', '/purchase',
+      '/connect', '/model-plaza', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
       '/billing', '/subscriptions', '/affiliate', '/profile',
       '/custom/first', '/custom/later',
     ])
