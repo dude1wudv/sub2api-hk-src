@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .live-activity-wrap {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   display: flex;
   align-items: center;
 }
@@ -95,17 +95,16 @@ onBeforeUnmount(() => {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
+  gap: 8px 12px;
   max-width: 100%;
-  padding: 7px 14px;
-  border-radius: 999px;
+  padding: 8px 12px;
+  border-radius: 8px;
   background: rgb(var(--surface));
   color: rgb(var(--ink));
   font-size: 13px;
   line-height: 1.4;
   text-decoration: none;
   border: 1px solid rgb(var(--line));
-  box-shadow: var(--shadow-panel);
   transition: background-color var(--motion-fast, 150ms) ease, border-color var(--motion-fast, 150ms) ease;
 }
 
@@ -120,8 +119,8 @@ onBeforeUnmount(() => {
 }
 
 .live-activity-pulse {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
   background: #10b981;
   box-shadow: 0 0 0 3px rgb(16 185 129 / 0.22);
@@ -188,7 +187,7 @@ onBeforeUnmount(() => {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     width: 100%;
-    border-radius: 12px;
+    border-radius: 8px;
   }
 
   .live-activity-text code {
