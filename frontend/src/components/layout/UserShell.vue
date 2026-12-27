@@ -145,6 +145,20 @@
           </RouterLink>
         </div>
 
+        <div v-if="user && !authStore.isAdmin && !authStore.isSimpleMode" class="mb-3 border-b border-[var(--atelier-border)] pb-3">
+          <button
+            type="button"
+            class="user-nav-quick-start flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            :class="sidebarCollapsed ? 'justify-center px-0' : ''"
+            :aria-label="zh ? 'API 接入引导' : 'API quick start'"
+            :title="sidebarCollapsed ? (zh ? 'API 接入引导' : 'API quick start') : undefined"
+            @click="replayUserGuide"
+          >
+            <Icon name="questionCircle" size="sm" class="shrink-0" aria-hidden="true" />
+            <span v-if="!sidebarCollapsed" class="truncate">{{ zh ? 'API 接入引导' : 'API quick start' }}</span>
+          </button>
+        </div>
+
         <div v-if="secondarySections.length || docUrl" class="space-y-3">
           <section v-for="section in secondarySections" :key="section.id" :aria-label="section.label">
             <h2
@@ -424,15 +438,6 @@
                 <Icon name="user" size="sm" aria-hidden="true" />
                 <span>{{ zh ? '账户与安全' : 'Account & security' }}</span>
               </RouterLink>
-              <button
-                v-if="!authStore.isAdmin && !authStore.isSimpleMode"
-                type="button"
-                class="user-account-action flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
-                @click="replayUserGuide"
-              >
-                <Icon name="questionCircle" size="sm" aria-hidden="true" />
-                <span>{{ zh ? 'API 接入引导' : 'API quick start' }}</span>
-              </button>
               <button
                 type="button"
                 class="user-account-action user-signout flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--atelier-err)] hover:bg-[var(--atelier-err-bg)]"
