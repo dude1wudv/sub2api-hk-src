@@ -18,6 +18,8 @@ const dataTable = readFileSync(resolve(process.cwd(), 'src/components/common/Dat
 const portalUsageTable = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageTable.vue'), 'utf8')
 const portalUsageErrorTable = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageErrorTable.vue'), 'utf8')
 const userTokenRankingSource = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UserTokenRanking.vue'), 'utf8')
+const opsAlertRulesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsAlertRulesCard.vue'), 'utf8')
+const opsTokenStatsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsOpenAITokenStatsCard.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -238,6 +240,15 @@ describe('shared mobile table hierarchy', () => {
       expect(source).toContain('background: var(--atelier-surface)')
       expect(source).toContain('box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs)')
     }
+  })
+
+  it('keeps adjacent operations records as cards with touch-safe actions', () => {
+    expect(opsAlertRulesSource).toContain('grid gap-3 bg-[var(--atelier-subtle)] p-3')
+    expect(opsAlertRulesSource).toContain('class="atelier-surface space-y-2 p-4"')
+    expect(opsAlertRulesSource).toContain('btn btn-sm btn-secondary min-h-11')
+    expect(opsTokenStatsSource).toContain('grid gap-3 bg-[var(--atelier-subtle)] p-3')
+    expect(opsTokenStatsSource).toContain('class="atelier-surface space-y-2.5 p-3.5"')
+    expect(opsTokenStatsSource).toContain('grid-cols-[minmax(0,1fr)_auto]')
   })
 })
 

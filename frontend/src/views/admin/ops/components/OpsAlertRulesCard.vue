@@ -433,8 +433,8 @@ function cancelDelete() {
 
     <div v-else class="overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700" :class="{ 'max-h-[520px]': !mobile }">
       <div :class="{ 'max-h-[520px] overflow-y-auto': !mobile }">
-        <div v-if="mobile" class="divide-y divide-gray-100 [overflow-wrap:anywhere] dark:divide-dark-800">
-          <div v-for="row in sortedRules" :key="row.id" class="space-y-2 p-4">
+        <div v-if="mobile" class="grid gap-3 bg-[var(--atelier-subtle)] p-3 [overflow-wrap:anywhere]">
+          <div v-for="row in sortedRules" :key="row.id" class="atelier-surface space-y-2 p-4">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-xs font-bold text-gray-900 dark:text-white">{{ row.name }}</div>
@@ -454,8 +454,8 @@ function cancelDelete() {
                 {{ row.enabled ? t('common.enabled') : t('common.disabled') }}
               </span>
               <div class="flex items-center gap-2">
-                <button class="btn btn-sm btn-secondary" @click="openEdit(row)">{{ t('common.edit') }}</button>
-                <button class="btn btn-sm btn-danger" @click="requestDelete(row)">{{ t('common.delete') }}</button>
+                <button class="btn btn-sm btn-secondary min-h-11" @click="openEdit(row)">{{ t('common.edit') }}</button>
+                <button class="btn btn-sm btn-danger min-h-11" @click="requestDelete(row)">{{ t('common.delete') }}</button>
               </div>
             </div>
             <div v-if="row.updated_at" class="text-[10px] text-gray-400">
