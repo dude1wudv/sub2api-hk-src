@@ -167,7 +167,7 @@
             <span>{{ text('OpenAI & Anthropic 双协议原生兼容 · 逐笔透明计费', 'Native OpenAI & Anthropic protocols · Transparent per-token billing') }}</span>
           </div>
 
-          <h1 class="mx-auto max-w-3xl text-4xl font-semibold tracking-[-0.035em] text-[var(--atelier-ink)] sm:text-5xl sm:leading-[1.12]">
+          <h1 class="mx-auto max-w-3xl break-words text-3xl font-semibold leading-tight tracking-[-0.035em] text-[var(--atelier-ink)] sm:text-5xl sm:leading-[1.12]">
             {{ text('一个端点，直连全球前沿大模型', 'One endpoint for frontier models.') }}
           </h1>
 
@@ -176,9 +176,9 @@
           </p>
 
           <!-- Floating Pure-White Interactive API Preview Card -->
-          <div class="mx-auto mt-10 max-w-3xl rounded-2xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-5 text-left shadow-[var(--atelier-shadow-sm)] sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border-subtle)] pb-4">
-              <div class="atelier-segmented flex-wrap" role="tablist" :aria-label="text('选择示例模型', 'Choose sample model')">
+          <div class="home-preview-card mx-auto mt-10 min-w-0 max-w-3xl rounded-2xl border border-[var(--atelier-border)] bg-[var(--atelier-surface)] p-5 text-left shadow-[var(--atelier-shadow-sm)] sm:p-6">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--atelier-border-subtle)] pb-4">
+              <div class="home-preview-models atelier-segmented min-w-0 max-w-full flex-wrap" role="tablist" :aria-label="text('选择示例模型', 'Choose sample model')">
                 <button
                   v-for="item in previewModels"
                   :key="item.id"
@@ -196,6 +196,7 @@
 
               <UiSegmented
                 v-model="protocol"
+                class="shrink-0"
                 :options="[
                   { value: 'openai', label: 'OpenAI SDK' },
                   { value: 'anthropic', label: 'Anthropic SDK' }
@@ -637,3 +638,19 @@ onMounted(() => {
   if (!app.publicSettingsLoaded) void app.fetchPublicSettings()
 })
 </script>
+
+<style scoped>
+.home-preview-models {
+  scrollbar-width: none;
+  row-gap: 4px;
+}
+
+.home-preview-models::-webkit-scrollbar {
+  display: none;
+}
+
+.home-preview-models :deep(.atelier-segmented-item) {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+</style>

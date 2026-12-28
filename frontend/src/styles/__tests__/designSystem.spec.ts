@@ -3,6 +3,16 @@ import { relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const stylesheet = readFileSync(resolve(process.cwd(), 'src/styles/atelier/tokens.css'), 'utf8')
+const surfaces = readFileSync(resolve(process.cwd(), 'src/styles/atelier/surfaces.css'), 'utf8')
+const homeView = readFileSync(resolve(process.cwd(), 'src/views/HomeView.vue'), 'utf8')
+const dashboardView = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
+const apiView = readFileSync(resolve(process.cwd(), 'src/views/portal/ApiView.vue'), 'utf8')
+const usageView = readFileSync(resolve(process.cwd(), 'src/views/portal/UsageView.vue'), 'utf8')
+const usageAnalytics = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageAnalytics.vue'), 'utf8')
+const apiModels = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalApiModels.vue'), 'utf8')
+const keyForm = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalKeyForm.vue'), 'utf8')
+const userTokenRanking = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UserTokenRanking.vue'), 'utf8')
+const userBreakdownSubTable = readFileSync(resolve(process.cwd(), 'src/components/charts/UserBreakdownSubTable.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -56,6 +66,135 @@ describe('theme surfaces', () => {
     expect(light['--chart-tooltip-text']).toBe(light['--atelier-ink'])
     expect(hexContrast(light['--chart-tooltip-text'], light['--chart-tooltip-bg'])).toBeGreaterThanOrEqual(4.5)
     expect(hexContrast(dark['--chart-tooltip-text'], dark['--chart-tooltip-bg'])).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('glass navigation surface', () => {
+  it('adds depth through the background layer without dimming navigation text', () => {
+    const block = surfaces.slice(surfaces.indexOf('.atelier-nav-surface {'), surfaces.indexOf('.user-mobile-bottom-nav {'))
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.84)')
+    expect(block).toContain('radial-gradient(circle at 12% -20%, var(--atelier-ambient-lime), transparent 20rem)')
+    expect(block).toContain('background-clip: padding-box')
+    expect(block).toContain('box-shadow: inset 0 1px 0 var(--atelier-glass-highlight)')
+    expect(block).not.toContain('opacity:')
+    expect(surfaces).toContain('.user-sidebar.atelier-nav-surface')
+    expect(surfaces).toContain('radial-gradient(circle at 18% 72%, var(--atelier-ambient-sun), transparent 28rem)')
+  })
+
+  it('keeps the supported glass fill translucent and gives the sidebar a quieter tint', () => {
+    const block = surfaces.slice(surfaces.indexOf('@supports (backdrop-filter: blur(12px))'), surfaces.indexOf('@media (prefers-reduced-transparency: reduce)'))
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.68)')
+    expect(block).toContain('backdrop-filter: blur(18px) saturate(120%)')
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.64)')
+  })
+
+  it('removes decorative glass effects for reduced transparency and high contrast', () => {
+    const block = surfaces.slice(surfaces.indexOf('@media (prefers-reduced-transparency: reduce)'), surfaces.indexOf('/* Restrained Dot-Matrix Motif */'))
+    expect(block).toContain('background-image: none')
+    expect(block).toContain('backdrop-filter: none')
+  })
+})
+
+describe('solid glass content surfaces', () => {
+  it('uses an edge highlight while keeping content surfaces opaque', () => {
+    const block = surfaces.slice(surfaces.indexOf('.atelier-surface {'), surfaces.indexOf('.atelier-surface-subtle {'))
+    expect(block).toContain('background-color: var(--atelier-surface)')
+    expect(block).toContain('inset 0 1px 0 var(--atelier-surface-highlight)')
+    expect(block).not.toContain('background-color: rgb(')
+  })
+})
+
+describe('home responsive content', () => {
+  it('keeps the preview card within the viewport and wraps model choices on narrow screens', () => {
+    expect(homeView).toContain('home-preview-card mx-auto mt-10 min-w-0')
+    expect(homeView).toContain('home-preview-models atelier-segmented min-w-0 max-w-full flex-wrap')
+    expect(homeView).toContain('max-w-3xl break-words text-3xl')
+  })
+})
+
+describe('dashboard model density', () => {
+  it('keeps model metadata in one responsive row instead of using a magic offset', () => {
+    expect(dashboardView).toContain('<div class="model-row-meta">')
+    expect(dashboardView).toContain('grid-template-columns: auto minmax(0, 1fr) auto;')
+    expect(dashboardView).not.toContain('margin-left: 68px')
+  })
+
+  it('lets the dashboard respond to its content width instead of the viewport alone', () => {
+    expect(dashboardView).toContain('container: dashboard / inline-size;')
+    expect(dashboardView).toContain('@container dashboard (max-width: 840px)')
+    expect(dashboardView).not.toContain('@media (max-width: 1023px)')
+  })
+})
+
+describe('mobile key filters', () => {
+  it('gives the search field a full row while keeping filter actions visible', () => {
+    expect(apiView).toContain('desk-toolbar portal-api-filter-bar')
+    expect(apiView).toContain('grid-template-columns: minmax(0, 1fr) auto;')
+    expect(apiView).toContain('grid-column: 1 / -1;')
+    expect(apiView).toContain('margin-inline-start: 0;')
+  })
+})
+
+describe('mobile top bar priority', () => {
+  it('keeps the page title readable when the compact search trigger is shown', () => {
+    expect(surfaces).toContain('@media (max-width: 479px)')
+    expect(surfaces).toContain('.user-portal .user-topbar > :first-child')
+    expect(surfaces).toContain('flex: 1 1 auto;')
+    expect(surfaces).toContain('.user-portal .user-topbar .workspace-command-trigger > span')
+    expect(surfaces).toContain('display: none;')
+  })
+})
+
+describe('dashboard technical text', () => {
+  it('keeps the Base URL on one readable scrollable line on narrow cards', () => {
+    expect(dashboardView).toContain('.quick-connect code {')
+    expect(dashboardView).toContain('overflow-x: auto;')
+    expect(dashboardView).toContain('white-space: nowrap;')
+    expect(dashboardView).toContain('overflow-wrap: normal;')
+  })
+})
+
+describe('mobile usage controls', () => {
+  it('keeps the first-row controls tappable and moves range metadata below them', () => {
+    expect(usageAnalytics).toContain('@container (max-width: 42rem)')
+    expect(usageAnalytics).toContain('grid-template-columns: minmax(0, 1fr) auto auto;')
+    expect(usageAnalytics).toContain('min-height: 44px;')
+    expect(usageAnalytics).toContain(".analysis-tools > :is(.scope, .period, .text-xs)")
+    expect(usageAnalytics).toContain('grid-column: 1 / -1;')
+    expect(usageView).toContain('class="usage-filter-trigger"')
+    expect(usageView).toContain('.usage-page .desk-toolbar .atelier-btn.usage-filter-trigger { min-height: 44px !important; }')
+  })
+})
+
+describe('glass metadata legibility', () => {
+  it('keeps filter counts on the semantic foreground instead of blending them with opacity', () => {
+    expect(apiModels).toContain('font-mono text-[11px] text-current')
+    expect(keyForm).toContain('font-mono text-[11px] text-current')
+    expect(apiModels).not.toContain('font-mono text-[11px] opacity-75')
+    expect(keyForm).not.toContain('font-mono text-[11px] opacity-75')
+  })
+})
+
+describe('model identity visibility', () => {
+  it('wraps long model IDs in mobile cards and keeps the desktop trigger discoverable', () => {
+    expect(apiModels).toContain('class="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]"')
+    expect(apiModels).toContain(':title="model.name"')
+  })
+})
+
+describe('mobile record presentation', () => {
+  it('restores shared card structure for responsive records and keeps ranking content grouped', () => {
+    expect(surfaces).toContain('.mobile-records {')
+    expect(surfaces).toContain('.mobile-record-field {')
+    expect(surfaces).toContain('grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);')
+    expect(userTokenRanking).toContain('token-ranking-record-head')
+    expect(userTokenRanking).toContain('token-ranking-metrics')
+    expect(userTokenRanking).toContain('rankingMetricColumns')
+    expect(userTokenRanking).toContain('token-ranking-table')
+    expect(userTokenRanking).toContain('var(--atelier-accent-soft)')
+    expect(userBreakdownSubTable).toContain('breakdown-cards')
+    expect(userBreakdownSubTable).toContain('breakdown-metrics')
+    expect(userBreakdownSubTable).toContain('MOBILE_CONTENT_QUERY')
   })
 })
 

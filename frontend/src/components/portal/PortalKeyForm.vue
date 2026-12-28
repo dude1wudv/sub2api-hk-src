@@ -279,7 +279,7 @@
               @click="category = provider.value"
             >
               <span>{{ provider.label }}</span>
-              <span class="font-mono text-[11px] opacity-75">{{ provider.count }}</span>
+              <span class="font-mono text-[11px] text-current">{{ provider.count }}</span>
             </button>
           </div>
           <div v-if="hasQuickFilters" class="flex flex-wrap gap-1.5" role="group" :aria-label="text('快捷筛选', 'Quick filters')">

@@ -473,6 +473,7 @@ function handleSectionTabChange(val: string) {
         <template #actions>
           <UiButton
             variant="secondary"
+            class="usage-filter-trigger"
             :aria-expanded="showFilters"
             aria-controls="usage-filters"
             @click="showFilters = !showFilters"
@@ -881,5 +882,12 @@ function handleSectionTabChange(val: string) {
 .usage-page :is(button, summary, a):focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
 @media (max-width: 639px) {
   .usage-record-actions { width: 100%; gap: 8px; }
+}
+</style>
+
+<style>
+@media (max-width: 639px) {
+  /* PortalUsageAnalytics owns the toolbar, so this touch-target exception crosses its component boundary. */
+  .usage-page .desk-toolbar .atelier-btn.usage-filter-trigger { min-height: 44px !important; }
 }
 </style>

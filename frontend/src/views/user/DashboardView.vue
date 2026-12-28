@@ -201,9 +201,11 @@
                 <BrandModelIcon :model="item.model" size="sm" />
                 <span class="truncate text-left text-sm font-medium">{{ item.model }}</span>
                 <strong>{{ money(item.actual_cost, 2) }}</strong>
-                <span class="model-requests">{{ formatCompact(item.requests) }} {{ zh ? '次' : 'req' }}</span>
-                <UiProgressBar :value="item.sharePct" tone="ok" :aria-label="item.model" />
-                <span class="model-share">{{ item.sharePct }}%</span>
+                <div class="model-row-meta">
+                  <span class="model-requests">{{ formatCompact(item.requests) }} {{ zh ? '次' : 'req' }}</span>
+                  <UiProgressBar :value="item.sharePct" tone="ok" :aria-label="item.model" />
+                  <span class="model-share">{{ item.sharePct }}%</span>
+                </div>
               </button>
             </li>
           </ul>
@@ -1038,6 +1040,10 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.usage-overview {
+  container: dashboard / inline-size;
+}
+
 .overview-header, .overview-status, .panel-heading, .chart-footer, .overview-error {
   justify-content: space-between;
 }
@@ -1138,9 +1144,15 @@ onBeforeUnmount(() => {
 }
 .model-row:hover { background: var(--atelier-hover); }
 .model-row strong { font-size: 14px; font-weight: 620; }
-.model-requests { grid-column: 2; grid-row: 2; justify-self: start; }
-.model-row :deep(.atelier-progress-track) { grid-column: 2; grid-row: 2; margin-left: 68px; width: auto; min-width: 0; justify-self: stretch; height: 5px; }
-.model-share { grid-column: 3; grid-row: 2; }
+.model-row-meta {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.model-row :deep(.atelier-progress-track) { width: 100%; min-width: 0; height: 5px; }
 .quick-connect {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1152,10 +1164,18 @@ onBeforeUnmount(() => {
   background: var(--atelier-header-band);
   color: var(--atelier-ink-secondary);
 }
-.quick-connect code { font-size: 12px; overflow-wrap: anywhere; }
+.quick-connect code {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 12px;
+  scrollbar-width: thin;
+}
 .quick-connect :deep(.atelier-btn-ghost) { padding: 0; width: 32px; }
 
-@media (max-width: 1023px) {
+@container dashboard (max-width: 840px) {
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
   .overview-wallet { justify-content: space-between; }
 }
@@ -1192,5 +1212,15 @@ onBeforeUnmount(() => {
 @media (max-width: 359px) {
   .overview-header { display: flex; }
   .overview-header > :first-child { flex-direction: row; }
+}
+
+@media (max-width: 420px) {
+  .overview-header { display: flex; }
+  .overview-header > :first-child {
+    flex: 0 0 100%;
+    flex-direction: row;
+    min-width: 0;
+  }
+  .overview-tools { margin-left: auto; }
 }
 </style>

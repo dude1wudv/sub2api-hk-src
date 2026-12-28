@@ -87,7 +87,7 @@ async function mountShell() {
 }
 
 function navPaths(wrapper: VueWrapper) {
-  return wrapper.findAll('[data-nav-path]').map(item => item.attributes('data-nav-path'))
+  return wrapper.get('.user-sidebar').findAll('[data-nav-path]').map(item => item.attributes('data-nav-path'))
 }
 
 beforeEach(() => {
@@ -130,7 +130,7 @@ describe('personal workspace navigation', () => {
     expect(toggle.attributes('aria-pressed')).toBe('true')
     expect(toggle.attributes('aria-label')).toBe('切换至浅色')
   })
-  it('prioritises common routes and lets users expand the AI apps', async () => {
+  it('prioritises common routes while keeping AI apps discoverable', async () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
       '/dashboard', '/keys', '/playground', '/usage', '/purchase',
@@ -139,8 +139,11 @@ describe('personal workspace navigation', () => {
       '/custom/first', '/custom/later',
     ])
     expect(wrapper.get('[data-nav-path="/image2"]').attributes('href')).toBe('/image2/')
-    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
     const apps = wrapper.get('[aria-controls="user-navigation-apps"]')
+    await apps.trigger('click')
+    expect(apps.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
     await apps.trigger('click')
     expect(apps.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
@@ -212,12 +215,12 @@ describe('personal workspace navigation', () => {
   it('retains every entry with an accessible name when the desktop sidebar is collapsed', async () => {
     const { wrapper, router } = await mountShell()
     const expandedPaths = navPaths(wrapper)
-    const names = wrapper.findAll('[data-nav-path]').map(item => item.text())
+    const names = wrapper.get('.user-sidebar').findAll('[data-nav-path]').map(item => item.text())
     await wrapper.get('.user-sidebar-toggle').trigger('click')
 
     expect(wrapper.get('.user-portal').attributes('data-sidebar-collapsed')).toBe('true')
     expect(navPaths(wrapper)).toEqual(expandedPaths)
-    wrapper.findAll('[data-nav-path]').forEach((item, index) => {
+    wrapper.get('.user-sidebar').findAll('[data-nav-path]').forEach((item, index) => {
       expect(item.isVisible()).toBe(true)
       expect(item.attributes('aria-label')).toBe(names[index])
       expect(item.attributes('title')).toBe(names[index])
@@ -318,7 +321,7 @@ describe('personal workspace navigation at narrow widths', () => {
     expect(wrapper.get('.user-drawer-scrim').exists()).toBe(true)
     expect(navPaths(wrapper)).toHaveLength(20)
     expect(wrapper.get('[data-nav-path="/keys"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
     expect(wrapper.findAll('.user-nav-heading')).toHaveLength(5)
     expect(wrapper.get('.user-doc-link').isVisible()).toBe(true)
     expect(wrapper.find('.user-more-toggle').exists()).toBe(false)
@@ -360,13 +363,17 @@ describe('personal workspace navigation at rail widths (768–1199px)', () => {
     expect(wrapper.get('.user-workspace').attributes('inert')).toBeUndefined()
     const railPaths = navPaths(wrapper)
     expect(railPaths).toHaveLength(20)
-    wrapper.findAll('[data-nav-path]').forEach(item => {
+    wrapper.get('.user-sidebar').findAll('[data-nav-path]').forEach(item => {
       expect(item.isVisible()).toBe(true)
       expect(item.attributes('aria-label')).toBeTruthy()
       expect(item.attributes('title')).toBe(item.attributes('aria-label'))
     })
     expect(wrapper.find('.user-navigation .user-nav-label').exists()).toBe(false)
     expect(wrapper.get('.user-doc-link').attributes('aria-label')).toBe('文档')
+    const quickItems = wrapper.get('.user-mobile-bottom-nav').findAll('[data-nav-path]')
+    expect(quickItems.map(item => item.attributes('data-nav-path'))).toEqual(['/dashboard', '/keys', '/usage', '/playground'])
+    quickItems.forEach(item => expect(item.isVisible()).toBe(true))
+    expect(wrapper.get('.user-mobile-bottom-nav').find('button').attributes('aria-label')).toBe('更多菜单')
 
     await wrapper.get('.user-nav-toggle').trigger('click')
     await nextTick()

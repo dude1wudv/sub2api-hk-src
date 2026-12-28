@@ -21,7 +21,9 @@ body {
 
 :is(.user-portal .user-workspace, .admin-portal .admin-workspace) {
   background-color: var(--atelier-canvas);
-  background-image: radial-gradient(circle at 88% 0%, var(--atelier-ambient-lime), transparent 34rem);
+  background-image:
+    radial-gradient(circle at 88% -4%, var(--atelier-ambient-lime), transparent 34rem),
+    radial-gradient(circle at 18% 72%, var(--atelier-ambient-sun), transparent 28rem);
 }
 
 .tabular-nums {
@@ -29,8 +31,20 @@ body {
 }
 
 .atelier-nav-surface {
-  background-color: rgb(var(--atelier-glass-tint) / 0.86);
+  background-color: rgb(var(--atelier-glass-tint) / 0.84);
+  background-image: linear-gradient(
+    180deg,
+    var(--atelier-glass-highlight) 0%,
+    transparent 42%,
+    var(--atelier-glass-shadow) 100%
+  ), radial-gradient(circle at 12% -20%, var(--atelier-ambient-lime), transparent 20rem);
+  background-clip: padding-box;
+  box-shadow: inset 0 1px 0 var(--atelier-glass-highlight), 0 1px 0 var(--atelier-glass-shadow);
   isolation: isolate;
+}
+
+.user-sidebar.atelier-nav-surface {
+  background-color: rgb(var(--atelier-glass-tint) / 0.8);
 }
 
 .user-mobile-bottom-nav {
@@ -58,15 +72,21 @@ body {
 
 @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
   .atelier-nav-surface {
-    background-color: rgb(var(--atelier-glass-tint) / 0.76);
-    -webkit-backdrop-filter: blur(16px) saturate(120%);
-    backdrop-filter: blur(16px) saturate(120%);
+    background-color: rgb(var(--atelier-glass-tint) / 0.68);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
+    backdrop-filter: blur(18px) saturate(120%);
+  }
+
+  .user-sidebar.atelier-nav-surface {
+    background-color: rgb(var(--atelier-glass-tint) / 0.64);
   }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .atelier-nav-surface {
     background-color: var(--atelier-surface);
+    background-image: none;
+    box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -99,7 +119,7 @@ body {
   color: var(--atelier-ink);
   border: 1px solid var(--atelier-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--atelier-shadow-xs);
+  box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);
 }
 
 .atelier-surface-subtle {
@@ -107,6 +127,58 @@ body {
   color: var(--atelier-ink);
   border: 1px solid var(--atelier-border-subtle);
   border-radius: var(--radius-card);
+}
+
+/* Shared mobile records keep responsive tables legible when each row becomes a card. */
+.mobile-records {
+  display: grid;
+  gap: 12px;
+}
+
+.mobile-record {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  color: var(--atelier-ink);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.mobile-record-field {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--atelier-border-subtle);
+}
+
+.mobile-record-field:first-child { padding-top: 0; }
+.mobile-record-field:last-child { padding-bottom: 0; border-bottom: 0; }
+.mobile-record-field dt {
+  color: var(--atelier-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.mobile-record-field dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--atelier-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.mobile-record-state {
+  display: grid;
+  min-height: 9rem;
+  place-items: center;
+  color: var(--atelier-ink-muted);
+  font-size: 0.875rem;
 }
 
 /* Structural Text Isolation Primitives */
@@ -628,7 +700,9 @@ body {
 
 .user-portal .user-workspace {
   background-color: var(--atelier-canvas);
-  background-image: radial-gradient(circle at 88% 0%, var(--atelier-ambient-lime), transparent 34rem);
+  background-image:
+    radial-gradient(circle at 88% -4%, var(--atelier-ambient-lime), transparent 34rem),
+    radial-gradient(circle at 18% 72%, var(--atelier-ambient-sun), transparent 28rem);
   font-variant-numeric: tabular-nums;
 }
 
@@ -781,6 +855,24 @@ body {
   .user-navigation .user-nav-item,
   .admin-sidebar .admin-nav-item {
     min-height: 40px;
+  }
+}
+
+/* Keep the current page name readable when the mobile top bar has to host
+   search, theme, notifications, and the account entry together. */
+@media (max-width: 479px) {
+  .user-portal .user-topbar > :first-child {
+    flex: 1 1 auto;
+  }
+
+  .user-portal .user-topbar .workspace-command-trigger {
+    width: 36px;
+    min-width: 36px;
+    padding-inline: 4px;
+  }
+
+  .user-portal .user-topbar .workspace-command-trigger > span {
+    display: none;
   }
 }
 
