@@ -33,6 +33,7 @@ const channelStatusV2Source = readFileSync(resolve(process.cwd(), 'src/views/use
 const subscriptionsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/SubscriptionsView.vue'), 'utf8')
 const accountViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/AccountView.vue'), 'utf8')
 const billingViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/BillingView.vue'), 'utf8')
+const chatModelsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/ChatModelsView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -344,6 +345,13 @@ describe('shared mobile table hierarchy', () => {
     expect(billingViewSource).toContain('class="mt-3 grid gap-2 border-t border-[var(--atelier-border)] pt-3"')
     expect(billingViewSource).toContain('class="atelier-surface-subtle flex min-w-0 flex-wrap')
     expect(billingViewSource).toContain('min-w-0 break-words font-medium')
+  })
+
+  it('keeps model catalog items as grouped cards with contextual actions', () => {
+    expect(chatModelsViewSource).toContain('class="grid gap-2"')
+    expect(chatModelsViewSource).toContain('class="atelier-surface flex min-w-0 flex-col gap-3 p-4')
+    expect(chatModelsViewSource).toContain('class="block break-words text-sm font-semibold')
+    expect(chatModelsViewSource).toContain(':aria-label="`${editingId ? text(\'绑定\', \'Bind\')')
   })
 })
 

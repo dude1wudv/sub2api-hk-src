@@ -636,16 +636,16 @@ onBeforeUnmount(() => {
             {{ text('没有符合条件的聊天模型。可调整搜索或选择其他分组。', 'No compatible chat models. Change the search or select another group.') }}
           </p>
 
-          <ul v-else-if="catalog?.models?.length" class="atelier-surface divide-y divide-[var(--atelier-border-subtle)] overflow-hidden">
+          <ul v-else-if="catalog?.models?.length" class="grid gap-2">
             <li
               v-for="model in catalog.models"
               :key="model.id"
-              class="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--atelier-hover)] sm:flex-row sm:items-center sm:justify-between"
+              class="atelier-surface flex min-w-0 flex-col gap-3 p-4 transition-colors hover:border-[var(--atelier-border-strong)] sm:flex-row sm:items-center sm:justify-between"
             >
               <div class="flex min-w-0 items-start gap-3">
                 <BrandModelIcon :model="model.id" size="md" class="mt-0.5" />
                 <div class="min-w-0 space-y-1">
-                  <strong class="block truncate text-sm font-semibold text-[var(--atelier-ink)]">{{ model.id }}</strong>
+                  <strong class="block break-words text-sm font-semibold text-[var(--atelier-ink)] sm:truncate">{{ model.id }}</strong>
                   <p class="font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">{{ price(model) }}</p>
                   <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span class="rounded bg-[var(--atelier-subtle)] px-1.5 py-0.5 font-mono text-[var(--atelier-ink-secondary)]">
@@ -664,6 +664,8 @@ onBeforeUnmount(() => {
                 :variant="!editingId && alreadyAdded(model.id) ? 'secondary' : 'primary'"
                 size="sm"
                 class="shrink-0"
+                :aria-label="`${editingId ? text('绑定', 'Bind') : alreadyAdded(model.id) ? text('已添加', 'Added') : text('添加常用', 'Add model')}: ${model.id}`"
+                :title="`${editingId ? text('绑定', 'Bind') : alreadyAdded(model.id) ? text('已添加', 'Added') : text('添加常用', 'Add model')}: ${model.id}`"
                 :disabled="saving || !model.available || (!editingId && alreadyAdded(model.id))"
                 @click="add(model)"
               >
