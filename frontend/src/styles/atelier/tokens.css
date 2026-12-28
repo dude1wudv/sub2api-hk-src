@@ -50,8 +50,8 @@
   --atelier-focus-halo: rgba(21, 115, 71, 0.16);
   --atelier-nav-current: #0f5434;
   --atelier-nav-current-bg: #fefdfb;
-  --atelier-glass-tint: 242 247 255;
-  --atelier-ambient-blue: rgba(112, 170, 236, 0.12);
+  --atelier-glass-tint: 247 248 232;
+  --atelier-ambient-lime: rgba(164, 184, 68, 0.14);
   --atelier-showcase: #1a2d24;
   --atelier-showcase-ink: #f4f8f5;
 
@@ -296,8 +296,8 @@
   --atelier-focus-halo: rgba(95, 211, 156, 0.22);
   --atelier-nav-current: #7ee0b0;
   --atelier-nav-current-bg: #2b2a26;
-  --atelier-glass-tint: 24 39 58;
-  --atelier-ambient-blue: rgba(60, 125, 210, 0.18);
+  --atelier-glass-tint: 35 43 25;
+  --atelier-ambient-lime: rgba(151, 175, 55, 0.2);
   --atelier-showcase: #1e2823;
   --atelier-showcase-ink: #eef5f1;
 

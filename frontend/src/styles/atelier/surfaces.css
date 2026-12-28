@@ -19,9 +19,9 @@ body {
   caret-color: var(--atelier-accent);
 }
 
-:is(.user-workspace, .admin-workspace) {
+:is(.user-portal .user-workspace, .admin-portal .admin-workspace) {
   background-color: var(--atelier-canvas);
-  background-image: radial-gradient(circle at 88% 0%, var(--atelier-ambient-blue), transparent 34rem);
+  background-image: radial-gradient(circle at 88% 0%, var(--atelier-ambient-lime), transparent 34rem);
 }
 
 .tabular-nums {
@@ -616,7 +616,8 @@ body {
 }
 
 .user-portal .user-workspace {
-  background: var(--atelier-canvas);
+  background-color: var(--atelier-canvas);
+  background-image: radial-gradient(circle at 88% 0%, var(--atelier-ambient-lime), transparent 34rem);
   font-variant-numeric: tabular-nums;
 }
 
@@ -676,7 +677,6 @@ body {
 
 .user-portal .user-topbar {
   height: 52px;
-  background: var(--atelier-surface);
 }
 
 .user-portal .user-topbar :is(strong, .text-xs) {
