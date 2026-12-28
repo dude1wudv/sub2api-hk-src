@@ -800,6 +800,24 @@ body {
   }
 }
 
+/* Keep the current page name readable when the mobile top bar has to host
+   search, theme, notifications, and the account entry together. */
+@media (max-width: 479px) {
+  .user-portal .user-topbar > :first-child {
+    flex: 1 1 auto;
+  }
+
+  .user-portal .user-topbar .workspace-command-trigger {
+    width: 36px;
+    min-width: 36px;
+    padding-inline: 4px;
+  }
+
+  .user-portal .user-topbar .workspace-command-trigger > span {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .atelier-btn,
   .atelier-segmented-item,

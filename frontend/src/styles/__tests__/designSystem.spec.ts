@@ -120,6 +120,16 @@ describe('mobile key filters', () => {
   })
 })
 
+describe('mobile top bar priority', () => {
+  it('keeps the page title readable when the compact search trigger is shown', () => {
+    expect(surfaces).toContain('@media (max-width: 479px)')
+    expect(surfaces).toContain('.user-portal .user-topbar > :first-child')
+    expect(surfaces).toContain('flex: 1 1 auto;')
+    expect(surfaces).toContain('.user-portal .user-topbar .workspace-command-trigger > span')
+    expect(surfaces).toContain('display: none;')
+  })
+})
+
 describe('light mode surfaces', () => {
   const solidDarkBackground = /(?:[\w-]+:)*!?(?:bg-(?:gray|dark)-(?:700|800|900|950)|bg-black)(?![\w/-])/g
   const allowedVideoSurface = 'components/admin/account/AccountTestModal.vue'
