@@ -50,6 +50,7 @@ const monitorRunResultSource = readFileSync(resolve(process.cwd(), 'src/componen
 const monitorApplyPickerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'), 'utf8')
 const paymentProviderDialogSource = readFileSync(resolve(process.cwd(), 'src/components/payment/PaymentProviderDialog.vue'), 'utf8')
 const affiliateWithdrawSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AffiliateOfflineWithdrawDialog.vue'), 'utf8')
+const affiliateRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AdminAffiliateRecordsTable.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -497,6 +498,13 @@ describe('shared mobile table hierarchy', () => {
     expect(affiliateWithdrawSource).toContain('class="flex flex-col gap-2 sm:flex-row"')
     expect(affiliateWithdrawSource).toContain('class="input min-w-0 flex-1"')
     expect(affiliateWithdrawSource).toContain('self-start sm:self-auto')
+  })
+
+  it('keeps affiliate identity fields readable instead of truncating them', () => {
+    expect(affiliateRecordsSource).toContain('w-full max-w-56 break-words text-left')
+    expect(affiliateRecordsSource).toContain('w-full max-w-56 break-words text-sm text-gray-500')
+    expect(affiliateRecordsSource).not.toContain('max-w-56 truncate')
+    expect(affiliateRecordsSource).toContain('title: cellProps.email || \'-\'')
   })
 })
 
