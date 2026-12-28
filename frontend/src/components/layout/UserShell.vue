@@ -477,8 +477,10 @@
           v-for="item in mobileBottomItems"
           :key="item.path"
           :to="{ path: item.path, query: item.query }"
-          class="user-tab flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
-          :class="isActive(item) ? 'font-semibold text-[var(--atelier-ink)]' : 'text-[var(--atelier-ink-muted)]'"
+          class="user-tab relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
+          :class="isActive(item)
+            ? 'font-semibold text-[var(--atelier-ink)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent-text)]'
+            : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
         >
           <Icon :name="item.icon" size="sm" />
