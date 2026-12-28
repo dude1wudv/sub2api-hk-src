@@ -31,7 +31,7 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
 <template>
   <div v-if="mobile" class="error-cards">
     <div v-if="sortableVisible.length" class="error-card-sort">
-      <button v-for="column in sortableVisible" :key="column.key" type="button" class="error-sort" :aria-label="`${usageColumnLabel(column.key, !zh)} ${copy('排序', 'Sort')}`" @click="emit('sort', column.key)">
+      <button v-for="column in sortableVisible" :key="column.key" type="button" class="error-sort" :class="{ 'is-active': sortBy === column.key }" :aria-pressed="sortBy === column.key" :aria-label="`${usageColumnLabel(column.key, !zh)} ${copy('排序', 'Sort')}`" @click="emit('sort', column.key)">
         {{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" />
       </button>
     </div>
@@ -61,7 +61,7 @@ function messageText(row: UserErrorRequest) { return formatErrorMessageForStatus
       </dl>
     </article>
   </div>
-  <div v-else class="min-w-0 overflow-x-auto error-table-wrap"><table class="desk-table error-table"><thead><tr><th v-for="column in visible" :key="column.key" :aria-sort="'sortable' in column && column.sortable ? (sortBy === column.key ? sortOrder === 'asc' ? 'ascending' : 'descending' : 'none') : undefined"><button v-if="'sortable' in column && column.sortable" type="button" class="error-sort" :aria-label="`${usageColumnLabel(column.key, !zh)} ${copy('排序', 'Sort')}`" @click="emit('sort', column.key)">{{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" /></button><template v-else>{{ usageColumnLabel(column.key, !zh) }}</template></th></tr></thead><tbody><tr v-if="!rows.length"><td :colspan="visible.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</td></tr><tr v-for="row in rows" :key="row.id"><td v-for="column in visible" :key="column.key">
+  <div v-else class="min-w-0 overflow-x-auto error-table-wrap"><table class="desk-table error-table"><thead><tr><th v-for="column in visible" :key="column.key" :aria-sort="'sortable' in column && column.sortable ? (sortBy === column.key ? sortOrder === 'asc' ? 'ascending' : 'descending' : 'none') : undefined"><button v-if="'sortable' in column && column.sortable" type="button" class="error-sort" :class="{ 'is-active': sortBy === column.key }" :aria-pressed="sortBy === column.key" :aria-label="`${usageColumnLabel(column.key, !zh)} ${copy('排序', 'Sort')}`" @click="emit('sort', column.key)">{{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" /></button><template v-else>{{ usageColumnLabel(column.key, !zh) }}</template></th></tr></thead><tbody><tr v-if="!rows.length"><td :colspan="visible.length" class="error-empty">{{ copy('暂无错误请求', 'No error requests') }}</td></tr><tr v-for="row in rows" :key="row.id"><td v-for="column in visible" :key="column.key">
     <template v-if="column.key === 'created_at'"><time>{{ date(row.created_at) }}</time><button type="button" class="error-detail" @click="emit('detail', row)">{{ copy('详情', 'Details') }}</button></template>
     <template v-else-if="column.key === 'type'">{{ usageErrorRequestLabel(row, !zh) }}</template>
     <template v-else-if="column.key === 'model'"><span class="error-wrap">{{ row.model || '—' }}</span></template>
@@ -83,7 +83,8 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .error-table { width:max-content; min-width:100%; white-space: nowrap; font-size: 14px; }
 .error-table th { font-size: 12px; font-weight: 500; }
 .error-table td { padding: 12px; }
-.error-sort { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; font: inherit; }
+.error-sort { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; font: inherit; }
+.error-sort.is-active { border-color: var(--atelier-border); background: var(--atelier-accent-soft); color: var(--atelier-accent-text); font-weight: 600; }
 .error-sort > svg { color: var(--atelier-ink-secondary); }
 .error-detail, .error-table small { display: block; font-size: 13px; color: var(--atelier-ink-secondary); margin-top: 8px; }
 .error-detail { text-decoration: underline; }
