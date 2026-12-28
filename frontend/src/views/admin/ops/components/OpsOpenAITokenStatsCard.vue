@@ -215,33 +215,33 @@ function onNextPage() {
     <div v-else class="space-y-3">
       <div class="overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700">
         <div class="max-h-[420px] overflow-auto">
-          <div v-if="!isDesktopViewport" class="divide-y divide-gray-100 dark:divide-dark-800">
-            <div v-for="row in items" :key="row.model" class="space-y-2 p-3">
+          <div v-if="!isDesktopViewport" class="grid gap-3 bg-[var(--atelier-subtle)] p-3">
+            <div v-for="row in items" :key="row.model" class="atelier-surface space-y-2.5 p-3.5">
               <div class="break-all text-xs font-medium text-gray-900 dark:text-gray-100">{{ row.model }}</div>
               <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                <div class="flex items-baseline justify-between gap-2">
+                <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('admin.ops.openaiTokenStats.table.requestCount') }}</span>
-                  <span class="text-gray-700 dark:text-gray-200">{{ formatInt(row.request_count) }}</span>
+                  <span class="text-right text-gray-700 dark:text-gray-200">{{ formatInt(row.request_count) }}</span>
                 </div>
-                <div class="flex items-baseline justify-between gap-2">
+                <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('admin.ops.openaiTokenStats.table.avgTokensPerSec') }}</span>
-                  <span class="text-gray-700 dark:text-gray-200">{{ formatRate(row.avg_tokens_per_sec) }}</span>
+                  <span class="text-right text-gray-700 dark:text-gray-200">{{ formatRate(row.avg_tokens_per_sec) }}</span>
                 </div>
-                <div class="flex items-baseline justify-between gap-2">
+                <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('admin.ops.openaiTokenStats.table.avgFirstTokenMs') }}</span>
-                  <span class="text-gray-700 dark:text-gray-200">{{ formatRate(row.avg_first_token_ms) }}</span>
+                  <span class="text-right text-gray-700 dark:text-gray-200">{{ formatRate(row.avg_first_token_ms) }}</span>
                 </div>
-                <div class="flex items-baseline justify-between gap-2">
+                <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('admin.ops.openaiTokenStats.table.totalOutputTokens') }}</span>
-                  <span class="text-gray-700 dark:text-gray-200">{{ formatInt(row.total_output_tokens) }}</span>
+                  <span class="text-right text-gray-700 dark:text-gray-200">{{ formatInt(row.total_output_tokens) }}</span>
                 </div>
-                <div class="flex items-baseline justify-between gap-2">
+                <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('admin.ops.openaiTokenStats.table.avgDurationMs') }}</span>
-                  <span class="text-gray-700 dark:text-gray-200">{{ formatInt(row.avg_duration_ms) }}</span>
+                  <span class="text-right text-gray-700 dark:text-gray-200">{{ formatInt(row.avg_duration_ms) }}</span>
                 </div>
-                <div class="flex items-baseline justify-between gap-2">
+                <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('admin.ops.openaiTokenStats.table.requestsWithFirstToken') }}</span>
-                  <span class="text-gray-700 dark:text-gray-200">{{ formatInt(row.requests_with_first_token) }}</span>
+                  <span class="text-right text-gray-700 dark:text-gray-200">{{ formatInt(row.requests_with_first_token) }}</span>
                 </div>
               </div>
             </div>
