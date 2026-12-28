@@ -1201,4 +1201,14 @@ onBeforeUnmount(() => {
   .overview-header { display: flex; }
   .overview-header > :first-child { flex-direction: row; }
 }
+
+@media (max-width: 420px) {
+  .overview-header { display: flex; }
+  .overview-header > :first-child {
+    flex: 0 0 100%;
+    flex-direction: row;
+    min-width: 0;
+  }
+  .overview-tools { margin-left: auto; }
+}
 </style>

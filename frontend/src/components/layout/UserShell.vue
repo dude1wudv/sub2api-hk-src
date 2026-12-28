@@ -462,7 +462,7 @@
       <main
         id="user-workspace-content"
         ref="contentRef"
-        class="mx-auto w-full max-w-[1512px] flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-5 md:pb-10 xl:px-8"
+        class="mx-auto w-full max-w-[1512px] flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-5 sm:pb-24 min-[1200px]:pb-10 xl:px-8"
         aria-labelledby="user-page-title"
         tabindex="-1"
       >
@@ -470,9 +470,9 @@
         <slot />
       </main>
 
-      <!-- Mobile Bottom Navigation -->
+      <!-- Compact Bottom Navigation -->
       <nav
-        v-if="!desktop && !railViewport && user"
+        v-if="!desktop && user"
         class="user-mobile-bottom-nav atelier-nav-surface fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[var(--atelier-border)] px-2"
         :aria-label="zh ? '底部快捷导航' : 'Mobile quick navigation'"
       >
@@ -485,6 +485,7 @@
             ? 'font-semibold text-[var(--atelier-ink)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent-text)]'
             : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
+          :data-nav-path="item.path"
         >
           <Icon :name="item.icon" size="sm" />
           <span class="max-w-full truncate">{{ item.label }}</span>
