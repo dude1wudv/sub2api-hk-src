@@ -65,7 +65,7 @@
                   :title="t('admin.usage.tokenRanking.rowHint')"
                   @click="$emit('select-user', item.user_id, item.email)"
                 >
-                  <span class="break-words">{{ item.email || `User #${item.user_id}` }}</span>
+                  <span class="max-w-[min(58vw,20rem)] break-words [overflow-wrap:anywhere]">{{ item.email || `User #${item.user_id}` }}</span>
                   <span class="token-ranking-user-id">#{{ item.user_id }}</span>
                 </button>
               </div>
@@ -140,9 +140,11 @@
               >{{ index + 1 }}</span>
               <span v-else class="token-ranking-rank-default inline-grid h-6 w-6 place-items-center text-sm tabular-nums">{{ index + 1 }}</span>
             </td>
-            <td class="token-ranking-table-cell max-w-[260px] truncate px-4 py-3 text-sm font-medium" :title="item.email">
-              {{ item.email || `User #${item.user_id}` }}
-              <span class="ml-1 font-normal token-ranking-table-muted">#{{ item.user_id }}</span>
+            <td class="token-ranking-table-cell max-w-[280px] px-4 py-3 text-sm font-medium" :title="item.email || `User #${item.user_id}`">
+              <span class="block min-w-0 truncate">
+                {{ item.email || `User #${item.user_id}` }}
+                <span class="ml-1 font-normal token-ranking-table-muted">#{{ item.user_id }}</span>
+              </span>
             </td>
             <td class="token-ranking-table-cell token-ranking-table-value whitespace-nowrap px-4 py-3 text-right text-sm">{{ item.requests.toLocaleString() }}</td>
             <td class="token-ranking-table-cell token-ranking-table-value whitespace-nowrap px-4 py-3 text-right text-sm">{{ fmtTokens(item.input_tokens) }}</td>
