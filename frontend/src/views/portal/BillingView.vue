@@ -123,9 +123,9 @@ onBeforeUnmount(() => { subscriptionRequest++ })
         <p v-else-if="!summary?.active_count" class="mt-2 text-[var(--atelier-ink-secondary)]">
           {{ text('当前没有活跃订阅。', 'You have no active subscriptions.') }}
         </p>
-        <ul v-if="summary?.subscriptions.length" class="mt-3 divide-y divide-[var(--atelier-border)] border-t border-[var(--atelier-border)]">
-          <li v-for="subscription in summary.subscriptions" :key="subscription.id" class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 last:pb-0">
-            <span class="font-medium">{{ subscription.group_name }}</span>
+        <ul v-if="summary?.subscriptions.length" class="mt-3 grid gap-2 border-t border-[var(--atelier-border)] pt-3">
+          <li v-for="subscription in summary.subscriptions" :key="subscription.id" class="atelier-surface-subtle flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 p-2.5">
+            <span class="min-w-0 break-words font-medium">{{ subscription.group_name }}</span>
             <span v-if="subscription.expires_at" class="text-[13px] tabular-nums text-[var(--atelier-ink-secondary)]">
               {{ text('到期', 'Expires') }} <time :datetime="subscription.expires_at">{{ expiryDate(subscription.expires_at) }}</time>
             </span>

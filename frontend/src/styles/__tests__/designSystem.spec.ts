@@ -32,6 +32,7 @@ const affiliateViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/
 const channelStatusV2Source = readFileSync(resolve(process.cwd(), 'src/views/user/ChannelStatusV2View.vue'), 'utf8')
 const subscriptionsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/SubscriptionsView.vue'), 'utf8')
 const accountViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/AccountView.vue'), 'utf8')
+const billingViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/BillingView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -337,6 +338,12 @@ describe('shared mobile table hierarchy', () => {
     expect(accountViewSource).toContain('class="min-w-0 flex items-center gap-3.5"')
     expect(accountViewSource).toContain('class="block break-words text-xs text-[var(--atelier-ink-muted)]"')
     expect(accountViewSource).toContain('class="shrink-0" variant="secondary"')
+  })
+
+  it('keeps active billing subscriptions as separated records', () => {
+    expect(billingViewSource).toContain('class="mt-3 grid gap-2 border-t border-[var(--atelier-border)] pt-3"')
+    expect(billingViewSource).toContain('class="atelier-surface-subtle flex min-w-0 flex-wrap')
+    expect(billingViewSource).toContain('min-w-0 break-words font-medium')
   })
 })
 
