@@ -342,6 +342,9 @@ body {
   gap: 1.5rem;
   border-bottom: 1px solid var(--atelier-border);
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 1rem;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
 }
 
@@ -352,6 +355,7 @@ body {
 .atelier-tab-trigger {
   position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.5rem;
   padding: 0.55rem 0.35rem;
@@ -363,6 +367,7 @@ body {
   white-space: nowrap;
   transition: color var(--motion-fast) ease;
   cursor: pointer;
+  scroll-snap-align: start;
 }
 
 .atelier-tab-trigger:hover {
