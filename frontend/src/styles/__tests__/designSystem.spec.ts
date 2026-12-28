@@ -45,6 +45,7 @@ const teamRecordsStyles = readFileSync(resolve(process.cwd(), 'src/components/po
 const responsiveSource = readFileSync(resolve(process.cwd(), 'src/utils/responsive.ts'), 'utf8')
 const monitorFormSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorFormDialog.vue'), 'utf8')
 const monitorAdvancedSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorAdvancedRequestConfig.vue'), 'utf8')
+const monitorTemplateManagerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateManagerDialog.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -458,6 +459,13 @@ describe('shared mobile table hierarchy', () => {
     expect(monitorAdvancedSource).toContain('sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]')
     expect(monitorAdvancedSource).toContain('class="input min-w-0 w-full font-mono text-xs"')
     expect(monitorAdvancedSource).toContain('class="grid gap-2 sm:grid-cols-3 sm:gap-3"')
+  })
+
+  it('lets monitor template titles and action groups wrap without losing hierarchy', () => {
+    expect(monitorTemplateManagerSource).toContain('class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"')
+    expect(monitorTemplateManagerSource).toContain('class="min-w-0 break-words font-medium')
+    expect(monitorTemplateManagerSource).toContain('class="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-shrink-0"')
+    expect(monitorTemplateManagerSource).toContain('type="button" class="btn btn-secondary btn-sm flex-1 sm:flex-none"')
   })
 })
 
