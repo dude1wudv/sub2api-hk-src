@@ -360,6 +360,12 @@ describe('shared mobile table hierarchy', () => {
     expect(userDashboardSource).toContain('flex min-w-0 items-center justify-between gap-3 p-3')
     expect(userDashboardSource).toContain('break-words text-sm font-medium')
   })
+
+  it('keeps announcement headline and expanded content in one readable item', () => {
+    expect(userDashboardSource).toContain('class="atelier-surface-subtle md:rounded-none md:border-0')
+    expect(userDashboardSource).toContain('class="block w-full min-w-0 p-3 text-left')
+    expect(userDashboardSource).toContain('class="min-w-0 break-words text-sm text-[var(--atelier-ink)] sm:truncate"')
+  })
 })
 
 describe('light mode surfaces', () => {
