@@ -452,15 +452,15 @@ onMounted(async () => {
               <dl
                 v-for="subscription in owned"
                 :key="subscription.id"
-                class="space-y-2 border-b border-[var(--atelier-border)] pb-3 text-[13px] last:border-b-0 last:pb-0"
+                class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-[13px]"
               >
                 <div class="flex justify-between gap-2">
                   <dt class="text-[var(--atelier-ink-muted)]">{{ copy('创建时间', 'Created') }}</dt>
-                  <dd class="font-mono tabular-nums">{{ date(subscription.created_at) }}</dd>
+                  <dd class="min-w-0 text-right font-mono tabular-nums">{{ date(subscription.created_at) }}</dd>
                 </div>
                 <div class="flex justify-between gap-2">
                   <dt class="text-[var(--atelier-ink-muted)]">{{ copy('订阅', 'Subscription') }}</dt>
-                  <dd class="font-medium">{{ subscription.group?.name || `#${subscription.group_id}` }}</dd>
+                  <dd class="min-w-0 break-words text-right font-medium">{{ subscription.group?.name || `#${subscription.group_id}` }}</dd>
                 </div>
                 <div class="flex justify-between gap-2">
                   <dt class="text-[var(--atelier-ink-muted)]">{{ copy('开始时间', 'Start') }}</dt>

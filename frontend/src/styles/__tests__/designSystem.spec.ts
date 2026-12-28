@@ -30,6 +30,7 @@ const opsSystemLogSource = readFileSync(resolve(process.cwd(), 'src/views/admin/
 const batchImageGuideSource = readFileSync(resolve(process.cwd(), 'src/views/user/BatchImageGuideView.vue'), 'utf8')
 const affiliateViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/AffiliateView.vue'), 'utf8')
 const channelStatusV2Source = readFileSync(resolve(process.cwd(), 'src/views/user/ChannelStatusV2View.vue'), 'utf8')
+const subscriptionsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/SubscriptionsView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -323,6 +324,11 @@ describe('shared mobile table hierarchy', () => {
   it('keeps channel user cards grouped and wraps long identities', () => {
     expect(channelStatusV2Source).toContain('class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"')
     expect(channelStatusV2Source).toContain('min-w-0 break-words text-right font-semibold')
+  })
+
+  it('keeps subscription history records separated on narrow screens', () => {
+    expect(subscriptionsViewSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-[13px]"')
+    expect(subscriptionsViewSource).toContain('min-w-0 break-words text-right font-medium')
   })
 })
 
