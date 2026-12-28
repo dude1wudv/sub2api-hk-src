@@ -87,6 +87,13 @@ function usageLocation(log: UsageLog) {
   background: var(--atelier-hover);
 }
 
+.workspace-request:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-control);
+  background: var(--atelier-accent-soft);
+}
+
 .workspace-request-model-icon {
   display: grid;
   width: 34px;
@@ -136,6 +143,12 @@ function usageLocation(log: UsageLog) {
 }
 
 .workspace-request-cost small[title] { color: var(--atelier-warn-text); }
+.workspace-request-cost small[title] {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .workspace-request-arrow { color: var(--atelier-ink-muted); }
 .workspace-request:hover .workspace-request-arrow { color: var(--atelier-accent-text); }
 
