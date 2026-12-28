@@ -407,14 +407,15 @@ const empty = computed(() => events.value.length === 0 && !loading.value)
 
     <div v-else class="overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700">
       <div class="max-h-[600px] overflow-y-auto" @scroll="onScroll">
-        <div v-if="mobile" class="divide-y divide-gray-100 [overflow-wrap:anywhere] dark:divide-dark-800">
+        <div v-if="mobile" class="grid gap-3 bg-[var(--atelier-subtle)] p-3 [overflow-wrap:anywhere]">
           <div
             v-for="row in events"
             :key="row.id"
-            class="cursor-pointer space-y-2 p-4 hover:bg-gray-50 dark:hover:bg-dark-700/50"
+            class="atelier-surface cursor-pointer space-y-2 border-l-4 border-l-[var(--atelier-warn)] p-4 transition-colors hover:bg-[var(--atelier-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 dark:hover:bg-dark-700/50"
             @click="openDetail(row)"
             role="button"
             tabindex="0"
+            :aria-label="row.title || '-'"
             @keydown.enter="openDetail(row)"
             @keydown.space.prevent="openDetail(row)"
           >
