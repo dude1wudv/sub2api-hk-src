@@ -299,17 +299,17 @@
             <dl
               v-for="row in modelRows"
               :key="`${row.platform}:${row.model}`"
-              class="cursor-pointer space-y-2 rounded-xl border border-[var(--atelier-border)] p-3.5 text-xs transition-colors hover:border-[var(--atelier-border-strong)]"
+              class="atelier-surface min-w-0 cursor-pointer space-y-2 p-3.5 text-xs transition-colors hover:border-[var(--atelier-border-strong)]"
               @click="drillModel(row)"
             >
               <div class="flex items-start justify-between gap-2">
                 <dt class="text-[var(--atelier-ink-muted)]">{{ t('channelMonitorV2.table.platformModel') }}</dt>
-                <dd class="text-right">
+                <dd class="min-w-0 text-right">
                   <div class="flex items-center justify-end gap-2">
                     <span :class="statusDot(row.health)" aria-hidden="true" />
-                    <div>
+                    <div class="min-w-0">
                       <span class="block text-[11px] text-[var(--atelier-ink-muted)]">{{ row.platform }}</span>
-                      <strong class="font-mono font-semibold text-[var(--atelier-ink)]">
+                      <strong class="block break-words font-mono font-semibold text-[var(--atelier-ink)]">
                         {{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}
                       </strong>
                     </div>
