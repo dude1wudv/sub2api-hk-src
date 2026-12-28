@@ -1,7 +1,8 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 import UserTokenRanking from '../UserTokenRanking.vue'
+import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 
 const getUserBreakdown = vi.fn()
 
@@ -41,6 +42,11 @@ const mountRanking = (props: Record<string, unknown> = {}) =>
     global: { stubs: { Select: true, LoadingSpinner: true } },
   })
 
+const originalMatchMedia = window.matchMedia
+afterEach(() => {
+  window.matchMedia = originalMatchMedia
+})
+
 describe('UserTokenRanking', () => {
   beforeEach(() => {
     getUserBreakdown.mockReset()
@@ -77,5 +83,26 @@ describe('UserTokenRanking', () => {
 
     expect(getUserBreakdown).toHaveBeenCalledTimes(2)
     expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 9 }))
+  })
+
+  it('keeps mobile ranking rows as visual cards with grouped metrics', async () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === MOBILE_CONTENT_QUERY,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as typeof window.matchMedia
+
+    const wrapper = mountRanking()
+    await flushPromises()
+
+    expect(wrapper.findAll('.token-ranking-record')).toHaveLength(2)
+    expect(wrapper.findAll('.token-ranking-metrics')).toHaveLength(2)
+    await wrapper.find('.token-ranking-user').trigger('click')
+    expect(wrapper.emitted('select-user')![0]).toEqual([1, 'u1@test.com'])
   })
 })

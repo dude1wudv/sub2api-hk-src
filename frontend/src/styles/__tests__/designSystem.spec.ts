@@ -11,6 +11,7 @@ const usageView = readFileSync(resolve(process.cwd(), 'src/views/portal/UsageVie
 const usageAnalytics = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageAnalytics.vue'), 'utf8')
 const apiModels = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalApiModels.vue'), 'utf8')
 const keyForm = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalKeyForm.vue'), 'utf8')
+const userTokenRanking = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UserTokenRanking.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -177,6 +178,17 @@ describe('model identity visibility', () => {
   it('wraps long model IDs in mobile cards and keeps the desktop trigger discoverable', () => {
     expect(apiModels).toContain('class="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]"')
     expect(apiModels).toContain(':title="model.name"')
+  })
+})
+
+describe('mobile record presentation', () => {
+  it('restores shared card structure for responsive records and keeps ranking content grouped', () => {
+    expect(surfaces).toContain('.mobile-records {')
+    expect(surfaces).toContain('.mobile-record-field {')
+    expect(surfaces).toContain('grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);')
+    expect(userTokenRanking).toContain('token-ranking-record-head')
+    expect(userTokenRanking).toContain('token-ranking-metrics')
+    expect(userTokenRanking).toContain('rankingMetricColumns')
   })
 })
 

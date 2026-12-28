@@ -16,7 +16,7 @@
 
     <!-- Table -->
     <div class="overflow-x-auto">
-      <div v-if="mobile" class="mobile-records p-4">
+      <div v-if="mobile" class="mobile-records token-ranking-records p-4">
         <label class="flex flex-wrap items-center gap-2">
           <span class="text-sm">{{ t('common.sortBy') }}</span>
           <Select :model-value="sortBy" :options="sortableColumns.map(col => ({ value: col.key, label: `${t(col.label)} ↓` }))" class="min-w-0 flex-1" @update:model-value="setSort($event as SortKey)" />
@@ -24,19 +24,34 @@
         <div v-if="loading" class="mobile-record-state"><LoadingSpinner /></div>
         <div v-else-if="items.length === 0" class="mobile-record-state">{{ t('admin.dashboard.noDataAvailable') }}</div>
         <template v-else>
-          <dl v-for="(item, index) in items" :key="item.user_id" class="mobile-record">
-            <div class="mobile-record-field"><dt>#</dt><dd>{{ index + 1 }}</dd></div>
-            <div class="mobile-record-field">
-              <dt>{{ t('admin.usage.tokenRanking.columns.user') }}</dt>
-              <dd>
-                <button type="button" class="text-left text-primary-600 [overflow-wrap:anywhere]" :title="t('admin.usage.tokenRanking.rowHint')" @click="$emit('select-user', item.user_id, item.email)">
-                  {{ item.email || `User #${item.user_id}` }} <span class="text-gray-500">#{{ item.user_id }}</span>
+          <dl v-for="(item, index) in items" :key="item.user_id" class="mobile-record token-ranking-record">
+            <div class="token-ranking-record-head">
+              <span
+                class="token-ranking-rank"
+                :class="index < 3 ? RANK_BADGE_CLASSES[index] : 'token-ranking-rank-default'"
+              >{{ index + 1 }}</span>
+              <div class="min-w-0">
+                <span class="token-ranking-field-label">{{ t('admin.usage.tokenRanking.columns.user') }}</span>
+                <button
+                  type="button"
+                  class="token-ranking-user"
+                  :title="t('admin.usage.tokenRanking.rowHint')"
+                  @click="$emit('select-user', item.user_id, item.email)"
+                >
+                  <span class="break-words">{{ item.email || `User #${item.user_id}` }}</span>
+                  <span class="token-ranking-user-id">#{{ item.user_id }}</span>
                 </button>
-              </dd>
+              </div>
+              <div class="token-ranking-spend">
+                <span>{{ t('admin.usage.tokenRanking.columns.cost') }}</span>
+                <strong>${{ fmtCost(item.actual_cost) }}</strong>
+              </div>
             </div>
-            <div v-for="col in sortableColumns" :key="col.key" class="mobile-record-field">
-              <dt>{{ t(col.label) }}</dt>
-              <dd>{{ col.key === 'actual_cost' ? `$${fmtCost(item.actual_cost)}` : col.key === 'requests' ? item.requests.toLocaleString() : fmtTokens(item[col.key]) }}</dd>
+            <div class="token-ranking-metrics">
+              <div v-for="col in rankingMetricColumns" :key="col.key" class="token-ranking-metric">
+                <span>{{ t(col.label) }}</span>
+                <strong>{{ formatRankingValue(item, col.key) }}</strong>
+              </div>
             </div>
           </dl>
         </template>
@@ -136,6 +151,7 @@ const sortableColumns: { key: SortKey; label: string }[] = [
   { key: 'total_tokens', label: 'admin.usage.tokenRanking.columns.totalTokens' },
   { key: 'actual_cost', label: 'admin.usage.tokenRanking.columns.cost' },
 ]
+const rankingMetricColumns = sortableColumns.filter(col => col.key !== 'actual_cost')
 
 const limitOptions = [
   { value: 20, label: 'Top 20' },
@@ -159,6 +175,11 @@ let reqSeq = 0
 
 const fmtTokens = (v: number) => formatCompactNumber(v)
 const fmtCost = (v: number) => formatCostFixed(v, 4)
+const formatRankingValue = (item: UserBreakdownItem, key: SortKey) => {
+  if (key === 'actual_cost') return `$${fmtCost(item.actual_cost)}`
+  if (key === 'requests') return item.requests.toLocaleString()
+  return fmtTokens(item[key])
+}
 
 const setSort = (key: SortKey) => {
   if (sortBy.value === key) return
@@ -198,3 +219,105 @@ watch(
 
 defineExpose({ reload: load })
 </script>
+
+<style scoped>
+.token-ranking-record {
+  overflow: hidden;
+  padding: 0;
+}
+
+.token-ranking-record-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: linear-gradient(135deg, var(--atelier-accent-soft), transparent 68%);
+}
+
+.token-ranking-rank {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.token-ranking-rank-default {
+  border: 1px solid var(--atelier-border-strong);
+  color: var(--atelier-ink-muted);
+}
+
+.token-ranking-field-label,
+.token-ranking-spend > span,
+.token-ranking-metric > span {
+  display: block;
+  color: var(--atelier-ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.token-ranking-user {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 3px;
+  color: var(--atelier-accent-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.token-ranking-user:hover { text-decoration: underline; }
+.token-ranking-user-id {
+  flex: none;
+  color: var(--atelier-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+.token-ranking-spend {
+  min-width: 4.75rem;
+  text-align: right;
+}
+
+.token-ranking-spend strong {
+  display: block;
+  margin-top: 3px;
+  color: var(--atelier-accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.token-ranking-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 11px 14px 14px;
+  border-top: 1px solid var(--atelier-border-subtle);
+}
+
+.token-ranking-metric strong {
+  display: block;
+  margin-top: 3px;
+  color: var(--atelier-ink);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 360px) {
+  .token-ranking-record-head { gap: 9px; }
+  .token-ranking-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
