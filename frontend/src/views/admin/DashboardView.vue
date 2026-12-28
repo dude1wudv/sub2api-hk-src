@@ -259,17 +259,18 @@
                 {{ modelStats.length }}
               </span>
             </summary>
-            <ul class="mt-2.5 max-h-56 divide-y divide-[var(--atelier-border-subtle)] overflow-y-auto">
-              <li v-for="model in modelStats" :key="model.model">
+            <ul class="mt-2.5 grid max-h-56 gap-1.5 overflow-y-auto">
+              <li v-for="model in modelStats" :key="model.model" class="atelier-surface-subtle">
                 <button
                   type="button"
                   data-test="model-usage-drill"
-                  class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-xs transition-colors hover:bg-[var(--atelier-hover)]"
+                  class="flex min-w-0 w-full items-center justify-between gap-2 p-2.5 text-left text-xs transition-colors hover:bg-[var(--atelier-hover)]"
+                  :aria-label="`${zh ? '查看模型用量' : 'View model usage'}: ${model.model}`"
                   @click="goToUsage(model.model)"
                 >
                   <span class="flex min-w-0 items-center gap-2 text-[var(--atelier-ink)]">
                     <BrandModelIcon :model="model.model" size="xs" />
-                    <span class="truncate font-mono">{{ model.model }}</span>
+                    <span class="break-words font-mono sm:truncate">{{ model.model }}</span>
                   </span>
                   <span class="flex shrink-0 items-center gap-1.5 font-mono tabular-nums text-[var(--atelier-ink-muted)]">
                     {{ formatNumber(model.requests) }} {{ zh ? '次' : 'requests' }}

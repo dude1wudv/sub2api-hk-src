@@ -373,6 +373,13 @@ describe('shared mobile table hierarchy', () => {
     expect(adminDashboardSource).toContain('class="atelier-surface-subtle flex min-w-0 items-center')
     expect(adminDashboardSource).toContain('break-words font-medium lg:truncate')
   })
+
+  it('keeps model usage drill-down rows visually grouped and labelled', () => {
+    expect(adminDashboardSource).toContain('class="mt-2.5 grid max-h-56 gap-1.5 overflow-y-auto"')
+    expect(adminDashboardSource).toContain('class="atelier-surface-subtle"')
+    expect(adminDashboardSource).toContain(':aria-label="`${zh ? \'查看模型用量\' : \'View model usage\'}: ${model.model}`"')
+    expect(adminDashboardSource).toContain('break-words font-mono sm:truncate')
+  })
 })
 
 describe('light mode surfaces', () => {
