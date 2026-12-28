@@ -7,6 +7,8 @@ const surfaces = readFileSync(resolve(process.cwd(), 'src/styles/atelier/surface
 const homeView = readFileSync(resolve(process.cwd(), 'src/views/HomeView.vue'), 'utf8')
 const dashboardView = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
 const apiView = readFileSync(resolve(process.cwd(), 'src/views/portal/ApiView.vue'), 'utf8')
+const usageView = readFileSync(resolve(process.cwd(), 'src/views/portal/UsageView.vue'), 'utf8')
+const usageAnalytics = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageAnalytics.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -136,6 +138,18 @@ describe('dashboard technical text', () => {
     expect(dashboardView).toContain('overflow-x: auto;')
     expect(dashboardView).toContain('white-space: nowrap;')
     expect(dashboardView).toContain('overflow-wrap: normal;')
+  })
+})
+
+describe('mobile usage controls', () => {
+  it('keeps the first-row controls tappable and moves range metadata below them', () => {
+    expect(usageAnalytics).toContain('@container (max-width: 42rem)')
+    expect(usageAnalytics).toContain('grid-template-columns: minmax(0, 1fr) auto auto;')
+    expect(usageAnalytics).toContain('min-height: 44px;')
+    expect(usageAnalytics).toContain(".analysis-tools > :is(.scope, .period, .text-xs)")
+    expect(usageAnalytics).toContain('grid-column: 1 / -1;')
+    expect(usageView).toContain('class="usage-filter-trigger"')
+    expect(usageView).toContain('.usage-page .desk-toolbar .atelier-btn.usage-filter-trigger { min-height: 44px !important; }')
   })
 })
 

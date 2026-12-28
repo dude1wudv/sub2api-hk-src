@@ -433,6 +433,29 @@ h2 { font-size: 16px; font-weight: 600; margin-right: auto; }
   .totals dd:first-of-type { font-size: clamp(16px, 4.8cqi, 24px); }
 }
 @container (max-width: 42rem) {
+  .analysis-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .analysis-tools > [data-testid='analytics-preset'] {
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .analysis-tools > [data-testid='analytics-preset'] :deep(button),
+  .analysis-tools > :is(button, .atelier-btn) {
+    min-height: 44px;
+  }
+  .analysis-tools > :is(.scope, .period, .text-xs) {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin-inline-start: 0;
+  }
+  .analysis-tools > .period {
+    overflow-wrap: anywhere;
+  }
 
   .trend { height: 184px; }
   .range label { flex: 1 1 42%; }
