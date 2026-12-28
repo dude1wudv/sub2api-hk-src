@@ -33,6 +33,11 @@ body {
   isolation: isolate;
 }
 
+.user-mobile-bottom-nav {
+  height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* Keep the user workspace selection quiet and leave admin navigation unchanged. */
 .user-sidebar .user-nav-item[aria-current='page'] {
   background-color: var(--atelier-nav-current-bg);

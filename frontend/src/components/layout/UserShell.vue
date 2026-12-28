@@ -473,7 +473,7 @@
       <!-- Mobile Bottom Navigation -->
       <nav
         v-if="!desktop && !railViewport && user"
-        class="atelier-nav-surface fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[var(--atelier-border)] px-2"
+        class="user-mobile-bottom-nav atelier-nav-surface fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[var(--atelier-border)] px-2"
         :aria-label="zh ? '底部快捷导航' : 'Mobile quick navigation'"
       >
         <RouterLink
