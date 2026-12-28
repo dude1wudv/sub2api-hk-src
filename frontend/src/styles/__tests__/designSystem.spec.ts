@@ -36,6 +36,7 @@ const billingViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/
 const chatModelsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/ChatModelsView.vue'), 'utf8')
 const userDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
 const adminDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/DashboardView.vue'), 'utf8')
+const securityRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/user/SecurityRecordsView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -379,6 +380,14 @@ describe('shared mobile table hierarchy', () => {
     expect(adminDashboardSource).toContain('class="atelier-surface-subtle"')
     expect(adminDashboardSource).toContain(':aria-label="`${zh ? \'查看模型用量\' : \'View model usage\'}: ${model.model}`"')
     expect(adminDashboardSource).toContain('break-words font-mono sm:truncate')
+  })
+
+  it('keeps security events readable as mobile records and desktop table rows', () => {
+    expect(securityRecordsSource).toContain('class="atelier-surface p-5"')
+    expect(securityRecordsSource).toContain('class="grid gap-3 md:hidden"')
+    expect(securityRecordsSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(securityRecordsSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(securityRecordsSource).toContain('class="atelier-table min-w-[640px] text-left text-sm"')
   })
 })
 

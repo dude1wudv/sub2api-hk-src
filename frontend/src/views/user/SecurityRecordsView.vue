@@ -20,7 +20,7 @@
       {{ errorMsg }}
     </div>
 
-    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800">
+    <section class="atelier-surface p-5">
       <div v-if="loadingSummary" class="text-sm text-gray-500">{{ zh ? '加载中…' : 'Loading…' }}</div>
       <div v-else-if="summary" class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -48,7 +48,7 @@
           <div
             v-for="st in summary.states"
             :key="`${st.scope}-${st.subject_key}`"
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-gray-50 px-3.5 py-2.5 text-xs dark:border-dark-700 dark:bg-dark-900/60"
+            class="atelier-surface-subtle flex min-w-0 flex-wrap items-center justify-between gap-2 p-3 text-xs"
           >
             <div>
               <span class="font-medium text-gray-900 dark:text-white">{{ st.scope }}</span>
@@ -65,7 +65,7 @@
       </div>
     </section>
 
-    <section class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800">
+    <section class="atelier-surface p-5">
       <h2 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
         {{ zh ? '最近记录' : 'Recent Events' }}
       </h2>
@@ -73,8 +73,29 @@
       <div v-else-if="events.length === 0" class="py-8 text-center text-sm text-gray-500">
         {{ zh ? '暂无安全记录' : 'No security events' }}
       </div>
-      <div v-else class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200 text-left text-sm dark:divide-dark-700">
+      <div v-else>
+        <div class="grid gap-3 md:hidden">
+          <dl v-for="ev in events" :key="ev.id" class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-xs">
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '时间' : 'Time' }}</dt>
+              <dd class="text-right font-mono tabular-nums text-[var(--atelier-ink-secondary)]">{{ formatTime(ev.created_at) }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '模型' : 'Model' }}</dt>
+              <dd class="min-w-0 break-words text-right font-mono text-[var(--atelier-ink)]">{{ ev.model || '-' }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '范围' : 'Scope' }}</dt>
+              <dd class="min-w-0 break-words text-right text-[var(--atelier-ink-secondary)]">{{ ev.scope }}</dd>
+            </div>
+            <div class="space-y-1">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '说明' : 'Reason' }}</dt>
+              <dd class="break-words leading-relaxed text-[var(--atelier-ink)]">{{ ev.reason }}</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="hidden overflow-x-auto md:block">
+        <table class="atelier-table min-w-[640px] text-left text-sm">
           <thead class="text-xs uppercase text-gray-500 dark:text-gray-400">
             <tr>
               <th class="py-2 pr-4">{{ zh ? '时间' : 'Time' }}</th>
@@ -83,7 +104,7 @@
               <th class="py-2">{{ zh ? '说明' : 'Reason' }}</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
+          <tbody>
             <tr v-for="ev in events" :key="ev.id">
               <td class="whitespace-nowrap py-2.5 pr-4 text-xs text-gray-500 dark:text-gray-400">{{ formatTime(ev.created_at) }}</td>
               <td class="py-2.5 pr-4 font-mono text-xs text-gray-900 dark:text-white">{{ ev.model || '-' }}</td>
@@ -92,6 +113,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
     </section>
   </div>
