@@ -43,6 +43,54 @@ body {
   isolation: isolate;
 }
 
+/* One restrained glass layer for workspace panels. Keep a solid contrast floor
+   under text so ambient lime and sun accents never become a moving backdrop. */
+.atelier-glass-panel {
+  background-color: color-mix(in srgb, var(--atelier-surface) var(--atelier-glass-panel-fill), transparent);
+  border: 1px solid var(--atelier-border);
+  box-shadow: inset 0 1px 0 var(--atelier-glass-highlight), var(--atelier-shadow-xs);
+  background-clip: padding-box;
+  isolation: isolate;
+}
+
+@supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
+  .atelier-glass-panel {
+    -webkit-backdrop-filter: blur(14px) saturate(112%);
+    backdrop-filter: blur(14px) saturate(112%);
+  }
+}
+
+/* The user dashboard gets depth from a single panel layer, while the balance
+   card keeps its existing solid showcase treatment and remains the visual anchor. */
+.user-portal :is(
+  .workspace-metric:not(.workspace-metric-balance),
+  .workspace-facts > *,
+  .workspace-platform,
+  .workspace-charts,
+  .workspace-recent,
+  .workspace-launchpad
+) {
+  background-color: color-mix(in srgb, var(--atelier-surface) var(--atelier-glass-panel-fill), transparent);
+  border-color: var(--atelier-border);
+  box-shadow: inset 0 1px 0 var(--atelier-glass-highlight), var(--atelier-shadow-xs);
+  background-clip: padding-box;
+  isolation: isolate;
+}
+
+@supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
+  .user-portal :is(
+    .workspace-metric:not(.workspace-metric-balance),
+    .workspace-facts > *,
+    .workspace-platform,
+    .workspace-charts,
+    .workspace-recent,
+    .workspace-launchpad
+  ) {
+    -webkit-backdrop-filter: blur(14px) saturate(112%);
+    backdrop-filter: blur(14px) saturate(112%);
+  }
+}
+
 .user-sidebar.atelier-nav-surface {
   background-color: rgb(var(--atelier-glass-tint) / 0.8);
 }
@@ -50,6 +98,25 @@ body {
 .user-mobile-bottom-nav {
   height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.user-mobile-bottom-nav .user-tab > span {
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.user-nav-section + .user-nav-section {
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--atelier-border-subtle);
+}
+
+.user-nav-heading {
+  letter-spacing: 0.025em;
+  line-height: 1.25;
+}
+
+.user-nav-section[data-active='true'] > .user-nav-heading {
+  color: var(--atelier-ink-secondary);
 }
 
 /* Keep the user workspace selection quiet and leave admin navigation unchanged. */
@@ -83,7 +150,16 @@ body {
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .atelier-nav-surface {
+  .atelier-nav-surface,
+  .atelier-glass-panel,
+  .user-portal :is(
+    .workspace-metric:not(.workspace-metric-balance),
+    .workspace-facts > *,
+    .workspace-platform,
+    .workspace-charts,
+    .workspace-recent,
+    .workspace-launchpad
+  ) {
     background-color: var(--atelier-surface);
     background-image: none;
     box-shadow: none;

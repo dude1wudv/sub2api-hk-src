@@ -1,5 +1,11 @@
 <template>
-  <div class="distribution-layout" :style="{ '--distribution-table-min-width': `${columns <= 4 ? 26 : columns === 5 ? 29 : 32}rem` }">
+  <div
+    class="distribution-layout"
+    :style="{
+      '--distribution-table-min-width': `${columns <= 4 ? 28 : columns === 5 ? 32 : 36}rem`,
+      '--distribution-name-width': columns <= 4 ? '38%' : columns === 5 ? '34%' : '32%',
+    }"
+  >
     <div class="distribution-content">
       <div class="distribution-chart">
         <slot name="chart" />
@@ -68,6 +74,7 @@ withDefaults(defineProps<{
   width: 100%;
   min-width: var(--distribution-table-min-width);
   font-variant-numeric: tabular-nums;
+  table-layout: fixed;
 }
 
 .distribution-table-scroll :deep(.distribution-stat-table) {
@@ -82,22 +89,41 @@ withDefaults(defineProps<{
   white-space: nowrap;
 }
 
+.distribution-table-scroll :deep(th:first-child),
+.distribution-table-scroll :deep(td:first-child) {
+  width: var(--distribution-name-width);
+}
+
 .distribution-table-scroll :deep(.distribution-name) {
-  min-width: 8rem;
-  max-width: 12rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.distribution-table-scroll :deep(.distribution-name > span),
+.distribution-table-scroll :deep(.distribution-name > .flex) {
+  min-width: 0;
+}
+
+.distribution-table-scroll :deep(.distribution-name > .flex > span:last-child) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .distribution-table-scroll :deep(td[colspan]) {
   padding: 0;
 }
 
-@container (max-width: 45.99rem) {
+@container (max-width: 37.99rem) {
   .distribution-table-scroll :deep(.distribution-stat-table) {
     min-width: 0;
     border-collapse: separate;
     border-spacing: 0 8px;
+    table-layout: auto;
   }
 
   .distribution-table-scroll :deep(.distribution-stat-table thead) {
@@ -151,6 +177,20 @@ withDefaults(defineProps<{
     text-align: left;
   }
 
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td:first-child.distribution-name),
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td:first-child .distribution-name) {
+    width: 100%;
+    max-width: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td:first-child.distribution-name > .flex),
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td:first-child .distribution-name) {
+    min-width: 0;
+  }
+
   .distribution-table-scroll :deep(.distribution-stat-table .distribution-breakdown-row) {
     display: block;
     border: 0;
@@ -163,7 +203,7 @@ withDefaults(defineProps<{
   }
 }
 
-@container (min-width: 46rem) {
+@container (min-width: 50rem) {
   .distribution-content {
     grid-template-columns: 12rem minmax(0, 1fr);
     gap: 1.5rem;

@@ -104,7 +104,7 @@
       :table-label="t('admin.dashboard.modelDistribution')" :columns="distributionColspan"
     >
       <template #chart>
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" role="img" :aria-label="modelChartAriaLabel" />
       </template>
         <table class="distribution-stat-table w-full text-xs">
           <thead>
@@ -122,7 +122,12 @@
               <tr
                 class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                :tabindex="enableBreakdown ? 0 : undefined"
+                :role="enableBreakdown ? 'button' : undefined"
+                :aria-expanded="enableBreakdown ? expandedKey === `model-${model.model}` : undefined"
                 @click="enableBreakdown && toggleBreakdown('model', model.model)"
+                @keydown.enter="enableBreakdown && toggleBreakdown('model', model.model)"
+                @keydown.space.prevent="enableBreakdown && toggleBreakdown('model', model.model)"
               >
                 <td
                   :data-label="t('admin.dashboard.model')"
@@ -134,7 +139,7 @@
                     <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: model.chartColor }" aria-hidden="true" />
                     <svg v-if="enableBreakdown && expandedKey === `model-${model.model}`" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    <span class="min-w-0 [overflow-wrap:anywhere]">{{ model.model }}</span>
+                    <span class="min-w-0 truncate">{{ model.model }}</span>
                   </span>
                 </td>
                 <td :data-label="t('admin.dashboard.requests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
@@ -187,7 +192,7 @@
       :table-label="t('admin.dashboard.spendingRankingTitle')" :columns="4"
     >
       <template #chart>
-        <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" />
+        <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" role="img" :aria-label="rankingChartAriaLabel" />
       </template>
         <table class="distribution-stat-table w-full text-xs">
           <thead>
@@ -206,7 +211,11 @@
               :class="item.isOther
                 ? 'bg-gray-50/70 dark:bg-dark-700/20'
                 : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40'"
+              :tabindex="item.isOther ? undefined : 0"
+              :role="item.isOther ? undefined : 'button'"
               @click="item.isOther ? undefined : emit('ranking-click', item)"
+                @keydown.enter="!item.isOther && emit('ranking-click', item)"
+                @keydown.space.prevent="!item.isOther && emit('ranking-click', item)"
             >
               <td :data-label="t('admin.dashboard.spendingRankingUser')" class="py-1.5">
                 <div class="flex min-w-0 items-center gap-2">
@@ -437,6 +446,9 @@ const rankingDisplayItems = computed<RankingDisplayItem[]>(() => {
     : rankedItems
 })
 
+const modelChartAriaLabel = computed(() => `${t('admin.dashboard.modelDistribution')}, ${displayModelStats.value.length} ${t('admin.dashboard.model')}`)
+const rankingChartAriaLabel = computed(() => `${t('admin.dashboard.spendingRankingTitle')}, ${rankingDisplayItems.value.length} ${t('admin.dashboard.spendingRankingUser')}`)
+
 const doughnutOptions = computed(() => ({
   responsive: true,
   animation: false as const,
@@ -570,4 +582,10 @@ const formatCost = (value: number | null | undefined): string => {
 :global(.dark) .dashboard-ranking-rank.is-1 { color: #f4ce72; }
 :global(.dark) .dashboard-ranking-rank.is-2 { color: #d7d9dc; }
 :global(.dark) .dashboard-ranking-rank.is-3 { color: #f0ad7b; }
+
+.distribution-data-row:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  background: var(--atelier-accent-soft);
+}
 </style>

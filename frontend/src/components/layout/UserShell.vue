@@ -161,7 +161,13 @@
         </div>
 
         <div v-if="secondarySections.length || docUrl" class="space-y-3">
-          <section v-for="section in secondarySections" :key="section.id" :aria-label="section.label">
+          <section
+            v-for="section in secondarySections"
+            :key="section.id"
+            class="user-nav-section"
+            :data-active="section.items.some(item => isActive(item))"
+            :aria-label="section.label"
+          >
             <h2
               v-if="!sidebarCollapsed"
               class="user-nav-heading mb-1 px-2.5 text-xs font-semibold text-[var(--atelier-ink-muted)]"
@@ -357,7 +363,7 @@
           <button
             v-if="!desktop"
             ref="navToggleRef"
-            class="user-nav-toggle inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            class="user-nav-toggle inline-flex h-8 w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
             type="button"
             aria-controls="user-workspace-navigation"
             :aria-expanded="overlayOpen"
@@ -365,6 +371,7 @@
             @click="toggleNavigation"
           >
             <Icon name="menu" size="sm" aria-hidden="true" />
+            <span class="hidden min-[768px]:inline text-xs font-medium">{{ zh ? '导航' : 'Navigation' }}</span>
           </button>
           <div class="flex min-w-0 items-center gap-1.5 text-xs">
             <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ zh ? '工作台' : 'Workspace' }}</span>
@@ -485,10 +492,11 @@
             ? 'bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent)]'
             : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
+          :aria-label="item.label"
           :data-nav-path="item.path"
         >
           <Icon :name="item.icon" size="sm" />
-          <span class="max-w-full truncate">{{ item.label }}</span>
+          <span class="max-w-full truncate">{{ mobileBottomLabel(item) }}</span>
         </RouterLink>
         <button
           type="button"
@@ -584,6 +592,17 @@ watch(() => route.path, () => { showApps.value = null })
 
 const mobileBottomItems = computed(() => ['/dashboard', '/keys', '/usage', '/playground']
   .flatMap(path => primaryItems.value.filter(item => item.path === path)))
+
+const mobileBottomLabel = (item: UserNavigationItem) => {
+  const shortLabels: Record<string, [string, string]> = {
+    '/dashboard': ['工作台', 'Home'],
+    '/keys': ['密钥', 'Keys'],
+    '/usage': ['用量', 'Usage'],
+    '/playground': ['调试台', 'Playground'],
+  }
+  const labels = shortLabels[item.path]
+  return labels ? (zh.value ? labels[0] : labels[1]) : item.label
+}
 
 const commands = computed<WorkspaceCommand[]>(() => {
   const entries: WorkspaceCommand[] = navigationItems.value.map((item) => ({

@@ -37,7 +37,7 @@
       :table-label="t('admin.dashboard.groupDistribution')" :columns="distributionColspan"
     >
       <template #chart>
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" role="img" :aria-label="groupChartAriaLabel" />
       </template>
         <table class="distribution-stat-table w-full text-xs">
           <thead>
@@ -55,7 +55,12 @@
               <tr
                 class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown && group.group_id > 0 ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                :tabindex="enableBreakdown && group.group_id > 0 ? 0 : undefined"
+                :role="enableBreakdown && group.group_id > 0 ? 'button' : undefined"
+                :aria-expanded="enableBreakdown && group.group_id > 0 ? expandedKey === `group-${group.group_id}` : undefined"
                 @click="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
+                @keydown.enter="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
+                @keydown.space.prevent="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
               >
                 <td
                   :data-label="t('admin.dashboard.group')"
@@ -67,7 +72,7 @@
                     <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: group.chartColor }" aria-hidden="true" />
                     <svg v-if="enableBreakdown && group.group_id > 0 && expandedKey === `group-${group.group_id}`" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown && group.group_id > 0" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    <span class="min-w-0 [overflow-wrap:anywhere]">{{ group.group_name || t('admin.dashboard.noGroup') }}</span>
+                    <span class="min-w-0 truncate">{{ group.group_name || t('admin.dashboard.noGroup') }}</span>
                   </span>
                 </td>
                 <td :data-label="t('admin.dashboard.requests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
@@ -190,6 +195,8 @@ const displayGroupStats = computed(() => {
   return rankChartRows(props.groupStats, row => distributionValue(row, props.metric), chartColors.value)
 })
 
+const groupChartAriaLabel = computed(() => `${t('admin.dashboard.groupDistribution')}, ${displayGroupStats.value.length} ${t('admin.dashboard.group')}`)
+
 const chartData = computed(() => {
   if (!props.groupStats?.length) return null
 
@@ -264,3 +271,11 @@ const formatCost = (value: number | null | undefined): string => {
   return safeValue.toFixed(4)
 }
 </script>
+
+<style scoped>
+.distribution-data-row:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  background: var(--atelier-accent-soft);
+}
+</style>

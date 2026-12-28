@@ -26,10 +26,20 @@
         <span>{{ t(sortOrder === 'asc' ? 'common.ascending' : 'common.descending') }}</span>
       </button>
     </div>
+      <button
+        v-if="mobileProgressiveDisclosure && mobileSecondaryColumns.length"
+        type="button"
+        class="table-mobile-details-toggle"
+        :aria-expanded="mobileDetailsOpen"
+        @click="mobileDetailsOpen = !mobileDetailsOpen"
+      >
+        <span>{{ t(mobileDetailsOpen ? 'common.collapse' : 'common.expand') }}</span>
+        <Icon :name="mobileDetailsOpen ? 'chevronUp' : 'chevronDown'" size="sm" aria-hidden="true" />
+      </button>
     <template v-if="loading">
       <div v-for="i in 5" :key="i" class="table-record-card table-record-skeleton min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-900">
         <div class="space-y-3">
-          <div v-for="column in dataColumns" :key="column.key" class="flex justify-between">
+          <div v-for="column in mobileDataColumns" :key="column.key" class="flex justify-between">
             <div class="h-4 w-20 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
             <div class="h-4 w-32 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
           </div>
@@ -100,7 +110,7 @@
             </label>
           </div>
           <div
-            v-for="column in dataColumns"
+            v-for="column in mobileDataColumns"
             :key="column.key"
             :data-field="column.key"
             class="flex min-w-0 flex-col items-start gap-1"
@@ -521,6 +531,10 @@ interface Props {
   serverSideSort?: boolean
   /** Show field and direction controls above mobile cards. Uses the same sort state as desktop headers. */
   mobileSort?: boolean
+  /** On narrow screens, keep secondary fields available behind one explicit disclosure. */
+  mobileProgressiveDisclosure?: boolean
+  /** Column keys that are secondary on mobile. Desktop always renders every column. */
+  mobileSecondaryColumns?: string[]
   /** Emit 'rowClick' on row/card click and show pointer cursor (interactive cells should @click.stop) */
   clickableRows?: boolean
   /** Estimated row height in px for the virtualizer (default 44) */
@@ -549,6 +563,8 @@ const props = withDefaults(defineProps<Props>(), {
   defaultSortOrder: 'asc',
   serverSideSort: false,
   mobileSort: false,
+  mobileProgressiveDisclosure: false,
+  mobileSecondaryColumns: () => [],
   selectable: false,
   selectedKeys: () => []
 })
@@ -565,6 +581,7 @@ const handleRowKeydown = (event: KeyboardEvent, row: any) => {
 const sortKey = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
 const actionsExpanded = ref(false)
+const mobileDetailsOpen = ref(false)
 const sortableColumns = computed(() => props.columns.filter(column => column.sortable))
 
 type PersistedSortState = {
@@ -727,6 +744,11 @@ const resolveStableRowKey = (row: any): string | number | undefined => {
 const resolveRowKey = (row: any, index: number) => resolveStableRowKey(row) ?? index
 
 const dataColumns = computed(() => props.columns.filter((column) => column.key !== 'actions'))
+const mobileDataColumns = computed(() => {
+  if (!props.mobileProgressiveDisclosure || mobileDetailsOpen.value === true) return dataColumns.value
+  const secondary = new Set(props.mobileSecondaryColumns)
+  return dataColumns.value.filter((column) => !secondary.has(column.key))
+})
 const mobilePrimaryColumnKey = computed(() =>
   dataColumns.value.find((column) => column.key !== 'select')?.key
   ?? dataColumns.value[0]?.key
