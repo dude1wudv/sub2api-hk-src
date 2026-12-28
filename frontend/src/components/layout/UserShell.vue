@@ -118,12 +118,12 @@
             v-for="item in primaryItems"
             :key="item.path"
             :to="{ path: item.path, query: item.query }"
-            class="user-nav-item flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors"
+            class="user-nav-item flex h-10 items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 text-[13.5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
             :class="[
               isActive(item)
-                ? 'user-nav-active bg-[var(--atelier-active)] font-semibold text-[var(--atelier-ink)]'
+                ? 'user-nav-active border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)]'
                 : 'font-normal text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]',
-              sidebarCollapsed ? 'justify-center px-0' : ''
+              sidebarCollapsed ? 'justify-center border-transparent px-0' : ''
             ]"
             :aria-current="isActive(item) ? 'page' : undefined"
             :aria-label="sidebarCollapsed ? item.label : undefined"
@@ -149,7 +149,7 @@
         <div v-if="user && !authStore.isAdmin && !authStore.isSimpleMode" class="mb-3 border-b border-[var(--atelier-border)] pb-3">
           <button
             type="button"
-            class="user-nav-quick-start flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            class="user-nav-quick-start flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
             :class="sidebarCollapsed ? 'justify-center px-0' : ''"
             :aria-label="zh ? 'API 接入引导' : 'API quick start'"
             :title="sidebarCollapsed ? (zh ? 'API 接入引导' : 'API quick start') : undefined"
@@ -169,7 +169,7 @@
               <button
                 v-if="section.id === 'apps'"
                 type="button"
-                class="flex min-h-8 w-full items-center justify-between gap-2 rounded text-left hover:text-[var(--atelier-ink)]"
+                class="flex min-h-8 w-full items-center justify-between gap-2 rounded px-1 text-left hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
                 :aria-expanded="appsExpanded"
                 aria-controls="user-navigation-apps"
                 @click="showApps = !appsExpanded"
@@ -189,12 +189,12 @@
                 v-for="item in section.items"
                 :key="item.path"
                 v-bind="item.action ? { type: 'button' } : item.href ? { href: item.href, target: item.newTab ? '_blank' : undefined, rel: item.newTab ? 'noopener noreferrer' : undefined } : { to: { path: item.path, query: item.query } }"
-                class="user-nav-item flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] transition-colors"
+                class="user-nav-item flex h-10 w-full items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 text-left text-[13.5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
                 :class="[
                   isActive(item)
-                    ? 'user-nav-active bg-[var(--atelier-active)] font-semibold text-[var(--atelier-ink)]'
+                    ? 'user-nav-active border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)]'
                     : 'font-normal text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]',
-                  sidebarCollapsed ? 'justify-center px-0' : ''
+                  sidebarCollapsed ? 'justify-center border-transparent px-0' : ''
                 ]"
                 :aria-current="isActive(item) ? 'page' : undefined"
                 :aria-label="sidebarCollapsed ? item.label : undefined"
@@ -223,7 +223,7 @@
             :href="docUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="user-nav-item user-doc-link flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            class="user-nav-item user-doc-link flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
             :class="sidebarCollapsed ? 'justify-center px-0' : ''"
             :aria-label="sidebarCollapsed ? (zh ? '文档' : 'Documentation') : undefined"
             :title="sidebarCollapsed ? (zh ? '文档' : 'Documentation') : undefined"
@@ -238,7 +238,7 @@
         <RouterLink
           v-if="!user"
           to="/home"
-          class="user-nav-item mt-3 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+          class="user-nav-item mt-3 flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
           :class="sidebarCollapsed ? 'justify-center px-0' : ''"
           :aria-label="sidebarCollapsed ? (zh ? '返回首页' : 'Back to home') : undefined"
           :title="sidebarCollapsed ? (zh ? '返回首页' : 'Back to home') : undefined"
@@ -480,9 +480,9 @@
           v-for="item in mobileBottomItems"
           :key="item.path"
           :to="{ path: item.path, query: item.query }"
-          class="user-tab relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
+          class="user-tab relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 text-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-[-2px]"
           :class="isActive(item)
-            ? 'font-semibold text-[var(--atelier-ink)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent-text)]'
+            ? 'bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent)]'
             : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
           :data-nav-path="item.path"
@@ -492,7 +492,7 @@
         </RouterLink>
         <button
           type="button"
-          class="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
+          class="flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 text-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-[-2px]"
           :class="mobileOpen ? 'font-semibold text-[var(--atelier-ink)]' : 'text-[var(--atelier-ink-muted)]'"
           :aria-label="zh ? '更多菜单' : 'More navigation'"
           @click="toggleNavigation"
