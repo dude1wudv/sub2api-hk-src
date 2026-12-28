@@ -55,7 +55,12 @@
               <tr
                 class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown && group.group_id > 0 ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                :tabindex="enableBreakdown && group.group_id > 0 ? 0 : undefined"
+                :role="enableBreakdown && group.group_id > 0 ? 'button' : undefined"
+                :aria-expanded="enableBreakdown && group.group_id > 0 ? expandedKey === `group-${group.group_id}` : undefined"
                 @click="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
+                @keydown.enter="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
+                @keydown.space.prevent="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
               >
                 <td
                   :data-label="t('admin.dashboard.group')"
@@ -264,3 +269,11 @@ const formatCost = (value: number | null | undefined): string => {
   return safeValue.toFixed(4)
 }
 </script>
+
+<style scoped>
+.distribution-data-row:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  background: var(--atelier-accent-soft);
+}
+</style>

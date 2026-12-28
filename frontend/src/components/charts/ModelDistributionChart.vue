@@ -122,7 +122,12 @@
               <tr
                 class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                :tabindex="enableBreakdown ? 0 : undefined"
+                :role="enableBreakdown ? 'button' : undefined"
+                :aria-expanded="enableBreakdown ? expandedKey === `model-${model.model}` : undefined"
                 @click="enableBreakdown && toggleBreakdown('model', model.model)"
+                @keydown.enter="enableBreakdown && toggleBreakdown('model', model.model)"
+                @keydown.space.prevent="enableBreakdown && toggleBreakdown('model', model.model)"
               >
                 <td
                   :data-label="t('admin.dashboard.model')"
@@ -206,7 +211,11 @@
               :class="item.isOther
                 ? 'bg-gray-50/70 dark:bg-dark-700/20'
                 : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40'"
+              :tabindex="item.isOther ? undefined : 0"
+              :role="item.isOther ? undefined : 'button'"
               @click="item.isOther ? undefined : emit('ranking-click', item)"
+                @keydown.enter="!item.isOther && emit('ranking-click', item)"
+                @keydown.space.prevent="!item.isOther && emit('ranking-click', item)"
             >
               <td :data-label="t('admin.dashboard.spendingRankingUser')" class="py-1.5">
                 <div class="flex min-w-0 items-center gap-2">
@@ -570,4 +579,10 @@ const formatCost = (value: number | null | undefined): string => {
 :global(.dark) .dashboard-ranking-rank.is-1 { color: #f4ce72; }
 :global(.dark) .dashboard-ranking-rank.is-2 { color: #d7d9dc; }
 :global(.dark) .dashboard-ranking-rank.is-3 { color: #f0ad7b; }
+
+.distribution-data-row:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  background: var(--atelier-accent-soft);
+}
 </style>
