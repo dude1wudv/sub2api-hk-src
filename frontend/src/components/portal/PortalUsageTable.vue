@@ -72,20 +72,27 @@ function latencyColor(ms: number | null | undefined, first = false) {
           <span v-if="averageRate != null" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }} <b>{{ formatUsageRate(averageRate) }}</b></span>
         </span>
       </UsageTimingTooltip>
-      <dl v-if="extras.length" class="usage-card-extra">
-        <div v-for="column in extras" :key="column.key">
-          <dt>{{ usageColumnLabel(column.key, !zh) }}</dt>
-          <dd :class="{ 'usage-key-name': column.key === 'api_key' }">
-            <template v-if="column.key === 'api_key'">{{ row.api_key?.name || `#${row.api_key_id}` }}</template>
-            <template v-else-if="column.key === 'group'">{{ row.group?.name || (row.group_id ? `#${row.group_id}` : '—') }}</template>
-            <template v-else-if="column.key === 'endpoint'">{{ row.inbound_endpoint || '—' }}</template>
-            <template v-else-if="column.key === 'ip_address'">{{ row.ip_address || '—' }}</template>
+      <details v-if="extras.length" class="usage-card-more" :open="extras.length <= 2">
+        <summary>
+          <span>{{ copy('更多字段', 'More fields') }}</span>
+          <span class="usage-card-more-count">{{ extras.length }}</span>
+          <Icon name="chevronDown" size="xs" aria-hidden="true" />
+        </summary>
+        <dl class="usage-card-extra">
+          <div v-for="column in extras" :key="column.key">
+            <dt>{{ usageColumnLabel(column.key, !zh) }}</dt>
+            <dd :class="{ 'usage-key-name': column.key === 'api_key' }">
+              <template v-if="column.key === 'api_key'">{{ row.api_key?.name || `#${row.api_key_id}` }}</template>
+              <template v-else-if="column.key === 'group'">{{ row.group?.name || (row.group_id ? `#${row.group_id}` : '—') }}</template>
+              <template v-else-if="column.key === 'endpoint'">{{ row.inbound_endpoint || '—' }}</template>
+              <template v-else-if="column.key === 'ip_address'">{{ row.ip_address || '—' }}</template>
               <PortalUsageEffort v-else-if="column.key === 'reasoning_effort'" :effort="row.reasoning_effort" />
-            <template v-else-if="column.key === 'billing_mode'">{{ usageBillingLabel(row, !zh) }} · {{ row.billing_type === 1 ? copy('订阅', 'Subscription') : copy('余额', 'Balance') }}</template>
-            <template v-else-if="column.key === 'user_agent'">{{ row.user_agent || '—' }}</template>
-          </dd>
-        </div>
-      </dl>
+              <template v-else-if="column.key === 'billing_mode'">{{ usageBillingLabel(row, !zh) }} · {{ row.billing_type === 1 ? copy('订阅', 'Subscription') : copy('余额', 'Balance') }}</template>
+              <template v-else-if="column.key === 'user_agent'">{{ row.user_agent || '—' }}</template>
+            </dd>
+          </div>
+        </dl>
+      </details>
     </article>
   </div>
   <div v-else class="usage-table-wrap min-w-0 max-w-full overflow-x-auto">
@@ -208,7 +215,15 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-card-latency > span > b { display:block; }
 .usage-card-latency span { color:var(--atelier-ink-secondary); }
 .usage-card-latency b { color:var(--atelier-ink); font-weight:600; font-variant-numeric:tabular-nums; }
+.usage-card-more { border-top:1px solid var(--atelier-border); }
+.usage-card-more summary { display:flex; min-height:36px; align-items:center; gap:6px; cursor:pointer; color:var(--atelier-ink-secondary); font-size:12px; font-weight:550; list-style:none; }
+.usage-card-more summary::-webkit-details-marker { display:none; }
+.usage-card-more summary:focus-visible { outline:2px solid var(--atelier-focus); outline-offset:2px; }
+.usage-card-more summary svg { margin-inline-start:auto; transition:transform var(--motion-fast); }
+.usage-card-more[open] summary svg { transform:rotate(180deg); }
+.usage-card-more-count { min-width:18px; padding:1px 5px; border-radius:999px; background:var(--atelier-subtle); color:var(--atelier-ink-muted); font-size:11px; line-height:1.35; text-align:center; }
 .usage-card-extra { display:grid; gap:8px; margin:0; padding-top:12px; border-top:1px solid var(--atelier-border); }
+.usage-card-more .usage-card-extra { padding-top:0; padding-bottom:12px; border-top:0; }
 .usage-card-extra div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; }
 .usage-card-extra dt { color:var(--atelier-ink-secondary); font-size:12px; }
 .usage-card-extra dd { margin:0; overflow-wrap:anywhere; font-size:13px; }

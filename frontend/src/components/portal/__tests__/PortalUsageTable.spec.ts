@@ -232,6 +232,23 @@ describe('PortalUsageTable latency states', () => {
     wrapper.unmount()
   })
 
+  it('keeps long technical metadata behind an accessible mobile disclosure', () => {
+    mobile.value = true
+    const wrapper = mount(PortalUsageTable, {
+      props: {
+        rows: [{ ...row(1_000, 3_000), model: 'gpt-6.1-sol', api_key: { name: 'pro' }, group: { name: 'OpenAI' } }],
+        columns: ['created_at', 'model', 'tokens', 'cost', 'api_key', 'group', 'endpoint', 'reasoning_effort'] as any,
+        sortBy: 'created_at',
+        sortOrder: 'desc',
+      },
+    })
+    const disclosure = wrapper.get('.usage-card-more')
+    expect((disclosure.element as HTMLDetailsElement).open).toBe(false)
+    expect(disclosure.get('summary').text()).toContain('More fields')
+    expect(wrapper.get('.usage-model-text').text()).toBe('gpt-6.1-sol')
+    wrapper.unmount()
+  })
+
   it('renders a full provider-qualified model name in the desktop table', () => {
     const wrapper = mount(PortalUsageTable, {
       props: {
