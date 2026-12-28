@@ -37,7 +37,7 @@
       :table-label="t('admin.dashboard.groupDistribution')" :columns="distributionColspan"
     >
       <template #chart>
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" role="img" :aria-label="groupChartAriaLabel" />
       </template>
         <table class="distribution-stat-table w-full text-xs">
           <thead>
@@ -194,6 +194,8 @@ const displayGroupStats = computed(() => {
 
   return rankChartRows(props.groupStats, row => distributionValue(row, props.metric), chartColors.value)
 })
+
+const groupChartAriaLabel = computed(() => `${t('admin.dashboard.groupDistribution')}, ${displayGroupStats.value.length} ${t('admin.dashboard.group')}`)
 
 const chartData = computed(() => {
   if (!props.groupStats?.length) return null

@@ -104,7 +104,7 @@
       :table-label="t('admin.dashboard.modelDistribution')" :columns="distributionColspan"
     >
       <template #chart>
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" role="img" :aria-label="modelChartAriaLabel" />
       </template>
         <table class="distribution-stat-table w-full text-xs">
           <thead>
@@ -192,7 +192,7 @@
       :table-label="t('admin.dashboard.spendingRankingTitle')" :columns="4"
     >
       <template #chart>
-        <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" />
+        <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" role="img" :aria-label="rankingChartAriaLabel" />
       </template>
         <table class="distribution-stat-table w-full text-xs">
           <thead>
@@ -445,6 +445,9 @@ const rankingDisplayItems = computed<RankingDisplayItem[]>(() => {
     ? [...rankedItems, otherRankingItem.value]
     : rankedItems
 })
+
+const modelChartAriaLabel = computed(() => `${t('admin.dashboard.modelDistribution')}, ${displayModelStats.value.length} ${t('admin.dashboard.model')}`)
+const rankingChartAriaLabel = computed(() => `${t('admin.dashboard.spendingRankingTitle')}, ${rankingDisplayItems.value.length} ${t('admin.dashboard.spendingRankingUser')}`)
 
 const doughnutOptions = computed(() => ({
   responsive: true,

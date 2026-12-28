@@ -14,7 +14,7 @@
       <div v-if="loading" class="flex h-full items-center justify-center">
         <LoadingSpinner />
       </div>
-      <Line v-else-if="trendData.length > 0 && chartData" :data="chartData" :options="lineOptions" />
+      <Line v-else-if="trendData.length > 0 && chartData" :data="chartData" :options="lineOptions" role="img" :aria-label="trendChartAriaLabel" />
       <div
         v-else
         class="flex h-full items-center justify-center text-xs text-gray-400 dark:text-dark-400"
@@ -69,6 +69,7 @@ const props = withDefaults(defineProps<{
 })
 
 const palette = useChartPalette()
+const trendChartAriaLabel = computed(() => `${t('admin.dashboard.tokenUsageTrend')}, ${props.trendData.length} ${locale.value.startsWith('zh') ? '个时间点' : 'time points'}`)
 const chartColors = computed(() => ({
   text: chartTheme.value.text,
   grid: chartTheme.value.grid,
@@ -117,7 +118,7 @@ const chartData = computed(() => {
       yAxisID: 'y',
     }] : [
       {
-        label: 'Input',
+        label: t('usage.in'),
         data: props.trendData.map((d) => d.input_tokens),
         borderColor: chartColors.value.input,
         backgroundColor: `${chartColors.value.input}20`,
@@ -131,7 +132,7 @@ const chartData = computed(() => {
         tension: 0.3
       },
       {
-        label: 'Output',
+        label: t('usage.out'),
         data: props.trendData.map((d) => d.output_tokens),
         borderColor: chartColors.value.output,
         backgroundColor: `${chartColors.value.output}20`,
@@ -145,7 +146,7 @@ const chartData = computed(() => {
         tension: 0.3
       },
       {
-        label: 'Cache Creation',
+        label: t('usage.cacheCreate'),
         data: props.trendData.map((d) => d.cache_creation_tokens),
         borderColor: chartColors.value.cacheCreation,
         backgroundColor: `${chartColors.value.cacheCreation}20`,
@@ -159,7 +160,7 @@ const chartData = computed(() => {
         tension: 0.3
       },
       {
-        label: 'Cache Read',
+        label: t('usage.cacheHit'),
         data: props.trendData.map((d) => d.cache_read_tokens),
         borderColor: chartColors.value.cacheRead,
         backgroundColor: `${chartColors.value.cacheRead}20`,
@@ -173,7 +174,7 @@ const chartData = computed(() => {
         tension: 0.3
       },
       {
-        label: 'Cache Hit Rate',
+        label: t('usage.cacheHitRate'),
         data: props.trendData.map((d) => {
           const totalPromptTokens = d.input_tokens + d.cache_read_tokens + d.cache_creation_tokens
           return totalPromptTokens > 0 ? (d.cache_read_tokens / totalPromptTokens) * 100 : 0
@@ -240,7 +241,7 @@ const lineOptions = computed(() => ({
           const dataIndex = tooltipItems[0]?.dataIndex
           if (dataIndex !== undefined && props.trendData[dataIndex]) {
             const data = props.trendData[dataIndex]
-            return `Actual: $${formatCost(data.actual_cost)} | Standard: $${formatCost(data.cost)}`
+            return `${t('usage.actualCost')}: $${formatCost(data.actual_cost)} | ${t('usage.standardCost')}: $${formatCost(data.cost)}`
           }
           return ''
         }
