@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 const stylesheet = readFileSync(resolve(process.cwd(), 'src/styles/atelier/tokens.css'), 'utf8')
 const surfaces = readFileSync(resolve(process.cwd(), 'src/styles/atelier/surfaces.css'), 'utf8')
 const homeView = readFileSync(resolve(process.cwd(), 'src/views/HomeView.vue'), 'utf8')
+const dashboardView = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -90,6 +91,14 @@ describe('home responsive content', () => {
     expect(homeView).toContain('home-preview-card mx-auto mt-10 min-w-0')
     expect(homeView).toContain('home-preview-models atelier-segmented min-w-0 max-w-full flex-wrap')
     expect(homeView).toContain('max-w-3xl break-words text-3xl')
+  })
+})
+
+describe('dashboard model density', () => {
+  it('keeps model metadata in one responsive row instead of using a magic offset', () => {
+    expect(dashboardView).toContain('<div class="model-row-meta">')
+    expect(dashboardView).toContain('grid-template-columns: auto minmax(0, 1fr) auto;')
+    expect(dashboardView).not.toContain('margin-left: 68px')
   })
 })
 
