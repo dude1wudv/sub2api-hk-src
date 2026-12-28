@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const stylesheet = readFileSync(resolve(process.cwd(), 'src/styles/atelier/tokens.css'), 'utf8')
 const surfaces = readFileSync(resolve(process.cwd(), 'src/styles/atelier/surfaces.css'), 'utf8')
+const homeView = readFileSync(resolve(process.cwd(), 'src/views/HomeView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -72,6 +73,23 @@ describe('glass navigation surface', () => {
     const block = surfaces.slice(surfaces.indexOf('@media (prefers-reduced-transparency: reduce)'), surfaces.indexOf('/* Restrained Dot-Matrix Motif */'))
     expect(block).toContain('background-image: none')
     expect(block).toContain('backdrop-filter: none')
+  })
+})
+
+describe('solid glass content surfaces', () => {
+  it('uses an edge highlight while keeping content surfaces opaque', () => {
+    const block = surfaces.slice(surfaces.indexOf('.atelier-surface {'), surfaces.indexOf('.atelier-surface-subtle {'))
+    expect(block).toContain('background-color: var(--atelier-surface)')
+    expect(block).toContain('inset 0 1px 0 var(--atelier-surface-highlight)')
+    expect(block).not.toContain('background-color: rgb(')
+  })
+})
+
+describe('home responsive content', () => {
+  it('keeps the preview card within the viewport and wraps model choices on narrow screens', () => {
+    expect(homeView).toContain('home-preview-card mx-auto mt-10 min-w-0')
+    expect(homeView).toContain('home-preview-models atelier-segmented min-w-0 max-w-full flex-wrap')
+    expect(homeView).toContain('max-w-3xl break-words text-3xl')
   })
 })
 

@@ -107,7 +107,7 @@ body {
   color: var(--atelier-ink);
   border: 1px solid var(--atelier-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--atelier-shadow-xs);
+  box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);
 }
 
 .atelier-surface-subtle {
