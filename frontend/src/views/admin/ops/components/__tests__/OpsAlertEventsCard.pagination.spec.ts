@@ -69,4 +69,16 @@ describe('alert events filtered pagination', () => {
     expect(vm.events.map(row => row.id)).toEqual([...rows(100), ...rows(110, 1)].map(row => row.id))
     expect(vm.hasMore).toBe(false)
   })
+
+  it('renders mobile events as distinct keyboard-accessible cards', async () => {
+    listAlertEvents.mockResolvedValueOnce(rows(1, 1))
+    const { wrapper } = mountCard()
+    await flushPromises()
+
+    const card = wrapper.find('[role="button"]')
+    expect(card.classes()).toContain('atelier-surface')
+    expect(card.classes()).toContain('border-l-4')
+    expect(card.attributes('tabindex')).toBe('0')
+    expect(card.attributes('aria-label')).toBe('-')
+  })
 })
