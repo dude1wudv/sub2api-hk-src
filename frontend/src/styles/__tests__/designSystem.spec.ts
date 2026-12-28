@@ -189,6 +189,8 @@ describe('mobile record presentation', () => {
     expect(userTokenRanking).toContain('token-ranking-record-head')
     expect(userTokenRanking).toContain('token-ranking-metrics')
     expect(userTokenRanking).toContain('rankingMetricColumns')
+    expect(userTokenRanking).toContain('token-ranking-table')
+    expect(userTokenRanking).toContain('var(--atelier-accent-soft)')
   })
 })
 

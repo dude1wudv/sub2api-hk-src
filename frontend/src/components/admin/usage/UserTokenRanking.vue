@@ -56,18 +56,18 @@
           </dl>
         </template>
       </div>
-      <table v-else class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
-        <thead class="bg-gray-50 dark:bg-dark-800">
+      <table v-else class="token-ranking-table w-full min-w-max">
+        <thead class="token-ranking-table-head">
           <tr>
-            <th class="w-16 px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400 sm:px-6">#</th>
-            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400">
+            <th class="token-ranking-table-heading w-16 px-4 py-3 text-left sm:px-6">#</th>
+            <th class="token-ranking-table-heading px-4 py-3 text-left">
               {{ t('admin.usage.tokenRanking.columns.user') }}
             </th>
             <th
               v-for="col in sortableColumns"
               :key="col.key"
-              class="cursor-pointer select-none whitespace-nowrap px-4 py-3 text-right text-xs font-medium uppercase tracking-wider transition-colors hover:bg-gray-100 dark:hover:bg-dark-700"
-              :class="sortBy === col.key ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-dark-400'"
+              class="token-ranking-table-heading cursor-pointer select-none whitespace-nowrap px-4 py-3 text-right"
+              :class="{ 'is-sorted': sortBy === col.key }"
               @click="setSort(col.key)"
             >
               {{ t(col.label) }}
@@ -75,7 +75,7 @@
             </th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
+        <tbody class="token-ranking-table-body">
           <tr v-if="loading">
             <td :colspan="sortableColumns.length + 2" class="py-12 text-center">
               <LoadingSpinner />
@@ -90,28 +90,28 @@
             v-for="(item, index) in items"
             v-else
             :key="item.user_id"
-            class="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-dark-700/40"
+            class="token-ranking-table-row cursor-pointer transition-colors"
             :title="t('admin.usage.tokenRanking.rowHint')"
             @click="$emit('select-user', item.user_id, item.email)"
           >
-            <td class="px-4 py-3 sm:px-6">
+            <td class="token-ranking-table-cell px-4 py-3 sm:px-6">
               <span
                 v-if="index < 3"
                 class="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold"
                 :class="RANK_BADGE_CLASSES[index]"
               >{{ index + 1 }}</span>
-              <span v-else class="inline-block w-6 text-center text-sm tabular-nums text-gray-400">{{ index + 1 }}</span>
+              <span v-else class="token-ranking-rank-default inline-grid h-6 w-6 place-items-center text-sm tabular-nums">{{ index + 1 }}</span>
             </td>
-            <td class="max-w-[260px] truncate px-4 py-3 text-sm font-medium text-gray-700 dark:text-gray-200" :title="item.email">
+            <td class="token-ranking-table-cell max-w-[260px] truncate px-4 py-3 text-sm font-medium" :title="item.email">
               {{ item.email || `User #${item.user_id}` }}
-              <span class="ml-1 font-normal text-gray-400 dark:text-gray-500">#{{ item.user_id }}</span>
+              <span class="ml-1 font-normal token-ranking-table-muted">#{{ item.user_id }}</span>
             </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ item.requests.toLocaleString() }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.input_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.output_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.cache_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-gray-900 dark:text-gray-100">{{ fmtTokens(item.total_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-green-600 dark:text-green-400">${{ fmtCost(item.actual_cost) }}</td>
+            <td class="token-ranking-table-cell token-ranking-table-value whitespace-nowrap px-4 py-3 text-right text-sm">{{ item.requests.toLocaleString() }}</td>
+            <td class="token-ranking-table-cell token-ranking-table-value whitespace-nowrap px-4 py-3 text-right text-sm">{{ fmtTokens(item.input_tokens) }}</td>
+            <td class="token-ranking-table-cell token-ranking-table-value whitespace-nowrap px-4 py-3 text-right text-sm">{{ fmtTokens(item.output_tokens) }}</td>
+            <td class="token-ranking-table-cell token-ranking-table-value whitespace-nowrap px-4 py-3 text-right text-sm">{{ fmtTokens(item.cache_tokens) }}</td>
+            <td class="token-ranking-table-cell token-ranking-table-value is-total whitespace-nowrap px-4 py-3 text-right text-sm">{{ fmtTokens(item.total_tokens) }}</td>
+            <td class="token-ranking-table-cell token-ranking-table-value is-cost whitespace-nowrap px-4 py-3 text-right text-sm">${{ fmtCost(item.actual_cost) }}</td>
           </tr>
         </tbody>
       </table>
@@ -221,6 +221,53 @@ defineExpose({ reload: load })
 </script>
 
 <style scoped>
+.token-ranking-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.token-ranking-table-head {
+  background: color-mix(in srgb, var(--atelier-subtle) 72%, transparent);
+}
+
+.token-ranking-table-heading {
+  border-bottom: 1px solid var(--atelier-border);
+  color: var(--atelier-ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.token-ranking-table-heading:hover,
+.token-ranking-table-heading.is-sorted {
+  color: var(--atelier-accent-text);
+}
+
+.token-ranking-table-body {
+  background: var(--atelier-surface);
+}
+
+.token-ranking-table-row {
+  background: var(--atelier-surface);
+}
+
+.token-ranking-table-row:hover {
+  background: var(--atelier-accent-soft);
+}
+
+.token-ranking-table-cell {
+  border-bottom: 1px solid var(--atelier-border-subtle);
+  color: var(--atelier-ink);
+}
+
+.token-ranking-table-row:last-child .token-ranking-table-cell { border-bottom: 0; }
+.token-ranking-table-value { color: var(--atelier-ink-secondary); }
+.token-ranking-table-value.is-total { color: var(--atelier-ink); font-weight: 650; }
+.token-ranking-table-value.is-cost { color: var(--atelier-accent-text); font-weight: 650; }
+.token-ranking-table-muted { color: var(--atelier-ink-muted); }
+
 .token-ranking-record {
   overflow: hidden;
   padding: 0;
