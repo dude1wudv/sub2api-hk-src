@@ -35,6 +35,7 @@ const accountViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/
 const billingViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/BillingView.vue'), 'utf8')
 const chatModelsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/ChatModelsView.vue'), 'utf8')
 const userDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
+const adminDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/DashboardView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -365,6 +366,12 @@ describe('shared mobile table hierarchy', () => {
     expect(userDashboardSource).toContain('class="atelier-surface-subtle md:rounded-none md:border-0')
     expect(userDashboardSource).toContain('class="block w-full min-w-0 p-3 text-left')
     expect(userDashboardSource).toContain('class="min-w-0 break-words text-sm text-[var(--atelier-ink)] sm:truncate"')
+  })
+
+  it('keeps upstream balance entries separated without losing desktop density', () => {
+    expect(adminDashboardSource).toContain('grid max-h-44 gap-2 overflow-y-auto')
+    expect(adminDashboardSource).toContain('class="atelier-surface-subtle flex min-w-0 items-center')
+    expect(adminDashboardSource).toContain('break-words font-medium lg:truncate')
   })
 })
 

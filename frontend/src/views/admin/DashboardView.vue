@@ -125,10 +125,10 @@
           </UiButton>
         </div>
         <div v-if="upstreamBalances?.items?.length" class="mt-3 grid gap-4 border-t border-[var(--atelier-border)] pt-3 lg:grid-cols-2">
-          <ul class="max-h-44 divide-y divide-[var(--atelier-border-subtle)] overflow-y-auto pr-1">
-            <li v-for="item in upstreamBalances.items" :key="item.id" class="flex items-center justify-between gap-3 py-2">
+          <ul class="grid max-h-44 gap-2 overflow-y-auto pr-1 lg:block lg:divide-y lg:divide-[var(--atelier-border-subtle)] lg:gap-0">
+            <li v-for="item in upstreamBalances.items" :key="item.id" class="atelier-surface-subtle flex min-w-0 items-center justify-between gap-3 p-2.5 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:py-2 lg:shadow-none">
               <div class="min-w-0">
-                <p class="truncate font-medium" :title="item.group_name || item.name">{{ item.group_name || item.name }}</p>
+                <p class="break-words font-medium lg:truncate" :title="item.group_name || item.name">{{ item.group_name || item.name }}</p>
                 <p v-if="item.group_name && item.name !== item.group_name" class="truncate text-[13px] text-[var(--atelier-ink-muted)]" :title="item.name">{{ item.name }}</p>
               </div>
               <span v-if="item.error" class="status-link shrink-0 text-[var(--atelier-err)]">
