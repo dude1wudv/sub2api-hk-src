@@ -9,6 +9,8 @@ const dashboardView = readFileSync(resolve(process.cwd(), 'src/views/user/Dashbo
 const apiView = readFileSync(resolve(process.cwd(), 'src/views/portal/ApiView.vue'), 'utf8')
 const usageView = readFileSync(resolve(process.cwd(), 'src/views/portal/UsageView.vue'), 'utf8')
 const usageAnalytics = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageAnalytics.vue'), 'utf8')
+const apiModels = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalApiModels.vue'), 'utf8')
+const keyForm = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalKeyForm.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -150,6 +152,15 @@ describe('mobile usage controls', () => {
     expect(usageAnalytics).toContain('grid-column: 1 / -1;')
     expect(usageView).toContain('class="usage-filter-trigger"')
     expect(usageView).toContain('.usage-page .desk-toolbar .atelier-btn.usage-filter-trigger { min-height: 44px !important; }')
+  })
+})
+
+describe('glass metadata legibility', () => {
+  it('keeps filter counts on the semantic foreground instead of blending them with opacity', () => {
+    expect(apiModels).toContain('font-mono text-[11px] text-current')
+    expect(keyForm).toContain('font-mono text-[11px] text-current')
+    expect(apiModels).not.toContain('font-mono text-[11px] opacity-75')
+    expect(keyForm).not.toContain('font-mono text-[11px] opacity-75')
   })
 })
 

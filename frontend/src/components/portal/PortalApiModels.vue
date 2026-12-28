@@ -160,7 +160,7 @@
               @click="selectedPlatform = ''"
             >
               <span>{{ text('全部', 'All') }}</span>
-              <span class="font-mono text-[11px] opacity-75">{{ searchedModels.length }}</span>
+              <span class="font-mono text-[11px] text-current">{{ searchedModels.length }}</span>
             </button>
             <button
               v-for="platform in platforms"
@@ -173,7 +173,7 @@
             >
               <BrandModelIcon :model="platform.models[0]!.name" size="xs" />
               <span>{{ vendorLabel(platform) }}</span>
-              <span class="font-mono text-[11px] opacity-75">{{ platform.models.length }}</span>
+              <span class="font-mono text-[11px] text-current">{{ platform.models.length }}</span>
             </button>
           </div>
 
