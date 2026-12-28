@@ -887,14 +887,14 @@
           </div>
         </div>
 
-        <div class="rounded-lg border border-gray-200 dark:border-dark-600" :class="{ 'max-h-80 overflow-auto': !mobile }">
+        <div class="atelier-surface-subtle min-w-0 p-3 sm:p-4" :class="{ 'max-h-80 overflow-auto': !mobile }">
           <div v-if="mobile" class="mobile-records">
               <dl v-for="item in qualityReport.items" :key="item.target" class="mobile-record">
-  <div class="mobile-record-field"><dt>{{ t('admin.proxies.qualityTableTarget') }}</dt><dd>{{ qualityTargetLabel(item.target) }}</dd></div>
+  <div class="mobile-record-field"><dt>{{ t('admin.proxies.qualityTableTarget') }}</dt><dd class="break-words">{{ qualityTargetLabel(item.target) }}</dd></div>
   <div class="mobile-record-field"><dt>{{ t('admin.proxies.qualityTableStatus') }}</dt><dd><span class="badge whitespace-nowrap" :class="qualityStatusClass(item.status)">{{ qualityStatusLabel(item.status) }}</span></dd></div>
   <div class="mobile-record-field"><dt>HTTP</dt><dd>{{ item.http_status ?? '-' }}</dd></div>
   <div class="mobile-record-field"><dt>{{ t('admin.proxies.qualityTableLatency') }}</dt><dd>{{ typeof item.latency_ms === 'number' ? `${item.latency_ms}ms` : '-' }}</dd></div>
-  <div class="mobile-record-field"><dt>{{ t('admin.proxies.qualityTableMessage') }}</dt><dd><span>{{ item.message || '-' }}</span>
+  <div class="mobile-record-field"><dt>{{ t('admin.proxies.qualityTableMessage') }}</dt><dd class="break-words"><span>{{ item.message || '-' }}</span>
                   <span v-if="item.cf_ray" class="ml-1 text-xs text-gray-400">(cf-ray: {{ item.cf_ray }})</span></dd></div>
 </dl>
 

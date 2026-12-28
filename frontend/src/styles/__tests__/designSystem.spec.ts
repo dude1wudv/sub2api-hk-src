@@ -38,6 +38,7 @@ const userDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/user/
 const adminDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/DashboardView.vue'), 'utf8')
 const securityRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/user/SecurityRecordsView.vue'), 'utf8')
 const securityPenaltiesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/SecurityPenaltiesView.vue'), 'utf8')
+const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ProxiesView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -397,6 +398,12 @@ describe('shared mobile table hierarchy', () => {
     expect(securityPenaltiesSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-xs"')
     expect(securityPenaltiesSource).toContain('class="hidden overflow-x-auto md:block"')
     expect(securityPenaltiesSource).toContain('class="atelier-table min-w-[760px] text-left text-sm"')
+  })
+
+  it('keeps proxy quality records as readable glass surfaces', () => {
+    expect(proxiesViewSource).toContain('class="atelier-surface-subtle min-w-0 p-3 sm:p-4"')
+    expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableTarget\') }}</dt><dd class="break-words"')
+    expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableMessage\') }}</dt><dd class="break-words"')
   })
 })
 
