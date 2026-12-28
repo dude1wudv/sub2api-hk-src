@@ -1,23 +1,23 @@
 <template>
   <div
-    class="table-pagination flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3 dark:border-dark-700 dark:bg-dark-800 sm:px-6"
+    class="table-pagination flex flex-wrap items-center justify-between gap-3 border-t border-[var(--atelier-border)] bg-[var(--atelier-surface)] px-4 py-3 text-[var(--atelier-ink-secondary)] sm:px-6"
     :class="{ 'mobile-pagination': mobile }"
   >
 
       <div class="pagination-tools flex min-w-0 flex-wrap items-center gap-3">
-        <p class="pagination-summary text-sm text-gray-700 dark:text-gray-300">
+        <p class="pagination-summary text-sm text-[var(--atelier-ink-secondary)]">
           {{ t('pagination.showing') }}
-          <span class="font-medium">{{ fromItem }}</span>
+          <span class="font-medium tabular-nums text-[var(--atelier-ink)]">{{ fromItem }}</span>
           {{ t('pagination.to') }}
-          <span class="font-medium">{{ toItem }}</span>
+          <span class="font-medium tabular-nums text-[var(--atelier-ink)]">{{ toItem }}</span>
           {{ totalIsLowerBound ? t('pagination.ofAtLeast') : t('pagination.of') }}
-          <span class="font-medium">{{ total }}</span>
+          <span class="font-medium tabular-nums text-[var(--atelier-ink)]">{{ total }}</span>
           {{ t('pagination.results') }}
         </p>
 
         <!-- Page size selector -->
         <div v-if="showPageSizeSelector" class="flex items-center space-x-2">
-          <span class="text-sm text-gray-700 dark:text-gray-300"
+          <span class="text-sm text-[var(--atelier-ink-secondary)]"
             >{{ t('pagination.perPage') }}:</span
           >
           <div class="page-size-select w-20">
@@ -30,7 +30,7 @@
         </div>
 
         <div v-if="showJump" class="flex items-center space-x-2">
-          <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('pagination.jumpTo') }}</span>
+          <span class="text-sm text-[var(--atelier-ink-secondary)]">{{ t('pagination.jumpTo') }}</span>
           <input
             v-model="jumpPage"
             type="number"
@@ -50,17 +50,17 @@
       <button
         @click="goToPage(page - 1)"
         :disabled="page === 1"
-        class="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200 dark:hover:bg-dark-600"
+        class="atelier-pagination-button relative inline-flex items-center rounded-lg border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
       >
         {{ t('pagination.previous') }}
       </button>
-      <span class="text-sm text-gray-700 dark:text-gray-300">
+      <span class="text-sm tabular-nums text-[var(--atelier-ink-secondary)]">
         {{ pageStatus }}
       </span>
       <button
         @click="goToPage(page + 1)"
         :disabled="page === totalPages"
-        class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200 dark:hover:bg-dark-600"
+        class="atelier-pagination-button relative inline-flex items-center rounded-lg border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
       >
         {{ t('pagination.next') }}
       </button>
@@ -70,14 +70,14 @@
       <nav
         v-if="!mobile"
         class="relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
-        aria-label="Pagination"
+        :aria-label="t('pagination.label')"
       >
         <span class="sr-only">{{ pageStatus }}</span>
         <!-- Previous button -->
         <button
           @click="goToPage(page - 1)"
           :disabled="page === 1"
-          class="relative inline-flex items-center rounded-l-md border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          class="atelier-pagination-button relative inline-flex items-center rounded-l-lg border px-2 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
           :aria-label="t('pagination.previous')"
         >
           <Icon name="chevronLeft" size="md" />
@@ -90,10 +90,10 @@
           @click="typeof pageNum === 'number' && goToPage(pageNum)"
           :disabled="typeof pageNum !== 'number'"
           :class="[
-            'relative inline-flex items-center border px-4 py-2 text-sm font-medium',
+            'atelier-pagination-button relative inline-flex items-center border px-4 py-2 text-sm font-medium',
             pageNum === page
-              ? 'z-10 border-primary-500 bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400'
-              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600',
+              ? 'is-current z-10'
+              : '',
             typeof pageNum !== 'number' && 'cursor-default'
           ]"
           :aria-label="
@@ -108,7 +108,7 @@
         <button
           @click="goToPage(page + 1)"
           :disabled="page === totalPages"
-          class="relative inline-flex items-center rounded-r-md border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          class="atelier-pagination-button relative inline-flex items-center rounded-r-lg border px-2 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
           :aria-label="t('pagination.next')"
         >
           <Icon name="chevronRight" size="md" />
@@ -257,6 +257,17 @@ const submitJump = () => {
 .mobile-pagination .pagination-navigation { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
 .mobile-pagination .pagination-navigation button { max-width: 40%; white-space: normal; }
 .pagination-tools { max-width: 100%; }
+.atelier-pagination-button {
+  border-color: var(--atelier-border-strong);
+  background: var(--atelier-surface);
+  color: var(--atelier-ink-secondary);
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.atelier-pagination-button:hover:not(:disabled) { border-color: var(--atelier-accent); background: var(--atelier-accent-soft); color: var(--atelier-accent-text); }
+.atelier-pagination-button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
+.atelier-pagination-button.is-current { border-color: var(--atelier-accent); background: var(--atelier-accent); color: var(--atelier-accent-ink); }
+.atelier-pagination-button:disabled { background: var(--atelier-subtle); color: var(--atelier-ink-muted); }
+@media (prefers-reduced-motion: reduce) { .atelier-pagination-button { transition: none; } }
 .page-size-select :deep(.select-trigger) {
   @apply px-3 py-1.5 text-sm;
 }
