@@ -76,20 +76,20 @@
 
       <div>
         <label class="input-label">{{ t('admin.affiliates.withdraw.amount') }}</label>
-        <div class="flex gap-2">
+        <div class="flex flex-col gap-2 sm:flex-row">
           <input
             v-model="amount"
             type="number"
             min="0"
             step="any"
             inputmode="decimal"
-            class="input"
+            class="input min-w-0 flex-1"
             :disabled="!selectedUser || overviewLoading || submitting || outcomeUncertain"
             data-test="withdraw-amount"
           />
           <button
             type="button"
-            class="btn btn-secondary shrink-0"
+            class="btn btn-secondary shrink-0 self-start sm:self-auto"
             :disabled="!selectedUser || overviewLoading || submitting || outcomeUncertain || availableQuota <= 0"
             data-test="withdraw-fill-all"
             @click="fillAll"

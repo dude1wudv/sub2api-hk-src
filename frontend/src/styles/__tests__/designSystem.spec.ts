@@ -49,6 +49,7 @@ const monitorTemplateManagerSource = readFileSync(resolve(process.cwd(), 'src/co
 const monitorRunResultSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorRunResultDialog.vue'), 'utf8')
 const monitorApplyPickerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'), 'utf8')
 const paymentProviderDialogSource = readFileSync(resolve(process.cwd(), 'src/components/payment/PaymentProviderDialog.vue'), 'utf8')
+const affiliateWithdrawSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AffiliateOfflineWithdrawDialog.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -490,6 +491,12 @@ describe('shared mobile table hierarchy', () => {
     expect(paymentProviderDialogSource).toContain('class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"')
     expect(paymentProviderDialogSource).toContain('class="input mt-0.5 min-w-0"')
     expect(paymentProviderDialogSource).toContain('col-span-full justify-self-start')
+  })
+
+  it('keeps affiliate withdrawal amount input usable beside the fill-all action', () => {
+    expect(affiliateWithdrawSource).toContain('class="flex flex-col gap-2 sm:flex-row"')
+    expect(affiliateWithdrawSource).toContain('class="input min-w-0 flex-1"')
+    expect(affiliateWithdrawSource).toContain('self-start sm:self-auto')
   })
 })
 
