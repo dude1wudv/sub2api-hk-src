@@ -27,7 +27,7 @@
       </button>
     </div>
     <template v-if="loading">
-      <div v-for="i in 5" :key="i" class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-900">
+      <div v-for="i in 5" :key="i" class="table-record-card table-record-skeleton min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-900">
         <div class="space-y-3">
           <div v-for="column in dataColumns" :key="column.key" class="flex justify-between">
             <div class="h-4 w-20 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
@@ -41,7 +41,7 @@
     </template>
 
     <template v-else-if="!data || data.length === 0">
-      <div class="rounded-lg border border-gray-200 bg-white p-12 text-center dark:border-dark-700 dark:bg-dark-900">
+      <div class="table-record-card table-record-empty min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-12 text-center dark:border-dark-700 dark:bg-dark-900">
         <slot name="empty">
           <div class="flex flex-col items-center">
             <Icon
@@ -83,7 +83,7 @@
         @click="clickableRows && emit('rowClick', row)"
       >
         <div class="table-record-fields space-y-3">
-          <div v-if="selectable" class="flex justify-end">
+          <div v-if="selectable" class="table-record-field-selection flex justify-end">
             <label class="table-selection-control" @click.stop>
             <input
               type="checkbox"
@@ -101,6 +101,10 @@
             :key="column.key"
             :data-field="column.key"
             class="flex min-w-0 flex-col items-start gap-1"
+            :class="{
+              'table-record-field-primary': column.key === mobilePrimaryColumnKey,
+              'table-record-field-selection': column.key === 'select'
+            }"
           >
             <span class="max-w-full break-words text-xs font-medium text-gray-600 dark:text-dark-300">
               {{ column.label }}
@@ -667,6 +671,11 @@ const resolveStableRowKey = (row: any): string | number | undefined => {
 const resolveRowKey = (row: any, index: number) => resolveStableRowKey(row) ?? index
 
 const dataColumns = computed(() => props.columns.filter((column) => column.key !== 'actions'))
+const mobilePrimaryColumnKey = computed(() =>
+  dataColumns.value.find((column) => column.key !== 'select')?.key
+  ?? dataColumns.value[0]?.key
+  ?? ''
+)
 const columnsSignature = computed(() =>
   props.columns.map((column) => `${column.key}:${column.sortable ? '1' : '0'}`).join('|')
 )
@@ -979,6 +988,97 @@ defineExpose({
 <style scoped>
 .table-record-fields :deep(.flex), .table-record-actions :deep(.flex) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .table-record-fields :deep(.truncate) { white-space: normal; overflow-wrap: anywhere; }
+.table-cards { gap: 12px; color: var(--atelier-ink); }
+.table-mobile-sort {
+  padding: 10px 12px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  box-shadow: var(--atelier-shadow-xs);
+}
+.table-record-card {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px;
+  border-color: var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  color: var(--atelier-ink);
+  box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);
+}
+.table-record-skeleton,
+.table-record-empty {
+  min-height: 96px;
+}
+.table-record-empty {
+  display: grid;
+  place-items: center;
+}
+.table-record-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--atelier-accent);
+  opacity: 0.72;
+}
+.table-record-fields {
+  display: grid;
+  gap: 0;
+}
+.table-record-fields > [data-field] {
+  display: grid !important;
+  grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--atelier-border-subtle);
+}
+.table-record-fields > [data-field] > span {
+  max-width: none;
+  color: var(--atelier-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.table-record-fields > [data-field] > div {
+  min-width: 0;
+  color: var(--atelier-ink);
+  line-height: 1.45;
+  text-align: right;
+}
+.table-record-fields > .table-record-field-primary {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  padding: 0 0 12px;
+  border-bottom-color: var(--atelier-border);
+}
+.table-record-fields > .table-record-field-primary > span {
+  color: var(--atelier-ink-secondary);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.table-record-fields > .table-record-field-primary > div {
+  min-width: 0;
+  text-align: left;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.table-record-fields > .table-record-field-selection {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: end;
+  padding: 0 0 8px;
+  border-bottom: 0;
+}
+.table-record-fields > .table-record-field-selection > span { display: none; }
+.table-record-fields > .table-record-field-selection > div { text-align: right; }
+.table-record-fields > [data-field]:last-child { border-bottom: 0; }
+.table-record-actions {
+  margin-top: 4px;
+  border-top-color: var(--atelier-border);
+}
 .table-wrapper :deep(tbody td) { padding-block: 8px; }
 .table-record-row { --row-tint: transparent; }
 .table-record-row[aria-selected='true'] { --row-tint: var(--atelier-selected-row); }

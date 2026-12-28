@@ -91,9 +91,18 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .error-message { display: -webkit-box; max-width: 260px; min-width: 180px; white-space: normal; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; }
 .error-wrap { display: block; max-width: 220px; min-width: 140px; white-space: normal; overflow-wrap: break-word; }
 .error-empty { height: 170px; text-align: center; color: var(--atelier-ink-secondary); }
-.error-cards { display:grid; gap:12px; }
+.error-cards { display:grid; gap:12px; padding:12px; }
 .error-card-sort { display:flex; flex-wrap:wrap; gap:8px 16px; }
-.error-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 0; border-top: 1px solid var(--atelier-border); }
+.error-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);
+}
 .error-card-head { display:flex; flex-wrap:wrap; overflow-wrap:anywhere; align-items:center; gap:8px; }
 .error-card-head .error-detail { margin-top:0; margin-left:auto; }
 .error-card-time { color:var(--atelier-ink-secondary); font-size:13px; }

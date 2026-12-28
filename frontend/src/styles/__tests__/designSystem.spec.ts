@@ -14,6 +14,10 @@ const keyForm = readFileSync(resolve(process.cwd(), 'src/components/portal/Porta
 const userTokenRanking = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UserTokenRanking.vue'), 'utf8')
 const userBreakdownSubTable = readFileSync(resolve(process.cwd(), 'src/components/charts/UserBreakdownSubTable.vue'), 'utf8')
 const distributionChartLayout = readFileSync(resolve(process.cwd(), 'src/components/charts/DistributionChartLayout.vue'), 'utf8')
+const dataTable = readFileSync(resolve(process.cwd(), 'src/components/common/DataTable.vue'), 'utf8')
+const portalUsageTable = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageTable.vue'), 'utf8')
+const portalUsageErrorTable = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalUsageErrorTable.vue'), 'utf8')
+const userTokenRankingSource = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UserTokenRanking.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -199,6 +203,41 @@ describe('mobile record presentation', () => {
     expect(distributionChartLayout).toContain('.distribution-stat-table')
     expect(distributionChartLayout).toContain('content: attr(data-label)')
     expect(distributionChartLayout).toContain('var(--atelier-shadow-xs)')
+  })
+})
+
+describe('shared mobile table hierarchy', () => {
+  it('gives generic records an identity row, labelled metric rows and a selection-safe header', () => {
+    expect(dataTable).toContain("'table-record-field-primary': column.key === mobilePrimaryColumnKey")
+    expect(dataTable).toContain("'table-record-field-selection': column.key === 'select'")
+    expect(dataTable).toContain('class="table-record-field-selection flex justify-end"')
+    expect(dataTable).toContain("find((column) => column.key !== 'select')")
+    expect(dataTable).toContain('.table-record-fields > [data-field] {')
+    expect(dataTable).toContain('grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);')
+    expect(dataTable).toContain('box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);')
+    expect(dataTable).toContain('.table-record-skeleton,')
+    expect(dataTable).toContain('.table-record-empty {')
+  })
+
+  it('does not flatten admin usage cards after the shared table is mounted', () => {
+    expect(readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UsageTable.vue'), 'utf8')).toContain('border-radius: var(--radius-card)')
+    expect(readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UsageTable.vue'), 'utf8')).toContain('box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs)')
+  })
+
+  it('wraps long ranking identities before they can collide with the cost column', () => {
+    expect(userTokenRankingSource).toContain('.token-ranking-user > .break-words {')
+    expect(userTokenRankingSource).toContain('min-width: 0;')
+    expect(userTokenRankingSource).toContain('overflow-wrap: anywhere;')
+    expect(userTokenRankingSource).toContain('word-break: break-word;')
+  })
+
+  it('keeps portal usage and error records as separated surfaces on narrow screens', () => {
+    for (const source of [portalUsageTable, portalUsageErrorTable]) {
+      expect(source).toContain('padding:12px')
+      expect(source).toContain('border: 1px solid var(--atelier-border)')
+      expect(source).toContain('background: var(--atelier-surface)')
+      expect(source).toContain('box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs)')
+    }
   })
 })
 
