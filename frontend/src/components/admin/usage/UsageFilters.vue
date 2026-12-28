@@ -1,6 +1,21 @@
 <template>
   <div :class="flat ? 'p-4 sm:p-6' : 'card p-6'">
     <div class="space-y-4">
+      <div v-if="isNarrow" class="flex items-center justify-between gap-3 rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] px-3 py-2">
+        <span class="text-xs text-[var(--atelier-ink-secondary)]">
+          {{ advancedFilterCount ? t('admin.usage.activeFilters', { count: advancedFilterCount }) : t('admin.usage.moreFilters') }}
+        </span>
+        <button
+          type="button"
+          class="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--atelier-accent-text)] hover:bg-[var(--atelier-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
+          :aria-expanded="advancedFiltersOpen"
+          aria-controls="usage-advanced-filters"
+          @click="advancedFiltersOpen = !advancedFiltersOpen"
+        >
+          {{ advancedFiltersOpen ? t('common.collapse') : t('common.expand') }}
+          <span aria-hidden="true">{{ advancedFiltersOpen ? '↑' : '↓' }}</span>
+        </button>
+      </div>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] items-end gap-3">
         <!-- User Search -->
         <div ref="userSearchRef" class="usage-filter-dropdown relative min-w-0">
@@ -120,48 +135,48 @@
         </div>
 
         <!-- Request Type Filter (usage only) -->
-        <div v-if="mode !== 'errors'" class="min-w-0">
+        <div v-if="mode !== 'errors'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0" id="usage-advanced-filters">
           <label class="input-label">{{ t('usage.type') }}</label>
           <Select v-model="filters.request_type" :options="requestTypeOptions" @change="emitChange" />
         </div>
 
         <!-- Native compaction is independent of the transport request type. -->
-        <div v-if="mode === 'usage' || mode === 'ranking'" class="min-w-0">
+        <div v-if="mode === 'usage' || mode === 'ranking'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('usage.compactionFilter') }}</label>
           <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="emitChange" />
         </div>
 
         <!-- Billing Type Filter (usage only) -->
-        <div v-if="mode !== 'errors'" class="min-w-0">
+        <div v-if="mode !== 'errors'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('admin.usage.billingType') }}</label>
           <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="emitChange" />
         </div>
 
         <!-- Billing Mode Filter (usage only；用户排行的 user-breakdown 接口不支持该维度) -->
-        <div v-if="mode === 'usage'" class="min-w-0">
+        <div v-if="mode === 'usage'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
           <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="emitChange" />
         </div>
 
-        <div v-if="mode === 'usage'" class="min-w-0">
+        <div v-if="mode === 'usage'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('admin.usage.upstreamModelAudit') }}</label>
           <Select v-model="filters.upstream_model_mismatch" :options="upstreamModelMismatchOptions" @change="emitChange" />
         </div>
 
         <!-- Error Phase Filter (errors only) -->
-        <div v-if="mode === 'errors'" class="min-w-0">
+        <div v-if="mode === 'errors'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('admin.ops.errorLog.type') }}</label>
           <Select v-model="filters.error_phase" :options="errorPhaseOptions" @change="emitChange" />
         </div>
 
         <!-- Error Category Filter (errors only) -->
-        <div v-if="mode === 'errors'" class="min-w-0">
+        <div v-if="mode === 'errors'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('usage.errors.category') }}</label>
           <Select v-model="filters.error_category" :options="errorCategoryOptions" @change="emitChange" />
         </div>
 
         <!-- Status Code Filter (errors only) -->
-        <div v-if="mode === 'errors'" class="min-w-0">
+        <div v-if="mode === 'errors'" v-show="!isNarrow || advancedFiltersOpen" class="min-w-0">
           <label class="input-label">{{ t('admin.ops.errorLog.status') }}</label>
           <Select v-model="filters.status_code" :options="statusCodeOptions" @change="emitChange" />
         </div>
@@ -198,6 +213,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
@@ -241,6 +257,26 @@ const emit = defineEmits([
 
 const { t } = useI18n()
 const filters = toRef(props, 'modelValue')
+const isNarrow = useMediaQuery('(max-width: 767px)')
+const advancedFiltersOpen = ref(false)
+const advancedFilterKeys = [
+  'request_type',
+  'native_compaction_v2',
+  'billing_type',
+  'billing_mode',
+  'upstream_model_mismatch',
+  'error_phase',
+  'error_category',
+  'status_code',
+] as const
+const advancedFilterCount = computed(() => advancedFilterKeys.reduce((count, key) => {
+  const value = filters.value[key]
+  return count + (value !== undefined && value !== null && value !== '' ? 1 : 0)
+}, 0))
+
+watch(advancedFilterCount, (count) => {
+  if (count > 0) advancedFiltersOpen.value = true
+})
 
 const userSearchRef = ref<HTMLElement | null>(null)
 const apiKeySearchRef = ref<HTMLElement | null>(null)
