@@ -52,6 +52,7 @@
   --atelier-nav-current-bg: #fefdfb;
   --atelier-surface-highlight: rgba(255, 255, 255, 0.72);
   --atelier-glass-tint: 245 247 225;
+  --atelier-glass-panel-fill: 88%;
   --atelier-glass-highlight: rgba(255, 255, 255, 0.42);
   --atelier-glass-shadow: rgba(30, 28, 24, 0.04);
   --atelier-ambient-lime: rgba(164, 184, 68, 0.16);
@@ -302,6 +303,7 @@
   --atelier-nav-current-bg: #2b2a26;
   --atelier-surface-highlight: rgba(243, 241, 236, 0.06);
   --atelier-glass-tint: 35 43 25;
+  --atelier-glass-panel-fill: 90%;
   --atelier-glass-highlight: rgba(243, 241, 236, 0.12);
   --atelier-glass-shadow: rgba(0, 0, 0, 0.2);
   --atelier-ambient-lime: rgba(151, 175, 55, 0.22);

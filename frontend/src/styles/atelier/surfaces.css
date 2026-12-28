@@ -46,9 +46,11 @@ body {
 /* One restrained glass layer for workspace panels. Keep a solid contrast floor
    under text so ambient lime and sun accents never become a moving backdrop. */
 .atelier-glass-panel {
-  background-color: color-mix(in srgb, var(--atelier-surface) 84%, transparent);
+  background-color: color-mix(in srgb, var(--atelier-surface) var(--atelier-glass-panel-fill), transparent);
   border: 1px solid var(--atelier-border);
   box-shadow: inset 0 1px 0 var(--atelier-glass-highlight), var(--atelier-shadow-xs);
+  background-clip: padding-box;
+  isolation: isolate;
 }
 
 @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
@@ -68,9 +70,11 @@ body {
   .workspace-recent,
   .workspace-launchpad
 ) {
-  background-color: color-mix(in srgb, var(--atelier-surface) 84%, transparent);
+  background-color: color-mix(in srgb, var(--atelier-surface) var(--atelier-glass-panel-fill), transparent);
   border-color: var(--atelier-border);
   box-shadow: inset 0 1px 0 var(--atelier-glass-highlight), var(--atelier-shadow-xs);
+  background-clip: padding-box;
+  isolation: isolate;
 }
 
 @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
