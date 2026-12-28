@@ -45,21 +45,24 @@
         <li
           v-for="m in monitors"
           :key="m.id"
-          class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-gray-50 dark:hover:bg-dark-800"
+          class="grid min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 hover:bg-gray-50 dark:hover:bg-dark-800"
           @click="toggle(m.id)"
         >
           <input
             type="checkbox"
             :checked="selectedSet.has(m.id)"
-            class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            :aria-label="m.name"
+            class="row-span-2 mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             @click.stop="toggle(m.id)"
           />
-          <span class="font-medium text-gray-900 dark:text-white">{{ m.name }}</span>
-          <span class="text-xs text-gray-400">{{ m.provider }}</span>
-          <span v-if="m.provider === 'openai'" class="text-xs text-gray-400">{{ m.api_mode }}</span>
+          <span class="min-w-0 break-words font-medium text-gray-900 dark:text-white">{{ m.name }}</span>
+          <span class="min-w-0 flex flex-wrap gap-x-3 text-xs text-gray-400">
+            <span>{{ m.provider }}</span>
+            <span v-if="m.provider === 'openai'">{{ m.api_mode }}</span>
+          </span>
           <span
             v-if="!m.enabled"
-            class="ml-auto rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500 dark:bg-dark-700 dark:text-gray-400"
+            class="col-start-2 justify-self-start rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500 dark:bg-dark-700 dark:text-gray-400"
           >
             {{ t('admin.channelMonitor.onlyDisabled').replace(/^仅|^Only /, '') }}
           </span>
@@ -69,10 +72,11 @@
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <button class="btn btn-secondary" @click="$emit('close')">
+        <button type="button" class="btn btn-secondary" @click="$emit('close')">
           {{ t('common.cancel') }}
         </button>
         <button
+          type="button"
           class="btn btn-primary"
           :disabled="submitting || selectedIds.length === 0"
           @click="handleApply"

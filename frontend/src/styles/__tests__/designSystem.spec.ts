@@ -47,6 +47,7 @@ const monitorFormSource = readFileSync(resolve(process.cwd(), 'src/components/ad
 const monitorAdvancedSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorAdvancedRequestConfig.vue'), 'utf8')
 const monitorTemplateManagerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateManagerDialog.vue'), 'utf8')
 const monitorRunResultSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorRunResultDialog.vue'), 'utf8')
+const monitorApplyPickerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -474,6 +475,13 @@ describe('shared mobile table hierarchy', () => {
     expect(monitorRunResultSource).toContain('class="min-w-0 flex-1"')
     expect(monitorRunResultSource).toContain('class="flex shrink-0 flex-wrap items-center gap-2"')
     expect(monitorRunResultSource).toContain('block break-words')
+  })
+
+  it('keeps template picker names readable while preserving a usable checkbox target', () => {
+    expect(monitorApplyPickerSource).toContain('grid-cols-[auto_minmax(0,1fr)]')
+    expect(monitorApplyPickerSource).toContain('class="min-w-0 break-words font-medium')
+    expect(monitorApplyPickerSource).toContain(':aria-label="m.name"')
+    expect(monitorApplyPickerSource).toContain('class="col-start-2 justify-self-start rounded')
   })
 })
 
