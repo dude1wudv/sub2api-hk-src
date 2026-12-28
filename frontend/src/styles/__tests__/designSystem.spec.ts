@@ -25,6 +25,8 @@ const mcpViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/MCPVie
 const groupCacheTestSource = readFileSync(resolve(process.cwd(), 'src/views/admin/GroupCacheTestView.vue'), 'utf8')
 const teamsViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/TeamsView.vue'), 'utf8')
 const paymentDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/orders/AdminPaymentDashboardView.vue'), 'utf8')
+const opsRequestDetailsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsRequestDetailsModal.vue'), 'utf8')
+const opsSystemLogSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsSystemLogTable.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -286,6 +288,15 @@ describe('shared mobile table hierarchy', () => {
     expect(paymentDashboardSource).toContain('grid gap-2 sm:block sm:divide-y')
     expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex flex-wrap items-center justify-between gap-2 p-3')
     expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5')
+  })
+
+  it('keeps operational detail and log records separated on narrow screens', () => {
+    for (const source of [opsRequestDetailsSource, opsSystemLogSource]) {
+      expect(source).toContain('grid gap-3 bg-[var(--atelier-subtle)] p-3')
+      expect(source).toContain('atelier-surface')
+    }
+    expect(opsRequestDetailsSource).toContain('class="atelier-surface space-y-2 p-4"')
+    expect(opsSystemLogSource).toContain('class="atelier-surface space-y-1.5 p-3.5"')
   })
 })
 
