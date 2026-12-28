@@ -21,6 +21,8 @@
         :columns="columns"
         :data="data"
         :loading="loading"
+        mobile-progressive-disclosure
+        :mobile-secondary-columns="mobileSecondaryColumns"
         :server-side-sort="serverSideSort"
         :default-sort-key="defaultSortKey"
         :default-sort-order="defaultSortOrder"
@@ -923,6 +925,22 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
   return formatUsagePercent(usageCacheRate(row))
 }
 
+// 首屏先保留用户、模型、类型、Token、费用和时间，诊断字段仍可在移动端一键展开。
+const mobileSecondaryColumns = [
+  'username',
+  'api_key',
+  'account',
+  'reasoning_effort',
+  'reasoning_effort_source',
+  'endpoint',
+  'group',
+  'billing_mode',
+  'request_id',
+  'upstream_request_id',
+  'user_agent',
+  'ip_address',
+]
+
 </script>
 
 <style scoped>
@@ -1029,6 +1047,28 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
 .usage-records-table :deep(.table-record-fields .token-rates) {
   flex-basis: 100%;
   gap: 4px;
+}
+.usage-records-table :deep(.table-mobile-details-toggle) {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-control);
+  background: var(--atelier-subtle);
+  color: var(--atelier-ink-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.usage-records-table :deep(.table-mobile-details-toggle:hover) {
+  border-color: var(--atelier-border-strong);
+  color: var(--atelier-ink);
+}
+.usage-records-table :deep(.table-mobile-details-toggle:focus-visible) {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: 2px;
 }
 .usage-detail-popover .flex {
   display: grid;
