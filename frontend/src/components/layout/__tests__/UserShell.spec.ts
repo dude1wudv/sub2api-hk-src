@@ -130,7 +130,7 @@ describe('personal workspace navigation', () => {
     expect(toggle.attributes('aria-pressed')).toBe('true')
     expect(toggle.attributes('aria-label')).toBe('切换至浅色')
   })
-  it('prioritises common routes and lets users expand the AI apps', async () => {
+  it('prioritises common routes while keeping AI apps discoverable', async () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
       '/dashboard', '/keys', '/playground', '/usage', '/purchase',
@@ -139,8 +139,11 @@ describe('personal workspace navigation', () => {
       '/custom/first', '/custom/later',
     ])
     expect(wrapper.get('[data-nav-path="/image2"]').attributes('href')).toBe('/image2/')
-    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
     const apps = wrapper.get('[aria-controls="user-navigation-apps"]')
+    await apps.trigger('click')
+    expect(apps.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
     await apps.trigger('click')
     expect(apps.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
@@ -318,7 +321,7 @@ describe('personal workspace navigation at narrow widths', () => {
     expect(wrapper.get('.user-drawer-scrim').exists()).toBe(true)
     expect(navPaths(wrapper)).toHaveLength(20)
     expect(wrapper.get('[data-nav-path="/keys"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(false)
+    expect(wrapper.get('[data-nav-path="/image2"]').isVisible()).toBe(true)
     expect(wrapper.findAll('.user-nav-heading')).toHaveLength(5)
     expect(wrapper.get('.user-doc-link').isVisible()).toBe(true)
     expect(wrapper.find('.user-more-toggle').exists()).toBe(false)

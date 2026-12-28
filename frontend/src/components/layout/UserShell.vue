@@ -578,7 +578,8 @@ const reducedMotion = useReducedMotion()
 const quickKeys = ref<ApiKey[]>([])
 
 const showApps = ref<boolean | null>(null)
-const appsExpanded = computed(() => showApps.value ?? navigationItems.value.some(item => item.group === 'apps' && isActive(item)))
+// Keep the group discoverable on first visit. Users can still collapse it locally.
+const appsExpanded = computed(() => showApps.value ?? true)
 watch(() => route.path, () => { showApps.value = null })
 
 const mobileBottomItems = computed(() => ['/dashboard', '/keys', '/usage', '/playground']
