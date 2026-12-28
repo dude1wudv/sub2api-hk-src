@@ -39,6 +39,7 @@ const adminDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admi
 const securityRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/user/SecurityRecordsView.vue'), 'utf8')
 const securityPenaltiesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/SecurityPenaltiesView.vue'), 'utf8')
 const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ProxiesView.vue'), 'utf8')
+const teamUsagePanelSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamUsagePanel.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -404,6 +405,14 @@ describe('shared mobile table hierarchy', () => {
     expect(proxiesViewSource).toContain('class="atelier-surface-subtle min-w-0 p-3 sm:p-4"')
     expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableTarget\') }}</dt><dd class="break-words"')
     expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableMessage\') }}</dt><dd class="break-words"')
+  })
+
+  it('keeps team usage breakdown and activity records grouped on mobile', () => {
+    expect(teamUsagePanelSource).toContain('class="grid gap-3 md:hidden"')
+    expect(teamUsagePanelSource).toContain('class="atelier-surface-subtle min-w-0 space-y-3 p-3.5"')
+    expect(teamUsagePanelSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(teamUsagePanelSource).toContain('const sortedMembers = computed')
+    expect(teamUsagePanelSource).toContain('class="break-words font-medium"')
   })
 })
 
