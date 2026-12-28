@@ -164,6 +164,13 @@ describe('glass metadata legibility', () => {
   })
 })
 
+describe('model identity visibility', () => {
+  it('wraps long model IDs in mobile cards and keeps the desktop trigger discoverable', () => {
+    expect(apiModels).toContain('class="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]"')
+    expect(apiModels).toContain(':title="model.name"')
+  })
+})
+
 describe('light mode surfaces', () => {
   const solidDarkBackground = /(?:[\w-]+:)*!?(?:bg-(?:gray|dark)-(?:700|800|900|950)|bg-black)(?![\w/-])/g
   const allowedVideoSurface = 'components/admin/account/AccountTestModal.vue'

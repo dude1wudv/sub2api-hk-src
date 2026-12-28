@@ -224,11 +224,12 @@
               <div class="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  class="portal-api-model-name flex min-w-0 items-center gap-2 text-left text-sm font-medium text-[var(--atelier-ink)]"
+                  class="portal-api-model-name flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-[var(--atelier-ink)]"
+                  :title="model.name"
                   @click="detailModel = model"
                 >
                   <BrandModelIcon :model="model.name" size="sm" />
-                  <span class="truncate">{{ model.name }}</span>
+                  <span class="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]">{{ model.name }}</span>
                   <Icon name="chevronRight" size="xs" class="shrink-0 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
                 </button>
                 <div class="flex shrink-0 items-center gap-1">
@@ -322,6 +323,7 @@
                     <button
                       type="button"
                       class="portal-api-model-name inline-flex min-w-0 items-center gap-2 text-left font-medium text-[var(--atelier-ink)] hover:underline"
+                      :title="model.name"
                       @click="detailModel = model"
                     >
                       <BrandModelIcon :model="model.name" size="sm" />
