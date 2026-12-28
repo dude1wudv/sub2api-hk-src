@@ -251,10 +251,8 @@
           <Icon name="menu" size="sm" />
         </button>
         <div class="mr-auto flex min-w-0 items-center gap-1.5 text-xs">
-          <template v-if="activeSection && activeSection !== pageTitle">
-            <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ activeSection }}</span>
-            <Icon name="chevronRight" size="xs" class="hidden text-[var(--atelier-ink-muted)] sm:inline" />
-          </template>
+          <span v-if="showContextSection" class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ activeSection }}</span>
+          <span v-if="showContextSection" class="hidden text-[var(--atelier-ink-muted)] sm:inline">/</span>
           <strong class="truncate font-semibold text-[var(--atelier-ink)]">{{ pageTitle }}</strong>
         </div>
 
@@ -543,6 +541,7 @@ const pageTitle = computed(() => {
   }
   return meta.value.titleKey ? t(meta.value.titleKey) : String(route.meta.title || '')
 })
+const showContextSection = computed(() => activeSection.value !== pageTitle.value)
 const pageDescription = computed(() => (meta.value.descriptionKey ? t(meta.value.descriptionKey) : String(route.meta.description || '')))
 
 function closeNavigation(restoreFocus = true) {
