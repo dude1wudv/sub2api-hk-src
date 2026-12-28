@@ -165,7 +165,7 @@
         :aria-label="text('密钥筛选与排序', 'Key filters and sorting')"
         @submit.prevent="applyKeyFilters"
       >
-        <div class="desk-toolbar">
+        <div class="desk-toolbar portal-api-filter-bar">
           <div class="flex min-w-0 flex-1 items-center gap-2 md:max-w-xs">
             <div class="relative min-w-0 flex-1">
               <Icon name="search" size="xs" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--atelier-ink-muted)]" aria-hidden="true" />
@@ -1733,7 +1733,23 @@ onBeforeUnmount(() => {
   .key-row-actions .atelier-btn { min-height: 40px; flex: 1; padding-inline: 4px; }
   .key-row-actions [data-test='key-more'] { width: auto; gap: 4px; padding-inline: 8px; }
   .key-row-actions .key-more-label { display: inline; }
-  .portal-api-filters > .desk-toolbar > :first-child { min-width: min(100%, 10rem); }
+  .portal-api-filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .portal-api-filter-bar > :first-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .portal-api-filter-bar > :first-child > :first-child { min-width: 0; }
+  .portal-api-filter-bar > :last-child {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    margin-inline-start: 0;
+  }
   .portal-api-pagination { justify-content: center; }
 }
 </style>

@@ -6,6 +6,7 @@ const stylesheet = readFileSync(resolve(process.cwd(), 'src/styles/atelier/token
 const surfaces = readFileSync(resolve(process.cwd(), 'src/styles/atelier/surfaces.css'), 'utf8')
 const homeView = readFileSync(resolve(process.cwd(), 'src/views/HomeView.vue'), 'utf8')
 const dashboardView = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
+const apiView = readFileSync(resolve(process.cwd(), 'src/views/portal/ApiView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -107,6 +108,15 @@ describe('dashboard model density', () => {
     expect(dashboardView).toContain('container: dashboard / inline-size;')
     expect(dashboardView).toContain('@container dashboard (max-width: 840px)')
     expect(dashboardView).not.toContain('@media (max-width: 1023px)')
+  })
+})
+
+describe('mobile key filters', () => {
+  it('gives the search field a full row while keeping filter actions visible', () => {
+    expect(apiView).toContain('desk-toolbar portal-api-filter-bar')
+    expect(apiView).toContain('grid-template-columns: minmax(0, 1fr) auto;')
+    expect(apiView).toContain('grid-column: 1 / -1;')
+    expect(apiView).toContain('margin-inline-start: 0;')
   })
 })
 
