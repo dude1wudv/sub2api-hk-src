@@ -1137,13 +1137,26 @@ onBeforeUnmount(() => {
   gap: 6px 8px;
   padding: 10px 8px;
   border-radius: 8px;
+  border-top: 1px solid var(--atelier-border-subtle);
   overflow: hidden;
   width: 100%;
   text-align: end;
   transition: background-color var(--motion-fast);
 }
+.model-row:first-child { border-top-color: transparent; }
 .model-row:hover { background: var(--atelier-hover); }
-.model-row strong { font-size: 14px; font-weight: 620; }
+.model-row:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+  background: var(--atelier-accent-soft);
+}
+.model-row strong {
+  color: var(--atelier-ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+}
 .model-row-meta {
   grid-column: 2 / -1;
   display: grid;
