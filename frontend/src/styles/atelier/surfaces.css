@@ -477,6 +477,7 @@ body {
 
 .atelier-input::placeholder {
   color: var(--atelier-ink-muted);
+  opacity: 1;
 }
 
 .atelier-input:hover:not(:disabled) {
