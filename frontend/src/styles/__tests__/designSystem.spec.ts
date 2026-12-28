@@ -21,6 +21,7 @@ const userTokenRankingSource = readFileSync(resolve(process.cwd(), 'src/componen
 const opsAlertRulesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsAlertRulesCard.vue'), 'utf8')
 const opsTokenStatsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsOpenAITokenStatsCard.vue'), 'utf8')
 const opsAlertEventsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsAlertEventsCard.vue'), 'utf8')
+const mcpViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/MCPView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -257,6 +258,12 @@ describe('shared mobile table hierarchy', () => {
     expect(opsAlertEventsSource).toContain('class="atelier-surface cursor-pointer space-y-2 border-l-4')
     expect(opsAlertEventsSource).toContain('focus-visible:ring-2 focus-visible:ring-primary-500/50')
     expect(opsAlertEventsSource).toContain(':aria-label="row.title || \'-\'"')
+  })
+
+  it('keeps MCP grants visually grouped on narrow screens', () => {
+    expect(mcpViewSource).toContain('grid gap-3 md:block md:divide-y')
+    expect(mcpViewSource).toContain('class="atelier-surface flex flex-col items-stretch gap-3 p-4')
+    expect(mcpViewSource).toContain('md:bg-transparent md:p-4 md:shadow-none')
   })
 })
 

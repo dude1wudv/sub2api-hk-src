@@ -112,11 +112,11 @@
         >
           {{ t('mcp.empty') }}
         </p>
-        <ul v-else class="divide-y divide-[var(--atelier-border)]">
+        <ul v-else class="grid gap-3 md:block md:divide-y md:divide-[var(--atelier-border)] md:gap-0">
           <li
             v-for="grant in grants"
             :key="grant.id"
-            class="flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0"
+            class="atelier-surface flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:items-start sm:justify-between md:rounded-none md:border-0 md:bg-transparent md:p-4 md:shadow-none md:first:pt-4 md:last:pb-4"
             :data-grant-id="grant.id"
           >
             <div class="min-w-0 space-y-1.5">
