@@ -423,6 +423,13 @@ describe('shared mobile table hierarchy', () => {
     expect(teamLedgerSource).toContain('class="hidden overflow-x-auto md:block"')
     expect(teamLedgerSource).toContain("t('teams.billing.columns.balanceAfter')")
   })
+
+  it('keeps error records visually grouped and sortable by keyboard', () => {
+    expect(portalUsageErrorTable).toContain(':aria-label="`${usageColumnLabel(column.key, !zh)} ${copy(\'排序\', \'Sort\')}`"')
+    expect(portalUsageErrorTable).toContain('type="button" class="error-sort"')
+    expect(portalUsageErrorTable).toContain('background: var(--atelier-err-bg)')
+    expect(portalUsageErrorTable).toContain('type="button" class="error-detail"')
+  })
 })
 
 describe('light mode surfaces', () => {
