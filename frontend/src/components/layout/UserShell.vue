@@ -28,7 +28,7 @@
       v-show="desktop || railViewport || mobileOpen"
       id="user-workspace-navigation"
       ref="sidebarRef"
-      class="user-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] bg-[var(--atelier-sidebar)] transition-transform duration-200"
+      class="user-sidebar atelier-nav-surface fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[var(--atelier-border)] transition-transform duration-200"
       :class="[
         overlayOpen ? 'w-[248px] shadow-[var(--atelier-shadow-md)]' : sidebarCollapsed ? 'w-[64px]' : 'w-[232px]'
       ]"

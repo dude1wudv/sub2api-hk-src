@@ -68,6 +68,8 @@ describe('glass navigation surface', () => {
     expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.86)')
     expect(block).toContain('background-image: linear-gradient')
     expect(block).not.toContain('opacity:')
+    expect(surfaces).toContain('.user-sidebar.atelier-nav-surface')
+    expect(surfaces).toContain('radial-gradient(circle at 18% 72%, var(--atelier-ambient-sun), transparent 28rem)')
   })
 
   it('removes decorative glass effects for reduced transparency and high contrast', () => {
