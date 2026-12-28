@@ -40,6 +40,7 @@ const securityRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/use
 const securityPenaltiesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/SecurityPenaltiesView.vue'), 'utf8')
 const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ProxiesView.vue'), 'utf8')
 const teamUsagePanelSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamUsagePanel.vue'), 'utf8')
+const teamLedgerSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamLedger.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -413,6 +414,14 @@ describe('shared mobile table hierarchy', () => {
     expect(teamUsagePanelSource).toContain('class="hidden overflow-x-auto md:block"')
     expect(teamUsagePanelSource).toContain('const sortedMembers = computed')
     expect(teamUsagePanelSource).toContain('class="break-words font-medium"')
+  })
+
+  it('keeps wallet ledger identity and balance readable on mobile', () => {
+    expect(teamLedgerSource).toContain('class="grid gap-3 md:hidden"')
+    expect(teamLedgerSource).toContain('class="ledger-card min-w-0"')
+    expect(teamLedgerSource).toContain('class="ledger-card-details"')
+    expect(teamLedgerSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(teamLedgerSource).toContain("t('teams.billing.columns.balanceAfter')")
   })
 })
 
