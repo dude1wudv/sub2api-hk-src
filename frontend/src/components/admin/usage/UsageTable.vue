@@ -399,7 +399,7 @@
 
         <template #cell-cost="{ row }">
           <div class="text-sm">
-            <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div class="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
               <span class="font-mono font-semibold tabular-nums text-[var(--atelier-accent-text)]">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
               <span
                 v-if="row.long_context_billing_applied"
@@ -555,7 +555,7 @@
         <!-- 色条上端按上游首包分档，旧记录沿用原首字。下端按总耗时分档。 -->
         <template #cell-latency="{ row }">
           <UsageTimingTooltip v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
-            <span class="flex items-stretch gap-2">
+            <span class="flex items-stretch justify-end gap-2">
               <span
                 class="w-1 shrink-0 rounded-full"
                 :class="firstMs != null
