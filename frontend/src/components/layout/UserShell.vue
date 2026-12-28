@@ -137,11 +137,12 @@
             <Icon :name="item.icon" size="sm" class="shrink-0" aria-hidden="true" />
             <span v-if="!sidebarCollapsed" class="user-nav-label truncate">{{ item.label }}</span>
             <span
-              v-if="item.path === '/teams' && teamsStore.pendingInvitesCount"
-              class="ml-auto shrink-0 rounded-full bg-[var(--atelier-err-bg)] px-1.5 text-xs tabular-nums text-[var(--atelier-err)]"
-              :aria-label="t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount)"
-              :title="t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount)"
-            >{{ sidebarCollapsed ? '•' : teamsStore.pendingInvitesCount }}</span>
+              v-if="item.path === '/teams' && !sidebarCollapsed"
+              class="ml-auto flex min-w-6 shrink-0 justify-center rounded-full bg-[var(--atelier-err-bg)] px-1.5 text-xs tabular-nums text-[var(--atelier-err)]"
+              :aria-label="teamsStore.pendingInvitesCount ? t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount) : undefined"
+              :title="teamsStore.pendingInvitesCount ? t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount) : undefined"
+              :aria-hidden="teamsStore.pendingInvitesCount ? undefined : true"
+            >{{ teamsStore.pendingInvitesCount || '' }}</span>
           </RouterLink>
         </div>
 
@@ -207,9 +208,11 @@
                 <Icon v-else :name="item.icon" size="sm" class="shrink-0" aria-hidden="true" />
                 <span v-if="!sidebarCollapsed" class="min-w-0 flex-1 truncate">{{ item.label }}</span>
                 <span
-                  v-if="item.path === '/tickets' && ticketUnread && !sidebarCollapsed"
-                  class="rounded-full bg-[var(--atelier-subtle)] px-1.5 text-xs tabular-nums"
-                >{{ Math.min(ticketUnread, 99) }}{{ ticketUnread > 99 ? '+' : '' }}</span>
+                  v-if="item.path === '/tickets' && !sidebarCollapsed"
+                  class="ml-auto flex min-w-6 shrink-0 justify-center rounded-full bg-[var(--atelier-subtle)] px-1.5 text-xs tabular-nums"
+                  :aria-label="ticketUnread ? String(Math.min(ticketUnread, 99)) + (ticketUnread > 99 ? '+' : '') : undefined"
+                  :aria-hidden="ticketUnread ? undefined : true"
+                >{{ ticketUnread ? Math.min(ticketUnread, 99) : '' }}{{ ticketUnread > 99 ? '+' : '' }}</span>
                 <Icon v-if="!sidebarCollapsed && (item.href || item.action)" name="externalLink" size="xs" class="shrink-0 opacity-60" aria-hidden="true" />
               </component>
             </div>
