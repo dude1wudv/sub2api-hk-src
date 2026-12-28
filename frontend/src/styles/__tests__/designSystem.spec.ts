@@ -43,6 +43,7 @@ const teamUsagePanelSource = readFileSync(resolve(process.cwd(), 'src/components
 const teamLedgerSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamLedger.vue'), 'utf8')
 const teamRecordsStyles = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/team-records.css'), 'utf8')
 const responsiveSource = readFileSync(resolve(process.cwd(), 'src/utils/responsive.ts'), 'utf8')
+const monitorFormSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorFormDialog.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -444,6 +445,12 @@ describe('shared mobile table hierarchy', () => {
   it('treats tablet-width workspaces as compact content layouts', () => {
     expect(responsiveSource).toContain("export const MOBILE_CONTENT_QUERY = '(max-width: 1023px)'")
     expect(responsiveSource).toContain('Width is the primary signal')
+  })
+
+  it('lets monitor endpoint and key controls stack before they become cramped', () => {
+    expect(monitorFormSource).toContain('class="flex flex-col gap-2 sm:flex-row"')
+    expect(monitorFormSource).toContain('class="input min-w-0 flex-1"')
+    expect(monitorFormSource).toContain('self-start whitespace-nowrap sm:self-auto')
   })
 })
 
