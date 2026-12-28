@@ -357,7 +357,7 @@
           <button
             v-if="!desktop"
             ref="navToggleRef"
-            class="user-nav-toggle inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            class="user-nav-toggle inline-flex h-8 w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
             type="button"
             aria-controls="user-workspace-navigation"
             :aria-expanded="overlayOpen"
@@ -365,6 +365,7 @@
             @click="toggleNavigation"
           >
             <Icon name="menu" size="sm" aria-hidden="true" />
+            <span class="hidden min-[768px]:inline text-xs font-medium">{{ zh ? '导航' : 'Navigation' }}</span>
           </button>
           <div class="flex min-w-0 items-center gap-1.5 text-xs">
             <span class="hidden text-[var(--atelier-ink-muted)] sm:inline">{{ zh ? '工作台' : 'Workspace' }}</span>
