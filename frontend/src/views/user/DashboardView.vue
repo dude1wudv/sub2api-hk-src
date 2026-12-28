@@ -1118,11 +1118,13 @@ onBeforeUnmount(() => {
 }
 .usage-chart {
   position: relative;
+  min-width: 0;
   margin-top: 16px;
   width: 100%;
   min-height: 180px;
   flex: 1 1 180px;
   max-height: 360px;
+  overflow: hidden;
 }
 .chart-footer { padding-top: 8px; }
 .quota-flag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -1208,7 +1210,7 @@ onBeforeUnmount(() => {
   .quick-connect code { grid-row: 2; grid-column: 1 / -1; padding: 4px 0 8px; }
   .quick-connect :deep(.atelier-btn-ghost) { grid-row: 1; grid-column: 1; margin-left: 64px; }
   .quick-connect > span { grid-row: 1; grid-column: 1; width: max-content; }
-  .usage-chart { margin-top: 12px; }
+  .usage-chart { min-height: 210px; margin-top: 12px; }
 }
 
 @media (max-width: 540px) {
