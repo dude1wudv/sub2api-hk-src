@@ -41,6 +41,7 @@ const securityPenaltiesSource = readFileSync(resolve(process.cwd(), 'src/views/a
 const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ProxiesView.vue'), 'utf8')
 const teamUsagePanelSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamUsagePanel.vue'), 'utf8')
 const teamLedgerSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamLedger.vue'), 'utf8')
+const teamRecordsStyles = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/team-records.css'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -429,6 +430,14 @@ describe('shared mobile table hierarchy', () => {
     expect(portalUsageErrorTable).toContain('type="button" class="error-sort"')
     expect(portalUsageErrorTable).toContain('background: var(--atelier-err-bg)')
     expect(portalUsageErrorTable).toContain('type="button" class="error-detail"')
+  })
+
+  it('uses icon and text status chips in team member and key records', () => {
+    expect(teamRecordsStyles).toContain('.team-status {')
+    expect(teamRecordsStyles).toContain('.team-status-active {')
+    expect(teamRecordsStyles).toContain('.team-status-warning {')
+    expect(teamRecordsStyles).toContain('.team-status-muted {')
+    expect(teamRecordsStyles).toContain('white-space: nowrap;')
   })
 })
 

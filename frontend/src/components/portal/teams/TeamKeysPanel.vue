@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect } from '@/ui'
+import Icon from '@/components/icons/Icon.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
 import UseKeyModal from '@/components/keys/UseKeyModal.vue'
@@ -172,8 +173,11 @@ onMounted(() => load())
             <span class="mt-1 block text-xs text-[var(--atelier-ink-muted)]">#{{ key.id }}</span>
           </td>
           <td :data-label="t('teams.keys.columns.group')">{{ key.group?.name || key.group_id || '—' }}</td>
-          <td :data-label="t('teams.keys.statusLabel')" :class="{ 'text-[var(--atelier-ink-muted)]': key.status !== 'active' }">
-            {{ t(key.status === 'active' ? 'teams.status.active' : 'teams.status.disabled') }}
+          <td :data-label="t('teams.keys.statusLabel')">
+            <span class="team-status" :class="key.status === 'active' ? 'team-status-active' : 'team-status-muted'">
+              <Icon :name="key.status === 'active' ? 'checkCircle' : 'xCircle'" size="xs" />
+              {{ t(key.status === 'active' ? 'teams.status.active' : 'teams.status.disabled') }}
+            </span>
           </td>
           <td class="amount" :data-label="t('teams.members.columns.quota')">
             {{ formatTeamUsd(key.quota_used) }}
