@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect } from '@/ui'
+import Icon from '@/components/icons/Icon.vue'
 import PortalDialog from '@/components/portal/PortalDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import { useClipboard } from '@/composables/useClipboard'
@@ -147,8 +148,11 @@ onMounted(() => load())
             <span v-if="member.username && member.email" class="mt-1 block text-xs text-[var(--atelier-ink-muted)]">{{ member.email }}</span>
           </td>
           <td :data-label="t('teams.members.columns.role')">{{ t(`teams.roles.${member.role}`) }}</td>
-          <td :data-label="t('common.status')" :class="{ 'text-[var(--atelier-ink-muted)]': member.status !== 'active' }">
-            {{ t(`teams.memberStatus.${member.status}`) }}
+          <td :data-label="t('common.status')">
+            <span class="team-status" :class="member.status === 'active' ? 'team-status-active' : member.status === 'suspended' ? 'team-status-warning' : 'team-status-muted'">
+              <Icon :name="member.status === 'active' ? 'checkCircle' : member.status === 'suspended' ? 'exclamationCircle' : 'xCircle'" size="xs" />
+              {{ t(`teams.memberStatus.${member.status}`) }}
+            </span>
           </td>
           <td class="amount" :data-label="t('teams.members.columns.quota')">
             <template v-if="member.quota_used != null">

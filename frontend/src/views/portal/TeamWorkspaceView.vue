@@ -167,7 +167,8 @@ h1 {
   text-wrap: balance;
 }
 .workspace-tabs :deep(.atelier-tabs-list) {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  max-width: 100%;
   gap: 0 24px;
 }
 .team-summary {

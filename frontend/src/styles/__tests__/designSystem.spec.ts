@@ -39,6 +39,19 @@ const adminDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admi
 const securityRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/user/SecurityRecordsView.vue'), 'utf8')
 const securityPenaltiesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/SecurityPenaltiesView.vue'), 'utf8')
 const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ProxiesView.vue'), 'utf8')
+const teamUsagePanelSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamUsagePanel.vue'), 'utf8')
+const teamLedgerSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamLedger.vue'), 'utf8')
+const teamRecordsStyles = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/team-records.css'), 'utf8')
+const responsiveSource = readFileSync(resolve(process.cwd(), 'src/utils/responsive.ts'), 'utf8')
+const monitorFormSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorFormDialog.vue'), 'utf8')
+const monitorAdvancedSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorAdvancedRequestConfig.vue'), 'utf8')
+const monitorTemplateManagerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateManagerDialog.vue'), 'utf8')
+const monitorRunResultSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorRunResultDialog.vue'), 'utf8')
+const monitorApplyPickerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'), 'utf8')
+const paymentProviderDialogSource = readFileSync(resolve(process.cwd(), 'src/components/payment/PaymentProviderDialog.vue'), 'utf8')
+const affiliateWithdrawSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AffiliateOfflineWithdrawDialog.vue'), 'utf8')
+const affiliateRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AdminAffiliateRecordsTable.vue'), 'utf8')
+const teamWorkspaceSource = readFileSync(resolve(process.cwd(), 'src/views/portal/TeamWorkspaceView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -299,7 +312,7 @@ describe('shared mobile table hierarchy', () => {
   it('uses token-driven surfaces to separate payment dashboard records', () => {
     expect(paymentDashboardSource).toContain('grid gap-2 sm:block sm:divide-y')
     expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex flex-wrap items-center justify-between gap-2 p-3')
-    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5')
+    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-start justify-between gap-3 p-2.5')
   })
 
   it('keeps operational detail and log records separated on narrow screens', () => {
@@ -332,6 +345,13 @@ describe('shared mobile table hierarchy', () => {
   it('keeps channel user cards grouped and wraps long identities', () => {
     expect(channelStatusV2Source).toContain('class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"')
     expect(channelStatusV2Source).toContain('min-w-0 break-words text-right font-semibold')
+  })
+
+  it('keeps channel detail tables keyboard-scrollable when a tablet shows the wide view', () => {
+    expect(channelStatusV2Source).toContain('class="monitor-table-scroll min-w-0 overflow-x-auto"')
+    expect(channelStatusV2Source).toContain('tabindex="0"\n            role="region"')
+    expect(channelStatusV2Source).toContain('.monitor-table-scroll {\n  overscroll-behavior-inline: contain;')
+    expect(channelStatusV2Source).toContain('.monitor-table-scroll:focus-visible')
   })
 
   it('keeps subscription history records separated on narrow screens', () => {
@@ -404,6 +424,108 @@ describe('shared mobile table hierarchy', () => {
     expect(proxiesViewSource).toContain('class="atelier-surface-subtle min-w-0 p-3 sm:p-4"')
     expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableTarget\') }}</dt><dd class="break-words"')
     expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableMessage\') }}</dt><dd class="break-words"')
+  })
+
+  it('keeps team usage breakdown and activity records grouped on mobile', () => {
+    expect(teamUsagePanelSource).toContain('class="grid gap-3 md:hidden"')
+    expect(teamUsagePanelSource).toContain('class="atelier-surface-subtle min-w-0 space-y-3 p-3.5"')
+    expect(teamUsagePanelSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(teamUsagePanelSource).toContain('const sortedMembers = computed')
+    expect(teamUsagePanelSource).toContain('class="break-words font-medium"')
+  })
+
+  it('keeps wallet ledger identity and balance readable on mobile', () => {
+    expect(teamLedgerSource).toContain('class="grid gap-3 md:hidden"')
+    expect(teamLedgerSource).toContain('class="ledger-card min-w-0"')
+    expect(teamLedgerSource).toContain('class="ledger-card-details"')
+    expect(teamLedgerSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(teamLedgerSource).toContain("t('teams.billing.columns.balanceAfter')")
+  })
+
+  it('keeps error records visually grouped and sortable by keyboard', () => {
+    expect(portalUsageErrorTable).toContain(':aria-label="`${usageColumnLabel(column.key, !zh)} ${copy(\'排序\', \'Sort\')}`"')
+    expect(portalUsageErrorTable).toContain('type="button" class="error-sort"')
+    expect(portalUsageErrorTable).toContain('background: var(--atelier-err-bg)')
+    expect(portalUsageErrorTable).toContain('type="button" class="error-detail"')
+  })
+
+  it('uses icon and text status chips in team member and key records', () => {
+    expect(teamRecordsStyles).toContain('.team-status {')
+    expect(teamRecordsStyles).toContain('.team-status-active {')
+    expect(teamRecordsStyles).toContain('.team-status-warning {')
+    expect(teamRecordsStyles).toContain('.team-status-muted {')
+    expect(teamRecordsStyles).toContain('white-space: nowrap;')
+  })
+
+  it('treats tablet-width workspaces as compact content layouts', () => {
+    expect(responsiveSource).toContain("export const MOBILE_CONTENT_QUERY = '(max-width: 1023px)'")
+    expect(responsiveSource).toContain('Width is the primary signal')
+  })
+
+  it('lets monitor endpoint and key controls stack before they become cramped', () => {
+    expect(monitorFormSource).toContain('class="flex flex-col gap-2 sm:flex-row"')
+    expect(monitorFormSource).toContain('class="input min-w-0 flex-1"')
+    expect(monitorFormSource).toContain('self-start whitespace-nowrap sm:self-auto')
+  })
+
+  it('lets advanced monitor headers and body modes collapse on narrow dialogs', () => {
+    expect(monitorAdvancedSource).toContain('sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]')
+    expect(monitorAdvancedSource).toContain('class="input min-w-0 w-full font-mono text-xs"')
+    expect(monitorAdvancedSource).toContain('class="grid gap-2 sm:grid-cols-3 sm:gap-3"')
+  })
+
+  it('lets monitor template titles and action groups wrap without losing hierarchy', () => {
+    expect(monitorTemplateManagerSource).toContain('class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"')
+    expect(monitorTemplateManagerSource).toContain('class="min-w-0 break-words font-medium')
+    expect(monitorTemplateManagerSource).toContain('class="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-shrink-0"')
+    expect(monitorTemplateManagerSource).toContain('type="button" class="btn btn-secondary btn-sm flex-1 sm:flex-none"')
+  })
+
+  it('keeps monitor result text and status metadata independent on narrow dialogs', () => {
+    expect(monitorRunResultSource).toContain('class="flex min-w-0 flex-col gap-3')
+    expect(monitorRunResultSource).toContain('class="min-w-0 flex-1"')
+    expect(monitorRunResultSource).toContain('class="flex shrink-0 flex-wrap items-center gap-2"')
+    expect(monitorRunResultSource).toContain('block break-words')
+  })
+
+  it('keeps template picker names readable while preserving a usable checkbox target', () => {
+    expect(monitorApplyPickerSource).toContain('grid-cols-[auto_minmax(0,1fr)]')
+    expect(monitorApplyPickerSource).toContain('class="min-w-0 break-words font-medium')
+    expect(monitorApplyPickerSource).toContain(':aria-label="m.name"')
+    expect(monitorApplyPickerSource).toContain('class="col-start-2 justify-self-start rounded')
+  })
+
+  it('lets payment provider custom methods and limits reflow before inputs become narrow', () => {
+    expect(paymentProviderDialogSource).toContain('sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]')
+    expect(paymentProviderDialogSource).toContain('class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"')
+    expect(paymentProviderDialogSource).toContain('class="input mt-0.5 min-w-0"')
+    expect(paymentProviderDialogSource).toContain('col-span-full justify-self-start')
+  })
+
+  it('keeps affiliate withdrawal amount input usable beside the fill-all action', () => {
+    expect(affiliateWithdrawSource).toContain('class="flex flex-col gap-2 sm:flex-row"')
+    expect(affiliateWithdrawSource).toContain('class="input min-w-0 flex-1"')
+    expect(affiliateWithdrawSource).toContain('self-start sm:self-auto')
+  })
+
+  it('keeps affiliate identity fields readable instead of truncating them', () => {
+    expect(affiliateRecordsSource).toContain('w-full max-w-56 break-words text-left')
+    expect(affiliateRecordsSource).toContain('w-full max-w-56 break-words text-sm text-gray-500')
+    expect(affiliateRecordsSource).not.toContain('max-w-56 truncate')
+    expect(affiliateRecordsSource).toContain('title: cellProps.email || \'-\'')
+  })
+
+  it('keeps payment ranking rows readable when an email wraps', () => {
+    expect(paymentDashboardSource).toContain('flex items-start justify-between gap-3')
+    expect(paymentDashboardSource).toContain('min-w-0 break-words text-sm leading-relaxed')
+    expect(paymentDashboardSource).toContain('shrink-0 text-right font-mono text-sm font-medium')
+    expect(paymentDashboardSource).not.toContain('class="truncate text-sm text-[var(--atelier-ink)]"')
+  })
+
+  it('keeps team workspace tabs on one scrollable line', () => {
+    expect(teamWorkspaceSource).toContain('.workspace-tabs :deep(.atelier-tabs-list) {\n  flex-wrap: nowrap;')
+    expect(teamWorkspaceSource).toContain('max-width: 100%;')
+    expect(teamWorkspaceSource).not.toContain('flex-wrap: wrap;\n  gap: 0 24px;')
   })
 })
 

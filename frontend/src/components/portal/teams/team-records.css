@@ -18,6 +18,33 @@
 .team-records .actions {
   width: 11rem;
 }
+.team-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.team-status-active {
+  color: var(--atelier-ok);
+  background: var(--atelier-ok-bg);
+  border-color: color-mix(in srgb, var(--atelier-ok) 24%, transparent);
+}
+.team-status-warning {
+  color: var(--atelier-warn);
+  background: var(--atelier-warn-bg);
+  border-color: var(--atelier-warn-border);
+}
+.team-status-muted {
+  color: var(--atelier-ink-secondary);
+  background: var(--atelier-subtle);
+  border-color: var(--atelier-border-subtle);
+}
 @media (max-width: 767px) {
   .team-records,
   .team-records tbody {

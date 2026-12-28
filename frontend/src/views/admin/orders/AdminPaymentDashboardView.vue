@@ -56,12 +56,12 @@
               <div v-for="[currency, users] in sortedTopUsers(stats.top_users)" :key="currency" class="space-y-1.5">
                 <p class="font-mono text-xs font-medium uppercase tracking-wider text-[var(--atelier-ink-muted)]">{{ currency }}</p>
                 <div class="grid gap-2 sm:block sm:divide-y sm:divide-[var(--atelier-border-subtle)] sm:gap-0">
-                  <div v-for="(user, idx) in users" :key="user.user_id" class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5 transition-colors hover:bg-[var(--atelier-hover)] sm:rounded-none sm:border-0 sm:bg-transparent sm:p-2.5 sm:shadow-none">
+                  <div v-for="(user, idx) in users" :key="user.user_id" class="atelier-surface-subtle flex items-start justify-between gap-3 p-2.5 transition-colors hover:bg-[var(--atelier-hover)] sm:rounded-none sm:border-0 sm:bg-transparent sm:p-2.5 sm:shadow-none">
                     <div class="flex min-w-0 items-center gap-3">
                       <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums" :class="rankClass(idx)">{{ idx + 1 }}</span>
-                      <span class="truncate text-sm text-[var(--atelier-ink)]" :title="user.email">{{ user.email }}</span>
+                      <span class="min-w-0 break-words text-sm leading-relaxed text-[var(--atelier-ink)]" :title="user.email">{{ user.email }}</span>
                     </div>
-                    <span class="ml-3 shrink-0 font-mono text-sm font-medium tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(currency, user.amount) }}</span>
+                    <span class="shrink-0 text-right font-mono text-sm font-medium tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(currency, user.amount) }}</span>
                   </div>
                 </div>
               </div>

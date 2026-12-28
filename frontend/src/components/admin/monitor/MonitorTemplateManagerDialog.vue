@@ -32,7 +32,7 @@
     <!-- active provider list -->
     <div v-if="!editing" class="space-y-2">
       <div class="flex justify-end">
-        <button class="btn btn-primary btn-sm" @click="openCreateForm">
+        <button type="button" class="btn btn-primary btn-sm" @click="openCreateForm">
           <Icon name="plus" size="sm" class="mr-1" />
           {{ t('admin.channelMonitor.template.createButton') }}
         </button>
@@ -55,10 +55,10 @@
         :key="tpl.id"
         class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-800"
       >
-        <div class="flex items-start justify-between gap-3">
+        <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="font-medium text-gray-900 dark:text-white">{{ tpl.name }}</span>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="min-w-0 break-words font-medium text-gray-900 dark:text-white">{{ tpl.name }}</span>
               <span
                 class="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs"
                 :class="modeBadgeClass(tpl.body_override_mode)"
@@ -88,9 +88,10 @@
               }) }}
             </p>
           </div>
-          <div class="flex flex-shrink-0 gap-2">
+          <div class="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-shrink-0">
             <button
-              class="btn btn-secondary btn-sm"
+              type="button"
+              class="btn btn-secondary btn-sm flex-1 sm:flex-none"
               :disabled="tpl.associated_monitors === 0"
               :title="t('admin.channelMonitor.template.applyTooltip')"
               @click="confirmApply(tpl)"
@@ -98,10 +99,10 @@
               <Icon name="refresh" size="sm" class="mr-1" />
               {{ t('admin.channelMonitor.template.applyButton') }}
             </button>
-            <button class="btn btn-secondary btn-sm" @click="openEditForm(tpl)">
+            <button type="button" class="btn btn-secondary btn-sm flex-1 sm:flex-none" @click="openEditForm(tpl)">
               {{ t('common.edit') }}
             </button>
-            <button class="btn btn-secondary btn-sm text-red-600" @click="handleDelete(tpl)">
+            <button type="button" class="btn btn-secondary btn-sm flex-1 text-red-600 sm:flex-none" @click="handleDelete(tpl)">
               {{ t('common.delete') }}
             </button>
           </div>
@@ -189,16 +190,16 @@
       <div class="flex w-full items-center justify-between">
         <!-- Left: back to list / nothing -->
         <div>
-          <button v-if="editing" class="btn btn-secondary" @click="backToList">
+          <button v-if="editing" type="button" class="btn btn-secondary" @click="backToList">
             {{ t('common.back') }}
           </button>
         </div>
         <!-- Right: save or close -->
-        <div class="flex gap-2">
-          <button class="btn btn-secondary" @click="$emit('close')">
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class="btn btn-secondary" @click="$emit('close')">
             {{ t('common.close') }}
           </button>
-          <button v-if="editing" class="btn btn-primary" :disabled="submitting" @click="handleSubmit">
+          <button v-if="editing" type="button" class="btn btn-primary" :disabled="submitting" @click="handleSubmit">
             {{ submitting ? t('common.submitting') : editing === 'new' ? t('common.create') : t('common.update') }}
           </button>
         </div>

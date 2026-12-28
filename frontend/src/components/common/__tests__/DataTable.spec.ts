@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 import DataTable from '../DataTable.vue'
 import { UiSelect } from '@/ui'
@@ -49,6 +51,14 @@ describe('DataTable', () => {
     localStorage.clear()
   })
 
+  it('keeps a visual affordance for horizontally scrollable desktop tables', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/common/DataTable.vue'), 'utf8')
+    expect(source).toContain('class="table-wrapper-shell"')
+    expect(source).toContain('@scroll="updateScrollState"')
+    expect(source).toContain('class="table-scroll-affordance"')
+    expect(source).toContain('canScrollRight')
+  })
+
   it('renders paired sort arrows and highlights the active direction', async () => {
     const wrapper = mount(DataTable, {
       props: {
@@ -73,6 +83,8 @@ describe('DataTable', () => {
     const nameHeader = wrapper.findAll('th')[0]
     expect(nameHeader.find('[data-test="custom-name-header"]').exists()).toBe(true)
     expect(nameHeader.attributes('aria-sort')).toBe('ascending')
+    expect(nameHeader.attributes('tabindex')).toBe('0')
+    expect(nameHeader.attributes('aria-label')).toContain('common.sortBy')
     expect(nameHeader.findAll('svg')).toHaveLength(2)
     expect(nameHeader.findAll('svg')[0].classes()).toContain('text-primary-600')
     expect(nameHeader.findAll('svg')[1].classes()).toContain('text-gray-300')
@@ -83,6 +95,59 @@ describe('DataTable', () => {
     expect(nameHeader.attributes('aria-sort')).toBe('descending')
     expect(nameHeader.findAll('svg')[0].classes()).toContain('text-gray-300')
     expect(nameHeader.findAll('svg')[1].classes()).toContain('text-primary-600')
+  })
+
+  it('sorts a column from Enter or Space without requiring a mouse click', async () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [{ key: 'name', label: 'Name', sortable: true }],
+        data: [{ id: 1, name: 'Alpha' }]
+      }
+    })
+
+    const header = wrapper.get('th')
+    await header.trigger('keydown', { key: 'Enter' })
+    await header.trigger('keydown', { key: ' ' })
+
+    expect(header.attributes('aria-sort')).toBe('descending')
+    wrapper.unmount()
+  })
+
+  it('activates clickable rows with Enter and Space from the keyboard', async () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [{ key: 'name', label: 'Name' }],
+        data: [{ id: 1, name: 'Alpha' }],
+        rowKey: 'id',
+        clickableRows: true
+      }
+    })
+
+    const row = wrapper.get('tbody tr[data-index="0"]')
+    expect(row.attributes('tabindex')).toBe('0')
+    await row.trigger('keydown', { key: 'Enter' })
+    await row.trigger('keydown', { key: ' ' })
+
+    expect(wrapper.emitted('rowClick')).toEqual([[{ id: 1, name: 'Alpha' }], [{ id: 1, name: 'Alpha' }]])
+    wrapper.unmount()
+  })
+
+  it('keeps nested action controls from triggering a clickable row', async () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [{ key: 'name', label: 'Name' }, { key: 'actions', label: 'Actions' }],
+        data: [{ id: 1, name: 'Alpha' }],
+        rowKey: 'id',
+        clickableRows: true
+      },
+      slots: {
+        'cell-actions': '<button type="button">Edit</button>'
+      }
+    })
+
+    await wrapper.get('tbody tr[data-index="0"] button').trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('rowClick')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('sorts mobile cards through the server, persists the choice and shares it with desktop headers', async () => {

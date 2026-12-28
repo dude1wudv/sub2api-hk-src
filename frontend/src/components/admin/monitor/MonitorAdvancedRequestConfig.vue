@@ -7,14 +7,14 @@
         <div
           v-for="(row, i) in headerRows"
           :key="i"
-          class="flex items-center gap-2"
+          class="flex min-w-0 flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto] sm:items-center"
         >
           <input
             v-model="row.name"
             type="text"
             spellcheck="false"
             :placeholder="t('admin.channelMonitor.advanced.headerNamePlaceholder')"
-            class="input w-52 flex-none font-mono text-xs"
+            class="input min-w-0 w-full font-mono text-xs"
             @blur="commitHeaders"
           />
           <input
@@ -22,12 +22,12 @@
             type="text"
             spellcheck="false"
             :placeholder="t('admin.channelMonitor.advanced.headerValuePlaceholder')"
-            class="input flex-1 font-mono text-xs"
+            class="input min-w-0 w-full font-mono text-xs"
             @blur="commitHeaders"
           />
           <button
             type="button"
-            class="flex-none rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+            class="justify-self-start rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400 sm:justify-self-auto"
             :title="t('common.delete')"
             @click="removeRow(i)"
           >
@@ -56,7 +56,7 @@
     <!-- Body mode radio -->
     <div>
       <label class="input-label">{{ t('admin.channelMonitor.advanced.bodyMode') }}</label>
-      <div class="grid grid-cols-3 gap-3">
+      <div class="grid gap-2 sm:grid-cols-3 sm:gap-3">
         <button
           v-for="opt in bodyModeOptions"
           :key="opt.value"

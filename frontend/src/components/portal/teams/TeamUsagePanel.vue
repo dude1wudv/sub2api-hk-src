@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton } from '@/ui'
 import Pagination from '@/components/common/Pagination.vue'
@@ -19,6 +19,8 @@ const summary = ref<TeamUsageSummary>()
 const logs = ref<TeamUsageLog[]>([])
 const loading = ref(false)
 const error = ref('')
+const sortedMembers = computed(() => [...(summary.value?.members ?? [])].sort((a, b) => b.actual_cost - a.actual_cost))
+const memberTokens = (member: TeamUsageSummary['members'][number]) => member.input_tokens + member.output_tokens + member.cache_tokens
 
 async function load(nextPage = 1, withSummary = true) {
   if (loading.value) return
@@ -73,28 +75,68 @@ onMounted(() => load())
       </dl>
       <h2 class="pt-2 font-semibold">{{ t('teams.usage.breakdownTitle') }}</h2>
       <p v-if="!summary.members?.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.usage.noData') }}</p>
-      <table v-else class="desk-table w-full table-fixed tabular-nums [overflow-wrap:anywhere]" :aria-label="t('teams.usage.breakdownTitle')">
-        <thead>
-          <tr>
-            <th scope="col">{{ t('teams.usage.columns.member') }}</th>
-            <th scope="col" class="!text-right">{{ t('teams.usage.columns.requests') }}</th>
-            <th scope="col" class="!text-right">{{ t('teams.usage.columns.actualCost') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="member in [...summary.members].sort((a, b) => b.actual_cost - a.actual_cost).slice(0, overview ? 5 : undefined)" :key="member.user_id">
-            <td class="font-medium">{{ member.username || member.email || `#${member.user_id}` }}</td>
-            <td class="text-right">{{ member.requests }}</td>
-            <td class="text-right">{{ formatTeamUsd(member.actual_cost, 4) }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-else>
+        <div class="grid gap-3 md:hidden" :aria-label="t('teams.usage.breakdownTitle')">
+          <article
+            v-for="member in sortedMembers.slice(0, overview ? 5 : undefined)"
+            :key="member.user_id"
+            class="atelier-surface-subtle min-w-0 space-y-3 p-3.5"
+          >
+            <header class="flex min-w-0 items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="break-words font-medium">{{ member.username || member.email || `#${member.user_id}` }}</p>
+                <p class="mt-1 font-mono text-[11px] text-[var(--atelier-ink-muted)]">#{{ member.user_id }}</p>
+              </div>
+              <strong class="shrink-0 font-mono text-sm tabular-nums text-[var(--atelier-accent-text)]">{{ formatTeamUsd(member.actual_cost, 4) }}</strong>
+            </header>
+            <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[var(--atelier-border-subtle)] pt-3 text-xs">
+              <div>
+                <dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.usage.columns.requests') }}</dt>
+                <dd class="mt-1 font-mono font-medium tabular-nums">{{ member.requests }}</dd>
+              </div>
+              <div>
+                <dt class="text-[var(--atelier-ink-muted)]">{{ t('teams.usage.columns.totalTokens') }}</dt>
+                <dd class="mt-1 font-mono font-medium tabular-nums">{{ memberTokens(member) }}</dd>
+              </div>
+            </dl>
+          </article>
+        </div>
+        <div class="hidden overflow-x-auto md:block">
+          <table class="desk-table w-full table-fixed tabular-nums [overflow-wrap:anywhere]" :aria-label="t('teams.usage.breakdownTitle')">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('teams.usage.columns.member') }}</th>
+                <th scope="col" class="!text-right">{{ t('teams.usage.columns.requests') }}</th>
+                <th scope="col" class="!text-right">{{ t('teams.usage.columns.actualCost') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="member in sortedMembers.slice(0, overview ? 5 : undefined)" :key="member.user_id">
+                <td class="font-medium">{{ member.username || member.email || `#${member.user_id}` }}</td>
+                <td class="text-right">{{ member.requests }}</td>
+                <td class="text-right">{{ formatTeamUsd(member.actual_cost, 4) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
     <div v-if="!overview && (summary || logs.length)" class="space-y-4">
       <h2 class="font-semibold">{{ t('teams.usage.logsTitle') }}</h2>
       <p v-if="!logs.length" class="text-sm text-[var(--atelier-ink-muted)]">{{ t('teams.usage.noLogs') }}</p>
-      <div v-else class="overflow-x-auto" tabindex="0" role="region" :aria-label="t('teams.usage.logsTitle')">
-        <table class="desk-table min-w-[30rem] tabular-nums">
+      <div v-else>
+        <div class="grid gap-3 md:hidden" :aria-label="t('teams.usage.logsTitle')">
+          <article v-for="log in logs" :key="log.id" class="atelier-surface-subtle min-w-0 space-y-2.5 p-3.5 text-xs">
+            <header class="flex items-start justify-between gap-3">
+              <time class="shrink-0 text-[var(--atelier-ink-muted)]">{{ formatTeamDateTime(log.created_at) }}</time>
+              <strong class="shrink-0 font-mono tabular-nums">{{ formatTeamUsd(log.actual_cost, 4) }}</strong>
+            </header>
+            <p class="break-words font-medium">{{ log.model }}</p>
+            <p class="font-mono text-[var(--atelier-ink-secondary)]">{{ t('teams.usage.columns.member') }} #{{ log.user_id }}</p>
+          </article>
+        </div>
+        <div class="hidden overflow-x-auto md:block" tabindex="0" role="region" :aria-label="t('teams.usage.logsTitle')">
+          <table class="desk-table min-w-[30rem] tabular-nums">
           <thead>
             <tr>
               <th scope="col">{{ t('teams.usage.columns.time') }}</th>
@@ -111,7 +153,8 @@ onMounted(() => load())
               <td class="whitespace-nowrap text-right tabular-nums">{{ formatTeamUsd(log.actual_cost, 4) }}</td>
             </tr>
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
       <Pagination v-if="total > pageSize" :total="total" :page="page" :page-size="pageSize" :show-page-size-selector="false" @update:page="load($event, false)" />
     </div>

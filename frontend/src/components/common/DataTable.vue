@@ -75,12 +75,15 @@
         v-for="(row, index) in sortedData"
         :key="resolveRowKey(row, index)"
         class="table-record-card min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-900"
+        :tabindex="clickableRows ? 0 : undefined"
+        :role="clickableRows ? 'button' : undefined"
         :data-selected="selectable && isRowSelected(row, index) || undefined"
         :class="{
           'cursor-pointer': clickableRows,
           'border-primary-300 bg-primary-50/40 dark:border-primary-700 dark:bg-primary-900/10': selectable && isRowSelected(row, index)
         }"
         @click="clickableRows && emit('rowClick', row)"
+        @keydown="clickableRows && handleRowKeydown($event, row)"
       >
         <div class="table-record-fields space-y-3">
           <div v-if="selectable" class="table-record-field-selection flex justify-end">
@@ -123,19 +126,20 @@
     </template>
   </div>
 
-  <div
-    v-else
-    ref="tableWrapperRef"
-    class="table-wrapper"
-    :aria-busy="loading"
-    :class="{
-      'actions-expanded': actionsExpanded,
-      'actions-unpinned': !pinActions,
-      'is-scrollable': isScrollable
-    }"
-    :style="{ '--select-col-width': `${selectionColumnWidth}px` }"
-  >
-    <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
+  <div v-else class="table-wrapper-shell">
+    <div
+      ref="tableWrapperRef"
+      class="table-wrapper"
+      :aria-busy="loading"
+      :class="{
+        'actions-expanded': actionsExpanded,
+        'actions-unpinned': !pinActions,
+        'is-scrollable': isScrollable
+      }"
+      :style="{ '--select-col-width': `${selectionColumnWidth}px` }"
+      @scroll="updateScrollState"
+    >
+      <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
       <thead class="table-header">
         <tr>
           <th
@@ -159,6 +163,8 @@
             :key="column.key"
             scope="col"
             :aria-sort="column.sortable ? getColumnAriaSort(column.key) : undefined"
+            :tabindex="column.sortable ? 0 : undefined"
+            :aria-label="column.sortable ? getSortAriaLabel(column) : undefined"
             :class="[
               'sticky-header-cell py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-300',
               getAdaptivePaddingClass(),
@@ -167,6 +173,7 @@
               column.class
             ]"
             @click="column.sortable && handleSort(column.key)"
+            @keydown="column.sortable && handleSortKeydown($event, column.key)"
           >
             <div :class="['flex items-center space-x-1', getHeaderContentAlignmentClass(column)]">
               <slot
@@ -250,10 +257,12 @@
             :data-row-id="resolveRowKey(item.row, item.index)"
             :data-index="item.index"
             :aria-selected="selectable ? isRowSelected(item.row, item.index) : undefined"
+            :tabindex="clickableRows ? 0 : undefined"
             :ref="item.measure ? measureElement : undefined"
             class="table-record-row"
             :class="{ 'cursor-pointer': clickableRows }"
             @click="clickableRows && emit('rowClick', item.row)"
+            @keydown="clickableRows && handleRowKeydown($event, item.row)"
           >
             <td
               v-if="selectable"
@@ -297,7 +306,16 @@
           </tr>
         </template>
       </tbody>
-    </table>
+      </table>
+    </div>
+    <span
+      v-if="isScrollable && (canScrollLeft || canScrollRight)"
+      class="table-scroll-affordance"
+      :class="canScrollLeft ? 'is-left' : 'is-right'"
+      aria-hidden="true"
+    >
+      <Icon :name="canScrollLeft ? 'arrowLeft' : 'arrowRight'" size="sm" />
+    </span>
   </div>
 </template>
 
@@ -326,6 +344,8 @@ const emit = defineEmits<{
 // 表格容器引用
 const tableWrapperRef = ref<HTMLElement | null>(null)
 const isScrollable = ref(false)
+const canScrollLeft = ref(false)
+const canScrollRight = ref(false)
 const actionsColumnNeedsExpanding = ref(false)
 
 // --- 虚拟滚动「整表空白」根治 ---
@@ -368,6 +388,18 @@ const updateTableLayout = () => {
   isScrollable.value = wrapper.scrollWidth > viewportWidth
   // Leave room for the scrolling columns between the pinned edges.
   pinActions.value = !isScrollable.value || pinnedLeftWidth + actionsWidth + 128 <= viewportWidth
+  updateScrollState()
+}
+
+const updateScrollState = () => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper || !isScrollable.value) {
+    canScrollLeft.value = false
+    canScrollRight.value = false
+    return
+  }
+  canScrollLeft.value = wrapper.scrollLeft > 1
+  canScrollRight.value = wrapper.scrollLeft + wrapper.clientWidth < wrapper.scrollWidth - 1
 }
 
 // 检查操作列是否需要展开
@@ -428,6 +460,7 @@ let resizeHandler: (() => void) | null = null
 const detachDesktopTableTracking = () => {
   resizeObserver?.disconnect()
   resizeObserver = null
+  tableWrapperRef.value?.removeEventListener('scroll', updateScrollState)
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
@@ -440,6 +473,7 @@ const attachDesktopTableTracking = () => {
 
   updateTableLayout()
   checkActionsColumnWidth()
+  wrapper.addEventListener('scroll', updateScrollState, { passive: true })
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(entries => {
       updateTableLayout()
@@ -518,6 +552,15 @@ const props = withDefaults(defineProps<Props>(), {
   selectable: false,
   selectedKeys: () => []
 })
+
+const handleRowKeydown = (event: KeyboardEvent, row: any) => {
+  if (event.target instanceof HTMLElement && event.target !== event.currentTarget) {
+    if (event.target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return
+  }
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  emit('rowClick', row)
+}
 
 const sortKey = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
@@ -600,6 +643,19 @@ const getSortIndicatorClass = (key: string, order: 'asc' | 'desc') => {
 const getColumnAriaSort = (key: string) => {
   if (sortKey.value !== key) return 'none'
   return sortOrder.value === 'asc' ? 'ascending' : 'descending'
+}
+
+const getSortAriaLabel = (column: Column) => {
+  const state = sortKey.value === column.key
+    ? t(sortOrder.value === 'asc' ? 'common.ascending' : 'common.descending')
+    : t('common.none')
+  return `${column.label}, ${t('common.sortBy')}, ${state}`
+}
+
+const handleSortKeydown = (event: KeyboardEvent, key: string) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  handleSort(key)
 }
 
 const getHeaderContentAlignmentClass = (column: Column) => {
@@ -1090,6 +1146,14 @@ defineExpose({
 .table-record-row > td { transition:background-color var(--motion-fast),color var(--motion-fast); }
 .table-record-card { transition:border-color var(--motion-fast),background-color var(--motion-fast); }
 .table-record-card:focus-within { border-color:rgb(var(--focus-ring)); }
+.table-record-card[role='button']:focus-visible {
+  outline: 2px solid rgb(var(--focus-ring));
+  outline-offset: 2px;
+}
+.table-record-row:focus-visible {
+  outline: 2px solid rgb(var(--focus-ring));
+  outline-offset: -2px;
+}
 @media(prefers-reduced-motion:reduce) { .table-record-row > td,.table-record-card { transition:none; } }
 
 /* 表格横向滚动 */
@@ -1100,6 +1164,40 @@ defineExpose({
   flex: 1;
   min-height: 0;
   isolation: isolate;
+}
+
+.table-wrapper-shell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.table-wrapper-shell > .table-wrapper { width: 100%; }
+
+.table-scroll-affordance {
+  position: absolute;
+  top: 50%;
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--atelier-border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--atelier-surface) 90%, transparent);
+  box-shadow: var(--atelier-shadow-xs);
+  color: var(--atelier-accent-text);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.table-scroll-affordance.is-left { left: 0.5rem; }
+.table-scroll-affordance.is-right { right: 0.5rem; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .table-scroll-affordance { background: var(--atelier-surface); }
 }
 
 /* 表头容器，确保在滚动时覆盖表体内容 */

@@ -345,7 +345,13 @@
             </dl>
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="monitor-table-scroll min-w-0 overflow-x-auto"
+            tabindex="0"
+            role="region"
+            :aria-label="t('channelMonitorV2.table.platformModel')"
+          >
             <table class="atelier-table min-w-[720px] text-xs tabular-nums">
               <thead>
                 <tr>
@@ -510,7 +516,13 @@
             </dl>
           </div>
 
-          <div v-else class="overflow-x-auto">
+          <div
+            v-else
+            class="monitor-table-scroll min-w-0 overflow-x-auto"
+            tabindex="0"
+            role="region"
+            :aria-label="t('channelMonitorV2.table.user')"
+          >
             <table class="atelier-table min-w-[640px] text-xs tabular-nums">
               <thead>
                 <tr>
@@ -1154,6 +1166,16 @@ onBeforeUnmount(() => {
     max-height: none;
     overflow: visible;
   }
+}
+.monitor-table-scroll {
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 1rem;
+  scrollbar-gutter: stable;
+}
+.monitor-table-scroll:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
 }
 .status-dot {
   display: inline-block;
