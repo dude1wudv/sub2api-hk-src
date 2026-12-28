@@ -51,6 +51,7 @@ const monitorApplyPickerSource = readFileSync(resolve(process.cwd(), 'src/compon
 const paymentProviderDialogSource = readFileSync(resolve(process.cwd(), 'src/components/payment/PaymentProviderDialog.vue'), 'utf8')
 const affiliateWithdrawSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AffiliateOfflineWithdrawDialog.vue'), 'utf8')
 const affiliateRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/affiliates/AdminAffiliateRecordsTable.vue'), 'utf8')
+const teamWorkspaceSource = readFileSync(resolve(process.cwd(), 'src/views/portal/TeamWorkspaceView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -505,6 +506,12 @@ describe('shared mobile table hierarchy', () => {
     expect(affiliateRecordsSource).toContain('w-full max-w-56 break-words text-sm text-gray-500')
     expect(affiliateRecordsSource).not.toContain('max-w-56 truncate')
     expect(affiliateRecordsSource).toContain('title: cellProps.email || \'-\'')
+  })
+
+  it('keeps team workspace tabs on one scrollable line', () => {
+    expect(teamWorkspaceSource).toContain('.workspace-tabs :deep(.atelier-tabs-list) {\n  flex-wrap: nowrap;')
+    expect(teamWorkspaceSource).toContain('max-width: 100%;')
+    expect(teamWorkspaceSource).not.toContain('flex-wrap: wrap;\n  gap: 0 24px;')
   })
 })
 
