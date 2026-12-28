@@ -56,7 +56,7 @@
     <!-- Policy Tab -->
     <section
       v-if="activeTab === 'policy'"
-      class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-dark-700 dark:bg-dark-800"
+      class="atelier-surface p-6"
     >
       <div v-if="loadingConfig" class="py-12 text-center text-sm text-gray-500">
         {{ zh ? '正在加载配置…' : 'Loading configuration…' }}
@@ -203,7 +203,7 @@
     <!-- Events Tab -->
     <section
       v-else
-      class="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-dark-700 dark:bg-dark-800"
+      class="atelier-surface space-y-4 p-6"
     >
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
@@ -252,8 +252,41 @@
       <div v-else-if="events.length === 0" class="py-10 text-center text-sm text-gray-500">
         {{ zh ? '暂无处罚记录' : 'No penalty events found' }}
       </div>
-      <div v-else class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200 text-left text-sm dark:divide-dark-700">
+      <div v-else>
+        <div class="grid gap-3 md:hidden">
+          <dl v-for="item in events" :key="item.id" class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-xs">
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">ID</dt>
+              <dd class="font-mono tabular-nums text-[var(--atelier-ink-secondary)]">#{{ item.id }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '用户' : 'User' }}</dt>
+              <dd class="font-mono tabular-nums text-[var(--atelier-ink)]">{{ item.user_id }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '来源 / 策略' : 'Source / Policy' }}</dt>
+              <dd class="min-w-0 break-words text-right text-[var(--atelier-ink-secondary)]">{{ item.source }} · {{ item.policy }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '模型' : 'Model' }}</dt>
+              <dd class="min-w-0 break-words text-right font-mono text-[var(--atelier-ink)]">{{ item.model || '-' }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '计数' : 'Strikes' }}</dt>
+              <dd class="font-mono font-semibold tabular-nums text-[var(--atelier-ink)]">{{ item.count }}</dd>
+            </div>
+            <div class="space-y-1">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '原因' : 'Reason' }}</dt>
+              <dd class="break-words leading-relaxed text-[var(--atelier-ink)]">{{ item.reason }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-[var(--atelier-ink-muted)]">{{ zh ? '时间' : 'Time' }}</dt>
+              <dd class="text-right font-mono tabular-nums text-[var(--atelier-ink-secondary)]">{{ formatTime(item.created_at) }}</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="hidden overflow-x-auto md:block">
+        <table class="atelier-table min-w-[760px] text-left text-sm">
           <thead class="text-xs uppercase text-gray-500 dark:text-gray-400">
             <tr>
               <th class="py-2 pr-4">ID</th>
@@ -265,7 +298,7 @@
               <th class="py-2">{{ zh ? '时间' : 'Time' }}</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
+          <tbody>
             <tr v-for="item in events" :key="item.id">
               <td class="py-2.5 pr-4 font-mono text-xs text-gray-500">#{{ item.id }}</td>
               <td class="py-2.5 pr-4 font-mono text-xs text-gray-900 dark:text-white">{{ item.user_id }}</td>
@@ -281,6 +314,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
 
       <div v-if="totalEvents > 20" class="flex items-center justify-between pt-2 text-xs text-gray-500">
