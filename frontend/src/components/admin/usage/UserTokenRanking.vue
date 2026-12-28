@@ -16,6 +16,32 @@
 
     <!-- Table -->
     <div class="overflow-x-auto">
+      <div
+        v-if="!mobile && !loading && items.length"
+        class="ranking-podium"
+        :aria-label="t('admin.usage.tokenRanking.title')"
+      >
+        <button
+          v-for="(item, index) in items.slice(0, 3)"
+          :key="`podium-${item.user_id}`"
+          type="button"
+          class="ranking-podium-card"
+          :class="`ranking-podium-card--${index + 1}`"
+          :aria-label="t('admin.usage.tokenRanking.rankLabel', { rank: index + 1 })"
+          @click="$emit('select-user', item.user_id, item.email)"
+        >
+          <span class="ranking-podium-medal" aria-hidden="true">
+            <Icon name="trophy" size="sm" />
+            <strong>{{ index + 1 }}</strong>
+          </span>
+          <span class="ranking-podium-copy">
+            <span class="ranking-podium-place">{{ t('admin.usage.tokenRanking.rankLabel', { rank: index + 1 }) }}</span>
+            <span class="ranking-podium-user" :title="item.email">{{ item.email || `User #${item.user_id}` }}</span>
+            <span class="ranking-podium-total">{{ fmtTokens(item.total_tokens) }} <em>{{ t('admin.usage.tokenRanking.columns.totalTokens') }}</em></span>
+          </span>
+          <span class="ranking-podium-cost">${{ fmtCost(item.actual_cost) }}</span>
+        </button>
+      </div>
       <div v-if="mobile" class="mobile-records token-ranking-records p-4" :aria-label="t('admin.usage.tokenRanking.title')">
         <label class="flex flex-wrap items-center gap-2">
           <span class="text-sm">{{ t('common.sortBy') }}</span>
@@ -141,6 +167,7 @@ import { formatCompactNumber, formatCostFixed } from '@/utils/format'
 import type { UserBreakdownItem } from '@/types'
 import Select from '@/components/common/Select.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import Icon from '@/components/icons/Icon.vue'
 
 const props = defineProps<{
   startDate: string
@@ -236,6 +263,115 @@ defineExpose({ reload: load })
 .token-ranking-table {
   border-collapse: separate;
   border-spacing: 0;
+}
+
+.ranking-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--atelier-border-subtle);
+  background: color-mix(in srgb, var(--atelier-subtle) 38%, transparent);
+}
+
+.ranking-podium-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  color: var(--atelier-ink);
+  text-align: left;
+  box-shadow: var(--atelier-shadow-xs);
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease, transform var(--motion-fast) ease;
+}
+
+.ranking-podium-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--ranking-medal, var(--atelier-accent));
+}
+
+.ranking-podium-card:hover {
+  border-color: var(--atelier-accent);
+  background: var(--atelier-header-band);
+  transform: translateY(-1px);
+}
+
+.ranking-podium-card:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: 2px;
+}
+
+.ranking-podium-card--1 { --ranking-medal: #d97706; }
+.ranking-podium-card--2 { --ranking-medal: #64748b; }
+.ranking-podium-card--3 { --ranking-medal: #b45309; }
+
+.ranking-podium-medal {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ranking-medal) 15%, var(--atelier-surface));
+  color: var(--ranking-medal);
+}
+
+.ranking-podium-medal strong {
+  margin-top: -7px;
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+.ranking-podium-copy,
+.ranking-podium-user {
+  min-width: 0;
+}
+
+.ranking-podium-copy { display: grid; gap: 2px; }
+.ranking-podium-place {
+  color: var(--atelier-ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+.ranking-podium-user {
+  overflow: hidden;
+  color: var(--atelier-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ranking-podium-total {
+  color: var(--atelier-accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ranking-podium-total em {
+  color: var(--atelier-ink-muted);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 500;
+}
+.ranking-podium-cost {
+  align-self: end;
+  color: var(--atelier-ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .token-ranking-table-head {
@@ -413,5 +549,10 @@ defineExpose({ reload: load })
 @media (max-width: 360px) {
   .token-ranking-record-head { gap: 9px; }
   .token-ranking-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) and (min-width: 641px) {
+  .ranking-podium-card { grid-template-columns: auto minmax(0, 1fr); }
+  .ranking-podium-cost { grid-column: 2; align-self: auto; }
 }
 </style>
