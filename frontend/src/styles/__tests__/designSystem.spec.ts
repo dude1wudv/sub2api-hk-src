@@ -48,6 +48,7 @@ const monitorAdvancedSource = readFileSync(resolve(process.cwd(), 'src/component
 const monitorTemplateManagerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateManagerDialog.vue'), 'utf8')
 const monitorRunResultSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorRunResultDialog.vue'), 'utf8')
 const monitorApplyPickerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'), 'utf8')
+const paymentProviderDialogSource = readFileSync(resolve(process.cwd(), 'src/components/payment/PaymentProviderDialog.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -482,6 +483,13 @@ describe('shared mobile table hierarchy', () => {
     expect(monitorApplyPickerSource).toContain('class="min-w-0 break-words font-medium')
     expect(monitorApplyPickerSource).toContain(':aria-label="m.name"')
     expect(monitorApplyPickerSource).toContain('class="col-start-2 justify-self-start rounded')
+  })
+
+  it('lets payment provider custom methods and limits reflow before inputs become narrow', () => {
+    expect(paymentProviderDialogSource).toContain('sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]')
+    expect(paymentProviderDialogSource).toContain('class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"')
+    expect(paymentProviderDialogSource).toContain('class="input mt-0.5 min-w-0"')
+    expect(paymentProviderDialogSource).toContain('col-span-full justify-self-start')
   })
 })
 
