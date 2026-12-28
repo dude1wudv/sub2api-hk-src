@@ -55,22 +55,22 @@
           </div>
           <dl class="resource-list">
             <div data-metric="accounts">
-              <dt>{{ t('admin.dashboard.accounts') }}</dt>
+              <dt><Icon name="server" size="sm" aria-hidden="true" />{{ t('admin.dashboard.accounts') }}</dt>
               <dd>{{ t('admin.dashboard.ok') }} {{ formatNumber(stats.normal_accounts) }}</dd>
               <dd>{{ formatNumber(stats.total_accounts) }}</dd>
             </div>
             <div data-metric="keys">
-              <dt>{{ t('admin.dashboard.apiKeys') }}</dt>
+              <dt><Icon name="key" size="sm" aria-hidden="true" />{{ t('admin.dashboard.apiKeys') }}</dt>
               <dd>{{ t('common.active') }} {{ formatNumber(stats.active_api_keys) }}</dd>
               <dd>{{ formatNumber(stats.total_api_keys) }}</dd>
             </div>
             <div data-metric="users">
-              <dt>{{ t('admin.dashboard.users') }}</dt>
+              <dt><Icon name="users" size="sm" aria-hidden="true" />{{ t('admin.dashboard.users') }}</dt>
               <dd>{{ zh ? '今日新增' : 'New today' }} +{{ formatNumber(stats.today_new_users) }}</dd>
               <dd>{{ formatNumber(stats.total_users) }}</dd>
             </div>
             <div data-metric="user-balance">
-              <dt>{{ zh ? '用户余额' : 'User balance' }}</dt>
+              <dt><Icon name="creditCard" size="sm" aria-hidden="true" />{{ zh ? '用户余额' : 'User balance' }}</dt>
               <dd>{{ formatNumber(stats.users_with_balance) }} {{ zh ? '人' : 'users' }}</dd>
               <dd>${{ formatCost(stats.users_with_balance_total) }}</dd>
             </div>
@@ -918,6 +918,8 @@ onUnmounted(() => {
   border-top: 1px solid var(--atelier-border-subtle);
 }
 .resource-list { margin-top: 8px; }
+.resource-list dt { display: inline-flex; align-items: center; gap: 6px; font-weight: 550; }
+.resource-list dt :deep(svg) { color: var(--atelier-accent-text); }
 .resource-list dd { text-align: right; }
 .resource-list dd:first-of-type, .costs thead th { color: var(--atelier-ink-secondary); font-size: 13px; }
 .resource-list dd:last-child, .costs td { font-weight: 600; overflow-wrap: anywhere; }
