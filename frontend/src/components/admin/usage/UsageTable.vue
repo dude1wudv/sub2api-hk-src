@@ -951,12 +951,19 @@ const formatCacheReadRate = (row: AdminUsageLog): string => {
 .usage-records-table, .usage-detail-popover { font-variant-numeric: tabular-nums; }
 .usage-records-table :deep(.table-record-card) {
   margin-top: 0;
-  padding: 12px;
-  border: 0;
-  border-top: 1px solid var(--atelier-border);
-  border-radius: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
   background: var(--atelier-surface);
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);
+}
+.usage-records-table :deep(.table-record-card::before) {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--atelier-accent);
+  opacity: 0.72;
 }
 .usage-records-table :deep(.table-record-fields) {
   display: grid;

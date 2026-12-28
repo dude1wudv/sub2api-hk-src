@@ -200,10 +200,20 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-latency-values b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .usage-long-text { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: 12px; }
 .usage-empty { height: 170px; text-align: center; color: var(--atelier-ink-secondary); }
-.usage-cards { display:grid; gap:12px; }
+.usage-cards { display:grid; gap:12px; padding:12px; }
 .usage-card-sort { display:flex; flex-wrap:wrap; gap:8px 16px; }
-.usage-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 0; border-top: 1px solid var(--atelier-border); }
+.usage-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  box-shadow: inset 0 1px 0 var(--atelier-surface-highlight), var(--atelier-shadow-xs);
+}
 .usage-card-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:8px 12px; }
+.usage-card-head { padding-bottom: 10px; border-bottom: 1px solid var(--atelier-border-subtle); }
 .usage-card .usage-model-name { min-width:0; flex:1 1 auto; }
 .usage-card .usage-model-text { min-width:0; max-width:none; }
 .usage-card-time { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--atelier-ink-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
