@@ -134,6 +134,19 @@ describe('PortalApiKeyTable groups and mobile cards', () => {
     wrapper.unmount()
   })
 
+  it('keeps low-frequency dates behind an explicit mobile disclosure', async () => {
+    mobile.value = true
+    const wrapper = render(key())
+    const summary = wrapper.get('[data-test="key-secondary-details"]')
+    expect(summary.element.parentElement?.open).toBe(false)
+    expect(summary.text()).toContain('更多密钥信息')
+    expect(wrapper.get('[data-test="api-key-card"]').text()).toContain('今日')
+    await summary.trigger('click')
+    expect(summary.element.parentElement?.open).toBe(true)
+    expect(wrapper.get('[data-test="api-key-card"]').text()).toContain('最近使用')
+    wrapper.unmount()
+  })
+
   it('disables the group button while the key is busy and hides CCS import when requested', () => {
     mobile.value = true
     const wrapper = render(key(), { hideCcs: true, busyIds: new Set([3]) })

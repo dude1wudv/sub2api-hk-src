@@ -112,23 +112,35 @@
             <small v-if="waiting(apiKey)" class="portal-api-waiting ml-1.5 text-[var(--atelier-ink-muted)]">{{ waiting(apiKey) }}</small>
           </dd>
         </div>
-        <div>
-          <dt class="text-[var(--atelier-ink-muted)]">{{ text('最近使用', 'Last used') }}</dt>
-          <dd class="mt-0.5 font-mono tabular-nums text-[var(--atelier-ink-secondary)]">
-            {{ apiKey.last_used_at ? date(apiKey.last_used_at) : text('尚未使用', 'Never') }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-[var(--atelier-ink-muted)]">{{ text('过期时间', 'Expires') }}</dt>
-          <dd class="mt-0.5 font-mono tabular-nums" :class="apiKey.status === 'expired' ? 'text-[var(--atelier-err)] font-medium' : 'text-[var(--atelier-ink-secondary)]'">
-            {{ apiKey.expires_at ? date(apiKey.expires_at) : text('永久有效', 'Never expires') }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-[var(--atelier-ink-muted)]">{{ text('创建时间', 'Created') }}</dt>
-          <dd class="mt-0.5 font-mono tabular-nums text-[var(--atelier-ink-secondary)]">{{ date(apiKey.created_at) }}</dd>
-        </div>
       </dl>
+
+      <details class="key-secondary-details border-t border-[var(--atelier-border-subtle)]">
+        <summary
+          class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-[var(--atelier-ink-secondary)] transition-colors hover:text-[var(--atelier-ink)]"
+          data-test="key-secondary-details"
+        >
+          <span>{{ text('更多密钥信息', 'More key details') }}</span>
+          <Icon name="chevronDown" size="xs" aria-hidden="true" class="shrink-0 transition-transform duration-150" />
+        </summary>
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-1 pb-2 text-xs [overflow-wrap:anywhere]">
+          <div>
+            <dt class="text-[var(--atelier-ink-muted)]">{{ text('最近使用', 'Last used') }}</dt>
+            <dd class="mt-0.5 font-mono tabular-nums text-[var(--atelier-ink-secondary)]">
+              {{ apiKey.last_used_at ? date(apiKey.last_used_at) : text('尚未使用', 'Never') }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-[var(--atelier-ink-muted)]">{{ text('过期时间', 'Expires') }}</dt>
+            <dd class="mt-0.5 font-mono tabular-nums" :class="apiKey.status === 'expired' ? 'text-[var(--atelier-err)] font-medium' : 'text-[var(--atelier-ink-secondary)]'">
+              {{ apiKey.expires_at ? date(apiKey.expires_at) : text('永久有效', 'Never expires') }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-[var(--atelier-ink-muted)]">{{ text('创建时间', 'Created') }}</dt>
+            <dd class="mt-0.5 font-mono tabular-nums text-[var(--atelier-ink-secondary)]">{{ date(apiKey.created_at) }}</dd>
+          </div>
+        </dl>
+      </details>
 
       <PortalKeyUsageLimits :api-key="apiKey" />
 
@@ -636,6 +648,9 @@ function money(value: number) {
 .key-facts > div:nth-child(-n+2) dd { font-size: 16px; font-weight: 600; }
 .key-facts > div:nth-child(2) { border-inline-start: 1px solid var(--atelier-border); padding-inline-start: 12px; }
 .key-facts > div:nth-child(2) dd { color: var(--atelier-ink-secondary); }
+.key-secondary-details summary::-webkit-details-marker { display: none; }
+.key-secondary-details summary:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: -2px; }
+.key-secondary-details[open] summary svg { transform: rotate(180deg); }
 .portal-api-table {
   border-collapse: separate;
   border-spacing: 0;
