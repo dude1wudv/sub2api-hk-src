@@ -840,22 +840,23 @@
             </p>
           </div>
 
-          <div v-if="promptRows.length" class="atelier-surface divide-y divide-[var(--atelier-border)] overflow-hidden">
-            <div v-for="(row, index) in promptRows" :key="row.localId" class="flex items-center gap-3 px-3.5 py-2.5">
-              <span class="w-20 flex-shrink-0 font-mono text-xs text-[var(--atelier-ink-muted)]">{{ row.custom_id }}</span>
-              <p class="min-w-0 flex-1 truncate text-xs text-[var(--atelier-ink)]">{{ row.prompt }}</p>
-              <span v-if="row.output_count > 1" class="flex-shrink-0 font-mono text-xs text-[var(--atelier-ink-muted)]">
+          <div v-if="promptRows.length" class="grid gap-2">
+            <div v-for="(row, index) in promptRows" :key="row.localId" class="atelier-surface-subtle space-y-2 p-3 sm:grid sm:grid-cols-[5rem_minmax(0,1fr)_auto_auto_auto] sm:items-center sm:gap-2.5 sm:space-y-0">
+              <span class="font-mono text-xs text-[var(--atelier-ink-muted)]">{{ row.custom_id }}</span>
+              <p class="min-w-0 line-clamp-3 break-words text-xs text-[var(--atelier-ink)] sm:line-clamp-1 sm:truncate">{{ row.prompt }}</p>
+              <span v-if="row.output_count > 1" class="font-mono text-xs text-[var(--atelier-ink-muted)]">
                 x{{ row.output_count }}
               </span>
-              <span v-if="row.reference_images.length" class="flex-shrink-0 text-xs text-[var(--atelier-ink-muted)]">
+              <span v-if="row.reference_images.length" class="text-xs text-[var(--atelier-ink-muted)]">
                 {{ t('batchImage.create.referenceCount', { n: row.reference_images.length }, row.reference_images.length) }}
               </span>
               <UiButton
                 variant="ghost"
                 size="sm"
                 type="button"
-                class="!h-7 !w-7 !p-0 !text-[var(--atelier-err)]"
-                :title="t('common.delete')"
+                class="!h-8 !w-8 !p-0 !text-[var(--atelier-err)]"
+                :aria-label="`${t('common.delete')}: ${row.custom_id}`"
+                :title="`${t('common.delete')}: ${row.custom_id}`"
                 @click="removePromptRow(index)"
               >
                 <Icon name="trash" size="sm" />

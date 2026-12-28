@@ -27,6 +27,7 @@ const teamsViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/Tea
 const paymentDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/orders/AdminPaymentDashboardView.vue'), 'utf8')
 const opsRequestDetailsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsRequestDetailsModal.vue'), 'utf8')
 const opsSystemLogSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsSystemLogTable.vue'), 'utf8')
+const batchImageGuideSource = readFileSync(resolve(process.cwd(), 'src/views/user/BatchImageGuideView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -297,6 +298,13 @@ describe('shared mobile table hierarchy', () => {
     }
     expect(opsRequestDetailsSource).toContain('class="atelier-surface space-y-2 p-4"')
     expect(opsSystemLogSource).toContain('class="atelier-surface space-y-1.5 p-3.5"')
+  })
+
+  it('keeps batch prompts readable and gives each destructive action context', () => {
+    expect(batchImageGuideSource).toContain('class="grid gap-2"')
+    expect(batchImageGuideSource).toContain('class="atelier-surface-subtle space-y-2 p-3')
+    expect(batchImageGuideSource).toContain('line-clamp-3 break-words')
+    expect(batchImageGuideSource).toContain(':aria-label="`${t(\'common.delete\')}: ${row.custom_id}`"')
   })
 })
 
