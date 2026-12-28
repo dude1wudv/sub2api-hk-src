@@ -46,6 +46,7 @@ const responsiveSource = readFileSync(resolve(process.cwd(), 'src/utils/responsi
 const monitorFormSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorFormDialog.vue'), 'utf8')
 const monitorAdvancedSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorAdvancedRequestConfig.vue'), 'utf8')
 const monitorTemplateManagerSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorTemplateManagerDialog.vue'), 'utf8')
+const monitorRunResultSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorRunResultDialog.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -466,6 +467,13 @@ describe('shared mobile table hierarchy', () => {
     expect(monitorTemplateManagerSource).toContain('class="min-w-0 break-words font-medium')
     expect(monitorTemplateManagerSource).toContain('class="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-shrink-0"')
     expect(monitorTemplateManagerSource).toContain('type="button" class="btn btn-secondary btn-sm flex-1 sm:flex-none"')
+  })
+
+  it('keeps monitor result text and status metadata independent on narrow dialogs', () => {
+    expect(monitorRunResultSource).toContain('class="flex min-w-0 flex-col gap-3')
+    expect(monitorRunResultSource).toContain('class="min-w-0 flex-1"')
+    expect(monitorRunResultSource).toContain('class="flex shrink-0 flex-wrap items-center gap-2"')
+    expect(monitorRunResultSource).toContain('block break-words')
   })
 })
 

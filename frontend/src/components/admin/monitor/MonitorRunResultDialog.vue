@@ -9,14 +9,14 @@
       <div
         v-for="r in results"
         :key="r.model"
-        class="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-dark-600"
+        class="flex min-w-0 flex-col gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-dark-600 sm:flex-row sm:items-center sm:justify-between"
       >
-        <div class="flex flex-col">
-          <span class="font-medium text-gray-900 dark:text-white">{{ formatMonitorModel(r.model) }}</span>
-          <span v-if="r.message" class="text-xs text-gray-500 dark:text-gray-400">{{ r.message }}</span>
+        <div class="min-w-0 flex-1">
+          <span class="block break-words font-medium text-gray-900 dark:text-white">{{ formatMonitorModel(r.model) }}</span>
+          <span v-if="r.message" class="mt-1 block break-words text-xs text-gray-500 dark:text-gray-400">{{ r.message }}</span>
           <MonitorQuotaView :snapshot="r.quota" class="mt-1" />
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
           <span
             class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]"
             :class="statusBadgeClass(r.status)"
@@ -29,7 +29,7 @@
     </div>
     <template #footer>
       <div class="flex justify-end">
-        <button @click="$emit('close')" class="btn btn-primary">
+        <button type="button" @click="$emit('close')" class="btn btn-primary">
           {{ t('common.close') }}
         </button>
       </div>
