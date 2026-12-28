@@ -42,6 +42,7 @@ const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/P
 const teamUsagePanelSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamUsagePanel.vue'), 'utf8')
 const teamLedgerSource = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/TeamLedger.vue'), 'utf8')
 const teamRecordsStyles = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/team-records.css'), 'utf8')
+const responsiveSource = readFileSync(resolve(process.cwd(), 'src/utils/responsive.ts'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -438,6 +439,11 @@ describe('shared mobile table hierarchy', () => {
     expect(teamRecordsStyles).toContain('.team-status-warning {')
     expect(teamRecordsStyles).toContain('.team-status-muted {')
     expect(teamRecordsStyles).toContain('white-space: nowrap;')
+  })
+
+  it('treats tablet-width workspaces as compact content layouts', () => {
+    expect(responsiveSource).toContain("export const MOBILE_CONTENT_QUERY = '(max-width: 1023px)'")
+    expect(responsiveSource).toContain('Width is the primary signal')
   })
 })
 
