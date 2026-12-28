@@ -24,6 +24,7 @@ const opsAlertEventsSource = readFileSync(resolve(process.cwd(), 'src/views/admi
 const mcpViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/MCPView.vue'), 'utf8')
 const groupCacheTestSource = readFileSync(resolve(process.cwd(), 'src/views/admin/GroupCacheTestView.vue'), 'utf8')
 const teamsViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/TeamsView.vue'), 'utf8')
+const paymentDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/orders/AdminPaymentDashboardView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -279,6 +280,12 @@ describe('shared mobile table hierarchy', () => {
     expect(teamsViewSource).toContain('grid gap-3 md:block md:divide-y')
     expect(teamsViewSource).toContain('class="atelier-surface flex flex-col items-stretch gap-3 p-4 text-sm')
     expect(teamsViewSource).toContain('class="shrink-0 sm:ml-auto"')
+  })
+
+  it('uses token-driven surfaces to separate payment dashboard records', () => {
+    expect(paymentDashboardSource).toContain('grid gap-2 sm:block sm:divide-y')
+    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex flex-wrap items-center justify-between gap-2 p-3')
+    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5')
   })
 })
 
