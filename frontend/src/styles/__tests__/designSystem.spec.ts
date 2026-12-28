@@ -130,6 +130,15 @@ describe('mobile top bar priority', () => {
   })
 })
 
+describe('dashboard technical text', () => {
+  it('keeps the Base URL on one readable scrollable line on narrow cards', () => {
+    expect(dashboardView).toContain('.quick-connect code {')
+    expect(dashboardView).toContain('overflow-x: auto;')
+    expect(dashboardView).toContain('white-space: nowrap;')
+    expect(dashboardView).toContain('overflow-wrap: normal;')
+  })
+})
+
 describe('light mode surfaces', () => {
   const solidDarkBackground = /(?:[\w-]+:)*!?(?:bg-(?:gray|dark)-(?:700|800|900|950)|bg-black)(?![\w/-])/g
   const allowedVideoSurface = 'components/admin/account/AccountTestModal.vue'

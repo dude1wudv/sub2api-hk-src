@@ -1164,7 +1164,15 @@ onBeforeUnmount(() => {
   background: var(--atelier-header-band);
   color: var(--atelier-ink-secondary);
 }
-.quick-connect code { font-size: 12px; overflow-wrap: anywhere; }
+.quick-connect code {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 12px;
+  scrollbar-width: thin;
+}
 .quick-connect :deep(.atelier-btn-ghost) { padding: 0; width: 32px; }
 
 @container dashboard (max-width: 840px) {
