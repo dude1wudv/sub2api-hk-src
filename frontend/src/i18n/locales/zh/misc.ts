@@ -553,6 +553,7 @@ export default {
       paymentDistribution: '支付方式分布',
       colUser: '用户',
       topUsers: '消费排行',
+      rank: '排名',
       noData: '暂无数据',
       days: '天',
       weeks: '周',

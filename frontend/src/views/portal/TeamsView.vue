@@ -194,6 +194,12 @@ h2 {
   .team-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
+    margin: 10px 0;
+    padding: 14px;
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-card);
+    background: var(--atelier-surface);
+    box-shadow: var(--atelier-shadow-xs);
   }
   .column-label {
     display: block;
@@ -202,6 +208,12 @@ h2 {
   .identity,
   .open-workspace {
     grid-column: 1 / -1;
+  }
+  .team-row .open-workspace {
+    padding-top: 11px;
+    border-top: 1px solid var(--atelier-border-subtle);
+    color: var(--atelier-accent-text);
+    text-align: left;
   }
 }
 </style>

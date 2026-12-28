@@ -572,8 +572,11 @@ export default {
       failedToLoadUser: 'Failed to load user info',
       userDeletedBadge: 'Deleted',
       tokenRanking: {
+        title: 'User ranking',
         subtitle: 'Per-user token usage for the current filters and time range',
         rowHint: "Click to view this user's usage details",
+        rankLabel: 'Rank {rank}',
+        sortBy: 'Sort by {label}',
         userCount: '{count} users',
         columns: {
           user: 'User',

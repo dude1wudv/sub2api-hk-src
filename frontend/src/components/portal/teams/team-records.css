@@ -61,9 +61,13 @@
   .team-records tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 12px;
-    border-top: 1px solid var(--atelier-border);
-    padding: 16px 0;
+    gap: 13px 12px;
+    margin: 10px 0;
+    padding: 14px;
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-card);
+    background: var(--atelier-surface);
+    box-shadow: var(--atelier-shadow-xs);
   }
   .team-records tr td {
     display: block;
@@ -74,6 +78,14 @@
   }
   .team-records :is(.identity, .amount, .actions) {
     grid-column: 1 / -1;
+  }
+  .team-records .identity {
+    padding-bottom: 11px;
+    border-bottom: 1px solid var(--atelier-border-subtle);
+  }
+  .team-records .actions {
+    padding-top: 11px;
+    border-top: 1px solid var(--atelier-border-subtle);
   }
   .team-records .actions:empty {
     display: none;

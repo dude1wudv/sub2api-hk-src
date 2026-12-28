@@ -55,22 +55,22 @@
           </div>
           <dl class="resource-list">
             <div data-metric="accounts">
-              <dt>{{ t('admin.dashboard.accounts') }}</dt>
+              <dt><Icon name="server" size="sm" aria-hidden="true" />{{ t('admin.dashboard.accounts') }}</dt>
               <dd>{{ t('admin.dashboard.ok') }} {{ formatNumber(stats.normal_accounts) }}</dd>
               <dd>{{ formatNumber(stats.total_accounts) }}</dd>
             </div>
             <div data-metric="keys">
-              <dt>{{ t('admin.dashboard.apiKeys') }}</dt>
+              <dt><Icon name="key" size="sm" aria-hidden="true" />{{ t('admin.dashboard.apiKeys') }}</dt>
               <dd>{{ t('common.active') }} {{ formatNumber(stats.active_api_keys) }}</dd>
               <dd>{{ formatNumber(stats.total_api_keys) }}</dd>
             </div>
             <div data-metric="users">
-              <dt>{{ t('admin.dashboard.users') }}</dt>
+              <dt><Icon name="users" size="sm" aria-hidden="true" />{{ t('admin.dashboard.users') }}</dt>
               <dd>{{ zh ? '今日新增' : 'New today' }} +{{ formatNumber(stats.today_new_users) }}</dd>
               <dd>{{ formatNumber(stats.total_users) }}</dd>
             </div>
             <div data-metric="user-balance">
-              <dt>{{ zh ? '用户余额' : 'User balance' }}</dt>
+              <dt><Icon name="creditCard" size="sm" aria-hidden="true" />{{ zh ? '用户余额' : 'User balance' }}</dt>
               <dd>{{ formatNumber(stats.users_with_balance) }} {{ zh ? '人' : 'users' }}</dd>
               <dd>${{ formatCost(stats.users_with_balance_total) }}</dd>
             </div>
@@ -916,19 +916,48 @@ onUnmounted(() => {
   gap: 8px;
   padding: 10px 0;
   border-top: 1px solid var(--atelier-border-subtle);
+  transition: background-color var(--motion-fast), padding-inline var(--motion-fast);
 }
 .resource-list { margin-top: 8px; }
+.resource-list > div:first-child { border-top: 0; }
+.resource-list > div:hover {
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--atelier-hover);
+}
+.resource-list dt { display: inline-flex; align-items: center; gap: 6px; color: var(--atelier-ink); font-weight: 550; }
+.resource-list dt :deep(svg) { color: var(--atelier-accent-text); }
+.resource-list [data-metric='keys'] dt :deep(svg) { color: var(--atelier-plat-openai); }
+.resource-list [data-metric='users'] dt :deep(svg) { color: var(--atelier-plat-gemini); }
+.resource-list [data-metric='user-balance'] dt :deep(svg) { color: var(--atelier-plat-anthropic); }
 .resource-list dd { text-align: right; }
 .resource-list dd:first-of-type, .costs thead th { color: var(--atelier-ink-secondary); font-size: 13px; }
 .resource-list dd:last-child, .costs td { font-weight: 600; overflow-wrap: anywhere; }
+.costs { border-collapse: separate; border-spacing: 0; }
+.costs thead { background: var(--atelier-header-band); }
 .costs th { font-weight: 400; }
+.costs thead th { padding-block: 8px; }
+.costs thead th:first-child { padding-left: 8px; border-radius: 7px 0 0 7px; }
+.costs thead th:last-child { padding-right: 8px; border-radius: 0 7px 7px 0; }
 .costs td { font-family: var(--font-mono, monospace); }
-.costs tbody tr { border-top: 1px solid var(--atelier-border-subtle); }
+.costs tbody tr { border-top: 1px solid var(--atelier-border-subtle); transition: background-color var(--motion-fast); }
+.costs tbody tr:hover { background: var(--atelier-hover); }
 .costs th, .costs td { padding-block: 6px; }
 .chart-group :deep(.chart-panel.card) {
   border: 0;
   background: transparent;
   padding: 0;
   box-shadow: none;
+}
+
+@media (max-width: 560px) {
+  .resource-list > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .resource-list dd:last-child { grid-column: 2; grid-row: 2; }
+  .costs th, .costs td { padding-block: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resource-list > div,
+  .costs tbody tr { transition: none; }
 }
 </style>

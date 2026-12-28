@@ -107,4 +107,157 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
 .workspace-granularity-select {
   min-width: 112px;
 }
+
+.workspace-chart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.workspace-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+  gap: 12px;
+}
+
+.workspace-trend,
+.workspace-models {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.workspace-trend > header,
+.workspace-models > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.workspace-trend h3,
+.workspace-models h3 {
+  margin: 0;
+  color: var(--atelier-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.workspace-trend > header span,
+.workspace-models > header span {
+  display: block;
+  margin-top: 4px;
+  color: var(--atelier-ink-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.workspace-models > header > svg { color: var(--atelier-accent-text); }
+.workspace-trend-chart { min-height: 240px; }
+.workspace-chart-empty { display: grid; min-height: 240px; place-items: center; color: var(--atelier-ink-muted); font-size: 12px; }
+
+.workspace-date-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--atelier-border-subtle);
+}
+
+.workspace-date-links > span {
+  margin-right: 2px;
+  color: var(--atelier-ink-muted);
+  font-size: 11px;
+}
+
+.workspace-date-links button {
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--atelier-border);
+  border-radius: 7px;
+  background: var(--atelier-subtle);
+  color: var(--atelier-ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.workspace-date-links button:hover {
+  border-color: var(--atelier-accent);
+  color: var(--atelier-accent-text);
+}
+
+.workspace-models > ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-models > ol > li + li { border-top: 1px solid var(--atelier-border-subtle); }
+
+.workspace-models > ol button {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  padding: 11px 4px;
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-align: left;
+}
+
+.workspace-models > ol button:hover { background: var(--atelier-hover); }
+
+.workspace-model-name,
+.workspace-model-values {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.workspace-model-name strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--atelier-ink);
+  font-size: 12px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-model-name > svg { flex: none; color: var(--atelier-ink-muted); }
+.workspace-model-name > svg:last-child { margin-left: auto; color: var(--atelier-ink-muted); }
+.workspace-model-values { justify-content: flex-end; }
+.workspace-model-values span { color: var(--atelier-ink-muted); font-size: 10px; white-space: nowrap; }
+.workspace-model-values strong { color: var(--atelier-accent-text); font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
+.workspace-model-track { grid-column: 1 / -1; display: block; height: 5px; overflow: hidden; border-radius: 99px; background: var(--atelier-subtle); }
+.workspace-model-track > span { display: block; height: 100%; min-width: 4px; border-radius: inherit; }
+
+@media (max-width: 820px) {
+  .workspace-charts { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .workspace-chart-controls { align-items: stretch; }
+  .workspace-granularity { justify-content: space-between; }
+  .workspace-trend,
+  .workspace-models { padding: 14px; }
+  .workspace-trend-chart,
+  .workspace-chart-empty { min-height: 210px; }
+}
 </style>

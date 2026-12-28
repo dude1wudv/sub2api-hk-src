@@ -215,7 +215,10 @@
                     :style="{ backgroundColor: getRankingItemColor(item) }"
                     aria-hidden="true"
                   />
-                  <span class="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-gray-500 dark:text-dark-300">
+                  <span
+                    class="dashboard-ranking-rank shrink-0 font-mono text-[11px] font-semibold tabular-nums"
+                    :class="item.isOther ? 'is-other' : index < 3 ? `is-${index + 1}` : 'is-default'"
+                  >
                     {{ item.isOther ? 'Σ' : `#${index + 1}` }}
                   </span>
                   <span
@@ -526,3 +529,45 @@ const formatCost = (value: number | null | undefined): string => {
   return safeValue.toFixed(4)
 }
 </script>
+
+<style scoped>
+.dashboard-ranking-rank {
+  display: inline-grid;
+  min-width: 28px;
+  height: 24px;
+  place-items: center;
+  padding-inline: 5px;
+  border: 1px solid var(--atelier-border-strong);
+  border-radius: 999px;
+  background: var(--atelier-subtle);
+  color: var(--atelier-ink-muted);
+  line-height: 1;
+}
+
+.dashboard-ranking-rank.is-1 {
+  border-color: color-mix(in srgb, #d99a21 42%, var(--atelier-border));
+  background: color-mix(in srgb, #f4c95d 30%, var(--atelier-surface));
+  color: #8b5a08;
+}
+
+.dashboard-ranking-rank.is-2 {
+  border-color: color-mix(in srgb, #9b9b9b 48%, var(--atelier-border));
+  background: color-mix(in srgb, #d7d7d7 42%, var(--atelier-surface));
+  color: #5d6267;
+}
+
+.dashboard-ranking-rank.is-3 {
+  border-color: color-mix(in srgb, #c97832 46%, var(--atelier-border));
+  background: color-mix(in srgb, #e8ad7c 34%, var(--atelier-surface));
+  color: #8a4c20;
+}
+
+.dashboard-ranking-rank.is-other {
+  border-style: dashed;
+  color: var(--atelier-ink-secondary);
+}
+
+:global(.dark) .dashboard-ranking-rank.is-1 { color: #f4ce72; }
+:global(.dark) .dashboard-ranking-rank.is-2 { color: #d7d9dc; }
+:global(.dark) .dashboard-ranking-rank.is-3 { color: #f0ad7b; }
+</style>

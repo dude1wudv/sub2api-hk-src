@@ -1093,6 +1093,7 @@ export default {
     page: 'Page',
     pageOf: 'Page {page} of {total}',
     pageOfAtLeast: 'Page {page} of at least {total}',
+    label: 'Pagination navigation',
     ofAtLeast: 'of at least',
     previous: 'Previous',
     next: 'Next',

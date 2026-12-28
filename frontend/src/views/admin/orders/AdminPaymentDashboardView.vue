@@ -58,7 +58,7 @@
                 <div class="grid gap-2 sm:block sm:divide-y sm:divide-[var(--atelier-border-subtle)] sm:gap-0">
                   <div v-for="(user, idx) in users" :key="user.user_id" class="atelier-surface-subtle flex items-start justify-between gap-3 p-2.5 transition-colors hover:bg-[var(--atelier-hover)] sm:rounded-none sm:border-0 sm:bg-transparent sm:p-2.5 sm:shadow-none">
                     <div class="flex min-w-0 items-center gap-3">
-                      <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums" :class="rankClass(idx)">{{ idx + 1 }}</span>
+                      <span class="payment-rank-badge flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums" :class="rankClass(idx)" :aria-label="`${t('payment.admin.rank')} ${idx + 1}`">{{ idx + 1 }}</span>
                       <span class="min-w-0 break-words text-sm leading-relaxed text-[var(--atelier-ink)]" :title="user.email">{{ user.email }}</span>
                     </div>
                     <span class="shrink-0 text-right font-mono text-sm font-medium tabular-nums text-[var(--atelier-ink)]">{{ formatMoney(currency, user.amount) }}</span>
@@ -132,8 +132,10 @@ function methodTone(type: string): 'ok' | 'info' | 'warn' | 'neutral' {
 }
 
 function rankClass(idx: number): string {
-  if (idx === 0) return 'bg-[var(--atelier-ink)] text-[var(--atelier-ink-inverse)]'
-  return 'bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]'
+  if (idx === 0) return 'is-gold'
+  if (idx === 1) return 'is-silver'
+  if (idx === 2) return 'is-bronze'
+  return 'is-default'
 }
 
 function sortedAmounts(amounts: CurrencyAmounts): [string, number][] {
@@ -176,3 +178,11 @@ async function loadDashboard() {
 watch(days, () => loadDashboard())
 onMounted(() => loadDashboard())
 </script>
+
+<style scoped>
+.payment-rank-badge { border: 1px solid var(--atelier-border); }
+.payment-rank-badge.is-gold { border-color: #d9ad43; background: #f8edc9; color: #6e4c00; }
+.payment-rank-badge.is-silver { border-color: #aeb3b7; background: #eef0f1; color: #4e565b; }
+.payment-rank-badge.is-bronze { border-color: #d28b5a; background: #fae8dc; color: #8a431b; }
+.payment-rank-badge.is-default { background: var(--atelier-subtle); color: var(--atelier-ink-secondary); }
+</style>

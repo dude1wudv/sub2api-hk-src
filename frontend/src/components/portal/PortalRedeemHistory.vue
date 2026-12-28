@@ -103,7 +103,7 @@ onBeforeUnmount(() => { request++ })
 </script>
 
 <template>
-  <section class="atelier-surface overflow-hidden" aria-labelledby="portal-redemption-list-title">
+  <section class="portal-redeem-history atelier-surface overflow-hidden" aria-labelledby="portal-redemption-list-title">
     <header class="flex items-center justify-between gap-4 border-b border-[var(--atelier-border)] px-5 py-4">
       <h2 id="portal-redemption-list-title" class="text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">
         {{ compact ? copy('最近兑换', 'Recent redemptions') : copy('已兑换与额度调整', 'Redeemed codes & adjustments') }}
@@ -143,7 +143,7 @@ onBeforeUnmount(() => { request++ })
           <dl
             v-for="item in loading ? [] : rows"
             :key="item.id"
-            class="space-y-2 rounded-xl border border-[var(--atelier-border)] p-3.5 text-xs"
+            class="redemption-record space-y-2 rounded-xl border border-[var(--atelier-border)] p-3.5 text-xs"
           >
             <div class="flex justify-between gap-2">
               <dt class="text-[var(--atelier-ink-muted)]">{{ copy('时间', 'Date') }}</dt>
@@ -251,3 +251,30 @@ onBeforeUnmount(() => { request++ })
     </div>
   </section>
 </template>
+
+<style scoped>
+.redemption-record {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--atelier-subtle) 38%, var(--atelier-surface));
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.redemption-record::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--atelier-accent);
+  content: '';
+}
+
+.redemption-record > div:nth-child(3) {
+  margin-block: 3px;
+  padding-block: 8px;
+  border-block: 1px solid var(--atelier-border-subtle);
+}
+
+.redemption-record > div:nth-child(3) dd { color: var(--atelier-accent-text); }
+
+.portal-redeem-history :deep(tbody tr:hover) { background: var(--atelier-hover); }
+</style>

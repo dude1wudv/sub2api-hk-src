@@ -144,37 +144,37 @@
 
       <PortalKeyUsageLimits :api-key="apiKey" />
 
-      <div v-if="!$slots.actions" class="grid grid-cols-3 gap-2 border-t border-[var(--atelier-border-subtle)] pt-3">
-        <button type="button" data-test="key-usage" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" @click="emit('usage', apiKey)">
+      <div v-if="!$slots.actions" class="portal-api-mobile-actions grid gap-2 border-t border-[var(--atelier-border-subtle)] pt-3">
+        <button type="button" data-test="key-usage" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" @click="emit('usage', apiKey)">
           {{ text('用量详情', 'Usage') }}
         </button>
-        <button type="button" data-test="use-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('use', apiKey)">
+        <button type="button" data-test="use-key" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('use', apiKey)">
           <Icon name="terminal" size="xs" aria-hidden="true" />
           <span>{{ text('使用密钥', 'Use key') }}</span>
         </button>
-        <button type="button" data-test="magpie-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name" :disabled="busyIds.has(apiKey.id)" @click="emit('magpie', apiKey.id)">
+        <button type="button" data-test="magpie-key" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" :aria-label="text('用 Magpie 接入：', 'Connect with Magpie: ') + apiKey.name" :disabled="busyIds.has(apiKey.id)" @click="emit('magpie', apiKey.id)">
           Magpie
         </button>
-        <button type="button" data-test="downstream-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('downstream', apiKey)">
+        <button type="button" data-test="downstream-key" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('downstream', apiKey)">
           <span>{{ text('下游对接', 'Downstream') }}</span>
         </button>
-        <button v-if="apiKey.downstream_enabled && apiKey.downstream_slug" type="button" data-test="copy-downstream" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" @click="emit('copy-downstream', apiKey)">
+        <button v-if="apiKey.downstream_enabled && apiKey.downstream_slug" type="button" data-test="copy-downstream" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" @click="emit('copy-downstream', apiKey)">
           <Icon name="copy" size="xs" aria-hidden="true" />
           <span>{{ text('复制链接', 'Portal URL') }}</span>
         </button>
-        <button v-if="!hideCcs && hasPlaintextKey(apiKey)" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
+        <button v-if="!hideCcs && hasPlaintextKey(apiKey)" type="button" data-test="import-ccs" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('import-ccs', apiKey)">
           <Icon name="upload" size="xs" aria-hidden="true" />
           <span>{{ text('导入到 CCS', 'Import to CCS') }}</span>
         </button>
-        <button type="button" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('toggle', apiKey)">
+        <button type="button" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('toggle', apiKey)">
           <Icon :name="apiKey.status === 'active' ? 'ban' : 'play'" size="xs" aria-hidden="true" />
           <span>{{ apiKey.status === 'active' ? text('禁用', 'Disable') : text('启用', 'Enable') }}</span>
         </button>
-        <button type="button" data-test="edit-key" class="atelier-btn atelier-btn-secondary h-9 px-2 text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('edit', apiKey)">
+        <button type="button" data-test="edit-key" class="atelier-btn atelier-btn-secondary min-h-11 min-w-0 px-2 text-center text-xs" :disabled="busyIds.has(apiKey.id)" @click="emit('edit', apiKey)">
           <Icon name="edit" size="xs" aria-hidden="true" />
           <span>{{ text('编辑', 'Edit') }}</span>
         </button>
-        <button type="button" class="atelier-btn atelier-btn-ghost h-9 px-2 text-xs text-[var(--atelier-err)] hover:bg-[var(--atelier-err-bg)]" :disabled="busyIds.has(apiKey.id)" @click="emit('delete', apiKey)">
+        <button type="button" class="atelier-btn atelier-btn-ghost min-h-11 min-w-0 px-2 text-center text-xs text-[var(--atelier-err)] hover:bg-[var(--atelier-err-bg)]" :disabled="busyIds.has(apiKey.id)" @click="emit('delete', apiKey)">
           <Icon name="trash" size="xs" aria-hidden="true" />
           <span>{{ text('删除', 'Delete') }}</span>
         </button>
@@ -659,6 +659,18 @@ function money(value: number) {
 .portal-api-cards button {
   min-width: 2.75rem;
   min-height: 2.25rem;
+}
+
+.portal-api-mobile-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 420px) {
+  .portal-api-mobile-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.portal-api-mobile-actions button {
+  overflow-wrap: anywhere;
 }
 
 .portal-api-table-region:focus-visible,

@@ -103,7 +103,7 @@
             <button
               v-if="!query.trim() && foldableSections.has(section.id)"
               type="button"
-              class="flex min-h-8 w-full items-center justify-between gap-2 rounded text-left hover:text-[var(--atelier-ink)]"
+              class="flex min-h-8 w-full items-center justify-between gap-2 rounded px-1 text-left hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
               :aria-expanded="isSectionOpen(section)"
               :aria-controls="`admin-navigation-${section.id}`"
               @click="sectionOverrides[section.id] = !isSectionOpen(section)"
@@ -118,12 +118,12 @@
               v-for="item in section.items"
               :key="item.path"
               :to="item.path"
-              class="admin-nav-item flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors"
+              class="admin-nav-item flex h-10 items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 text-[13.5px] transition-colors"
               :class="[
                 route.path === item.path
-                  ? 'active bg-[var(--atelier-active)] font-semibold text-[var(--atelier-ink)]'
+                  ? 'active border-[var(--atelier-accent)] bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)]'
                   : 'font-normal text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]',
-                collapsed ? 'justify-center px-0' : ''
+                collapsed ? 'justify-center border-transparent px-0' : ''
               ]"
               :aria-label="item.label"
               :aria-current="route.path === item.path ? 'page' : undefined"
@@ -155,7 +155,7 @@
           <div class="space-y-0.5">
             <a
               href="/image2/"
-              class="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+              class="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
               :class="collapsed ? 'justify-center px-0' : ''"
               :title="t('nav.image2')"
               :aria-label="t('nav.image2')"
@@ -165,7 +165,7 @@
             </a>
             <button
               type="button"
-              class="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+              class="flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
               :class="collapsed ? 'justify-center px-0' : ''"
               :title="t('nav.infiniteCanvas')"
               :aria-label="t('nav.infiniteCanvas')"
@@ -177,7 +177,7 @@
             <RouterLink
               v-if="canUseBatchImage"
               to="/batch-image"
-              class="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+              class="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--atelier-focus)] focus-visible:outline-offset-2"
               :class="collapsed ? 'justify-center px-0' : ''"
               :aria-label="t('nav.batchImage')"
               :title="t('nav.batchImage')"

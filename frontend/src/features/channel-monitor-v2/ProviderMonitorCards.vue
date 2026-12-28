@@ -44,8 +44,8 @@
             </div>
           </dl>
           <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-[var(--atelier-ink-secondary)]">
-            <span class="inline-flex items-center gap-1.5">
-              <span class="h-2 w-2 rounded-full" :class="colors[entry.row.health.overall]" aria-hidden="true" />
+            <span class="inline-flex items-center gap-1.5" :data-health="entry.row.health.overall">
+              <Icon :name="healthIcons[entry.row.health.overall]" size="sm" :class="healthIconColors[entry.row.health.overall]" aria-hidden="true" />
               {{ healthLabel(entry.row.health.overall) }}
             </span>
             <UiButton
@@ -125,6 +125,7 @@ import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { EXTERNAL_QUALITY_MODELS } from '@/constants/channelMonitor'
 import { UiButton } from '@/ui'
 import BrandPlatformIcon from '@/ui/icons/BrandPlatformIcon.vue'
+import Icon from '@/components/icons/Icon.vue'
 import { formatMonitorMs, formatMonitorPercent } from './monitorFormat'
 
 const props = defineProps<{
@@ -151,6 +152,18 @@ const colors: Record<HealthState, string> = {
   warning: 'bg-amber-500',
   critical: 'bg-red-500',
   unknown: 'bg-[var(--atelier-border-strong)]',
+}
+const healthIcons: Record<HealthState, 'checkCircle' | 'exclamationTriangle' | 'xCircle' | 'infoCircle'> = {
+  healthy: 'checkCircle',
+  warning: 'exclamationTriangle',
+  critical: 'xCircle',
+  unknown: 'infoCircle',
+}
+const healthIconColors: Record<HealthState, string> = {
+  healthy: 'text-[var(--atelier-ok)]',
+  warning: 'text-[var(--atelier-warn)]',
+  critical: 'text-[var(--atelier-err)]',
+  unknown: 'text-[var(--atelier-ink-muted)]',
 }
 
 function text(zh: string, en: string) {

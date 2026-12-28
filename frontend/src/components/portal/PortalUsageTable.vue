@@ -36,7 +36,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
 <template>
   <div v-if="mobile" class="usage-cards">
     <div v-if="sortableVisible.length" class="usage-card-sort">
-      <button v-for="column in sortableVisible" :key="column.key" type="button" class="usage-sort" @click="emit('sort', column.key)">
+      <button v-for="column in sortableVisible" :key="column.key" type="button" class="usage-sort" :class="{ 'is-active': sortBy === column.key }" :aria-pressed="sortBy === column.key" @click="emit('sort', column.key)">
         {{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" />
       </button>
     </div>
@@ -102,7 +102,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
           <th v-for="column in visible" :key="column.key" scope="col"
             :class="`usage-${column.key}`"
             :aria-sort="'sortable' in column && column.sortable ? (sortBy === column.key ? sortOrder === 'asc' ? 'ascending' : 'descending' : 'none') : undefined">
-            <button v-if="'sortable' in column && column.sortable" type="button" class="usage-sort" @click="emit('sort', column.key)">
+            <button v-if="'sortable' in column && column.sortable" type="button" class="usage-sort" :class="{ 'is-active': sortBy === column.key }" :aria-pressed="sortBy === column.key" @click="emit('sort', column.key)">
               {{ usageColumnLabel(column.key, !zh) }} <Icon :name="sortBy === column.key ? sortOrder === 'asc' ? 'arrowUp' : 'arrowDown' : 'sort'" size="xs" aria-hidden="true" />
             </button>
             <template v-else>{{ usageColumnLabel(column.key, !zh) }}</template>
@@ -180,8 +180,9 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-record-row + .usage-record-row { border-top: 1px solid var(--atelier-border); }
 .usage-record-row:hover, .usage-record-row:focus-within { background: var(--atelier-hover); }
 .usage-key-name, .usage-group-tag { display: block; max-width: 12rem; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
-.usage-sort { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.usage-sort { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; color: inherit; cursor: pointer; }
 .usage-sort:hover { color: var(--atelier-ink); }
+.usage-sort.is-active { border-color: var(--atelier-border); background: var(--atelier-accent-soft); color: var(--atelier-accent-text); font-weight: 600; }
 .usage-sort:focus-visible, .usage-detail-link:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 2px; }
 .usage-sort > svg { color: var(--atelier-ink-secondary); }
 .usage-table small, .usage-card small { display: block; font-size: 12px; color: var(--atelier-ink-secondary); margin-top: 4px; line-height: 1.45; }
@@ -248,4 +249,5 @@ button:focus-visible { outline: 2px solid var(--atelier-focus); outline-offset: 
 .usage-badge { padding: 3px 7px; border-radius: 5px; background: var(--atelier-subtle); }
 .usage-request-stream, .usage-request-ws_v2 { color: var(--atelier-info); background: var(--atelier-info-bg); }
 .usage-card .usage-detail-link { min-height: 32px; margin: -6px 0; }
+@media (prefers-reduced-motion: reduce) { .usage-card-more summary svg { transition: none; } }
 </style>

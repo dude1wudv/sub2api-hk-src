@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { TabsContent } from 'reka-ui'
 import { UiButton, UiSelect, UiTabs } from '@/ui'
+import Icon from '@/components/icons/Icon.vue'
 import TeamUsagePanel from '@/components/portal/teams/TeamUsagePanel.vue'
 import TeamMembersPanel from '@/components/portal/teams/TeamMembersPanel.vue'
 import TeamKeysPanel from '@/components/portal/teams/TeamKeysPanel.vue'
@@ -123,28 +124,28 @@ watch(id, () => {
       <UiTabs class="workspace-tabs min-w-0" :key="team.id" v-model="tab" :tabs="tabs" :aria-label="t('teams.workspace.tabsLabel')">
         <TabsContent value="overview" class="mt-6 space-y-6">
           <dl class="team-summary atelier-surface p-5">
-            <div>
-              <dt>{{ t('teams.overview.membersLabel') }}</dt>
+            <div data-metric="members">
+              <dt><Icon name="users" size="sm" aria-hidden="true" />{{ t('teams.overview.membersLabel') }}</dt>
               <dd>{{ team.member_count }} / {{ team.max_members }}</dd>
             </div>
-            <div v-if="keyCount != null">
-              <dt>{{ t('teams.overview.keysLabel') }}</dt>
+            <div v-if="keyCount != null" data-metric="keys">
+              <dt><Icon name="key" size="sm" aria-hidden="true" />{{ t('teams.overview.keysLabel') }}</dt>
               <dd>{{ keyCount }} / {{ team.max_api_keys }}</dd>
             </div>
-            <div v-if="team.balance != null">
-              <dt>{{ t('teams.billing.availableBalance') }}</dt>
+            <div v-if="team.balance != null" data-metric="balance">
+              <dt><Icon name="creditCard" size="sm" aria-hidden="true" />{{ t('teams.billing.availableBalance') }}</dt>
               <dd>{{ formatTeamUsd(team.balance) }}</dd>
             </div>
-            <div v-if="team.frozen_balance != null">
-              <dt>{{ t('teams.billing.frozenBalance') }}</dt>
+            <div v-if="team.frozen_balance != null" data-metric="frozen">
+              <dt><Icon name="lock" size="sm" aria-hidden="true" />{{ t('teams.billing.frozenBalance') }}</dt>
               <dd>{{ formatTeamUsd(team.frozen_balance) }}</dd>
             </div>
-            <div v-if="team.daily_usage_usd != null">
-              <dt>{{ t('teams.fields.dailyLimitUsd') }}</dt>
+            <div v-if="team.daily_usage_usd != null" data-metric="daily">
+              <dt><Icon name="chart" size="sm" aria-hidden="true" />{{ t('teams.fields.dailyLimitUsd') }}</dt>
               <dd>{{ formatTeamUsd(team.daily_usage_usd) }} / {{ team.daily_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.daily_limit_usd) }}</dd>
             </div>
-            <div v-if="team.monthly_usage_usd != null">
-              <dt>{{ t('teams.fields.monthlyLimitUsd') }}</dt>
+            <div v-if="team.monthly_usage_usd != null" data-metric="monthly">
+              <dt><Icon name="trendingUp" size="sm" aria-hidden="true" />{{ t('teams.fields.monthlyLimitUsd') }}</dt>
               <dd>{{ formatTeamUsd(team.monthly_usage_usd) }} / {{ team.monthly_limit_usd == null ? t('teams.common.unlimited') : formatTeamUsd(team.monthly_limit_usd) }}</dd>
             </div>
           </dl>
@@ -178,6 +179,9 @@ h1 {
   overflow-wrap: anywhere;
 }
 .team-summary dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--atelier-ink-muted);
   font-size: 12px;
   font-weight: 500;
@@ -188,6 +192,9 @@ h1 {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.team-summary dt :deep(svg) { color: var(--atelier-accent-text); }
+.team-summary [data-metric='balance'] dd { color: var(--atelier-accent-text); }
+.team-summary [data-metric='frozen'] dd { color: var(--atelier-warn); }
 @media (max-width: 767px) {
   .workspace-tabs :deep(.atelier-tabs-list) {
     gap: 0 12px;

@@ -529,6 +529,7 @@ export default {
       paymentDistribution: 'Payment Distribution',
       colUser: 'User',
       topUsers: 'Top Users',
+      rank: 'Rank',
       noData: 'No data',
       days: 'days',
       weeks: 'weeks',
