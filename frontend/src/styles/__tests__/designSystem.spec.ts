@@ -21,6 +21,24 @@ const userTokenRankingSource = readFileSync(resolve(process.cwd(), 'src/componen
 const opsAlertRulesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsAlertRulesCard.vue'), 'utf8')
 const opsTokenStatsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsOpenAITokenStatsCard.vue'), 'utf8')
 const opsAlertEventsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsAlertEventsCard.vue'), 'utf8')
+const mcpViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/MCPView.vue'), 'utf8')
+const groupCacheTestSource = readFileSync(resolve(process.cwd(), 'src/views/admin/GroupCacheTestView.vue'), 'utf8')
+const teamsViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/TeamsView.vue'), 'utf8')
+const paymentDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/orders/AdminPaymentDashboardView.vue'), 'utf8')
+const opsRequestDetailsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsRequestDetailsModal.vue'), 'utf8')
+const opsSystemLogSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsSystemLogTable.vue'), 'utf8')
+const batchImageGuideSource = readFileSync(resolve(process.cwd(), 'src/views/user/BatchImageGuideView.vue'), 'utf8')
+const affiliateViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/AffiliateView.vue'), 'utf8')
+const channelStatusV2Source = readFileSync(resolve(process.cwd(), 'src/views/user/ChannelStatusV2View.vue'), 'utf8')
+const subscriptionsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/SubscriptionsView.vue'), 'utf8')
+const accountViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/AccountView.vue'), 'utf8')
+const billingViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/BillingView.vue'), 'utf8')
+const chatModelsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/ChatModelsView.vue'), 'utf8')
+const userDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
+const adminDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/admin/DashboardView.vue'), 'utf8')
+const securityRecordsSource = readFileSync(resolve(process.cwd(), 'src/views/user/SecurityRecordsView.vue'), 'utf8')
+const securityPenaltiesSource = readFileSync(resolve(process.cwd(), 'src/views/admin/SecurityPenaltiesView.vue'), 'utf8')
+const proxiesViewSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ProxiesView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -257,6 +275,135 @@ describe('shared mobile table hierarchy', () => {
     expect(opsAlertEventsSource).toContain('class="atelier-surface cursor-pointer space-y-2 border-l-4')
     expect(opsAlertEventsSource).toContain('focus-visible:ring-2 focus-visible:ring-primary-500/50')
     expect(opsAlertEventsSource).toContain(':aria-label="row.title || \'-\'"')
+  })
+
+  it('keeps MCP grants visually grouped on narrow screens', () => {
+    expect(mcpViewSource).toContain('grid gap-3 md:block md:divide-y')
+    expect(mcpViewSource).toContain('class="atelier-surface flex flex-col items-stretch gap-3 p-4')
+    expect(mcpViewSource).toContain('md:bg-transparent md:p-4 md:shadow-none')
+  })
+
+  it('keeps cache history items readable when their metadata wraps', () => {
+    expect(groupCacheTestSource).toContain('grid gap-3 md:block md:divide-y')
+    expect(groupCacheTestSource).toContain('class="atelier-surface md:rounded-none md:border-0')
+    expect(groupCacheTestSource).toContain('flex w-full flex-col items-stretch gap-2')
+    expect(groupCacheTestSource).toContain('min-w-0 break-all font-mono')
+  })
+
+  it('keeps team members grouped with their row action', () => {
+    expect(teamsViewSource).toContain('grid gap-3 md:block md:divide-y')
+    expect(teamsViewSource).toContain('class="atelier-surface flex flex-col items-stretch gap-3 p-4 text-sm')
+    expect(teamsViewSource).toContain('class="shrink-0 sm:ml-auto"')
+  })
+
+  it('uses token-driven surfaces to separate payment dashboard records', () => {
+    expect(paymentDashboardSource).toContain('grid gap-2 sm:block sm:divide-y')
+    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex flex-wrap items-center justify-between gap-2 p-3')
+    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5')
+  })
+
+  it('keeps operational detail and log records separated on narrow screens', () => {
+    for (const source of [opsRequestDetailsSource, opsSystemLogSource]) {
+      expect(source).toContain('grid gap-3 bg-[var(--atelier-subtle)] p-3')
+      expect(source).toContain('atelier-surface')
+    }
+    expect(opsRequestDetailsSource).toContain('class="atelier-surface space-y-2 p-4"')
+    expect(opsSystemLogSource).toContain('class="atelier-surface space-y-1.5 p-3.5"')
+  })
+
+  it('keeps batch prompts readable and gives each destructive action context', () => {
+    expect(batchImageGuideSource).toContain('class="grid gap-2"')
+    expect(batchImageGuideSource).toContain('class="atelier-surface-subtle space-y-2 p-3')
+    expect(batchImageGuideSource).toContain('line-clamp-3 break-words')
+    expect(batchImageGuideSource).toContain(':aria-label="`${t(\'common.delete\')}: ${row.custom_id}`"')
+  })
+  it('keeps affiliate invitee cards as readable surfaces on narrow screens', () => {
+    expect(affiliateViewSource).toContain('class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(affiliateViewSource).toContain('min-w-0 break-words text-right font-medium')
+    expect(affiliateViewSource).toContain('min-w-0 break-words text-right text-[var(--atelier-ink-secondary)]')
+  })
+
+  it('keeps channel model identity visible inside the mobile record surface', () => {
+    expect(channelStatusV2Source).toContain('class="atelier-surface min-w-0 cursor-pointer space-y-2 p-3.5')
+    expect(channelStatusV2Source).toContain('<dd class="min-w-0 text-right">')
+    expect(channelStatusV2Source).toContain('class="block break-words font-mono font-semibold')
+  })
+
+  it('keeps channel user cards grouped and wraps long identities', () => {
+    expect(channelStatusV2Source).toContain('class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(channelStatusV2Source).toContain('min-w-0 break-words text-right font-semibold')
+  })
+
+  it('keeps subscription history records separated on narrow screens', () => {
+    expect(subscriptionsViewSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-[13px]"')
+    expect(subscriptionsViewSource).toContain('min-w-0 break-words text-right font-medium')
+  })
+
+  it('keeps account setting rows readable when actions share a narrow line', () => {
+    expect(accountViewSource).toContain('class="flex min-w-0 flex-wrap items-center justify-between gap-4 py-4"')
+    expect(accountViewSource).toContain('class="min-w-0 flex items-center gap-3.5"')
+    expect(accountViewSource).toContain('class="block break-words text-xs text-[var(--atelier-ink-muted)]"')
+    expect(accountViewSource).toContain('class="shrink-0" variant="secondary"')
+  })
+
+  it('keeps active billing subscriptions as separated records', () => {
+    expect(billingViewSource).toContain('class="mt-3 grid gap-2 border-t border-[var(--atelier-border)] pt-3"')
+    expect(billingViewSource).toContain('class="atelier-surface-subtle flex min-w-0 flex-wrap')
+    expect(billingViewSource).toContain('min-w-0 break-words font-medium')
+  })
+
+  it('keeps model catalog items as grouped cards with contextual actions', () => {
+    expect(chatModelsViewSource).toContain('class="grid gap-2"')
+    expect(chatModelsViewSource).toContain('class="atelier-surface flex min-w-0 flex-col gap-3 p-4')
+    expect(chatModelsViewSource).toContain('class="block break-words text-sm font-semibold')
+    expect(chatModelsViewSource).toContain(':aria-label="`${editingId ? text(\'绑定\', \'Bind\')')
+  })
+  it('keeps recent usage records grouped on narrow dashboards', () => {
+    expect(userDashboardSource).toContain('grid gap-2 md:block md:divide-y')
+    expect(userDashboardSource).toContain('class="atelier-surface-subtle md:rounded-none md:border-0')
+    expect(userDashboardSource).toContain('flex min-w-0 items-center justify-between gap-3 p-3')
+    expect(userDashboardSource).toContain('break-words text-sm font-medium')
+  })
+
+  it('keeps announcement headline and expanded content in one readable item', () => {
+    expect(userDashboardSource).toContain('class="atelier-surface-subtle md:rounded-none md:border-0')
+    expect(userDashboardSource).toContain('class="block w-full min-w-0 p-3 text-left')
+    expect(userDashboardSource).toContain('class="min-w-0 break-words text-sm text-[var(--atelier-ink)] sm:truncate"')
+  })
+
+  it('keeps upstream balance entries separated without losing desktop density', () => {
+    expect(adminDashboardSource).toContain('grid max-h-44 gap-2 overflow-y-auto')
+    expect(adminDashboardSource).toContain('class="atelier-surface-subtle flex min-w-0 items-center')
+    expect(adminDashboardSource).toContain('break-words font-medium lg:truncate')
+  })
+
+  it('keeps model usage drill-down rows visually grouped and labelled', () => {
+    expect(adminDashboardSource).toContain('class="mt-2.5 grid max-h-56 gap-1.5 overflow-y-auto"')
+    expect(adminDashboardSource).toContain('class="atelier-surface-subtle"')
+    expect(adminDashboardSource).toContain(':aria-label="`${zh ? \'查看模型用量\' : \'View model usage\'}: ${model.model}`"')
+    expect(adminDashboardSource).toContain('break-words font-mono sm:truncate')
+  })
+
+  it('keeps security events readable as mobile records and desktop table rows', () => {
+    expect(securityRecordsSource).toContain('class="atelier-surface p-5"')
+    expect(securityRecordsSource).toContain('class="grid gap-3 md:hidden"')
+    expect(securityRecordsSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(securityRecordsSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(securityRecordsSource).toContain('class="atelier-table min-w-[640px] text-left text-sm"')
+  })
+
+  it('keeps admin penalty events grouped on mobile and comparable on desktop', () => {
+    expect(securityPenaltiesSource).toContain('class="atelier-surface space-y-4 p-6"')
+    expect(securityPenaltiesSource).toContain('class="grid gap-3 md:hidden"')
+    expect(securityPenaltiesSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(securityPenaltiesSource).toContain('class="hidden overflow-x-auto md:block"')
+    expect(securityPenaltiesSource).toContain('class="atelier-table min-w-[760px] text-left text-sm"')
+  })
+
+  it('keeps proxy quality records as readable glass surfaces', () => {
+    expect(proxiesViewSource).toContain('class="atelier-surface-subtle min-w-0 p-3 sm:p-4"')
+    expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableTarget\') }}</dt><dd class="break-words"')
+    expect(proxiesViewSource).toContain('class="mobile-record-field"><dt>{{ t(\'admin.proxies.qualityTableMessage\') }}</dt><dd class="break-words"')
   })
 })
 

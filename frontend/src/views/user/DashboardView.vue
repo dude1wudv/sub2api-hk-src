@@ -376,16 +376,16 @@
             >
               {{ t('dashboard.noUsageRecords') }}
             </div>
-            <ul v-else class="divide-y divide-[var(--atelier-border-subtle)]">
-              <li v-for="log in recentUsage" :key="log.id">
+            <ul v-else class="grid gap-2 md:block md:divide-y md:divide-[var(--atelier-border-subtle)] md:gap-0">
+              <li v-for="log in recentUsage" :key="log.id" class="atelier-surface-subtle md:rounded-none md:border-0 md:bg-transparent md:shadow-none">
                 <RouterLink
                   :to="usageLocation(log)"
-                  class="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-[var(--atelier-hover)]"
+                  class="flex min-w-0 items-center justify-between gap-3 p-3 transition-colors hover:bg-[var(--atelier-hover)] md:px-0 md:py-3"
                 >
                   <div class="flex min-w-0 items-center gap-2.5">
                       <BrandModelIcon :model="log.model" size="xs" />
                     <div class="min-w-0">
-                      <p class="truncate text-sm font-medium text-[var(--atelier-ink)]">
+                      <p class="break-words text-sm font-medium text-[var(--atelier-ink)] sm:truncate">
                         {{ log.model }}
                       </p>
                       <p class="font-mono text-[11px] tabular-nums text-[var(--atelier-ink-muted)]">
@@ -425,11 +425,11 @@
             >
               {{ zh ? '暂无系统公告' : 'No announcements right now' }}
             </div>
-            <ul v-else class="divide-y divide-[var(--atelier-border-subtle)]">
-              <li v-for="item in announcements" :key="item.id">
+            <ul v-else class="grid gap-2 md:block md:divide-y md:divide-[var(--atelier-border-subtle)] md:gap-0">
+              <li v-for="item in announcements" :key="item.id" class="atelier-surface-subtle md:rounded-none md:border-0 md:bg-transparent md:shadow-none">
                 <button
                   type="button"
-                  class="block w-full py-3 text-left transition-colors hover:bg-[var(--atelier-hover)]"
+                  class="block w-full min-w-0 p-3 text-left transition-colors hover:bg-[var(--atelier-hover)] md:px-0 md:py-3"
                   :aria-expanded="expandedAnnouncementId === item.id"
                   @click="toggleAnnouncement(item)"
                 >
@@ -437,7 +437,7 @@
                     <div class="flex min-w-0 items-center gap-2.5">
                       <UiStatusDot :tone="item.read_at ? 'neutral' : 'info'" />
                       <span
-                        class="truncate text-sm text-[var(--atelier-ink)]"
+                        class="min-w-0 break-words text-sm text-[var(--atelier-ink)] sm:truncate"
                         :class="item.read_at ? 'font-normal' : 'font-medium'"
                       >
                         {{ item.title }}

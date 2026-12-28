@@ -97,6 +97,18 @@ describe('MCP OAuth connections', () => {
     expect(wrapper.get('[data-grant-id="grant-2"]').text()).toContain('mcp.readWrite')
   })
 
+  it('renders each authorized application as a surface with its own spacing', async () => {
+    listGrants.mockResolvedValue([item, { ...item, id: 'grant-2', client_name: 'Mobile assistant' }])
+    const wrapper = render()
+    await flushPromises()
+
+    const grants = wrapper.findAll('[data-grant-id]')
+    expect(grants).toHaveLength(2)
+    expect(grants[0].classes()).toContain('atelier-surface')
+    expect(grants[0].classes()).toContain('gap-3')
+    expect(grants[1].classes()).toContain('atelier-surface')
+  })
+
   it('keeps loading failures visible and can refresh', async () => {
     listGrants.mockRejectedValueOnce({ message: 'Service unavailable' }).mockResolvedValueOnce([item])
     const wrapper = render()

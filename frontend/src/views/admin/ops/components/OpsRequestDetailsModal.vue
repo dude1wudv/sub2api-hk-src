@@ -226,8 +226,8 @@ function accountLabel(row: OpsRequestDetail): string {
 
           <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700">
             <div class="min-h-0 flex-1 overflow-auto">
-              <div v-if="!isDesktopViewport" class="divide-y divide-gray-100 dark:divide-dark-800">
-                <div v-for="(row, idx) in items" :key="idx" class="space-y-2 p-4">
+              <div v-if="!isDesktopViewport" class="grid gap-3 bg-[var(--atelier-subtle)] p-3">
+                <div v-for="(row, idx) in items" :key="idx" class="atelier-surface space-y-2 p-4">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="rounded-full px-2 py-1 text-[10px] font-bold" :class="kindBadgeClass(row.kind)">
                       {{ row.kind === 'error' ? t('admin.ops.requestDetails.kind.error') : t('admin.ops.requestDetails.kind.success') }}

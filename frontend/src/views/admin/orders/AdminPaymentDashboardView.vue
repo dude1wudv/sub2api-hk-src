@@ -35,8 +35,8 @@
           <div class="atelier-surface min-w-0 p-4 lg:col-span-5">
             <h3 class="mb-4 text-[15px] font-semibold tracking-[-0.015em] text-[var(--atelier-ink)]">{{ t('payment.admin.paymentDistribution') }}</h3>
             <div v-if="!stats.payment_methods?.length" class="flex h-20 items-center justify-center text-sm text-[var(--atelier-ink-muted)]">{{ t('payment.admin.noData') }}</div>
-            <div v-else class="divide-y divide-[var(--atelier-border-subtle)]">
-              <div v-for="method in stats.payment_methods" :key="method.type" class="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+            <div v-else class="grid gap-2 sm:block sm:divide-y sm:divide-[var(--atelier-border-subtle)] sm:gap-0">
+              <div v-for="method in stats.payment_methods" :key="method.type" class="atelier-surface-subtle flex flex-wrap items-center justify-between gap-2 p-3 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-3 sm:shadow-none sm:first:pt-0 sm:last:pb-0">
                 <div class="flex items-center gap-2.5">
                   <UiStatusDot :tone="methodTone(method.type)" />
                   <span class="text-sm text-[var(--atelier-ink)]">{{ t('payment.methods.' + method.type, method.type) }}</span>
@@ -55,8 +55,8 @@
             <div v-else class="space-y-4">
               <div v-for="[currency, users] in sortedTopUsers(stats.top_users)" :key="currency" class="space-y-1.5">
                 <p class="font-mono text-xs font-medium uppercase tracking-wider text-[var(--atelier-ink-muted)]">{{ currency }}</p>
-                <div class="divide-y divide-[var(--atelier-border-subtle)]">
-                  <div v-for="(user, idx) in users" :key="user.user_id" class="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-[var(--atelier-hover)]">
+                <div class="grid gap-2 sm:block sm:divide-y sm:divide-[var(--atelier-border-subtle)] sm:gap-0">
+                  <div v-for="(user, idx) in users" :key="user.user_id" class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5 transition-colors hover:bg-[var(--atelier-hover)] sm:rounded-none sm:border-0 sm:bg-transparent sm:p-2.5 sm:shadow-none">
                     <div class="flex min-w-0 items-center gap-3">
                       <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums" :class="rankClass(idx)">{{ idx + 1 }}</span>
                       <span class="truncate text-sm text-[var(--atelier-ink)]" :title="user.email">{{ user.email }}</span>
