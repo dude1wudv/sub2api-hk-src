@@ -44,6 +44,7 @@ const teamLedgerSource = readFileSync(resolve(process.cwd(), 'src/components/por
 const teamRecordsStyles = readFileSync(resolve(process.cwd(), 'src/components/portal/teams/team-records.css'), 'utf8')
 const responsiveSource = readFileSync(resolve(process.cwd(), 'src/utils/responsive.ts'), 'utf8')
 const monitorFormSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorFormDialog.vue'), 'utf8')
+const monitorAdvancedSource = readFileSync(resolve(process.cwd(), 'src/components/admin/monitor/MonitorAdvancedRequestConfig.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -451,6 +452,12 @@ describe('shared mobile table hierarchy', () => {
     expect(monitorFormSource).toContain('class="flex flex-col gap-2 sm:flex-row"')
     expect(monitorFormSource).toContain('class="input min-w-0 flex-1"')
     expect(monitorFormSource).toContain('self-start whitespace-nowrap sm:self-auto')
+  })
+
+  it('lets advanced monitor headers and body modes collapse on narrow dialogs', () => {
+    expect(monitorAdvancedSource).toContain('sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]')
+    expect(monitorAdvancedSource).toContain('class="input min-w-0 w-full font-mono text-xs"')
+    expect(monitorAdvancedSource).toContain('class="grid gap-2 sm:grid-cols-3 sm:gap-3"')
   })
 })
 
