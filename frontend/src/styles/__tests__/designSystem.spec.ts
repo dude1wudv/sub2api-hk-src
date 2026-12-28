@@ -70,11 +70,20 @@ describe('theme surfaces', () => {
 describe('glass navigation surface', () => {
   it('adds depth through the background layer without dimming navigation text', () => {
     const block = surfaces.slice(surfaces.indexOf('.atelier-nav-surface {'), surfaces.indexOf('.user-mobile-bottom-nav {'))
-    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.86)')
-    expect(block).toContain('background-image: linear-gradient')
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.84)')
+    expect(block).toContain('radial-gradient(circle at 12% -20%, var(--atelier-ambient-lime), transparent 20rem)')
+    expect(block).toContain('background-clip: padding-box')
+    expect(block).toContain('box-shadow: inset 0 1px 0 var(--atelier-glass-highlight)')
     expect(block).not.toContain('opacity:')
     expect(surfaces).toContain('.user-sidebar.atelier-nav-surface')
     expect(surfaces).toContain('radial-gradient(circle at 18% 72%, var(--atelier-ambient-sun), transparent 28rem)')
+  })
+
+  it('keeps the supported glass fill translucent and gives the sidebar a quieter tint', () => {
+    const block = surfaces.slice(surfaces.indexOf('@supports (backdrop-filter: blur(12px))'), surfaces.indexOf('@media (prefers-reduced-transparency: reduce)'))
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.68)')
+    expect(block).toContain('backdrop-filter: blur(18px) saturate(120%)')
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.64)')
   })
 
   it('removes decorative glass effects for reduced transparency and high contrast', () => {

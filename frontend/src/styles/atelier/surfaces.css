@@ -31,13 +31,15 @@ body {
 }
 
 .atelier-nav-surface {
-  background-color: rgb(var(--atelier-glass-tint) / 0.86);
+  background-color: rgb(var(--atelier-glass-tint) / 0.84);
   background-image: linear-gradient(
     180deg,
     var(--atelier-glass-highlight) 0%,
     transparent 42%,
     var(--atelier-glass-shadow) 100%
-  );
+  ), radial-gradient(circle at 12% -20%, var(--atelier-ambient-lime), transparent 20rem);
+  background-clip: padding-box;
+  box-shadow: inset 0 1px 0 var(--atelier-glass-highlight), 0 1px 0 var(--atelier-glass-shadow);
   isolation: isolate;
 }
 
@@ -70,9 +72,13 @@ body {
 
 @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
   .atelier-nav-surface {
-    background-color: rgb(var(--atelier-glass-tint) / 0.76);
-    -webkit-backdrop-filter: blur(16px) saturate(120%);
-    backdrop-filter: blur(16px) saturate(120%);
+    background-color: rgb(var(--atelier-glass-tint) / 0.68);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
+    backdrop-filter: blur(18px) saturate(120%);
+  }
+
+  .user-sidebar.atelier-nav-surface {
+    background-color: rgb(var(--atelier-glass-tint) / 0.64);
   }
 }
 
