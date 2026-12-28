@@ -492,10 +492,11 @@
             ? 'bg-[var(--atelier-accent-soft)] font-semibold text-[var(--atelier-accent-text)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent)]'
             : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
+          :aria-label="item.label"
           :data-nav-path="item.path"
         >
           <Icon :name="item.icon" size="sm" />
-          <span class="max-w-full truncate">{{ item.label }}</span>
+          <span class="max-w-full truncate">{{ mobileBottomLabel(item) }}</span>
         </RouterLink>
         <button
           type="button"
@@ -591,6 +592,17 @@ watch(() => route.path, () => { showApps.value = null })
 
 const mobileBottomItems = computed(() => ['/dashboard', '/keys', '/usage', '/playground']
   .flatMap(path => primaryItems.value.filter(item => item.path === path)))
+
+const mobileBottomLabel = (item: UserNavigationItem) => {
+  const shortLabels: Record<string, [string, string]> = {
+    '/dashboard': ['工作台', 'Home'],
+    '/keys': ['密钥', 'Keys'],
+    '/usage': ['用量', 'Usage'],
+    '/playground': ['调试台', 'Playground'],
+  }
+  const labels = shortLabels[item.path]
+  return labels ? (zh.value ? labels[0] : labels[1]) : item.label
+}
 
 const commands = computed<WorkspaceCommand[]>(() => {
   const entries: WorkspaceCommand[] = navigationItems.value.map((item) => ({
