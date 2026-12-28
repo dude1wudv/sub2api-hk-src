@@ -162,6 +162,8 @@
             :key="column.key"
             scope="col"
             :aria-sort="column.sortable ? getColumnAriaSort(column.key) : undefined"
+            :tabindex="column.sortable ? 0 : undefined"
+            :aria-label="column.sortable ? getSortAriaLabel(column) : undefined"
             :class="[
               'sticky-header-cell py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-300',
               getAdaptivePaddingClass(),
@@ -170,6 +172,7 @@
               column.class
             ]"
             @click="column.sortable && handleSort(column.key)"
+            @keydown="column.sortable && handleSortKeydown($event, column.key)"
           >
             <div :class="['flex items-center space-x-1', getHeaderContentAlignmentClass(column)]">
               <slot
@@ -614,6 +617,19 @@ const getSortIndicatorClass = (key: string, order: 'asc' | 'desc') => {
 const getColumnAriaSort = (key: string) => {
   if (sortKey.value !== key) return 'none'
   return sortOrder.value === 'asc' ? 'ascending' : 'descending'
+}
+
+const getSortAriaLabel = (column: Column) => {
+  const state = sortKey.value === column.key
+    ? t(sortOrder.value === 'asc' ? 'common.ascending' : 'common.descending')
+    : t('common.none')
+  return `${column.label}, ${t('common.sortBy')}, ${state}`
+}
+
+const handleSortKeydown = (event: KeyboardEvent, key: string) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  handleSort(key)
 }
 
 const getHeaderContentAlignmentClass = (column: Column) => {

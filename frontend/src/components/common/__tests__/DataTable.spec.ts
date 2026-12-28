@@ -73,6 +73,8 @@ describe('DataTable', () => {
     const nameHeader = wrapper.findAll('th')[0]
     expect(nameHeader.find('[data-test="custom-name-header"]').exists()).toBe(true)
     expect(nameHeader.attributes('aria-sort')).toBe('ascending')
+    expect(nameHeader.attributes('tabindex')).toBe('0')
+    expect(nameHeader.attributes('aria-label')).toContain('common.sortBy')
     expect(nameHeader.findAll('svg')).toHaveLength(2)
     expect(nameHeader.findAll('svg')[0].classes()).toContain('text-primary-600')
     expect(nameHeader.findAll('svg')[1].classes()).toContain('text-gray-300')
@@ -83,6 +85,22 @@ describe('DataTable', () => {
     expect(nameHeader.attributes('aria-sort')).toBe('descending')
     expect(nameHeader.findAll('svg')[0].classes()).toContain('text-gray-300')
     expect(nameHeader.findAll('svg')[1].classes()).toContain('text-primary-600')
+  })
+
+  it('sorts a column from Enter or Space without requiring a mouse click', async () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [{ key: 'name', label: 'Name', sortable: true }],
+        data: [{ id: 1, name: 'Alpha' }]
+      }
+    })
+
+    const header = wrapper.get('th')
+    await header.trigger('keydown', { key: 'Enter' })
+    await header.trigger('keydown', { key: ' ' })
+
+    expect(header.attributes('aria-sort')).toBe('descending')
+    wrapper.unmount()
   })
 
   it('activates clickable rows with Enter and Space from the keyboard', async () => {
