@@ -77,7 +77,7 @@
       <template #chart>
         <Doughnut :data="chartData" :options="doughnutOptions" />
       </template>
-        <table class="w-full text-xs">
+        <table class="distribution-stat-table w-full text-xs">
           <thead>
             <tr class="text-gray-400 dark:text-dark-400">
               <th class="pb-2 text-left font-medium">{{ t('usage.endpoint') }}</th>
@@ -91,11 +91,11 @@
           <tbody>
             <template v-for="item in displayEndpointStats" :key="item.endpoint">
               <tr
-                class="border-t border-gray-100 transition-colors dark:border-dark-700"
+                class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
                 @click="enableBreakdown && toggleBreakdown(item.endpoint)"
               >
-                <td class="distribution-name py-1.5 font-medium" :class="enableBreakdown ? 'text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300' : 'text-gray-900 dark:text-white'" :title="item.endpoint || t('common.unknown')">
+                <td :data-label="t('usage.endpoint')" class="distribution-name py-1.5 font-medium" :class="enableBreakdown ? 'text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300' : 'text-gray-900 dark:text-white'" :title="item.endpoint || t('common.unknown')">
                   <span class="flex min-w-0 items-start gap-1.5">
                     <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: item.chartColor }" aria-hidden="true" />
                     <svg v-if="enableBreakdown && expandedKey === item.endpoint" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -103,23 +103,23 @@
                     <span class="min-w-0 [overflow-wrap:anywhere]">{{ item.endpoint || t('common.unknown') }}</span>
                   </span>
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+                <td :data-label="t('admin.dashboard.requests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                   {{ formatNumber(item.requests) }}
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+                <td :data-label="t('admin.dashboard.tokens')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                   {{ formatTokens(item.total_tokens) }}
                 </td>
-                <td class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
+                <td :data-label="t('admin.dashboard.actual')" class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
                   ${{ formatCost(item.actual_cost) }}
                 </td>
-                <td v-if="showAccountCost" class="py-1.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                <td v-if="showAccountCost" :data-label="t('admin.dashboard.accountCost')" class="py-1.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
                   ${{ formatCost(item.account_cost ?? 0) }}
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-400 dark:text-dark-400">
+                <td :data-label="t('admin.dashboard.standard')" class="py-1.5 text-right font-mono tabular-nums text-gray-400 dark:text-dark-400">
                   ${{ formatCost(item.cost) }}
                 </td>
               </tr>
-              <tr v-if="expandedKey === item.endpoint">
+              <tr v-if="expandedKey === item.endpoint" class="distribution-breakdown-row">
                 <td :colspan="showAccountCost ? 6 : 5" class="p-0">
                   <UserBreakdownSubTable
                     :items="breakdownItems"

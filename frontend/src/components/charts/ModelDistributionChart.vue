@@ -106,7 +106,7 @@
       <template #chart>
         <Doughnut :data="chartData" :options="doughnutOptions" />
       </template>
-        <table class="w-full text-xs">
+        <table class="distribution-stat-table w-full text-xs">
           <thead>
             <tr class="text-gray-400 dark:text-dark-400">
               <th class="pb-2 text-left font-medium">{{ t('admin.dashboard.model') }}</th>
@@ -120,11 +120,12 @@
           <tbody>
             <template v-for="model in displayModelStats" :key="model.model">
               <tr
-                class="border-t border-gray-100 transition-colors dark:border-dark-700"
+                class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
                 @click="enableBreakdown && toggleBreakdown('model', model.model)"
               >
                 <td
+                  :data-label="t('admin.dashboard.model')"
                   class="distribution-name py-1.5 font-mono font-medium"
                   :class="enableBreakdown ? 'text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300' : 'text-gray-900 dark:text-white'"
                   :title="model.model"
@@ -136,23 +137,23 @@
                     <span class="min-w-0 [overflow-wrap:anywhere]">{{ model.model }}</span>
                   </span>
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+                <td :data-label="t('admin.dashboard.requests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                   {{ formatNumber(model.requests) }}
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+                <td :data-label="t('admin.dashboard.tokens')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                   {{ formatTokens(model.total_tokens) }}
                 </td>
-                <td class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
+                <td :data-label="t('admin.dashboard.actual')" class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
                   ${{ formatCost(model.actual_cost) }}
                 </td>
-                <td v-if="showAccountCost" class="py-1.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                <td v-if="showAccountCost" :data-label="t('admin.dashboard.accountCost')" class="py-1.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
                   ${{ formatCost(model.account_cost) }}
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-400 dark:text-dark-400">
+                <td :data-label="t('admin.dashboard.standard')" class="py-1.5 text-right font-mono tabular-nums text-gray-400 dark:text-dark-400">
                   ${{ formatCost(model.cost) }}
                 </td>
               </tr>
-              <tr v-if="expandedKey === `model-${model.model}`">
+              <tr v-if="expandedKey === `model-${model.model}`" class="distribution-breakdown-row">
                 <td :colspan="distributionColspan" class="p-0">
                   <UserBreakdownSubTable
                     :items="breakdownItems"
@@ -188,7 +189,7 @@
       <template #chart>
         <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" />
       </template>
-        <table class="w-full text-xs">
+        <table class="distribution-stat-table w-full text-xs">
           <thead>
             <tr class="text-gray-400 dark:text-dark-400">
               <th class="pb-2 text-left font-medium">{{ t('admin.dashboard.spendingRankingUser') }}</th>
@@ -201,13 +202,13 @@
             <tr
               v-for="(item, index) in rankingDisplayItems"
               :key="item.isOther ? 'others' : `${item.user_id}-${index}`"
-              class="border-t border-gray-100 transition-colors dark:border-dark-700"
+              class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
               :class="item.isOther
                 ? 'bg-gray-50/70 dark:bg-dark-700/20'
                 : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40'"
               @click="item.isOther ? undefined : emit('ranking-click', item)"
             >
-              <td class="py-1.5">
+              <td :data-label="t('admin.dashboard.spendingRankingUser')" class="py-1.5">
                 <div class="flex min-w-0 items-center gap-2">
                   <span
                     class="h-2 w-2 shrink-0 rounded-full"
@@ -225,13 +226,13 @@
                   </span>
                 </div>
               </td>
-              <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+              <td :data-label="t('admin.dashboard.spendingRankingRequests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                 {{ formatNumber(item.requests) }}
               </td>
-              <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+              <td :data-label="t('admin.dashboard.spendingRankingTokens')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                 {{ formatTokens(item.tokens) }}
               </td>
-              <td class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
+              <td :data-label="t('admin.dashboard.spendingRankingSpend')" class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
                 ${{ formatCost(item.actual_cost) }}
               </td>
             </tr>
