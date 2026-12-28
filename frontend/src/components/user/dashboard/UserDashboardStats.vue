@@ -231,3 +231,213 @@ const formatTokens = (t: number) => {
 }
 const formatDuration = (ms: number) => ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${ms.toFixed(0)}ms`
 </script>
+
+<style scoped>
+.workspace-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workspace-metric,
+.workspace-facts > *,
+.workspace-platform {
+  min-width: 0;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-surface);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.workspace-metric {
+  display: grid;
+  min-height: 122px;
+  gap: 10px;
+  padding: 16px;
+}
+
+.workspace-metric-balance {
+  background: var(--atelier-showcase);
+  color: var(--atelier-showcase-ink);
+  border-color: color-mix(in srgb, var(--atelier-showcase) 72%, var(--atelier-border));
+}
+
+.workspace-metric-label,
+.workspace-metric-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workspace-metric-label {
+  color: var(--atelier-ink-muted);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.workspace-metric-balance .workspace-metric-label,
+.workspace-metric-balance .workspace-metric-note {
+  color: color-mix(in srgb, var(--atelier-showcase-ink) 78%, transparent);
+}
+
+.workspace-metric-label svg { color: var(--atelier-accent-text); }
+.workspace-metric-balance .workspace-metric-label svg { color: var(--atelier-showcase-ink); }
+
+.metric-value {
+  min-width: 0;
+  align-self: center;
+  overflow-wrap: anywhere;
+  color: var(--atelier-ink);
+  font-family: var(--font-mono);
+  font-size: clamp(19px, 2vw, 25px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.workspace-metric-balance .metric-value { color: var(--atelier-showcase-ink); }
+
+.workspace-metric-note {
+  align-self: end;
+  color: var(--atelier-ink-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.workspace-metric-note a {
+  color: var(--atelier-accent-text);
+  font-weight: 620;
+  white-space: nowrap;
+}
+
+.workspace-metric-balance .workspace-metric-note a { color: var(--atelier-showcase-ink); }
+
+.workspace-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--atelier-border);
+  border-radius: var(--radius-card);
+  background: var(--atelier-border);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+.workspace-facts > * {
+  display: grid;
+  min-height: 78px;
+  gap: 5px;
+  align-content: center;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.workspace-facts > * > :first-child,
+.workspace-facts > a > :first-child {
+  color: var(--atelier-ink-muted);
+  font-size: 11px;
+  font-weight: 620;
+}
+
+.workspace-facts > * > strong {
+  color: var(--atelier-ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.workspace-facts > * > small {
+  color: var(--atelier-ink-muted);
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.workspace-facts > a {
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.workspace-facts > a > :nth-child(2) { grid-column: 2; }
+.workspace-facts > a > strong { grid-column: 2; }
+.workspace-facts > a > small { grid-column: 2; }
+.workspace-facts > a > :last-child { grid-column: 3; grid-row: 1 / span 3; color: var(--atelier-accent-text); }
+.workspace-facts > a:hover { background: var(--atelier-hover); }
+.workspace-facts > a > svg { color: var(--atelier-accent-text); }
+
+.workspace-platforms { margin-top: 20px; }
+.workspace-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.workspace-section-title h2 { margin: 0; color: var(--atelier-ink); font-size: 15px; font-weight: 650; }
+.workspace-platform-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+
+.workspace-platform {
+  position: relative;
+  overflow: hidden;
+  padding: 15px;
+  border-top: 3px solid var(--workspace-platform-accent, var(--atelier-accent));
+}
+
+.workspace-platform::after {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 0 0 0 100%;
+  background: var(--workspace-platform-bg, var(--atelier-accent-soft));
+  content: '';
+  pointer-events: none;
+}
+
+.workspace-platform header { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.workspace-platform header h3 { min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--atelier-ink); font-size: 14px; font-weight: 650; }
+.workspace-platform header > strong { margin-left: auto; color: var(--workspace-platform-accent, var(--atelier-accent-text)); font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+.workspace-platform-icon { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border: 1px solid var(--workspace-platform-border, var(--atelier-border)); border-radius: 9px; background: var(--workspace-platform-bg, var(--atelier-subtle)); color: var(--workspace-platform-accent, var(--atelier-accent-text)); }
+.platform-ink-dot { width: 9px; height: 9px; margin-inline: 10px 11px; border-radius: 50%; background: var(--atelier-ink-muted); }
+.workspace-platform dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 15px 0 0; }
+.workspace-platform dl > div { min-width: 0; }
+.workspace-platform dt { color: var(--atelier-ink-muted); font-size: 10px; }
+.workspace-platform dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--atelier-ink-secondary); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+.workspace-quotas { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--atelier-border-subtle); }
+.workspace-quotas h4 { margin: 0 0 9px; color: var(--atelier-ink-muted); font-size: 11px; font-weight: 620; }
+.workspace-quota-row { display: grid; gap: 6px; margin-top: 9px; }
+.workspace-quota-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--atelier-ink-muted); font-size: 10px; }
+.workspace-quota-copy strong { color: var(--atelier-ink-secondary); font-family: var(--font-mono); font-size: 10px; text-align: right; }
+.workspace-quota-copy small { grid-column: 1 / -1; color: var(--atelier-ink-muted); font-size: 9px; }
+.quota-disabled { color: var(--atelier-warn-text) !important; }
+.quota-vessel { height: 5px; overflow: hidden; border-radius: 99px; background: var(--atelier-subtle); }
+.quota-vessel span { display: block; height: 100%; border-radius: inherit; background: var(--atelier-ok); }
+.workspace-unlimited { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--atelier-border-subtle); color: var(--atelier-ink-muted); font-size: 11px; }
+
+.workspace-platform[data-platform='openai'] { --workspace-platform-accent: var(--atelier-plat-openai); --workspace-platform-bg: var(--atelier-plat-openai-bg); --workspace-platform-border: var(--atelier-plat-openai-border); }
+.workspace-platform[data-platform='anthropic'] { --workspace-platform-accent: var(--atelier-plat-anthropic); --workspace-platform-bg: var(--atelier-plat-anthropic-bg); --workspace-platform-border: var(--atelier-plat-anthropic-border); }
+.workspace-platform[data-platform='gemini'] { --workspace-platform-accent: var(--atelier-plat-gemini); --workspace-platform-bg: var(--atelier-plat-gemini-bg); --workspace-platform-border: var(--atelier-plat-gemini-border); }
+.workspace-platform[data-platform='__other__'] { --workspace-platform-accent: var(--atelier-ink-muted); --workspace-platform-bg: var(--atelier-subtle); --workspace-platform-border: var(--atelier-border-subtle); }
+
+@media (max-width: 980px) {
+  .workspace-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .workspace-metrics,
+  .workspace-facts { grid-template-columns: 1fr; }
+  .workspace-metric { min-height: 104px; padding: 14px; }
+  .workspace-facts > * { min-height: 68px; }
+  .workspace-platform-grid { grid-template-columns: 1fr; }
+}
+</style>
