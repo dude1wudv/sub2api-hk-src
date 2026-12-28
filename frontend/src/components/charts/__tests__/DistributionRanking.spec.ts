@@ -66,6 +66,21 @@ describe('shared distribution ranking', () => {
     wrapper.unmount()
   })
 
+  it.each(cases)('gives $name rows mobile card semantics without dropping table labels', ({ component, prop, rows }) => {
+    const wrapper = mount(component, {
+      props: { [prop]: rows },
+      global: { stubs: { LoadingSpinner: true, UserBreakdownSubTable: true } },
+    })
+    try {
+      const table = wrapper.get('.distribution-stat-table')
+      expect(table.findAll('.distribution-data-row')).toHaveLength(2)
+      expect(table.findAll('tbody td[data-label]')).toHaveLength(12)
+      expect(table.findAll('tbody td[data-label]').every(cell => cell.attributes('data-label'))).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it.each(cases)('keeps all $name columns and expanded users in a labelled keyboard scroll region', async ({ component, prop, rows, name }) => {
     const email = `${'long-account-name-'.repeat(12)}@example.test`
     getUserBreakdown.mockResolvedValue({ users: [{

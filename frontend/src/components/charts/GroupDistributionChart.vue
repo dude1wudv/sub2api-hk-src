@@ -39,7 +39,7 @@
       <template #chart>
         <Doughnut :data="chartData" :options="doughnutOptions" />
       </template>
-        <table class="w-full text-xs">
+        <table class="distribution-stat-table w-full text-xs">
           <thead>
             <tr class="text-gray-400 dark:text-dark-400">
               <th class="pb-2 text-left font-medium">{{ t('admin.dashboard.group') }}</th>
@@ -53,11 +53,12 @@
           <tbody>
             <template v-for="group in displayGroupStats" :key="group.group_id">
               <tr
-                class="border-t border-gray-100 transition-colors dark:border-dark-700"
+                class="distribution-data-row border-t border-gray-100 transition-colors dark:border-dark-700"
                 :class="enableBreakdown && group.group_id > 0 ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
                 @click="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
               >
                 <td
+                  :data-label="t('admin.dashboard.group')"
                   class="distribution-name py-1.5 font-medium"
                   :class="enableBreakdown && group.group_id > 0 ? 'text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300' : 'text-gray-900 dark:text-white'"
                   :title="group.group_name || String(group.group_id)"
@@ -69,24 +70,24 @@
                     <span class="min-w-0 [overflow-wrap:anywhere]">{{ group.group_name || t('admin.dashboard.noGroup') }}</span>
                   </span>
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+                <td :data-label="t('admin.dashboard.requests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                   {{ formatNumber(group.requests) }}
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
+                <td :data-label="t('admin.dashboard.tokens')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
                   {{ formatTokens(group.total_tokens) }}
                 </td>
-                <td class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
+                <td :data-label="t('admin.dashboard.actual')" class="py-1.5 text-right font-mono font-medium tabular-nums text-primary-700 dark:text-primary-300">
                   ${{ formatCost(group.actual_cost) }}
                 </td>
-                <td v-if="showAccountCost" class="py-1.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                <td v-if="showAccountCost" :data-label="t('admin.dashboard.accountCost')" class="py-1.5 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
                   ${{ formatCost(group.account_cost) }}
                 </td>
-                <td class="py-1.5 text-right font-mono tabular-nums text-gray-400 dark:text-dark-400">
+                <td :data-label="t('admin.dashboard.standard')" class="py-1.5 text-right font-mono tabular-nums text-gray-400 dark:text-dark-400">
                   ${{ formatCost(group.cost) }}
                 </td>
               </tr>
               <!-- User breakdown sub-rows -->
-              <tr v-if="expandedKey === `group-${group.group_id}`">
+              <tr v-if="expandedKey === `group-${group.group_id}`" class="distribution-breakdown-row">
                 <td :colspan="distributionColspan" class="p-0">
                   <UserBreakdownSubTable
                     :items="breakdownItems"

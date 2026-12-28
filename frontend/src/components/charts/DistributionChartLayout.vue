@@ -70,6 +70,11 @@ withDefaults(defineProps<{
   font-variant-numeric: tabular-nums;
 }
 
+.distribution-table-scroll :deep(.distribution-stat-table) {
+  width: 100%;
+  min-width: var(--distribution-table-min-width);
+}
+
 .distribution-table-scroll :deep(th),
 .distribution-table-scroll :deep(td) {
   padding-right: 0.5rem;
@@ -86,6 +91,76 @@ withDefaults(defineProps<{
 
 .distribution-table-scroll :deep(td[colspan]) {
   padding: 0;
+}
+
+@container (max-width: 45.99rem) {
+  .distribution-table-scroll :deep(.distribution-stat-table) {
+    min-width: 0;
+    border-collapse: separate;
+    border-spacing: 0 8px;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table thead) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table tbody) {
+    display: grid;
+    gap: 8px;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row) {
+    display: grid;
+    gap: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--atelier-border) !important;
+    border-radius: var(--radius-card);
+    background: var(--atelier-surface);
+    box-shadow: var(--atelier-shadow-xs);
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td) {
+    display: grid;
+    grid-template-columns: minmax(6.25rem, max-content) minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    padding: 5px 0;
+    border: 0;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td::before) {
+    content: attr(data-label);
+    color: var(--atelier-ink-muted);
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.035em;
+    text-align: left;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-data-row td:first-child) {
+    padding-top: 2px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--atelier-border-subtle);
+    text-align: left;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-breakdown-row) {
+    display: block;
+    border: 0;
+  }
+
+  .distribution-table-scroll :deep(.distribution-stat-table .distribution-breakdown-row td) {
+    display: block;
+    width: 100%;
+    padding: 0;
+  }
 }
 
 @container (min-width: 46rem) {
