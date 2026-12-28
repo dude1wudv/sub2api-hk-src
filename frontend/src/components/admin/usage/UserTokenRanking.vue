@@ -16,7 +16,7 @@
 
     <!-- Table -->
     <div class="overflow-x-auto">
-      <div v-if="mobile" class="mobile-records token-ranking-records p-4">
+      <div v-if="mobile" class="mobile-records token-ranking-records p-4" :aria-label="t('admin.usage.tokenRanking.title')">
         <label class="flex flex-wrap items-center gap-2">
           <span class="text-sm">{{ t('common.sortBy') }}</span>
           <Select :model-value="sortBy" :options="sortableColumns.map(col => ({ value: col.key, label: `${t(col.label)} ↓` }))" class="min-w-0 flex-1" @update:model-value="setSort($event as SortKey)" />
@@ -24,11 +24,12 @@
         <div v-if="loading" class="mobile-record-state"><LoadingSpinner /></div>
         <div v-else-if="items.length === 0" class="mobile-record-state">{{ t('admin.dashboard.noDataAvailable') }}</div>
         <template v-else>
-          <dl v-for="(item, index) in items" :key="item.user_id" class="mobile-record token-ranking-record">
+          <dl v-for="(item, index) in items" :key="item.user_id" class="mobile-record token-ranking-record" :data-rank-tier="index < 3 ? index + 1 : 'default'">
             <div class="token-ranking-record-head">
               <span
                 class="token-ranking-rank"
                 :class="index < 3 ? RANK_BADGE_CLASSES[index] : 'token-ranking-rank-default'"
+                :aria-label="t('admin.usage.tokenRanking.rankLabel', { rank: index + 1 })"
               >{{ index + 1 }}</span>
               <div class="min-w-0">
                 <span class="token-ranking-field-label">{{ t('admin.usage.tokenRanking.columns.user') }}</span>
@@ -68,10 +69,17 @@
               :key="col.key"
               class="token-ranking-table-heading cursor-pointer select-none whitespace-nowrap px-4 py-3 text-right"
               :class="{ 'is-sorted': sortBy === col.key }"
-              @click="setSort(col.key)"
+              :aria-sort="sortBy === col.key ? 'descending' : 'none'"
             >
-              {{ t(col.label) }}
-              <span v-if="sortBy === col.key" aria-hidden="true">↓</span>
+              <button
+                type="button"
+                class="token-ranking-sort-button"
+                :aria-label="t('admin.usage.tokenRanking.sortBy', { label: t(col.label) })"
+                @click="setSort(col.key)"
+              >
+                {{ t(col.label) }}
+                <span v-if="sortBy === col.key" aria-hidden="true">↓</span>
+              </button>
             </th>
           </tr>
         </thead>
@@ -91,8 +99,12 @@
             v-else
             :key="item.user_id"
             class="token-ranking-table-row cursor-pointer transition-colors"
+            tabindex="0"
+            role="button"
             :title="t('admin.usage.tokenRanking.rowHint')"
             @click="$emit('select-user', item.user_id, item.email)"
+            @keydown.enter="$emit('select-user', item.user_id, item.email)"
+            @keydown.space.prevent="$emit('select-user', item.user_id, item.email)"
           >
             <td class="token-ranking-table-cell px-4 py-3 sm:px-6">
               <span
@@ -240,6 +252,25 @@ defineExpose({ reload: load })
   text-transform: uppercase;
 }
 
+.token-ranking-sort-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+
+.token-ranking-sort-button:focus-visible,
+.token-ranking-table-row:focus-visible,
+.token-ranking-user:focus-visible {
+  outline: 2px solid var(--atelier-focus);
+  outline-offset: -2px;
+}
+
 .token-ranking-table-heading:hover,
 .token-ranking-table-heading.is-sorted {
   color: var(--atelier-accent-text);
@@ -257,6 +288,12 @@ defineExpose({ reload: load })
   background: var(--atelier-accent-soft);
 }
 
+.token-ranking-table-row:focus-visible {
+  position: relative;
+  z-index: 1;
+  background: var(--atelier-accent-soft);
+}
+
 .token-ranking-table-cell {
   border-bottom: 1px solid var(--atelier-border-subtle);
   color: var(--atelier-ink);
@@ -269,9 +306,14 @@ defineExpose({ reload: load })
 .token-ranking-table-muted { color: var(--atelier-ink-muted); }
 
 .token-ranking-record {
+  position: relative;
   overflow: hidden;
   padding: 0;
 }
+
+.token-ranking-record[data-rank-tier="1"] { border-color: color-mix(in srgb, #d99a21 46%, var(--atelier-border)); }
+.token-ranking-record[data-rank-tier="2"] { border-color: color-mix(in srgb, #9b9b9b 42%, var(--atelier-border)); }
+.token-ranking-record[data-rank-tier="3"] { border-color: color-mix(in srgb, #c97832 42%, var(--atelier-border)); }
 
 .token-ranking-record-head {
   display: grid;

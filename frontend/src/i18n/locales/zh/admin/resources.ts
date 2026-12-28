@@ -569,8 +569,11 @@ export default {
       failedToLoadUser: '加载用户信息失败',
       userDeletedBadge: '已删除',
       tokenRanking: {
+        title: '用户排行',
         subtitle: '按当前筛选与时间范围统计每个用户的 Token 用量',
         rowHint: '点击查看该用户的用量明细',
+        rankLabel: '第 {rank} 名',
+        sortBy: '按 {label} 排序',
         userCount: '共 {count} 位用户',
         columns: {
           user: '用户',
