@@ -415,7 +415,7 @@
                   @pointerdown.stop
                 >
                   <Ellipsis :size="18" aria-hidden="true" />
-                  <span class="sr-only">{{ text('更多', 'More') }}</span>
+                  <span class="key-more-label">{{ text('更多', 'More') }}</span>
                 </UiButton>
               </DropdownMenuTrigger>
               <DropdownMenuPortal :to="overlayHost ?? 'body'">
@@ -1584,6 +1584,7 @@ onBeforeUnmount(() => {
 .key-row-actions .atelier-btn { min-height: 32px; color: var(--atelier-ink-secondary); }
 .key-row-actions .key-connect { font-weight: 600; color: var(--atelier-accent-text); }
 .key-row-actions [data-test='key-more'] { width: 32px; padding: 0; }
+.key-row-actions .key-more-label { display: none; }
 .key-row-actions [aria-expanded='true'] { background: var(--atelier-subtle); }
 .api-workspace :deep(.portal-api-table-region) { scrollbar-gutter: stable; }
 .api-workspace :deep(.portal-api-table .key-usage dl) { max-width: 13rem; }
@@ -1730,6 +1731,8 @@ onBeforeUnmount(() => {
     justify-self: start;
   }
   .key-row-actions .atelier-btn { min-height: 40px; flex: 1; padding-inline: 4px; }
+  .key-row-actions [data-test='key-more'] { width: auto; gap: 4px; padding-inline: 8px; }
+  .key-row-actions .key-more-label { display: inline; }
   .portal-api-filters > .desk-toolbar > :first-child { min-width: min(100%, 10rem); }
   .portal-api-pagination { justify-content: center; }
 }
