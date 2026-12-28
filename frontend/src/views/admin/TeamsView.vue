@@ -237,13 +237,13 @@ onMounted(() => load())
         <UiTabs class="min-w-0 [&_.atelier-tabs-list]:flex-wrap [&_.atelier-tabs-list]:gap-x-4 [&_.atelier-tabs-list]:gap-y-0" v-model="tab" :tabs="tabs" :aria-label="t('admin.teams.detail.tabsLabel')">
           <TabsContent value="members" class="mt-3">
             <p v-if="!detail.members?.length" class="text-sm">{{ t('admin.teams.detail.noMembers') }}</p>
-            <ul v-else class="divide-y divide-[var(--atelier-border)]">
-              <li v-for="item in detail.members" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+            <ul v-else class="grid gap-3 md:block md:divide-y md:divide-[var(--atelier-border)] md:gap-0">
+              <li v-for="item in detail.members" :key="item.id" class="atelier-surface flex flex-col items-stretch gap-3 p-4 text-sm sm:flex-row sm:items-center sm:justify-between md:rounded-none md:border-0 md:bg-transparent md:p-3 md:shadow-none">
                 <div class="min-w-0 flex-1 basis-48 space-y-1 [overflow-wrap:anywhere]">
                   <p class="font-medium">{{ item.email || item.username || `#${item.user_id}` }}</p>
                   <p class="text-[var(--atelier-ink-muted)] tabular-nums">{{ t(`teams.roles.${item.role}`) }} / {{ t(`teams.memberStatus.${item.status}`) }} / {{ formatTeamUsd(item.quota_used) }}</p>
                 </div>
-                <UiButton v-if="!selected.deleted_at && item.role !== 'owner' && item.status !== 'removed'" size="sm" variant="secondary" class="ml-auto" @click="openAction('remove', item)">{{ t('teams.members.remove') }}</UiButton>
+                <UiButton v-if="!selected.deleted_at && item.role !== 'owner' && item.status !== 'removed'" size="sm" variant="secondary" class="shrink-0 sm:ml-auto" @click="openAction('remove', item)">{{ t('teams.members.remove') }}</UiButton>
               </li>
             </ul>
           </TabsContent>
