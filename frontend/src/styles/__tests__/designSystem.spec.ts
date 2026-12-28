@@ -312,7 +312,7 @@ describe('shared mobile table hierarchy', () => {
   it('uses token-driven surfaces to separate payment dashboard records', () => {
     expect(paymentDashboardSource).toContain('grid gap-2 sm:block sm:divide-y')
     expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex flex-wrap items-center justify-between gap-2 p-3')
-    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-center justify-between gap-3 p-2.5')
+    expect(paymentDashboardSource).toContain('class="atelier-surface-subtle flex items-start justify-between gap-3 p-2.5')
   })
 
   it('keeps operational detail and log records separated on narrow screens', () => {
@@ -513,6 +513,13 @@ describe('shared mobile table hierarchy', () => {
     expect(affiliateRecordsSource).toContain('w-full max-w-56 break-words text-sm text-gray-500')
     expect(affiliateRecordsSource).not.toContain('max-w-56 truncate')
     expect(affiliateRecordsSource).toContain('title: cellProps.email || \'-\'')
+  })
+
+  it('keeps payment ranking rows readable when an email wraps', () => {
+    expect(paymentDashboardSource).toContain('flex items-start justify-between gap-3')
+    expect(paymentDashboardSource).toContain('min-w-0 break-words text-sm leading-relaxed')
+    expect(paymentDashboardSource).toContain('shrink-0 text-right font-mono text-sm font-medium')
+    expect(paymentDashboardSource).not.toContain('class="truncate text-sm text-[var(--atelier-ink)]"')
   })
 
   it('keeps team workspace tabs on one scrollable line', () => {
