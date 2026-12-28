@@ -75,12 +75,15 @@
         v-for="(row, index) in sortedData"
         :key="resolveRowKey(row, index)"
         class="table-record-card min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-900"
+        :tabindex="clickableRows ? 0 : undefined"
+        :role="clickableRows ? 'button' : undefined"
         :data-selected="selectable && isRowSelected(row, index) || undefined"
         :class="{
           'cursor-pointer': clickableRows,
           'border-primary-300 bg-primary-50/40 dark:border-primary-700 dark:bg-primary-900/10': selectable && isRowSelected(row, index)
         }"
         @click="clickableRows && emit('rowClick', row)"
+        @keydown="clickableRows && handleRowKeydown($event, row)"
       >
         <div class="table-record-fields space-y-3">
           <div v-if="selectable" class="table-record-field-selection flex justify-end">
@@ -250,10 +253,12 @@
             :data-row-id="resolveRowKey(item.row, item.index)"
             :data-index="item.index"
             :aria-selected="selectable ? isRowSelected(item.row, item.index) : undefined"
+            :tabindex="clickableRows ? 0 : undefined"
             :ref="item.measure ? measureElement : undefined"
             class="table-record-row"
             :class="{ 'cursor-pointer': clickableRows }"
             @click="clickableRows && emit('rowClick', item.row)"
+            @keydown="clickableRows && handleRowKeydown($event, item.row)"
           >
             <td
               v-if="selectable"
@@ -518,6 +523,15 @@ const props = withDefaults(defineProps<Props>(), {
   selectable: false,
   selectedKeys: () => []
 })
+
+const handleRowKeydown = (event: KeyboardEvent, row: any) => {
+  if (event.target instanceof HTMLElement && event.target !== event.currentTarget) {
+    if (event.target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return
+  }
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  emit('rowClick', row)
+}
 
 const sortKey = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
@@ -1090,6 +1104,14 @@ defineExpose({
 .table-record-row > td { transition:background-color var(--motion-fast),color var(--motion-fast); }
 .table-record-card { transition:border-color var(--motion-fast),background-color var(--motion-fast); }
 .table-record-card:focus-within { border-color:rgb(var(--focus-ring)); }
+.table-record-card[role='button']:focus-visible {
+  outline: 2px solid rgb(var(--focus-ring));
+  outline-offset: 2px;
+}
+.table-record-row:focus-visible {
+  outline: 2px solid rgb(var(--focus-ring));
+  outline-offset: -2px;
+}
 @media(prefers-reduced-motion:reduce) { .table-record-row > td,.table-record-card { transition:none; } }
 
 /* 表格横向滚动 */

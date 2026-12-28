@@ -85,6 +85,43 @@ describe('DataTable', () => {
     expect(nameHeader.findAll('svg')[1].classes()).toContain('text-primary-600')
   })
 
+  it('activates clickable rows with Enter and Space from the keyboard', async () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [{ key: 'name', label: 'Name' }],
+        data: [{ id: 1, name: 'Alpha' }],
+        rowKey: 'id',
+        clickableRows: true
+      }
+    })
+
+    const row = wrapper.get('tbody tr[data-index="0"]')
+    expect(row.attributes('tabindex')).toBe('0')
+    await row.trigger('keydown', { key: 'Enter' })
+    await row.trigger('keydown', { key: ' ' })
+
+    expect(wrapper.emitted('rowClick')).toEqual([[{ id: 1, name: 'Alpha' }], [{ id: 1, name: 'Alpha' }]])
+    wrapper.unmount()
+  })
+
+  it('keeps nested action controls from triggering a clickable row', async () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [{ key: 'name', label: 'Name' }, { key: 'actions', label: 'Actions' }],
+        data: [{ id: 1, name: 'Alpha' }],
+        rowKey: 'id',
+        clickableRows: true
+      },
+      slots: {
+        'cell-actions': '<button type="button">Edit</button>'
+      }
+    })
+
+    await wrapper.get('tbody tr[data-index="0"] button').trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('rowClick')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('sorts mobile cards through the server, persists the choice and shares it with desktop headers', async () => {
     stubMobileMatchMedia()
     const columns = [
