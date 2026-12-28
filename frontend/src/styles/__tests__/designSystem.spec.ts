@@ -319,6 +319,11 @@ describe('shared mobile table hierarchy', () => {
     expect(channelStatusV2Source).toContain('<dd class="min-w-0 text-right">')
     expect(channelStatusV2Source).toContain('class="block break-words font-mono font-semibold')
   })
+
+  it('keeps channel user cards grouped and wraps long identities', () => {
+    expect(channelStatusV2Source).toContain('class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(channelStatusV2Source).toContain('min-w-0 break-words text-right font-semibold')
+  })
 })
 
 describe('light mode surfaces', () => {

@@ -462,7 +462,7 @@
             <dl
               v-for="row in userRows"
               :key="row.user_id || row.display_label"
-              class="space-y-2 rounded-xl border border-[var(--atelier-border)] p-3.5 text-xs"
+              class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"
               :class="row.is_self ? 'border-[var(--atelier-ink)] bg-[var(--atelier-selected-row)]' : ''"
             >
               <div class="flex justify-between gap-2">
@@ -471,7 +471,7 @@
               </div>
               <div class="flex justify-between gap-2">
                 <dt class="text-[var(--atelier-ink-muted)]">{{ t('channelMonitorV2.table.user') }}</dt>
-                <dd class="font-semibold text-[var(--atelier-ink)]">
+                <dd class="min-w-0 break-words text-right font-semibold text-[var(--atelier-ink)]">
                   {{ row.display_label }}
                   <span
                     v-if="row.is_self"
