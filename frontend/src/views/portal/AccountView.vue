@@ -107,8 +107,8 @@
           <div class="divide-y divide-[var(--atelier-border)] px-6">
             <p v-if="bindingError" class="py-3 text-xs text-[var(--atelier-err)]" role="alert">{{ bindingError }}</p>
 
-            <div class="flex flex-wrap items-center justify-between gap-4 py-4">
-              <div class="flex items-center gap-3.5">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-4 py-4">
+              <div class="min-w-0 flex items-center gap-3.5">
                 <img
                   v-if="safeAvatarUrl"
                   :src="safeAvatarUrl"
@@ -122,45 +122,45 @@
                 >
                   {{ initial }}
                 </span>
-                <div>
+                <div class="min-w-0">
                   <strong class="block text-sm font-medium text-[var(--atelier-ink)]">
                     {{ user.username?.trim() || copy('未设置昵称', 'Display name not set') }}
                   </strong>
                   <small class="text-xs text-[var(--atelier-ink-muted)]">{{ copy('账户昵称与头像', 'Display name & avatar') }}</small>
                 </div>
               </div>
-              <div class="flex flex-wrap gap-2">
+              <div class="flex shrink-0 flex-wrap gap-2">
                 <UiButton variant="secondary" size="sm" @click="openEditor('name')">{{ copy('更改昵称', 'Edit name') }}</UiButton>
                 <UiButton variant="secondary" size="sm" @click="openEditor('avatar')">{{ copy('设置头像', 'Avatar') }}</UiButton>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-4 py-4">
-              <div class="flex items-center gap-3.5">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-4 py-4">
+              <div class="min-w-0 flex items-center gap-3.5">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] text-[var(--atelier-ink-secondary)]" aria-hidden="true">
                   <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
                     <rect x="3" y="5" width="18" height="14" rx="2" />
                     <path d="m4 7 8 6 8-6" />
                   </svg>
                 </span>
-                <div>
+                <div class="min-w-0">
                   <strong class="block text-sm font-medium text-[var(--atelier-ink)]">{{ copy('邮箱', 'Email') }}</strong>
                   <small class="text-xs text-[var(--atelier-ink-muted)]">{{ displayEmail || copy('尚未绑定', 'Not connected') }}</small>
                 </div>
               </div>
-              <UiButton variant="secondary" size="sm" @click="openEditor('email')">
+              <UiButton class="shrink-0" variant="secondary" size="sm" @click="openEditor('email')">
                 {{ emailBound ? copy('更改', 'Change') : copy('绑定', 'Connect') }}
               </UiButton>
             </div>
 
-            <div v-for="item in providers" :key="item.provider" class="flex flex-wrap items-center justify-between gap-4 py-4">
-              <div class="flex items-center gap-3.5">
+            <div v-for="item in providers" :key="item.provider" class="flex min-w-0 flex-wrap items-center justify-between gap-4 py-4">
+              <div class="min-w-0 flex items-center gap-3.5">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--atelier-border)] bg-[var(--atelier-subtle)] font-mono text-xs font-semibold text-[var(--atelier-ink)]" aria-hidden="true">
                   {{ item.monogram }}
                 </span>
-                <div>
+                <div class="min-w-0">
                   <strong class="block text-sm font-medium text-[var(--atelier-ink)]">{{ item.label }}</strong>
-                  <small class="block text-xs text-[var(--atelier-ink-muted)]">
+                  <small class="block break-words text-xs text-[var(--atelier-ink-muted)]">
                     {{ item.details?.display_name || item.details?.subject_hint || (item.bound ? copy('已绑定', 'Connected') : copy('尚未绑定', 'Not connected')) }}
                   </small>
                   <small v-if="item.bound && item.details?.bound_count && item.details.bound_count > 1" class="block text-xs text-[var(--atelier-ink-muted)]">

@@ -31,6 +31,7 @@ const batchImageGuideSource = readFileSync(resolve(process.cwd(), 'src/views/use
 const affiliateViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/AffiliateView.vue'), 'utf8')
 const channelStatusV2Source = readFileSync(resolve(process.cwd(), 'src/views/user/ChannelStatusV2View.vue'), 'utf8')
 const subscriptionsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/SubscriptionsView.vue'), 'utf8')
+const accountViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/AccountView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -329,6 +330,13 @@ describe('shared mobile table hierarchy', () => {
   it('keeps subscription history records separated on narrow screens', () => {
     expect(subscriptionsViewSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-[13px]"')
     expect(subscriptionsViewSource).toContain('min-w-0 break-words text-right font-medium')
+  })
+
+  it('keeps account setting rows readable when actions share a narrow line', () => {
+    expect(accountViewSource).toContain('class="flex min-w-0 flex-wrap items-center justify-between gap-4 py-4"')
+    expect(accountViewSource).toContain('class="min-w-0 flex items-center gap-3.5"')
+    expect(accountViewSource).toContain('class="block break-words text-xs text-[var(--atelier-ink-muted)]"')
+    expect(accountViewSource).toContain('class="shrink-0" variant="secondary"')
   })
 })
 
