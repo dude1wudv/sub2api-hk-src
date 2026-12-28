@@ -376,16 +376,16 @@
             >
               {{ t('dashboard.noUsageRecords') }}
             </div>
-            <ul v-else class="divide-y divide-[var(--atelier-border-subtle)]">
-              <li v-for="log in recentUsage" :key="log.id">
+            <ul v-else class="grid gap-2 md:block md:divide-y md:divide-[var(--atelier-border-subtle)] md:gap-0">
+              <li v-for="log in recentUsage" :key="log.id" class="atelier-surface-subtle md:rounded-none md:border-0 md:bg-transparent md:shadow-none">
                 <RouterLink
                   :to="usageLocation(log)"
-                  class="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-[var(--atelier-hover)]"
+                  class="flex min-w-0 items-center justify-between gap-3 p-3 transition-colors hover:bg-[var(--atelier-hover)] md:px-0 md:py-3"
                 >
                   <div class="flex min-w-0 items-center gap-2.5">
                       <BrandModelIcon :model="log.model" size="xs" />
                     <div class="min-w-0">
-                      <p class="truncate text-sm font-medium text-[var(--atelier-ink)]">
+                      <p class="break-words text-sm font-medium text-[var(--atelier-ink)] sm:truncate">
                         {{ log.model }}
                       </p>
                       <p class="font-mono text-[11px] tabular-nums text-[var(--atelier-ink-muted)]">

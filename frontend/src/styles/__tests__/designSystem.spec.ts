@@ -34,6 +34,7 @@ const subscriptionsViewSource = readFileSync(resolve(process.cwd(), 'src/views/p
 const accountViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/AccountView.vue'), 'utf8')
 const billingViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/BillingView.vue'), 'utf8')
 const chatModelsViewSource = readFileSync(resolve(process.cwd(), 'src/views/portal/ChatModelsView.vue'), 'utf8')
+const userDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/user/DashboardView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -352,6 +353,12 @@ describe('shared mobile table hierarchy', () => {
     expect(chatModelsViewSource).toContain('class="atelier-surface flex min-w-0 flex-col gap-3 p-4')
     expect(chatModelsViewSource).toContain('class="block break-words text-sm font-semibold')
     expect(chatModelsViewSource).toContain(':aria-label="`${editingId ? text(\'绑定\', \'Bind\')')
+  })
+  it('keeps recent usage records grouped on narrow dashboards', () => {
+    expect(userDashboardSource).toContain('grid gap-2 md:block md:divide-y')
+    expect(userDashboardSource).toContain('class="atelier-surface-subtle md:rounded-none md:border-0')
+    expect(userDashboardSource).toContain('flex min-w-0 items-center justify-between gap-3 p-3')
+    expect(userDashboardSource).toContain('break-words text-sm font-medium')
   })
 })
 
