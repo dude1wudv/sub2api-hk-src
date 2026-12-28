@@ -100,6 +100,20 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.user-nav-section + .user-nav-section {
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--atelier-border-subtle);
+}
+
+.user-nav-heading {
+  letter-spacing: 0.025em;
+  line-height: 1.25;
+}
+
+.user-nav-section[data-active='true'] > .user-nav-heading {
+  color: var(--atelier-ink-secondary);
+}
+
 /* Keep the user workspace selection quiet and leave admin navigation unchanged. */
 .user-sidebar .user-nav-item[aria-current='page'] {
   background-color: var(--atelier-nav-current-bg);

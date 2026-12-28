@@ -161,7 +161,13 @@
         </div>
 
         <div v-if="secondarySections.length || docUrl" class="space-y-3">
-          <section v-for="section in secondarySections" :key="section.id" :aria-label="section.label">
+          <section
+            v-for="section in secondarySections"
+            :key="section.id"
+            class="user-nav-section"
+            :data-active="section.items.some(item => isActive(item))"
+            :aria-label="section.label"
+          >
             <h2
               v-if="!sidebarCollapsed"
               class="user-nav-heading mb-1 px-2.5 text-xs font-semibold text-[var(--atelier-ink-muted)]"
