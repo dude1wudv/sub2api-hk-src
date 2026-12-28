@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const stylesheet = readFileSync(resolve(process.cwd(), 'src/styles/atelier/tokens.css'), 'utf8')
+const surfaces = readFileSync(resolve(process.cwd(), 'src/styles/atelier/surfaces.css'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -56,6 +57,21 @@ describe('theme surfaces', () => {
     expect(light['--chart-tooltip-text']).toBe(light['--atelier-ink'])
     expect(hexContrast(light['--chart-tooltip-text'], light['--chart-tooltip-bg'])).toBeGreaterThanOrEqual(4.5)
     expect(hexContrast(dark['--chart-tooltip-text'], dark['--chart-tooltip-bg'])).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('glass navigation surface', () => {
+  it('adds depth through the background layer without dimming navigation text', () => {
+    const block = surfaces.slice(surfaces.indexOf('.atelier-nav-surface {'), surfaces.indexOf('.user-mobile-bottom-nav {'))
+    expect(block).toContain('background-color: rgb(var(--atelier-glass-tint) / 0.86)')
+    expect(block).toContain('background-image: linear-gradient')
+    expect(block).not.toContain('opacity:')
+  })
+
+  it('removes decorative glass effects for reduced transparency and high contrast', () => {
+    const block = surfaces.slice(surfaces.indexOf('@media (prefers-reduced-transparency: reduce)'), surfaces.indexOf('/* Restrained Dot-Matrix Motif */'))
+    expect(block).toContain('background-image: none')
+    expect(block).toContain('backdrop-filter: none')
   })
 })
 

@@ -30,6 +30,12 @@ body {
 
 .atelier-nav-surface {
   background-color: rgb(var(--atelier-glass-tint) / 0.86);
+  background-image: linear-gradient(
+    180deg,
+    var(--atelier-glass-highlight) 0%,
+    transparent 42%,
+    var(--atelier-glass-shadow) 100%
+  );
   isolation: isolate;
 }
 
@@ -67,6 +73,8 @@ body {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .atelier-nav-surface {
     background-color: var(--atelier-surface);
+    background-image: none;
+    box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
