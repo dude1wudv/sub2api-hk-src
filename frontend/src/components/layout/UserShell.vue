@@ -137,12 +137,27 @@
             <Icon :name="item.icon" size="sm" class="shrink-0" aria-hidden="true" />
             <span v-if="!sidebarCollapsed" class="user-nav-label truncate">{{ item.label }}</span>
             <span
-              v-if="item.path === '/teams' && teamsStore.pendingInvitesCount"
-              class="ml-auto shrink-0 rounded-full bg-[var(--atelier-err-bg)] px-1.5 text-xs tabular-nums text-[var(--atelier-err)]"
-              :aria-label="t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount)"
-              :title="t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount)"
-            >{{ sidebarCollapsed ? '•' : teamsStore.pendingInvitesCount }}</span>
+              v-if="item.path === '/teams' && !sidebarCollapsed"
+              class="ml-auto flex min-w-6 shrink-0 justify-center rounded-full bg-[var(--atelier-err-bg)] px-1.5 text-xs tabular-nums text-[var(--atelier-err)]"
+              :aria-label="teamsStore.pendingInvitesCount ? t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount) : undefined"
+              :title="teamsStore.pendingInvitesCount ? t('teams.adapters.dashboardPendingInvites', teamsStore.pendingInvitesCount) : undefined"
+              :aria-hidden="teamsStore.pendingInvitesCount ? undefined : true"
+            >{{ teamsStore.pendingInvitesCount || '' }}</span>
           </RouterLink>
+        </div>
+
+        <div v-if="user && !authStore.isAdmin && !authStore.isSimpleMode" class="mb-3 border-b border-[var(--atelier-border)] pb-3">
+          <button
+            type="button"
+            class="user-nav-quick-start flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[var(--atelier-ink-secondary)] transition-colors hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
+            :class="sidebarCollapsed ? 'justify-center px-0' : ''"
+            :aria-label="zh ? 'API 接入引导' : 'API quick start'"
+            :title="sidebarCollapsed ? (zh ? 'API 接入引导' : 'API quick start') : undefined"
+            @click="replayUserGuide"
+          >
+            <Icon name="questionCircle" size="sm" class="shrink-0" aria-hidden="true" />
+            <span v-if="!sidebarCollapsed" class="truncate">{{ zh ? 'API 接入引导' : 'API quick start' }}</span>
+          </button>
         </div>
 
         <div v-if="secondarySections.length || docUrl" class="space-y-3">
@@ -193,9 +208,11 @@
                 <Icon v-else :name="item.icon" size="sm" class="shrink-0" aria-hidden="true" />
                 <span v-if="!sidebarCollapsed" class="min-w-0 flex-1 truncate">{{ item.label }}</span>
                 <span
-                  v-if="item.path === '/tickets' && ticketUnread && !sidebarCollapsed"
-                  class="rounded-full bg-[var(--atelier-subtle)] px-1.5 text-xs tabular-nums"
-                >{{ Math.min(ticketUnread, 99) }}{{ ticketUnread > 99 ? '+' : '' }}</span>
+                  v-if="item.path === '/tickets' && !sidebarCollapsed"
+                  class="ml-auto flex min-w-6 shrink-0 justify-center rounded-full bg-[var(--atelier-subtle)] px-1.5 text-xs tabular-nums"
+                  :aria-label="ticketUnread ? String(Math.min(ticketUnread, 99)) + (ticketUnread > 99 ? '+' : '') : undefined"
+                  :aria-hidden="ticketUnread ? undefined : true"
+                >{{ ticketUnread ? Math.min(ticketUnread, 99) : '' }}{{ ticketUnread > 99 ? '+' : '' }}</span>
                 <Icon v-if="!sidebarCollapsed && (item.href || item.action)" name="externalLink" size="xs" class="shrink-0 opacity-60" aria-hidden="true" />
               </component>
             </div>
@@ -425,15 +442,6 @@
                 <span>{{ zh ? '账户与安全' : 'Account & security' }}</span>
               </RouterLink>
               <button
-                v-if="!authStore.isAdmin && !authStore.isSimpleMode"
-                type="button"
-                class="user-account-action flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--atelier-ink-secondary)] hover:bg-[var(--atelier-hover)] hover:text-[var(--atelier-ink)]"
-                @click="replayUserGuide"
-              >
-                <Icon name="questionCircle" size="sm" aria-hidden="true" />
-                <span>{{ zh ? 'API 接入引导' : 'API quick start' }}</span>
-              </button>
-              <button
                 type="button"
                 class="user-account-action user-signout flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--atelier-err)] hover:bg-[var(--atelier-err-bg)]"
                 :disabled="loggingOut"
@@ -465,15 +473,17 @@
       <!-- Mobile Bottom Navigation -->
       <nav
         v-if="!desktop && !railViewport && user"
-        class="atelier-nav-surface fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[var(--atelier-border)] px-2"
+        class="user-mobile-bottom-nav atelier-nav-surface fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[var(--atelier-border)] px-2"
         :aria-label="zh ? '底部快捷导航' : 'Mobile quick navigation'"
       >
         <RouterLink
           v-for="item in mobileBottomItems"
           :key="item.path"
           :to="{ path: item.path, query: item.query }"
-          class="user-tab flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
-          :class="isActive(item) ? 'font-semibold text-[var(--atelier-ink)]' : 'text-[var(--atelier-ink-muted)]'"
+          class="user-tab relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px]"
+          :class="isActive(item)
+            ? 'font-semibold text-[var(--atelier-ink)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--atelier-accent-text)]'
+            : 'text-[var(--atelier-ink-muted)]'"
           :aria-current="isActive(item) ? 'page' : undefined"
         >
           <Icon :name="item.icon" size="sm" />

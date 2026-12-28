@@ -133,7 +133,7 @@ describe('personal workspace navigation', () => {
   it('prioritises common routes and lets users expand the AI apps', async () => {
     const { wrapper, router } = await mountShell()
     expect(navPaths(wrapper)).toEqual([
-      '/purchase', '/usage', '/dashboard', '/keys', '/playground',
+      '/dashboard', '/keys', '/playground', '/usage', '/purchase',
       '/connect', '/model-plaza', '/available-channels', '/monitor', '/chat', '/chat-models', '/image2', '/helios', '/batch-image',
       '/billing', '/subscriptions', '/affiliate', '/profile',
       '/custom/first', '/custom/later',
@@ -250,8 +250,8 @@ describe('personal workspace navigation', () => {
 
   it('opens API quick start at the real key guide without invoking the onboarding tour', async () => {
     const { wrapper, router } = await mountShell()
-    await wrapper.get('.user-account-trigger').trigger('click')
-    await wrapper.get('button.user-account-action:not(.user-signout)').trigger('click')
+    expect(wrapper.find('.user-nav-quick-start').exists()).toBe(true)
+    await wrapper.get('.user-nav-quick-start').trigger('click')
     await flushPromises()
 
     expect(router.currentRoute.value.path).toBe('/keys')
@@ -268,8 +268,7 @@ describe('personal workspace navigation', () => {
     document.body.append(target)
     try {
       const { wrapper } = await mountShell()
-      await wrapper.get('.user-account-trigger').trigger('click')
-      await wrapper.get('button.user-account-action:not(.user-signout)').trigger('click')
+      await wrapper.get('.user-nav-quick-start').trigger('click')
       await flushPromises()
       expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
     } finally { target.remove(); media.mockRestore(); initMotionPreferences() }

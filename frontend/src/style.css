@@ -644,6 +644,7 @@
 
   .page-description {
     @apply mt-1 text-sm text-gray-500 dark:text-dark-400;
+    text-wrap: pretty;
   }
 
   /* ============ 空状态 ============ */

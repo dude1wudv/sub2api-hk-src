@@ -136,9 +136,21 @@
             </div>
             <div
               v-else-if="!trendData.length"
-              class="flex h-full flex-col items-center justify-center text-center text-sm text-[var(--atelier-ink-muted)]"
+              class="flex h-full flex-col items-center justify-center px-4 text-center"
             >
-              <p>{{ t('dashboard.noDataAvailable') }}</p>
+              <p class="text-sm font-medium text-[var(--atelier-ink-secondary)]">
+                {{ zh ? '还没有用量趋势' : 'No usage trend yet' }}
+              </p>
+              <p class="mt-1 max-w-sm text-xs leading-relaxed text-[var(--atelier-ink-muted)]">
+                {{ zh ? '发送一次 API 请求后，这里会按时间显示用量变化。' : 'Send an API request to see usage change over time.' }}
+              </p>
+              <RouterLink
+                to="/playground"
+                class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[var(--atelier-accent-text)] transition-colors hover:text-[var(--atelier-accent-hover)]"
+              >
+                {{ zh ? '打开 API 调试台' : 'Open playground' }}
+                <Icon name="arrowRight" size="xs" aria-hidden="true" />
+              </RouterLink>
             </div>
             <Line
               v-else
