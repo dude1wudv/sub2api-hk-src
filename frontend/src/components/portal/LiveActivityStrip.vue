@@ -125,7 +125,6 @@ onBeforeUnmount(() => {
   background: #10b981;
   box-shadow: 0 0 0 3px rgb(16 185 129 / 0.22);
   flex-shrink: 0;
-  animation: live-pulse 2s ease-in-out infinite;
 }
 
 @keyframes live-pulse {
@@ -134,6 +133,12 @@ onBeforeUnmount(() => {
   }
   50% {
     box-shadow: 0 0 0 5px rgb(16 185 129 / 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-activity-pulse {
+    animation: live-pulse 2s ease-in-out infinite;
   }
 }
 
