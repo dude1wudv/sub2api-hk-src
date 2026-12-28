@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 import DataTable from '../DataTable.vue'
 import { UiSelect } from '@/ui'
@@ -47,6 +49,14 @@ describe('DataTable', () => {
   beforeEach(() => {
     stubDesktopMatchMedia()
     localStorage.clear()
+  })
+
+  it('keeps a visual affordance for horizontally scrollable desktop tables', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/common/DataTable.vue'), 'utf8')
+    expect(source).toContain('class="table-wrapper-shell"')
+    expect(source).toContain('@scroll="updateScrollState"')
+    expect(source).toContain('class="table-scroll-affordance"')
+    expect(source).toContain('canScrollRight')
   })
 
   it('renders paired sort arrows and highlights the active direction', async () => {

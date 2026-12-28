@@ -126,19 +126,20 @@
     </template>
   </div>
 
-  <div
-    v-else
-    ref="tableWrapperRef"
-    class="table-wrapper"
-    :aria-busy="loading"
-    :class="{
-      'actions-expanded': actionsExpanded,
-      'actions-unpinned': !pinActions,
-      'is-scrollable': isScrollable
-    }"
-    :style="{ '--select-col-width': `${selectionColumnWidth}px` }"
-  >
-    <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
+  <div v-else class="table-wrapper-shell">
+    <div
+      ref="tableWrapperRef"
+      class="table-wrapper"
+      :aria-busy="loading"
+      :class="{
+        'actions-expanded': actionsExpanded,
+        'actions-unpinned': !pinActions,
+        'is-scrollable': isScrollable
+      }"
+      :style="{ '--select-col-width': `${selectionColumnWidth}px` }"
+      @scroll="updateScrollState"
+    >
+      <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
       <thead class="table-header">
         <tr>
           <th
@@ -305,7 +306,16 @@
           </tr>
         </template>
       </tbody>
-    </table>
+      </table>
+    </div>
+    <span
+      v-if="isScrollable && (canScrollLeft || canScrollRight)"
+      class="table-scroll-affordance"
+      :class="canScrollLeft ? 'is-left' : 'is-right'"
+      aria-hidden="true"
+    >
+      <Icon :name="canScrollLeft ? 'arrowLeft' : 'arrowRight'" size="sm" />
+    </span>
   </div>
 </template>
 
@@ -334,6 +344,8 @@ const emit = defineEmits<{
 // 表格容器引用
 const tableWrapperRef = ref<HTMLElement | null>(null)
 const isScrollable = ref(false)
+const canScrollLeft = ref(false)
+const canScrollRight = ref(false)
 const actionsColumnNeedsExpanding = ref(false)
 
 // --- 虚拟滚动「整表空白」根治 ---
@@ -376,6 +388,18 @@ const updateTableLayout = () => {
   isScrollable.value = wrapper.scrollWidth > viewportWidth
   // Leave room for the scrolling columns between the pinned edges.
   pinActions.value = !isScrollable.value || pinnedLeftWidth + actionsWidth + 128 <= viewportWidth
+  updateScrollState()
+}
+
+const updateScrollState = () => {
+  const wrapper = tableWrapperRef.value
+  if (!wrapper || !isScrollable.value) {
+    canScrollLeft.value = false
+    canScrollRight.value = false
+    return
+  }
+  canScrollLeft.value = wrapper.scrollLeft > 1
+  canScrollRight.value = wrapper.scrollLeft + wrapper.clientWidth < wrapper.scrollWidth - 1
 }
 
 // 检查操作列是否需要展开
@@ -436,6 +460,7 @@ let resizeHandler: (() => void) | null = null
 const detachDesktopTableTracking = () => {
   resizeObserver?.disconnect()
   resizeObserver = null
+  tableWrapperRef.value?.removeEventListener('scroll', updateScrollState)
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     resizeHandler = null
@@ -448,6 +473,7 @@ const attachDesktopTableTracking = () => {
 
   updateTableLayout()
   checkActionsColumnWidth()
+  wrapper.addEventListener('scroll', updateScrollState, { passive: true })
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(entries => {
       updateTableLayout()
@@ -1138,6 +1164,40 @@ defineExpose({
   flex: 1;
   min-height: 0;
   isolation: isolate;
+}
+
+.table-wrapper-shell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.table-wrapper-shell > .table-wrapper { width: 100%; }
+
+.table-scroll-affordance {
+  position: absolute;
+  top: 50%;
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--atelier-border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--atelier-surface) 90%, transparent);
+  box-shadow: var(--atelier-shadow-xs);
+  color: var(--atelier-accent-text);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.table-scroll-affordance.is-left { left: 0.5rem; }
+.table-scroll-affordance.is-right { right: 0.5rem; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .table-scroll-affordance { background: var(--atelier-surface); }
 }
 
 /* 表头容器，确保在滚动时覆盖表体内容 */
