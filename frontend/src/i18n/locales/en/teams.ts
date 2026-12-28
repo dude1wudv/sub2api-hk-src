@@ -295,6 +295,7 @@ export default {
       member: 'Member',
       requests: 'Requests',
       tokens: 'Tokens',
+      totalTokens: 'Total Tokens',
       actualCost: 'Actual Cost',
       time: 'Time',
       model: 'Model',

@@ -295,6 +295,7 @@ export default {
       member: '成员',
       requests: '请求数',
       tokens: 'Token 数',
+      totalTokens: '总 Token',
       actualCost: '实际扣费',
       time: '时间',
       model: '模型',
