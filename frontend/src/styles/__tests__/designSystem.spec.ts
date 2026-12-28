@@ -102,6 +102,12 @@ describe('dashboard model density', () => {
     expect(dashboardView).toContain('grid-template-columns: auto minmax(0, 1fr) auto;')
     expect(dashboardView).not.toContain('margin-left: 68px')
   })
+
+  it('lets the dashboard respond to its content width instead of the viewport alone', () => {
+    expect(dashboardView).toContain('container: dashboard / inline-size;')
+    expect(dashboardView).toContain('@container dashboard (max-width: 840px)')
+    expect(dashboardView).not.toContain('@media (max-width: 1023px)')
+  })
 })
 
 describe('light mode surfaces', () => {

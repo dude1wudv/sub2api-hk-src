@@ -1040,6 +1040,10 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.usage-overview {
+  container: dashboard / inline-size;
+}
+
 .overview-header, .overview-status, .panel-heading, .chart-footer, .overview-error {
   justify-content: space-between;
 }
@@ -1163,7 +1167,7 @@ onBeforeUnmount(() => {
 .quick-connect code { font-size: 12px; overflow-wrap: anywhere; }
 .quick-connect :deep(.atelier-btn-ghost) { padding: 0; width: 32px; }
 
-@media (max-width: 1023px) {
+@container dashboard (max-width: 840px) {
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
   .overview-wallet { justify-content: space-between; }
 }
