@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { Component } from 'vue'
 import ModelDistributionChart from '../ModelDistributionChart.vue'
@@ -6,6 +6,7 @@ import GroupDistributionChart from '../GroupDistributionChart.vue'
 import EndpointDistributionChart from '../EndpointDistributionChart.vue'
 import UserBreakdownSubTable from '../UserBreakdownSubTable.vue'
 import DistributionChartLayout from '../DistributionChartLayout.vue'
+import { MOBILE_CONTENT_QUERY } from '@/utils/responsive'
 
 const { getUserBreakdown } = vi.hoisted(() => ({ getUserBreakdown: vi.fn() }))
 vi.mock('@/api/admin/dashboard', () => ({ getUserBreakdown }))
@@ -23,6 +24,11 @@ const cases: Array<{ name: string; component: Component; prop: string; rows: obj
   { name: 'groups', component: GroupDistributionChart, prop: 'groupStats', rows: values.map((value, index) => ({ ...value, group_id: index + 1, group_name: `group-${index}` })), labels: ['group-0', 'group-1'], drilldown: { group_id: 2 } },
   { name: 'endpoints', component: EndpointDistributionChart, prop: 'endpointStats', rows: values.map((value, index) => ({ ...value, endpoint: `/v1/endpoint-${index}` })), labels: ['/v1/endpoint-0', '/v1/endpoint-1'], drilldown: { endpoint: '/v1/endpoint-1', endpoint_type: 'inbound' } },
 ]
+
+const originalMatchMedia = window.matchMedia
+afterEach(() => {
+  window.matchMedia = originalMatchMedia
+})
 
 describe('shared distribution ranking', () => {
   beforeEach(() => {
@@ -142,13 +148,37 @@ describe('shared distribution ranking', () => {
     const items = values.map((value, index) => Object.freeze({ ...value, user_id: index + 1, email: `user-${index}@example.com`, cache_tokens: 0, account_cost: 0 }))
     Object.freeze(items)
     const wrapper = mount(UserBreakdownSubTable, { props: { items } })
-    const labels = () => wrapper.findAll('tbody tr').map(row => row.get('td').text())
+    const labels = () => wrapper.findAll('tbody tr').map(row => row.get('td').attributes('title'))
     expect(labels()).toEqual(['user-0@example.com', 'user-1@example.com'])
     await wrapper.setProps({ metric: 'actual_cost' })
     expect(labels()).toEqual(['user-1@example.com', 'user-0@example.com'])
     await wrapper.setProps({ metric: 'tokens' })
     expect(labels()).toEqual(['user-0@example.com', 'user-1@example.com'])
     expect(items.map(item => item.user_id)).toEqual([1, 2])
+    wrapper.unmount()
+  })
+
+  it('turns expanded users into labelled cards on narrow screens', () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === MOBILE_CONTENT_QUERY,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as typeof window.matchMedia
+
+    const items = values.map((value, index) => ({
+      ...value, user_id: index + 1, email: `user-${index}@example.com`, cache_tokens: 0, account_cost: 0,
+    }))
+    const wrapper = mount(UserBreakdownSubTable, { props: { items } })
+
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(wrapper.findAll('.breakdown-card')).toHaveLength(2)
+    expect(wrapper.findAll('.breakdown-metric')).toHaveLength(8)
+    expect(wrapper.find('.breakdown-card').text()).toContain('user-0@example.com')
     wrapper.unmount()
   })
 

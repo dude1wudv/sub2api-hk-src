@@ -12,6 +12,7 @@ const usageAnalytics = readFileSync(resolve(process.cwd(), 'src/components/porta
 const apiModels = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalApiModels.vue'), 'utf8')
 const keyForm = readFileSync(resolve(process.cwd(), 'src/components/portal/PortalKeyForm.vue'), 'utf8')
 const userTokenRanking = readFileSync(resolve(process.cwd(), 'src/components/admin/usage/UserTokenRanking.vue'), 'utf8')
+const userBreakdownSubTable = readFileSync(resolve(process.cwd(), 'src/components/charts/UserBreakdownSubTable.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -191,6 +192,9 @@ describe('mobile record presentation', () => {
     expect(userTokenRanking).toContain('rankingMetricColumns')
     expect(userTokenRanking).toContain('token-ranking-table')
     expect(userTokenRanking).toContain('var(--atelier-accent-soft)')
+    expect(userBreakdownSubTable).toContain('breakdown-cards')
+    expect(userBreakdownSubTable).toContain('breakdown-metrics')
+    expect(userBreakdownSubTable).toContain('MOBILE_CONTENT_QUERY')
   })
 })
 
