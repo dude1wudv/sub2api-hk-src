@@ -7,6 +7,13 @@ import TokenUsageTrend from '../TokenUsageTrend.vue'
 const messages: Record<string, string> = {
   'admin.dashboard.tokenUsageTrend': 'Token Usage Trend',
   'admin.dashboard.noDataAvailable': 'No data available',
+  'usage.in': 'Input',
+  'usage.out': 'Output',
+  'usage.cacheCreate': 'Cache Creation',
+  'usage.cacheHit': 'Cache Read',
+  'usage.cacheHitRate': 'Cache Hit Rate',
+  'usage.actualCost': 'Actual',
+  'usage.standardCost': 'Standard',
 }
 
 vi.mock('vue-i18n', async () => {

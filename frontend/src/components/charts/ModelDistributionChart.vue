@@ -139,7 +139,7 @@
                     <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: model.chartColor }" aria-hidden="true" />
                     <svg v-if="enableBreakdown && expandedKey === `model-${model.model}`" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown" class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    <span class="min-w-0 [overflow-wrap:anywhere]">{{ model.model }}</span>
+                    <span class="min-w-0 truncate">{{ model.model }}</span>
                   </span>
                 </td>
                 <td :data-label="t('admin.dashboard.requests')" class="py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-dark-200">
