@@ -1,5 +1,5 @@
 <template>
-  <div v-if="!isDesktopViewport" class="table-cards min-w-0 max-w-full space-y-3">
+  <div v-if="!isDesktopViewport" class="table-cards min-w-0 max-w-full space-y-3" :aria-busy="loading">
     <div v-if="mobileSort && sortableColumns.length" class="table-mobile-sort flex min-w-0 items-center gap-2" data-test="mobile-sort">
       <div class="flex min-w-0 flex-1 items-center gap-2">
         <span class="shrink-0 text-sm text-[var(--atelier-ink-secondary)]">{{ t('common.sortBy') }}</span>
@@ -123,6 +123,7 @@
     v-else
     ref="tableWrapperRef"
     class="table-wrapper"
+    :aria-busy="loading"
     :class="{
       'actions-expanded': actionsExpanded,
       'actions-unpinned': !pinActions,
