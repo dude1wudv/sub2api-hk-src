@@ -19,12 +19,18 @@ body {
   caret-color: var(--atelier-accent);
 }
 
+:is(.user-workspace, .admin-workspace) {
+  background-color: var(--atelier-canvas);
+  background-image: radial-gradient(circle at 88% 0%, var(--atelier-ambient-blue), transparent 34rem);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
 .atelier-nav-surface {
-  background-color: var(--atelier-surface);
+  background-color: rgb(var(--atelier-glass-tint) / 0.86);
+  isolation: isolate;
 }
 
 /* Keep the user workspace selection quiet and leave admin navigation unchanged. */
@@ -47,9 +53,17 @@ body {
 
 @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
   .atelier-nav-surface {
-    background-color: rgb(var(--surface) / 0.96);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background-color: rgb(var(--atelier-glass-tint) / 0.76);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    backdrop-filter: blur(16px) saturate(120%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .atelier-nav-surface {
+    background-color: var(--atelier-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
