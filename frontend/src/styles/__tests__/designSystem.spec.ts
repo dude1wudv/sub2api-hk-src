@@ -347,6 +347,13 @@ describe('shared mobile table hierarchy', () => {
     expect(channelStatusV2Source).toContain('min-w-0 break-words text-right font-semibold')
   })
 
+  it('keeps channel detail tables keyboard-scrollable when a tablet shows the wide view', () => {
+    expect(channelStatusV2Source).toContain('class="monitor-table-scroll min-w-0 overflow-x-auto"')
+    expect(channelStatusV2Source).toContain('tabindex="0"\n            role="region"')
+    expect(channelStatusV2Source).toContain('.monitor-table-scroll {\n  overscroll-behavior-inline: contain;')
+    expect(channelStatusV2Source).toContain('.monitor-table-scroll:focus-visible')
+  })
+
   it('keeps subscription history records separated on narrow screens', () => {
     expect(subscriptionsViewSource).toContain('class="atelier-surface-subtle min-w-0 space-y-2 p-3.5 text-[13px]"')
     expect(subscriptionsViewSource).toContain('min-w-0 break-words text-right font-medium')
