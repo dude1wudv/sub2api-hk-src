@@ -361,19 +361,19 @@
           </div>
           <p class="mt-1.5 cache-hint">{{ t('admin.groupCacheTest.historyHint') }}</p>
           <p v-if="!history.length" class="py-6 text-sm text-[var(--atelier-ink-muted)]">{{ t('admin.groupCacheTest.noHistory') }}</p>
-          <ul v-else class="mt-3 divide-y divide-[var(--atelier-border-subtle)]">
-            <li v-for="run in history" :key="run.id">
+          <ul v-else class="mt-3 grid gap-3 md:block md:divide-y md:divide-[var(--atelier-border-subtle)] md:gap-0">
+            <li v-for="run in history" :key="run.id" class="atelier-surface md:rounded-none md:border-0 md:bg-transparent md:shadow-none">
               <button
-                class="flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[var(--atelier-hover)] disabled:opacity-50"
+                class="flex w-full flex-col items-stretch gap-2 rounded-[inherit] p-3 text-left text-sm transition-colors hover:bg-[var(--atelier-hover)] disabled:opacity-50 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1 md:rounded-lg md:px-3 md:py-2.5"
                 :class="selected?.id === run.id ? 'bg-[var(--atelier-selected-row)]' : ''"
                 :disabled="busy"
                 :aria-pressed="selected?.id === run.id"
                 @click="selected = run; detailIndex = null"
               >
-                <span class="min-w-32 font-medium text-[var(--atelier-ink)]">{{ run.groupName }}</span>
-                <span class="font-mono text-xs text-[var(--atelier-ink-secondary)]">{{ run.settings.model }}</span>
+                <span class="min-w-0 break-words font-medium text-[var(--atelier-ink)] sm:min-w-32">{{ run.groupName }}</span>
+                <span class="min-w-0 break-all font-mono text-xs text-[var(--atelier-ink-secondary)]">{{ run.settings.model }}</span>
                 <span class="text-xs text-[var(--atelier-ink-muted)]">{{ date(run.startedAt) }}</span>
-                <span class="ml-auto font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)]">
+                <span class="font-mono text-xs tabular-nums text-[var(--atelier-ink-secondary)] sm:ml-auto">
                   {{ t('admin.groupCacheTest.status.' + run.status) }} · {{ run.rounds.length }} / {{ run.settings.rounds }}
                 </span>
               </button>

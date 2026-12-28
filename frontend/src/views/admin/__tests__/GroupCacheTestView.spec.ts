@@ -58,4 +58,23 @@ describe('manual group cache tests', () => {
     expect(executeCacheRun).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('keeps cache history metadata in a grouped surface', async () => {
+    getAll.mockResolvedValue([{ id: 72, name: 'Synthetic cache', platform: 'openai' }])
+    list.mockResolvedValue({ items: [], pages: 1 })
+    const run: CacheTestRun = {
+      version: 1, id: 'history-run', startedAt: '2026-10-10T12:00:00Z', finishedAt: null,
+      groupId: 72, groupName: 'Synthetic cache', keyId: 1, keyName: 'Synthetic key', status: 'completed',
+      settings: { ...DEFAULT_CACHE_SETTINGS, model: 'a-very-long-model-name-for-wrapping' }, rounds: [],
+    }
+    expect(saveCacheHistory(1, [run])).toBe(true)
+    const wrapper = mount(GroupCacheTestView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    const historyItem = wrapper.find('li.atelier-surface')
+    expect(historyItem.exists()).toBe(true)
+    expect(historyItem.find('button').classes()).toContain('flex-col')
+    expect(historyItem.text()).toContain('a-very-long-model-name-for-wrapping')
+    wrapper.unmount()
+  })
 })

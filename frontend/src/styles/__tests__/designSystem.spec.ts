@@ -22,6 +22,7 @@ const opsAlertRulesSource = readFileSync(resolve(process.cwd(), 'src/views/admin
 const opsTokenStatsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsOpenAITokenStatsCard.vue'), 'utf8')
 const opsAlertEventsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsAlertEventsCard.vue'), 'utf8')
 const mcpViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/MCPView.vue'), 'utf8')
+const groupCacheTestSource = readFileSync(resolve(process.cwd(), 'src/views/admin/GroupCacheTestView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -264,6 +265,13 @@ describe('shared mobile table hierarchy', () => {
     expect(mcpViewSource).toContain('grid gap-3 md:block md:divide-y')
     expect(mcpViewSource).toContain('class="atelier-surface flex flex-col items-stretch gap-3 p-4')
     expect(mcpViewSource).toContain('md:bg-transparent md:p-4 md:shadow-none')
+  })
+
+  it('keeps cache history items readable when their metadata wraps', () => {
+    expect(groupCacheTestSource).toContain('grid gap-3 md:block md:divide-y')
+    expect(groupCacheTestSource).toContain('class="atelier-surface md:rounded-none md:border-0')
+    expect(groupCacheTestSource).toContain('flex w-full flex-col items-stretch gap-2')
+    expect(groupCacheTestSource).toContain('min-w-0 break-all font-mono')
   })
 })
 
