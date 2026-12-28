@@ -28,6 +28,7 @@ const paymentDashboardSource = readFileSync(resolve(process.cwd(), 'src/views/ad
 const opsRequestDetailsSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsRequestDetailsModal.vue'), 'utf8')
 const opsSystemLogSource = readFileSync(resolve(process.cwd(), 'src/views/admin/ops/components/OpsSystemLogTable.vue'), 'utf8')
 const batchImageGuideSource = readFileSync(resolve(process.cwd(), 'src/views/user/BatchImageGuideView.vue'), 'utf8')
+const affiliateViewSource = readFileSync(resolve(process.cwd(), 'src/views/user/AffiliateView.vue'), 'utf8')
 function tokens(selector: string): Record<string, string> {
   const block = stylesheet.slice(stylesheet.indexOf(`${selector} {`)).split('}')[0]
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -305,6 +306,11 @@ describe('shared mobile table hierarchy', () => {
     expect(batchImageGuideSource).toContain('class="atelier-surface-subtle space-y-2 p-3')
     expect(batchImageGuideSource).toContain('line-clamp-3 break-words')
     expect(batchImageGuideSource).toContain(':aria-label="`${t(\'common.delete\')}: ${row.custom_id}`"')
+  })
+  it('keeps affiliate invitee cards as readable surfaces on narrow screens', () => {
+    expect(affiliateViewSource).toContain('class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"')
+    expect(affiliateViewSource).toContain('min-w-0 break-words text-right font-medium')
+    expect(affiliateViewSource).toContain('min-w-0 break-words text-right text-[var(--atelier-ink-secondary)]')
   })
 })
 

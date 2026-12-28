@@ -147,15 +147,15 @@
               <dl
                 v-for="item in detail.invitees"
                 :key="item.user_id"
-                class="space-y-2 rounded-xl border border-[var(--atelier-border)] p-3.5 text-xs"
+                class="atelier-surface min-w-0 space-y-2 p-3.5 text-xs"
               >
                 <div class="flex justify-between gap-2">
                   <dt class="text-[var(--atelier-ink-muted)]">{{ t('affiliate.invitees.columns.email') }}</dt>
-                  <dd class="font-medium text-[var(--atelier-ink)]">{{ item.email || '-' }}</dd>
+                  <dd class="min-w-0 break-words text-right font-medium text-[var(--atelier-ink)]">{{ item.email || '-' }}</dd>
                 </div>
                 <div class="flex justify-between gap-2">
                   <dt class="text-[var(--atelier-ink-muted)]">{{ t('affiliate.invitees.columns.username') }}</dt>
-                  <dd class="text-[var(--atelier-ink-secondary)]">{{ item.username || '-' }}</dd>
+                  <dd class="min-w-0 break-words text-right text-[var(--atelier-ink-secondary)]">{{ item.username || '-' }}</dd>
                 </div>
                 <div class="flex justify-between gap-2">
                   <dt class="text-[var(--atelier-ink-muted)]">{{ t('affiliate.invitees.columns.rebate') }}</dt>
