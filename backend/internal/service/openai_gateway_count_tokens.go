@@ -3,12 +3,14 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -652,6 +654,33 @@ func estimateOpenAIInputTokensForInput(codec tokenizer.Codec, raw json.RawMessag
 	return codec.Count(compacted)
 }
 
+// Responses clients resend earlier tool outputs on each turn. Cache only exact
+// counts, never content, pricing or usage. Slot collisions just cause a recount.
+type inputTokenCount struct {
+	digest   [sha256.Size]byte
+	encoding string
+	tokens   int
+}
+
+var largeInputCounts [4096]atomic.Pointer[inputTokenCount]
+
+func countResponseInputText(codec tokenizer.Codec, text string) (int, error) {
+	if len(text) < 64<<10 {
+		return codec.Count(text)
+	}
+	digest := sha256.Sum256([]byte(text))
+	slot := &largeInputCounts[(int(digest[0])<<8|int(digest[1]))%len(largeInputCounts)]
+	encoding := codec.GetName()
+	if hit := slot.Load(); hit != nil && hit.digest == digest && hit.encoding == encoding {
+		return hit.tokens, nil
+	}
+	n, err := codec.Count(text)
+	if err == nil {
+		slot.Store(&inputTokenCount{digest: digest, encoding: encoding, tokens: n})
+	}
+	return n, err
+}
+
 func estimateOpenAIInputTokensForInputItems(codec tokenizer.Codec, items []apicompat.ResponsesInputItem) (int, error) {
 	total := 0
 	countText := func(text string) error {
@@ -659,7 +688,7 @@ func estimateOpenAIInputTokensForInputItems(codec tokenizer.Codec, items []apico
 		if text == "" {
 			return nil
 		}
-		n, err := codec.Count(text)
+		n, err := countResponseInputText(codec, text)
 		if err != nil {
 			return err
 		}
