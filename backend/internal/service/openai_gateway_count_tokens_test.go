@@ -57,6 +57,25 @@ func TestLargeResponseInputCount(t *testing.T) {
 	}
 }
 
+func TestBalancePreauthorizationRepeatedToolOutput(t *testing.T) {
+	codec, err := openAIInputTokensCodecForModel("gpt-4o")
+	require.NoError(t, err)
+	kind, err := codec.Count("function_call_output")
+	require.NoError(t, err)
+	output := strings.Repeat("large tool result. ", 4096)
+	for _, suffix := range []string{"", "", "new information", ""} {
+		text := strings.TrimSpace(output + suffix)
+		n, err := codec.Count(text)
+		require.NoError(t, err)
+		item := fmt.Sprintf(`{"type":"function_call_output","output":%q}`, text)
+		body := []byte(fmt.Sprintf(`{"model":"gpt-4o","stream":true,"max_output_tokens":37,"input":[%s,%s]}`, item, item))
+		estimate := EstimateBalancePreauthorizationTokens(body)
+		require.Equal(t, 2*(openAIResponsesInputItemTokenOverhead+kind+n), estimate.InputTokens)
+		require.Equal(t, "protocol", estimate.InputSource)
+		require.Equal(t, 37, estimate.OutputTokens)
+	}
+}
+
 func TestLargeResponseInputCountRetriesErrors(t *testing.T) {
 	codec, err := openAIInputTokensCodecForModel("gpt-4o")
 	require.NoError(t, err)
