@@ -21,7 +21,52 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+	"github.com/tiktoken-go/tokenizer"
 )
+
+type countingInputCodec struct {
+	tokenizer.Codec
+	calls int
+	err   error
+}
+
+func (c *countingInputCodec) Count(text string) (int, error) {
+	c.calls++
+	if c.err != nil {
+		return 0, c.err
+	}
+	return c.Codec.Count(text)
+}
+
+func TestLargeResponseInputCount(t *testing.T) {
+	text := strings.Repeat("Hello 世界 123 ", 5000)
+	for _, model := range []string{"gpt-4", "gpt-4o", "gpt-4"} {
+		codec, err := openAIInputTokensCodecForModel(model)
+		require.NoError(t, err)
+		counter := &countingInputCodec{Codec: codec}
+		for _, value := range []string{text, text + "!"} {
+			want, err := codec.Count(value)
+			require.NoError(t, err)
+			for range 2 {
+				got, err := countResponseInputText(counter, value)
+				require.NoError(t, err)
+				require.Equal(t, want, got)
+			}
+		}
+		require.LessOrEqual(t, counter.calls, 2)
+	}
+}
+
+func TestLargeResponseInputCountRetriesErrors(t *testing.T) {
+	codec, err := openAIInputTokensCodecForModel("gpt-4o")
+	require.NoError(t, err)
+	counter := &countingInputCodec{Codec: codec, err: errors.New("count failed")}
+	for range 2 {
+		_, err := countResponseInputText(counter, strings.Repeat("ab ", 24000))
+		require.ErrorIs(t, err, counter.err)
+	}
+	require.Equal(t, 2, counter.calls)
+}
 
 type countTokensRuntimeStateRepo struct {
 	AccountRepository
