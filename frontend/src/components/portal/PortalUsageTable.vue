@@ -57,7 +57,7 @@ function latencyColor(ms: number | null | undefined, first = false) {
         <time :datetime="row.created_at">{{ date(row.created_at) }} {{ time(row.created_at) }}</time>
         <button type="button" class="usage-detail-link" @click="emit('detail', row)">{{ copy('详情', 'Details') }}<Icon name="chevronRight" size="xs" aria-hidden="true" /></button>
       </div>
-      <PortalUsageTokens v-if="shown('tokens')" :row="row" @detail="emit('detail', $event)" />
+      <PortalUsageTokens v-if="shown('tokens')" :row="row" :show-rate="!shown('latency')" @detail="emit('detail', $event)" />
       <div v-if="shown('cost')" class="usage-card-cost">
         <span>{{ copy('扣费', 'Billed') }}</span>
         <strong class="usage-actual-cost">{{ formatUsageMoney(row.actual_cost) }}</strong>
@@ -65,11 +65,12 @@ function latencyColor(ms: number | null | undefined, first = false) {
         <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
         <small v-if="row.long_context_billing_applied">{{ copy('长上下文计费', 'Long-context pricing') }}</small>
       </div>
-      <UsageTimingTooltip v-if="shown('latency')" v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
+      <UsageTimingTooltip v-if="shown('latency')" v-slot="{ firstLabel, firstMs, averageRate, stageRate }" :row="row">
         <span class="usage-card-latency" :style="{ '--latency-color': latencyColor(firstMs ?? row.duration_ms, firstMs != null) }">
           <span v-if="firstMs != null"><span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span> <b :style="{ color: latencyColor(firstMs, true) }">{{ formatUsageDuration(firstMs) }}</b></span>
           <span><span :class="{ 'underline decoration-dotted underline-offset-4': firstMs == null }">{{ copy('总耗时', 'Duration') }}</span> <b :style="{ color: latencyColor(row.duration_ms) }">{{ formatUsageDuration(row.duration_ms) }}</b></span>
           <span v-if="averageRate != null" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }} <b>{{ formatUsageRate(averageRate) }}</b></span>
+          <span v-if="stageRate != null" :title="t('usage.outputTpsFormula')">{{ t('usage.outputTpsShort') }} <b class="usage-output-rate">{{ formatUsageRate(stageRate) }}</b></span>
         </span>
       </UsageTimingTooltip>
       <details v-if="extras.length" class="usage-card-more" :open="extras.length <= 2">
@@ -132,14 +133,14 @@ function latencyColor(ms: number | null | undefined, first = false) {
               </span>
               <small v-if="row.service_tier">{{ row.service_tier }}</small>
             </template>
-            <PortalUsageTokens v-else-if="column.key === 'tokens'" :row="row" @detail="emit('detail', $event)" />
+            <PortalUsageTokens v-else-if="column.key === 'tokens'" :row="row" :show-rate="!shown('latency')" @detail="emit('detail', $event)" />
             <template v-else-if="column.key === 'cost'">
               <strong class="usage-actual-cost">{{ formatUsageMoney(row.actual_cost) }}</strong>
               <small class="usage-standard-cost">{{ copy('标准', 'Standard') }} {{ formatUsageMoney(row.total_cost) }}</small>
               <small v-if="row.billing_type === 1">{{ copy('订阅额度', 'Subscription quota') }}</small>
               <small v-if="row.long_context_billing_applied">{{ copy('长上下文计费', 'Long-context pricing') }}</small>
             </template>
-            <UsageTimingTooltip v-else-if="column.key === 'latency'" v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
+            <UsageTimingTooltip v-else-if="column.key === 'latency'" v-slot="{ firstLabel, firstMs, averageRate, stageRate }" :row="row">
               <span class="usage-latency-values" :style="{ '--latency-color': latencyColor(firstMs ?? row.duration_ms, firstMs != null) }">
                 <template v-if="firstMs != null">
                   <span class="underline decoration-dotted underline-offset-4">{{ firstLabel }}</span>
@@ -150,6 +151,10 @@ function latencyColor(ms: number | null | undefined, first = false) {
                 <template v-if="averageRate != null">
                   <span :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }}</span>
                   <b>{{ formatUsageRate(averageRate) }}</b>
+                </template>
+                <template v-if="stageRate != null">
+                  <span :title="t('usage.outputTpsFormula')">{{ t('usage.outputTpsShort') }}</span>
+                  <b class="usage-output-rate">{{ formatUsageRate(stageRate) }}</b>
                 </template>
               </span>
             </UsageTimingTooltip>

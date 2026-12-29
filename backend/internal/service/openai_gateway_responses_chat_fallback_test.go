@@ -46,6 +46,50 @@ func TestForwardResponses_ChatFallbackPreservesProvidedStartTime(t *testing.T) {
 	}
 }
 
+func TestForwardResponses_CNGLMFinalCeiling(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, test := range []struct {
+		name, platform, model, effort, ceiling, action, want string
+		denied                                               bool
+	}{
+		{name: "53 native low", platform: PlatformZhipu, model: "glm-5.3", effort: "medium", ceiling: "medium", want: "low"},
+		{name: "older native high", platform: PlatformKimi, model: "glm-4.6", effort: "xhigh", ceiling: "xhigh", want: "high"},
+		{name: "older no tier", platform: PlatformZhipu, model: "glm-4.6", effort: "medium", ceiling: "medium", denied: true},
+		{name: "deny normalized upgrade", platform: PlatformKimi, model: "glm-5.3", effort: "medium", ceiling: "medium", action: "deny", denied: true},
+		{name: "disabled", platform: PlatformZhipu, model: "glm-4.6", effort: "none", ceiling: "low", want: "none"},
+		{name: "OpenAI unchanged", platform: PlatformOpenAI, model: "glm-4.6", effort: "medium", ceiling: "medium", want: "medium"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			body := []byte(fmt.Sprintf(`{"model":%q,"input":"hello","reasoning":{"effort":%q}}`, test.model, test.effort))
+			ctx := WithOpenAIReasoningEffortPolicy(context.Background(), test.ceiling, nil, test.action)
+			account := forceChatResponsesFallbackAccount()
+			account.Platform = test.platform
+			upstream := &httpUpstreamRecorder{resp: &http.Response{
+				StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}},
+				Body: io.NopCloser(strings.NewReader(`{"id":"chatcmpl_policy","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)),
+			}}
+			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
+			ginContext := adaptiveProtocolTestContext("/v1/responses", body)
+			result, err := svc.forwardResponsesViaRawChatCompletions(ctx, ginContext, account, body, time.Now())
+			if test.denied {
+				var denied *ReasoningEffortOverLimitError
+				require.ErrorAs(t, err, &denied)
+				require.Equal(t, test.effort, denied.Requested)
+				require.Equal(t, test.ceiling, denied.Max)
+				require.Equal(t, http.StatusForbidden, ginContext.Writer.Status())
+				require.Nil(t, result)
+				require.Empty(t, upstream.requests)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			require.Len(t, upstream.requests, 1)
+			require.Equal(t, test.want, gjson.GetBytes(upstream.lastBody, "reasoning_effort").String())
+			require.Equal(t, test.want, optionalStringValue(result.ReasoningEffort))
+		})
+	}
+}
+
 func TestForwardResponses_ForceChatCompletionsRoutesNonStreamingToChatCompletions(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -301,7 +345,7 @@ func TestForwardResponses_ChatFallbackRejectsInvalidToolArgumentsAtOutputLimit(t
 	require.NotContains(t, rec.Body.String(), "data: [DONE]")
 }
 
-func TestForwardResponses_DeepSeekReasoningOnlyStreamProducesVisibleText(t *testing.T) {
+func TestForwardResponses_DeepSeekReasoningOnlyStreamDoesNotLeakIntoVisibleText(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	body := []byte(`{"model":"deepseek-reasoner","input":"hello","stream":true}`)
@@ -313,7 +357,7 @@ func TestForwardResponses_DeepSeekReasoningOnlyStreamProducesVisibleText(t *test
 	upstreamBody := strings.Join([]string{
 		`data: {"id":"chatcmpl_reasoning","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":""},"finish_reason":null}]}`,
 		"",
-		`data: {"id":"chatcmpl_reasoning","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"reasoning_content":"visible fallback"},"finish_reason":null}]}`,
+		`data: {"id":"chatcmpl_reasoning","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"reasoning_content":"private reasoning only"},"finish_reason":null}]}`,
 		"",
 		`data: {"id":"chatcmpl_reasoning","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"content":""},"finish_reason":"length"}],"usage":{"prompt_tokens":4,"completion_tokens":3,"total_tokens":7}}`,
 		"",
@@ -334,8 +378,9 @@ func TestForwardResponses_DeepSeekReasoningOnlyStreamProducesVisibleText(t *test
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.True(t, result.Stream)
-	require.Contains(t, rec.Body.String(), "event: response.output_text.delta")
-	require.Contains(t, rec.Body.String(), `"delta":"visible fallback"`)
+	require.Contains(t, rec.Body.String(), "event: response.reasoning_summary_text.delta")
+	require.Contains(t, rec.Body.String(), `"delta":"private reasoning only"`)
+	require.NotContains(t, rec.Body.String(), "event: response.output_text.delta")
 	require.Contains(t, rec.Body.String(), `"status":"incomplete"`)
 	require.Contains(t, rec.Body.String(), "data: [DONE]")
 }
@@ -521,4 +566,149 @@ func TestForwardResponses_ChatFallbackRestoresReasoningFromCache(t *testing.T) {
 
 	// 明文 summary 的 item 被回写进缓存（自愈）。
 	require.Equal(t, "plain thinking", cache.snapshotSets()["item_plain"])
+}
+
+func TestForwardResponses_ModelNotSupported404DoesNotFallbackToChatOrEmitChatOnly400(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const relayModel404 = `{"error":{"message":"Model \"gpt-6.3-astra\" is not supported by any configured account in this group","type":"not_found_error"}}`
+	const reqBody = `{"model":"gpt-6.3-astra","input":"hello","stream":false,"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`
+
+	t.Run("managed gateway fails over cleanly on unknown and pool-mode and supported accounts", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			poolMode bool
+			extra    map[string]any
+		}{
+			{name: "unknown_standard", poolMode: false, extra: nil},
+			{name: "unknown_pool_mode", poolMode: true, extra: nil},
+			{name: "supported_true_pool_mode", poolMode: true, extra: map[string]any{openai_compat.ExtraKeyResponsesSupported: true}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(reqBody))
+				c.Request.Header.Set("Content-Type", "application/json")
+
+				upstream := &httpUpstreamRecorder{resp: &http.Response{
+					StatusCode: http.StatusNotFound,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(relayModel404)),
+				}}
+				svc := &OpenAIGatewayService{
+					cfg:          rawChatCompletionsTestConfig(),
+					accountRepo:  &accountRepoStub{},
+					httpUpstream: upstream,
+				}
+				account := rawChatCompletionsTestAccount()
+				account.Extra = tc.extra
+				if tc.poolMode {
+					account.Credentials["pool_mode"] = true
+				}
+				SetActualOpenAIUpstreamEndpoint(c, "/v1/responses")
+
+				result, err := svc.Forward(context.Background(), c, account, []byte(reqBody))
+				require.Nil(t, result)
+				var failoverErr *UpstreamFailoverError
+				require.ErrorAs(t, err, &failoverErr)
+				require.Equal(t, http.StatusNotFound, failoverErr.StatusCode)
+				require.True(t, failoverErr.ShouldRetryNextAccount())
+				require.False(t, failoverErr.RetryableOnSameAccount)
+				require.Equal(t, GatewayFailureStageRequestCompatibility, failoverErr.Stage)
+				require.Equal(t, GatewayFailureScopeRequest, failoverErr.Scope)
+				require.NotEqual(t, OpenAIResponsesToolsUnsupportedReason, failoverErr.Reason)
+				require.NotContains(t, failoverErr.ClientMessage, "only supports Chat Completions")
+				require.False(t, c.Writer.Written(), "must remain uncommitted for failover to next healthy account")
+				require.Len(t, upstream.requests, 1)
+				require.Equal(t, "http://upstream.example/v1/responses", upstream.requests[0].URL.String())
+				require.Equal(t, "/v1/responses", GetActualOpenAIUpstreamEndpoint(c))
+			})
+		}
+	})
+
+	t.Run("bare single-account caller retains HK upstream error redaction", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(reqBody))
+		c.Request.Header.Set("Content-Type", "application/json")
+
+		upstream := &httpUpstreamRecorder{resp: &http.Response{
+			StatusCode: http.StatusNotFound,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(relayModel404)),
+		}}
+		svc := &OpenAIGatewayService{
+			cfg:          rawChatCompletionsTestConfig(),
+			httpUpstream: upstream,
+		}
+		account := rawChatCompletionsTestAccount()
+		SetActualOpenAIUpstreamEndpoint(c, "/v1/responses")
+
+		result, err := svc.Forward(context.Background(), c, account, []byte(reqBody))
+		require.Nil(t, result)
+		require.Error(t, err)
+		require.ErrorContains(t, err, "upstream error: 404")
+		require.Equal(t, http.StatusBadGateway, rec.Code)
+		require.NotContains(t, rec.Body.String(), "is not supported by any configured account in this group")
+		require.NotContains(t, rec.Body.String(), "only supports Chat Completions")
+		require.Len(t, upstream.requests, 1)
+		require.Equal(t, "http://upstream.example/v1/responses", upstream.requests[0].URL.String())
+		require.Equal(t, "/v1/responses", GetActualOpenAIUpstreamEndpoint(c))
+	})
+}
+
+func TestForwardAsChatCompletions_ModelNotSupported404DoesNotFallbackToRawChat(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const relayModel404 = `{"error":{"message":"Model \"gpt-6.3-astra\" is not supported by any configured account in this group","type":"not_found_error"}}`
+	body := []byte(`{"model":"gpt-6.3-astra","messages":[{"role":"user","content":"hello"}],"stream":false}`)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	upstream := &httpUpstreamRecorder{resp: &http.Response{
+		StatusCode: http.StatusNotFound,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(relayModel404)),
+	}}
+	svc := &OpenAIGatewayService{
+		cfg:          rawChatCompletionsTestConfig(),
+		accountRepo:  &accountRepoStub{},
+		httpUpstream: upstream,
+	}
+	account := rawChatCompletionsTestAccount()
+
+	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", "")
+	require.Nil(t, result)
+	var failoverErr *UpstreamFailoverError
+	require.ErrorAs(t, err, &failoverErr)
+	require.Equal(t, http.StatusNotFound, failoverErr.StatusCode)
+	require.True(t, failoverErr.ShouldRetryNextAccount())
+	require.False(t, c.Writer.Written())
+	require.Len(t, upstream.requests, 1)
+	require.Equal(t, "http://upstream.example/v1/responses", upstream.requests[0].URL.String())
+}
+
+func TestForwardAsChatCompletions_Resource404KeepsResponsesRoute(t *testing.T) {
+	for _, payload := range []string{
+		`{"error":{"code":"previous_response_not_found","message":"Previous response with id 'resp_123' not found."}}`,
+		`{"error":{"message":"File for model gpt-5.4 not found","param":"input[0].file_id"}}`,
+		`{"error":{"message":"Response resp_123 not found"}}`,
+	} {
+		body := []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}]}`)
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+		upstream := &httpUpstreamRecorder{resp: &http.Response{StatusCode: 404, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(payload))}}
+		svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), accountRepo: &accountRepoStub{}, httpUpstream: upstream}
+		result, err := svc.ForwardAsChatCompletions(context.Background(), c, rawChatCompletionsTestAccount(), body, "", "")
+		require.Nil(t, result)
+		require.Error(t, err)
+		var failover *UpstreamFailoverError
+		require.NotErrorAs(t, err, &failover)
+		require.Len(t, upstream.requests, 1)
+		require.Equal(t, "/v1/responses", upstream.requests[0].URL.Path)
+		require.Equal(t, http.StatusNotFound, rec.Code)
+	}
 }

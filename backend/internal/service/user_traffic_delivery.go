@@ -364,19 +364,14 @@ func (d *TrafficDelivery) stage(e TrafficEvent) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(name, filepath.Join(d.dir, e.EventID+".json")); err != nil {
+	if err = publishTrafficSpoolFile(name, filepath.Join(d.dir, e.EventID+".json")); err != nil {
 		return err
 	}
 	d.spoolFiles++
 	d.spoolBytes += int64(len(raw))
 	d.pendingFiles++
 	d.updatePendingSnapshot()
-	dir, err := os.Open(d.dir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	return dir.Sync()
+	return syncTrafficSpoolDirectory(d.dir)
 }
 
 func (d *TrafficDelivery) replay(ctx context.Context) error {

@@ -29,7 +29,7 @@ func videoCallerOwner(subject middleware2.AuthSubject, apiKey *service.APIKey) (
 // IsVideoReadBridgeEnabledForAPIKey reports whether temporary MP4 staging and
 // server-side video_read bridging are enabled for apiKey's group.
 func (h *OpenAIGatewayHandler) IsVideoReadBridgeEnabledForAPIKey(ctx context.Context, apiKey *service.APIKey) bool {
-	return h != nil && h.gatewayService != nil && h.gatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(ctx, apiKey)
+	return h != nil && h.gatewayService != nil && h.gatewayService.VideoStagingEnabled(ctx, apiKey)
 }
 
 // UploadVideoFile handles POST /v1/files for temporary in-memory MP4 staging.
@@ -41,7 +41,7 @@ func (h *OpenAIGatewayHandler) UploadVideoFile(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
 		return
 	}
-	if h == nil || h.gatewayService == nil || !h.gatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), apiKey) {
+	if h == nil || h.gatewayService == nil || !h.gatewayService.VideoStagingEnabled(c.Request.Context(), apiKey) {
 		openaivideo.RejectUnread(c)
 		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
@@ -77,7 +77,7 @@ func (h *OpenAIGatewayHandler) DeleteVideoFile(c *gin.Context) {
 	owner, ok := videoCallerOwner(subject, apiKey)
 	store := h.gatewayService.VideoStore()
 	hasStaged := store != nil && store.HasFile(owner, ok, c.Param("file_id"))
-	if !hasStaged && !h.gatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), apiKey) {
+	if !hasStaged && !h.gatewayService.VideoStagingEnabled(c.Request.Context(), apiKey) {
 		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
 			"error": gin.H{
@@ -105,10 +105,13 @@ func (h *OpenAIGatewayHandler) prepareResponsesVideoRead(
 		return false, nil, false
 	}
 	fileID, matched, refErr := openaivideo.Reference(body)
+	if refErr != nil && h.gatewayService.LocalVideoAllowed(c.Request.Context(), apiKey) {
+		fileID, matched, refErr = openaivideo.LocalReference(body)
+	}
 	if !matched {
 		return false, nil, false
 	}
-	if !h.gatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), apiKey) {
+	if !h.gatewayService.VideoStagingEnabled(c.Request.Context(), apiKey) {
 		return false, nil, false
 	}
 	if legacyCompact || nativeV2 {

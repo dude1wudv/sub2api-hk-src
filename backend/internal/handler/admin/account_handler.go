@@ -137,6 +137,7 @@ type CreateAccountRequest struct {
 	AutoPauseOnExpired      *bool          `json:"auto_pause_on_expired"`
 	ProbeEnabled            *bool          `json:"upstream_billing_probe_enabled"`
 	GroupSyncEnabled        *bool          `json:"upstream_billing_group_sync_enabled"`
+	RateSyncEnabled         *bool          `json:"upstream_billing_rate_sync_enabled"`
 	ConfirmMixedChannelRisk *bool          `json:"confirm_mixed_channel_risk"` // 用户确认混合渠道风险
 }
 
@@ -1098,7 +1099,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 	var createdAccount *service.Account
 
 	result, err := executeAdminIdempotent(c, "admin.accounts.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
-		account, execErr := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
+		account, execErr := h.adminService.CreateAccount(service.WithAccountCreateRateSync(ctx, req.RateSyncEnabled), &service.CreateAccountInput{
 			Name:                  req.Name,
 			Notes:                 req.Notes,
 			Platform:              req.Platform,
@@ -2200,8 +2201,8 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 
 			skipCheck := item.ConfirmMixedChannelRisk != nil && *item.ConfirmMixedChannelRisk
 
-			account, err := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
-				Name:                  item.Name,
+			account, err := h.adminService.CreateAccount(service.WithAccountCreateRateSync(ctx, item.RateSyncEnabled), &service.CreateAccountInput{
+				Name: item.Name, ProbeEnabled: item.ProbeEnabled, GroupSyncEnabled: item.GroupSyncEnabled,
 				Notes:                 item.Notes,
 				Platform:              item.Platform,
 				Type:                  item.Type,
@@ -2892,8 +2893,9 @@ func (h *AccountHandler) respondAvailableModels(c *gin.Context, account *service
 				return
 			}
 		}
-		// OpenAI 自动透传会绕过常规模型改写，测试/模型列表也应回落到默认模型集。
-		if account.IsOpenAIPassthroughEnabled() {
+		// OpenAI 自动透传会绕过常规模型改写，未开启"透传时按账号模型筛选"时回落到默认模型集；
+		// 开启筛选后映射键即账号模型白名单，与非透传账号一样优先返回已配置的精确模型键。
+		if account.IsOpenAIPassthroughEnabled() && !account.IsOpenAIPassthroughModelFilterEnabled() {
 			response.Success(c, openai.DefaultModels)
 			return
 		}
@@ -2904,18 +2906,38 @@ func (h *AccountHandler) respondAvailableModels(c *gin.Context, account *service
 			return
 		}
 
-		// Return mapped models
-		var models []openai.Model
-		for requestedModel := range mapping {
-			var found bool
-			for _, dm := range openai.DefaultModels {
-				if dm.ID == requestedModel {
-					models = append(models, dm)
-					found = true
-					break
-				}
+		defaultByID := make(map[string]openai.Model, len(openai.DefaultModels))
+		for _, dm := range openai.DefaultModels {
+			defaultByID[dm.ID] = dm
+		}
+
+		requestedModels := make([]string, 0, len(mapping))
+		for rawModel := range mapping {
+			requestedModel := strings.TrimSpace(rawModel)
+			if requestedModel == "" || strings.Contains(requestedModel, "*") {
+				continue
 			}
-			if !found {
+			if !account.IsModelSupported(requestedModel) {
+				continue
+			}
+			requestedModels = append(requestedModels, requestedModel)
+		}
+		if len(requestedModels) == 0 {
+			response.Success(c, openai.DefaultModels)
+			return
+		}
+		sort.Strings(requestedModels)
+
+		models := make([]openai.Model, 0, len(requestedModels))
+		seen := make(map[string]struct{}, len(requestedModels))
+		for _, requestedModel := range requestedModels {
+			if _, exists := seen[requestedModel]; exists {
+				continue
+			}
+			seen[requestedModel] = struct{}{}
+			if dm, found := defaultByID[requestedModel]; found {
+				models = append(models, dm)
+			} else {
 				models = append(models, openai.Model{
 					ID:          requestedModel,
 					Object:      "model",

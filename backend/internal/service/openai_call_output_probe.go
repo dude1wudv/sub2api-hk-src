@@ -6,8 +6,13 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+// IsCodexContextOutput identifies context injected by Codex separately from tool replies.
+func IsCodexContextOutput(namespace, name string) bool {
+	return namespace == "agent" || (namespace == "codex_app" && name == "connector_reconnected")
+}
+
 // ResponsesInputHasAgentFunctionCallOutput reports whether the top-level input
-// array holds a function_call_output item in the "agent" namespace without a
+// array holds a context or connector event function_call_output without a
 // call_id. Codex injects external agent context this way, including context
 // tools this gateway does not know by name. Keys and string values are compared
 // after JSON unescaping, through a zero-copy view of body. When a member is
@@ -20,7 +25,7 @@ func ResponsesInputHasAgentFunctionCallOutput(body []byte) bool {
 	}
 	found := false
 	input.ForEach(func(_, item gjson.Result) bool {
-		if !item.IsObject() || item.Get("type").String() != "function_call_output" || item.Get("namespace").String() != "agent" {
+		if !item.IsObject() || item.Get("type").String() != "function_call_output" || !IsCodexContextOutput(item.Get("namespace").String(), item.Get("name").String()) {
 			return true
 		}
 		if strings.TrimSpace(item.Get("call_id").String()) != "" {

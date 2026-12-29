@@ -471,7 +471,7 @@ export default {
     cacheReadRateShort: '缓存',
     cacheReadRateFormula: '缓存读取 ÷（输入 + 缓存创建 + 缓存读取）',
     outputPhaseTps: '输出阶段 TPS（估算）',
-    outputTpsShort: '输出阶段估算',
+    outputTpsShort: '首字后估算',
     outputTokensEstimated: '输出估算',
     outputTokensEstimatedHint: '保留上游已确认的输出用量，仅对已收到但尚未计量的文字、思考和工具参数估算 Token，可能与上游不同。',
     inputTokensEstimated: '输入估算',

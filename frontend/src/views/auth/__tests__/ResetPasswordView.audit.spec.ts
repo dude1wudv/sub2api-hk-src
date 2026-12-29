@@ -20,6 +20,7 @@ function mountReset() {
 describe('reset password capability and policy', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    route.query.token = 'test-reset-token'
     delete window.__APP_CONFIG__
     getPublicSettings.mockResolvedValue({ password_reset_enabled: true, backend_mode_enabled: false })
     resetPassword.mockResolvedValue(undefined)
@@ -32,6 +33,19 @@ describe('reset password capability and policy', () => {
     expect(wrapper.find('form').exists()).toBe(false)
     expect(wrapper.text()).toContain('本站暂未开放密码重置')
     expect(resetPassword).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('accepts an admin link on the same reset page when public recovery is off', async () => {
+    route.query.token = 'admin_' + 'a'.repeat(64)
+    getPublicSettings.mockResolvedValueOnce({ password_reset_enabled: false })
+    const wrapper = mountReset()
+    await flushPromises()
+    await wrapper.get('#password').setValue('new-password-12')
+    await wrapper.get('#confirmPassword').setValue('new-password-12')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(resetPassword).toHaveBeenCalledWith({ ...route.query, new_password: 'new-password-12' })
     wrapper.unmount()
   })
 

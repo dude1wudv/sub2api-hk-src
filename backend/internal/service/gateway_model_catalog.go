@@ -111,7 +111,7 @@ func (s *GatewayModelCatalogService) ListForGroup(ctx context.Context, group *Gr
 		return wrapGatewayModels(openai.DefaultModels, func(m openai.Model) string { return m.ID }), nil
 	case PlatformGemini:
 		return wrapGatewayModels(geminicli.DefaultModels, func(m geminicli.Model) string { return m.ID }), nil
-	case PlatformGrok, PlatformOllamaCloud:
+	case PlatformGrok, PlatformOpenCodeGo, PlatformOllamaCloud:
 		return GatewayModelsForIDs(platform, DefaultGatewayModelIDs(platform)), nil
 	case PlatformTypeSafe:
 		return GatewayModelsForIDs(platform, []string{typesafe.JevLatestModel}), nil
@@ -193,7 +193,7 @@ func (s *GatewayModelCatalogService) CompositeAvailableModels(ctx context.Contex
 		if platform == PlatformTypeSafe && !includeSystemOne {
 			continue
 		}
-		platformModels := s.gateway.GetAvailableModels(ctx, groupID, platform)
+		platformModels := s.gateway.GetCompositePlatformModels(ctx, groupID, platform)
 		if len(platformModels) == 0 && (platform != PlatformOpenAI || platformModels == nil) {
 			// CN 供应商没有静态默认模型列表（DefaultGatewayModelIDs 的
 			// default 分支是 Claude 列表），composite 下只暴露账号映射键。

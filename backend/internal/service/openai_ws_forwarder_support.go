@@ -684,8 +684,12 @@ func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 		}
 		account = latest
 	}
-	if requireCompact && openAICompactSupportTier(account) == 0 {
-		_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+	if (requireCompact || accountRequiresOpenAICompactCapability(ctx, account)) && openAICompactSupportTier(account) == 0 {
+		// A native compression turn can use a different account. Preserve the
+		// previous response owner for the next ordinary continuation.
+		if requireCompact {
+			_ = store.DeleteResponseAccount(ctx, derefGroupID(groupID), responseID)
+		}
 		return 0, nil, "", nil
 	}
 	return accountID, account, responseID, store

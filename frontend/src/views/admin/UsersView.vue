@@ -693,6 +693,16 @@
                 {{ t('admin.users.apiKeys') }}
               </button>
 
+              <button
+                v-if="user.role === 'user' && user.status === 'active'"
+                :disabled="sendingReset"
+                class="flex min-h-10 w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 focus-visible:bg-primary-50 dark:text-dark-200 dark:hover:bg-dark-700 dark:focus-visible:bg-primary-950/30"
+                @click="resetTarget = user; closeActionMenu()"
+              >
+                <Icon name="mail" size="sm" class="text-gray-400" :stroke-width="2" />
+                {{ resetLabel }}
+              </button>
+
               <!-- Allowed Groups -->
               <button
                 @click="handleAllowedGroups(user); closeActionMenu()"
@@ -759,6 +769,15 @@
       </div>
     </Teleport>
 
+    <TotpStepUpDialog :controller="resetStepUp" />
+    <ConfirmDialog
+      :show="resetTarget !== null"
+      :title="resetLabel"
+      :message="resetMessage"
+      :confirm-text="resetLabel"
+      @confirm="sendResetLink"
+      @cancel="resetTarget = null"
+    />
     <ConfirmDialog :show="showDeleteDialog" :title="t('admin.users.deleteUser')" :message="t('admin.users.deleteConfirm', { email: deletingUser?.email })" :danger="true" @confirm="confirmDelete" @cancel="showDeleteDialog = false" />
     <ConfirmDialog
       :show="bulkDeleteIds.length > 0"
@@ -803,7 +822,11 @@ import { getFloatingPanelPosition } from '@/utils/floatingPanel'
 import Icon from '@/components/icons/Icon.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 
-const { t } = useI18n()
+import { useStepUp, isStepUpCancelled, isStepUpBlocked } from '@/composables/useStepUp'
+import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
+import { userFacingError } from '@/utils/userFacingError'
+
+const { t, locale } = useI18n()
 import { adminAPI } from '@/api/admin'
 import type { AdminUser, AdminGroup, UserAttributeDefinition } from '@/types'
 import type { BatchUserUsageStats } from '@/api/admin/dashboard'
@@ -1316,6 +1339,35 @@ const showAttributesModal = ref(false)
 const showPlatformQuotaModal = ref(false)
 const editingUser = ref<AdminUser | null>(null)
 const deletingUser = ref<AdminUser | null>(null)
+const resetTarget = ref<AdminUser | null>(null)
+const sendingReset = ref(false)
+const resetStepUp = useStepUp()
+onUnmounted(resetStepUp.onCancel)
+const resetChinese = computed(() => locale?.value.startsWith('zh'))
+const resetLabel = computed(() => resetChinese.value ? '发送密码重置链接' : 'Send password reset link')
+const resetMessage = computed(() => resetChinese.value
+  ? `确认向 ${resetTarget.value?.email} 发送一次性密码重置链接？用户重置后，所有设备会退出登录，个人接口密钥和 MCP 授权会失效。`
+  : `Send a single-use reset link to ${resetTarget.value?.email}? Resetting the password signs the user out everywhere and revokes their personal access key and MCP grants.`)
+
+async function sendResetLink() {
+  if (!resetTarget.value || sendingReset.value) return
+  const id = resetTarget.value.id
+  resetTarget.value = null
+  sendingReset.value = true
+  try {
+    const result = await resetStepUp.run(() => adminAPI.users.sendUserPasswordResetLink(id))
+    appStore.showSuccess(resetChinese.value
+      ? `已发送至 ${result.email_masked}，链接在 ${result.expires_in_minutes} 分钟内有效。`
+      : `Sent to ${result.email_masked}. The link expires in ${result.expires_in_minutes} minutes.`)
+  } catch (error) {
+    if (isStepUpCancelled(error)) return
+    appStore.showError(isStepUpBlocked(error) ? t('stepUp.notEnabled') : userFacingError(error, locale.value,
+      resetChinese.value ? '发送失败，请稍后重试。' : 'Could not send the link. Please retry.'))
+  } finally {
+    sendingReset.value = false
+  }
+}
+
 const viewingUser = ref<AdminUser | null>(null)
 const platformQuotaUser = ref<AdminUser | null>(null)
 

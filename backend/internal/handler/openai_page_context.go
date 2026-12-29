@@ -27,7 +27,7 @@ var codexContextTagName = regexp.MustCompile(`^[A-Za-z0-9_]{1,128}$`)
 // \u escape spells their letters; without either the body cannot match.
 func mayContainCodexAgentContext(body []byte) bool {
 	if !service.JSONMayEscapePlainASCII(body) &&
-		(!bytes.Contains(body, []byte("function_call_output")) || !bytes.Contains(body, []byte("agent"))) {
+		(!bytes.Contains(body, []byte("function_call_output")) || (!bytes.Contains(body, []byte("agent")) && !bytes.Contains(body, []byte("codex_app")))) {
 		return false
 	}
 	return service.ResponsesInputHasAgentFunctionCallOutput(body)
@@ -58,7 +58,7 @@ func normalizeCodexUntrustedContext(body []byte) ([]byte, bool) {
 			_ = json.Unmarshal(item[key], &value)
 			return value
 		}
-		if readString("type") != "function_call_output" || readString("namespace") != "agent" {
+		if readString("type") != "function_call_output" || !service.IsCodexContextOutput(readString("namespace"), readString("name")) {
 			continue
 		}
 		if callID, exists := item["call_id"]; exists {

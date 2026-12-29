@@ -18,6 +18,24 @@ class ChatReleaseTests(unittest.TestCase):
         source = Path(__file__).resolve().parents[2] / 'backend/migrations'
         candidate = {p.name: release.migration_checksum(p.read_bytes()) for p in source.glob('*.sql')}
         before = dict(candidate)
+        name = '254_allow_8k_image_usage.sql'
+        for filename in release.HK_033_MIGRATIONS:
+            before.pop(filename)
+        allowed = release.migration_allowlist(before, candidate)
+        self.assertEqual(allowed, release.HK_033_MIGRATIONS)
+        for filename in allowed:
+            with self.assertRaises(RuntimeError):
+                release.migration_allowlist(before, {**before, filename: allowed[filename]})
+        self.assertEqual(release.verify_migrations(before, candidate, allowed), allowed)
+        self.assertEqual(release.verify_migrations(candidate, candidate, allowed), {})
+        for invalid in ({**candidate, name: 'changed'}, {**candidate, '255_extra.sql': 'extra'},
+                        {**candidate, next(iter(before)): 'changed'}):
+            with self.assertRaises(RuntimeError):
+                release.migration_allowlist(before, invalid)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist({k:v for k,v in before.items() if k not in release.IMAGE_8K_MIGRATION}, candidate)
+        candidate = before
+        before = dict(candidate)
         name = '253_group_image_price_8k.sql'
         checksum = before.pop(name)
         allowed = release.migration_allowlist(before, candidate)

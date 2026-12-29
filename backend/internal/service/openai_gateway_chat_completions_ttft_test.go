@@ -76,7 +76,9 @@ func TestOpenAICompatTTFTResponses(t *testing.T) {
 				require.NotNil(t, result.FirstTokenMs)
 				require.Equal(t, 30, *result.FirstTokenMs)
 				if route == "messages-queued" {
-					require.Equal(t, time.Minute+150*time.Millisecond, result.Duration)
+					// Holding pre-content lifecycle frames defers the first client write
+					// until the first complete delta at 60 ms. TTFT above remains 30 ms.
+					require.Equal(t, time.Minute+210*time.Millisecond, result.Duration)
 				} else {
 					require.Equal(t, time.Minute+60*time.Millisecond, result.Duration)
 				}

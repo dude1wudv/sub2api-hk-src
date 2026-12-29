@@ -3332,17 +3332,32 @@
 
       <SlowTTFTSettings v-model="form.slow_ttft" />
 
-      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label class="input-label">{{ t('admin.accounts.concurrency') }}</label>
-          <input v-model.number="form.concurrency" type="number" min="1" class="input"
-            @input="form.concurrency = Math.max(1, form.concurrency || 1)" />
+          <input
+            v-model.number="form.concurrency"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            step="1"
+            placeholder="1"
+            class="input"
+            @blur="form.concurrency = normalizePositiveIntOnBlur(form.concurrency)"
+          />
         </div>
         <div>
           <label class="input-label">{{ t('admin.accounts.loadFactor') }}</label>
-          <input v-model.number="form.load_factor" type="number" min="1"
-            class="input" :placeholder="String(form.concurrency || 1)"
-            @input="form.load_factor = (form.load_factor &amp;&amp; form.load_factor >= 1) ? form.load_factor : null" />
+          <input
+            v-model.number="form.load_factor"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            step="1"
+            class="input"
+            :placeholder="String(resolvedConcurrency)"
+            @blur="form.load_factor = resolveOptionalPositiveIntInput(form.load_factor)"
+          />
           <p class="input-hint">{{ t('admin.accounts.loadFactorHint') }}</p>
         </div>
         <div>
@@ -3350,18 +3365,40 @@
           <input
             v-model.number="form.priority"
             type="number"
+            inputmode="numeric"
             min="1"
+            step="1"
+            placeholder="1"
             class="input"
             data-tour="account-form-priority"
+            @blur="form.priority = normalizePositiveIntOnBlur(form.priority)"
           />
           <p class="input-hint">{{ t('admin.accounts.priorityHint') }}</p>
         </div>
         <div>
           <label class="input-label">{{ t('admin.accounts.billingRateMultiplier') }}</label>
-          <input v-model.number="form.rate_multiplier" type="number" min="0" step="0.001" class="input" />
-          <p class="input-hint">{{ t('admin.accounts.billingRateMultiplierHint') }}</p>
+          <input
+            v-model.number="form.rate_multiplier"
+            :disabled="form.type === 'apikey' && upstreamBillingRateSyncEnabled"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="0.001"
+            placeholder="1"
+            class="input"
+            @blur="form.rate_multiplier = normalizeNonNegativeNumberOnBlur(form.rate_multiplier)"
+          />
+          <p class="input-hint">{{ t(form.type === 'apikey' && upstreamBillingRateSyncEnabled ? 'admin.accounts.upstreamBilling.syncRateManagedHint' : 'admin.accounts.billingRateMultiplierHint') }}</p>
+          <div v-if="form.type === 'apikey'" class="mt-3 flex items-center justify-between gap-3">
+            <span class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.syncRate') }}</span>
+            <Toggle v-model="upstreamBillingRateSyncEnabled" data-testid="upstream-billing-rate-sync" :aria-label="t('admin.accounts.upstreamBilling.syncRate')" />
+          </div>
         </div>
       </div>
+      <p v-if="form.type === 'apikey' && defaultsFailed" role="alert" class="input-hint">
+        {{ accountText('读取创建默认值失败，请核对池模式和同步开关。', 'Could not load creation defaults. Check pool and sync options.') }}
+      </p>
+      <AccountSyncOptions v-if="form.type === 'apikey'" v-model="syncOptions" :platform="form.platform" :probe="upstreamBillingAutoProbeEnabled" />
       <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <label class="input-label">{{ t('admin.accounts.expiresAt') }}</label>
         <input v-model="expiresAtInput" type="datetime-local" class="input" />
@@ -4329,6 +4366,8 @@
 
 <script setup lang="ts">
 import SlowTTFTSettings from './SlowTTFTSettings.vue'
+import AccountSyncOptions from './sections/AccountSyncOptions.vue'
+import { getCreateDefaults, readSyncOptions, syncExtra, useAccountText } from './sections/accountDefaults'
 import { defaultSlowTTFT } from './slowTTFT'
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -4449,6 +4488,14 @@ import {
   type OpenAIWSMode
 } from '@/utils/openaiWsMode'
 import OAuthAuthorizationFlow from './OAuthAuthorizationFlow.vue'
+import {
+  normalizeNonNegativeNumberOnBlur,
+  normalizePositiveIntOnBlur,
+  resolveNonNegativeNumberInput,
+  resolveOptionalPositiveIntInput,
+  resolvePositiveIntInput,
+  type NumericInputValue
+} from '@/utils/numberInput'
 
 // Type for exposed OAuthAuthorizationFlow component
 // Note: defineExpose automatically unwraps refs, so we use the unwrapped types
@@ -4634,8 +4681,18 @@ function setUpstreamGroupSync(enabled: boolean) {
   if (enabled) upstreamBillingAutoProbeEnabled.value = true
 }
 const upstreamBillingAutoProbeEnabled = ref(true)
+const syncOptions = ref(readSyncOptions())
+const accountText = useAccountText()
+const defaultsFailed = ref(false)
+const upstreamBillingRateSyncEnabled = ref(false)
+watch(upstreamBillingRateSyncEnabled, (enabled) => {
+  if (enabled) upstreamBillingAutoProbeEnabled.value = true
+})
 watch(upstreamBillingAutoProbeEnabled, (enabled) => {
-  if (!enabled) upstreamGroupSyncEnabled.value = false
+  if (!enabled) {
+    upstreamGroupSyncEnabled.value = false
+    upstreamBillingRateSyncEnabled.value = false
+  }
 })
 
 // ── 国产供应商（Kimi / Zhipu / DeepSeek）账号类型、API 协议与端点 ──
@@ -5429,14 +5486,18 @@ const form = reactive({
   type: 'oauth' as AccountType, // Will be 'oauth', 'setup-token', or 'apikey'
   credentials: {} as Record<string, unknown>,
   proxy_id: null as number | null,
-  concurrency: 10,
+  concurrency: 10 as NumericInputValue,
   slow_ttft: defaultSlowTTFT(),
-  load_factor: null as number | null,
-  priority: 1,
-  rate_multiplier: 1,
+  load_factor: null as NumericInputValue,
+  priority: 1 as NumericInputValue,
+  rate_multiplier: 1 as NumericInputValue,
   group_ids: [] as number[],
   expires_at: null as number | null
 })
+const resolvedConcurrency = computed(() => resolvePositiveIntInput(form.concurrency, 1))
+const resolvedLoadFactor = computed(() => resolveOptionalPositiveIntInput(form.load_factor))
+const resolvedPriority = computed(() => resolvePositiveIntInput(form.priority, 1))
+const resolvedRateMultiplier = computed(() => resolveNonNegativeNumberInput(form.rate_multiplier, 1))
 
 // Helper to check if current type needs OAuth flow
 const isOAuthFlow = computed(() => {
@@ -5480,6 +5541,35 @@ const canExchangeCode = computed(() => {
   }
   return authCode.trim() && oauth.sessionId.value && !oauth.loading.value
 })
+
+// Ignore late responses from a closed dialog. A change to either side of a
+// dependent pair takes precedence over the incoming global defaults.
+watch(() => props.show && form.type === 'apikey', (active, _, onCleanup) => {
+  if (!active) return
+  defaultsFailed.value = false
+  let closed = false
+  let editedPool = false
+  let editedProbe = false
+  const stopPool = watch([poolModeEnabled, poolModeRetryCount], () => { editedPool = true }, { flush: 'sync' })
+  const stopProbe = watch([upstreamBillingAutoProbeEnabled, upstreamBillingRateSyncEnabled, upstreamGroupSyncEnabled, () => form.rate_multiplier], () => { editedProbe = true }, { flush: 'sync' })
+  const done = () => { stopPool(); stopProbe() }
+  onCleanup(() => { closed = true; done() })
+  getCreateDefaults().then((cfg) => {
+    if (closed) return
+    done()
+    if (!editedPool) {
+      poolModeEnabled.value = cfg.pool_mode_enabled
+      poolModeRetryCount.value = cfg.pool_mode_retry_count
+    }
+    if (!editedProbe) {
+      upstreamBillingAutoProbeEnabled.value = cfg.upstream_billing_probe_enabled ?? true
+      upstreamBillingRateSyncEnabled.value = cfg.upstream_billing_rate_sync_enabled
+    }
+  }).catch(() => {
+    done()
+    if (!closed) defaultsFailed.value = true
+  })
+}, { immediate: true })
 
 // Watchers
 watch(
@@ -6057,6 +6147,8 @@ const resetForm = () => {
   apiKeyBaseUrl.value = 'https://api.anthropic.com'
   apiKeyValue.value = ''
   upstreamRequestIdHeader.value = ''
+  syncOptions.value = readSyncOptions()
+  upstreamBillingRateSyncEnabled.value = false
   upstreamBillingAutoProbeEnabled.value = true
   upstreamGroupSyncEnabled.value = false
   createSchedulingThresholdOverrideEnabled.value = false
@@ -6315,7 +6407,15 @@ const buildAnthropicExtra = (base?: Record<string, unknown>): Record<string, unk
 }
 
 // Helper function to create account with mixed channel warning handling
-const doCreateAccount = async (payload: CreateAccountRequest) => {
+const doCreateAccount = async (payload: CreateAccountRequest & { upstream_billing_rate_sync_enabled?: boolean }) => {
+  if (payload.type === 'apikey') {
+    payload.upstream_billing_rate_sync_enabled = upstreamBillingRateSyncEnabled.value
+    if (upstreamBillingRateSyncEnabled.value) delete payload.rate_multiplier
+    payload.credentials.pool_mode = poolModeEnabled.value
+    if (poolModeEnabled.value) payload.credentials.pool_mode_retry_count = normalizePoolModeRetryCount(poolModeRetryCount.value)
+    const updates = syncExtra(syncOptions.value, payload.platform === 'anthropic')
+    if (Object.keys(updates).length) payload.extra = { ...payload.extra, ...updates }
+  }
   const canContinue = await ensureAntigravityMixedChannelConfirmed(async () => {
     await submitCreateAccount(payload)
   })
@@ -6704,6 +6804,10 @@ const handleSubmit = async () => {
 
   await doCreateAccount({
     ...form,
+    concurrency: resolvedConcurrency.value,
+    load_factor: resolvedLoadFactor.value ?? undefined,
+    priority: resolvedPriority.value,
+    rate_multiplier: resolvedRateMultiplier.value,
     group_ids: form.group_ids,
     extra: withUpstreamRequestIdHeader(extra),
     upstream_billing_probe_enabled: upstreamBillingAutoProbeEnabled.value,
@@ -6830,10 +6934,10 @@ const createAccountAndFinish = async (
     credentials,
     extra: finalExtra,
     proxy_id: form.proxy_id,
-    concurrency: form.concurrency,
-    load_factor: form.load_factor ?? undefined,
-    priority: form.priority,
-    rate_multiplier: form.rate_multiplier,
+    concurrency: resolvedConcurrency.value,
+    load_factor: resolvedLoadFactor.value ?? undefined,
+    priority: resolvedPriority.value,
+    rate_multiplier: resolvedRateMultiplier.value,
     group_ids: form.group_ids,
     expires_at: form.expires_at,
     // 上游倍率探测对全部 API-key 平台开放（antigravity upstream 走本 helper）；
@@ -6898,10 +7002,10 @@ const handleGrokValidateRT = async (refreshTokenInput: string) => {
           credentials,
           extra: withUpstreamRequestIdHeader(extra),
           proxy_id: form.proxy_id,
-          concurrency: form.concurrency,
-          load_factor: form.load_factor ?? undefined,
-          priority: form.priority,
-          rate_multiplier: form.rate_multiplier,
+          concurrency: resolvedConcurrency.value,
+          load_factor: resolvedLoadFactor.value ?? undefined,
+          priority: resolvedPriority.value,
+          rate_multiplier: resolvedRateMultiplier.value,
           group_ids: form.group_ids,
           expires_at: form.expires_at,
           auto_pause_on_expired: autoPauseOnExpired.value
@@ -6966,10 +7070,10 @@ const handleGrokImportSSO = async (ssoInput: string) => {
       proxy_id: form.proxy_id,
       group_ids: form.group_ids,
       credentials,
-      concurrency: form.concurrency,
-      load_factor: form.load_factor ?? undefined,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
+      concurrency: resolvedConcurrency.value,
+      load_factor: resolvedLoadFactor.value ?? undefined,
+      priority: resolvedPriority.value,
+      rate_multiplier: resolvedRateMultiplier.value,
       expires_at: form.expires_at,
       auto_pause_on_expired: autoPauseOnExpired.value
     })
@@ -7075,10 +7179,10 @@ const handleGrokAuthorizePassword = async (emailPasswordInput: string) => {
           credentials,
           extra: withUpstreamRequestIdHeader(extra),
           proxy_id: form.proxy_id,
-          concurrency: form.concurrency,
-          load_factor: form.load_factor ?? undefined,
-          priority: form.priority,
-          rate_multiplier: form.rate_multiplier,
+          concurrency: resolvedConcurrency.value,
+          load_factor: resolvedLoadFactor.value ?? undefined,
+          priority: resolvedPriority.value,
+          rate_multiplier: resolvedRateMultiplier.value,
           group_ids: form.group_ids,
           expires_at: form.expires_at,
           auto_pause_on_expired: autoPauseOnExpired.value
@@ -7174,10 +7278,10 @@ const handleOpenAIExchange = async (authCode: string) => {
         credentials,
         extra: withUpstreamRequestIdHeader(extra),
         proxy_id: form.proxy_id,
-        concurrency: form.concurrency,
-        load_factor: form.load_factor ?? undefined,
-        priority: form.priority,
-        rate_multiplier: form.rate_multiplier,
+        concurrency: resolvedConcurrency.value,
+        load_factor: resolvedLoadFactor.value ?? undefined,
+        priority: resolvedPriority.value,
+        rate_multiplier: resolvedRateMultiplier.value,
         group_ids: form.group_ids,
         expires_at: form.expires_at,
         auto_pause_on_expired: autoPauseOnExpired.value
@@ -7279,10 +7383,10 @@ const handleOpenAIImportCodexSession = async (content: string) => {
       name: form.name,
       notes: form.notes || null,
       proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      load_factor: form.load_factor ?? undefined,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
+      concurrency: resolvedConcurrency.value,
+      load_factor: resolvedLoadFactor.value ?? undefined,
+      priority: resolvedPriority.value,
+      rate_multiplier: resolvedRateMultiplier.value,
       group_ids: form.group_ids,
       expires_at: form.expires_at,
       auto_pause_on_expired: autoPauseOnExpired.value,
@@ -7357,10 +7461,10 @@ const handleOpenAIImportCodexPAT = async (accessToken: string) => {
       name: form.name,
       notes: form.notes || null,
       proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      load_factor: form.load_factor ?? undefined,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
+      concurrency: resolvedConcurrency.value,
+      load_factor: resolvedLoadFactor.value ?? undefined,
+      priority: resolvedPriority.value,
+      rate_multiplier: resolvedRateMultiplier.value,
       group_ids: form.group_ids,
       expires_at: form.expires_at,
       auto_pause_on_expired: autoPauseOnExpired.value,
@@ -7455,10 +7559,10 @@ const handleOpenAIBatchRT = async (refreshTokenInput: string, clientId?: string)
             credentials,
             extra: withUpstreamRequestIdHeader(extra),
             proxy_id: form.proxy_id,
-            concurrency: form.concurrency,
-            load_factor: form.load_factor ?? undefined,
-            priority: form.priority,
-            rate_multiplier: form.rate_multiplier,
+            concurrency: resolvedConcurrency.value,
+            load_factor: resolvedLoadFactor.value ?? undefined,
+            priority: resolvedPriority.value,
+            rate_multiplier: resolvedRateMultiplier.value,
             group_ids: form.group_ids,
             expires_at: form.expires_at,
             auto_pause_on_expired: autoPauseOnExpired.value
@@ -7553,10 +7657,10 @@ const handleAntigravityValidateRT = async (refreshTokenInput: string) => {
           credentials,
           extra: withUpstreamRequestIdHeader(buildAntigravityExtra()),
           proxy_id: form.proxy_id,
-          concurrency: form.concurrency,
-          load_factor: form.load_factor ?? undefined,
-          priority: form.priority,
-          rate_multiplier: form.rate_multiplier,
+          concurrency: resolvedConcurrency.value,
+          load_factor: resolvedLoadFactor.value ?? undefined,
+          priority: resolvedPriority.value,
+          rate_multiplier: resolvedRateMultiplier.value,
           group_ids: form.group_ids,
           expires_at: form.expires_at,
           auto_pause_on_expired: autoPauseOnExpired.value
@@ -7934,10 +8038,10 @@ const handleCookieAuth = async (sessionKey: string) => {
           credentials,
           extra: withUpstreamRequestIdHeader(extra),
           proxy_id: form.proxy_id,
-          concurrency: form.concurrency,
-          load_factor: form.load_factor ?? undefined,
-          priority: form.priority,
-          rate_multiplier: form.rate_multiplier,
+          concurrency: resolvedConcurrency.value,
+          load_factor: resolvedLoadFactor.value ?? undefined,
+          priority: resolvedPriority.value,
+          rate_multiplier: resolvedRateMultiplier.value,
           group_ids: form.group_ids,
           expires_at: form.expires_at,
           auto_pause_on_expired: autoPauseOnExpired.value

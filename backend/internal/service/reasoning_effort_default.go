@@ -164,6 +164,11 @@ func ResolveReasoningEffortDefault(body []byte, inboundProtocol, platform, model
 		return body, "", nil
 	}
 	model = strings.TrimSpace(model)
+	// Composite Messages routes resolve disabled thinking per selected provider.
+	// Retain the original explicit effort for accounting and subsequent retries.
+	if platform == PlatformComposite && inboundProtocol == "messages" && strings.EqualFold(gjson.GetBytes(body, "thinking.type").String(), "disabled") && gjson.GetBytes(body, "output_config.effort").Type == gjson.String {
+		return body, ReasoningEffortSourceExplicit, nil
+	}
 	_, source, err := explicitReasoningEffort(body, inboundProtocol, model)
 	if err != nil {
 		return body, "", err

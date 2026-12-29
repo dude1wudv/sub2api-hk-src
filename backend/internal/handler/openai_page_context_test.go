@@ -526,3 +526,31 @@ func TestNormalizeCodexBrowserTabsNameVariantsUseOwnTag(t *testing.T) {
 		})
 	}
 }
+
+func TestCodexConnectorContextBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, namespace, id, output string
+		want                        bool
+	}{
+		{"connector_reconnected", "codex_app", "", "", true},
+		{"connector_reconnected", "codex_app", "real", "online", false},
+		{"connector_reconnected", "unknown", "", "online", false},
+		{"other_event", "codex_app", "", "online", false},
+		{"automation_run", "agent", "", "  ", true},
+	} {
+		item := pageContextItem(tc.name, tc.output)
+		item["namespace"] = tc.namespace
+		if tc.id != "" {
+			item["call_id"] = tc.id
+		}
+		body := pageContextRequest(t, item)
+		out, changed := normalizeCodexUntrustedContext(body)
+		require.Equal(t, tc.want, changed, tc.name)
+		if changed {
+			require.Contains(t, string(out), "external_"+tc.name)
+			require.NotContains(t, string(out), "function_call_output")
+		} else {
+			require.Equal(t, body, out)
+		}
+	}
+}

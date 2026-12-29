@@ -73,3 +73,22 @@ func TestEnsureMaxTokensAboveThinkingBudgetIgnoresNonEnabledThinking(t *testing.
 	ensureMaxTokensAboveThinkingBudget(noThinking)
 	require.Equal(t, 100, noThinking.MaxTokens)
 }
+
+func TestDeepSeekAnthropicMaxTokens(t *testing.T) {
+	for model, want := range map[string]int{
+		"deepseek-ai/DeepSeek-V4.1-Flash": 65536, "deepseek-v4-pro[1m]": 65536, "deepseek-flash[1m]": 65536,
+		"deepseek-v3": 8192, "deepseek-r1": 8192, "deepseek-v40": 8192,
+	} {
+		t.Run(model, func(t *testing.T) {
+			req := &ResponsesRequest{Model: model, Input: json.RawMessage(`"hello"`)}
+			out, err := ResponsesToAnthropicRequest(req)
+			require.NoError(t, err)
+			require.Equal(t, want, out.MaxTokens)
+			limit := 2048
+			req.MaxOutputTokens = &limit
+			out, err = ResponsesToAnthropicRequest(req)
+			require.NoError(t, err)
+			require.Equal(t, limit, out.MaxTokens)
+		})
+	}
+}

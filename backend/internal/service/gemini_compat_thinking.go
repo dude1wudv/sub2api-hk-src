@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -286,6 +287,23 @@ func dropClaudeHistoryThinkingBlocks(claudeBody []byte) []byte {
 	return out
 }
 
+// rejectsVisibleHistoryReasoning 判断上游是否会因历史推理以可见正文出现而拒答。
+// Claude 会以 reasoning_extraction 拒答。
+func rejectsVisibleHistoryReasoning(model string) bool {
+	return ResolveThinkingProtocol(model) == ThinkingProtocolAnthropicStrict || isClaudeAnthropicModel(model)
+}
+
+// dropChatHistoryReasoning 清除 Chat Completions 历史消息里的推理内容（就地修改）。
+func dropChatHistoryReasoning(messages []apicompat.ChatMessage) {
+	for i := range messages {
+		messages[i].ReasoningContent = ""
+		messages[i].Reasoning = ""
+		if messages[i].Role == "assistant" {
+			messages[i].Content = dropChatReasoningContentParts(messages[i].Content)
+		}
+	}
+}
+
 // dropChatReasoningContentParts 删除 Chat Completions assistant 消息 content 数组里
 // type 为 thinking/reasoning 的部分；字符串形态的 content 原样返回。
 func dropChatReasoningContentParts(content json.RawMessage) json.RawMessage {
@@ -312,4 +330,15 @@ func dropChatReasoningContentParts(content json.RawMessage) json.RawMessage {
 		return content
 	}
 	return out
+}
+
+func geminiPartThoughtText(part map[string]any) (string, bool) {
+	if isGeminiThoughtPart(part) {
+		text, _ := part["text"].(string)
+		return text, true
+	}
+	if thoughtText, ok := part["thought"].(string); ok && thoughtText != "" {
+		return thoughtText, true
+	}
+	return "", false
 }

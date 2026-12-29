@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
-import { hasUpstreamTiming, usageFirstTokenMs, usageOutputRate, type UsageTiming } from '@/utils/portalUsage'
+import { hasUpstreamTiming, usageFirstTokenMs, usageOutputRate, usageDisplayStageRate, type UsageTiming } from '@/utils/portalUsage'
 import UsageTimingDetails from './UsageTimingDetails.vue'
 
 const props = defineProps<{ row: UsageTiming }>()
@@ -28,6 +28,7 @@ const firstMs = computed(() => {
           :first-ms="firstMs"
           :first-label="t(upstream ? 'usage.upstreamFirstByte' : 'usage.latencyFirstToken')"
           :average-rate="usageOutputRate(row)"
+          :stage-rate="usageDisplayStageRate(row)"
         />
       </button>
     </template>

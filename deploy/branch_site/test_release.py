@@ -8,8 +8,9 @@ class BranchUpgradeTests(unittest.TestCase):
         source = release.SOURCE / "backend/migrations"
         candidate = {p.name:release.digest(p.read_bytes().replace(b"\r\n", b"\n").strip()) for p in source.glob("*.sql")}
         before = dict(candidate)
-        name = "253_group_image_price_8k.sql"
-        before.pop(name)
+        name = "254_allow_8k_image_usage.sql"
+        for filename in release.HK_033_MIGRATIONS:
+            before.pop(filename)
 
         def verify(rows, upgrading):
             with patch.object(release, "sql", return_value="\n".join(f"{k}|{v}" for k,v in rows.items())):

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 const props = defineProps<{ effort?: string | null }>()
-const effortLevels: Record<string, number> = { minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 4 }
+const effortLevels: Record<string, number> = { minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 4, persistent: 4 }
 const level = computed(() => effortLevels[props.effort?.toLowerCase() ?? ''] ?? 0)
 </script>
 
@@ -11,7 +11,7 @@ const level = computed(() => effortLevels[props.effort?.toLowerCase() ?? ''] ?? 
     <span v-if="level" class="usage-effort-meter" aria-hidden="true">
       <i v-for="step in 4" :key="step" :class="{ active: step <= level }" />
     </span>
-    {{ effort || '—' }}
+    {{ effort?.toLowerCase() === 'persistent' ? 'Persistent' : effort || '—' }}
   </span>
 </template>
 

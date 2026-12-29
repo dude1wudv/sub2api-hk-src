@@ -80,12 +80,14 @@ type unexpectedEOFReader struct{}
 func (unexpectedEOFReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 type preContentFailoverScenario struct {
+	maxSwitches    int
 	accounts       []service.Account
 	respond        func(call int) (*http.Response, error)
 	passthrough    *service.ErrorPassthroughService
 	requestBody    string
 	queueKeepalive bool
 	targetPlatform string
+	path           string
 }
 
 type preContentFailoverAccountRepo struct {
@@ -129,6 +131,9 @@ func serveMessagesScenario(t *testing.T, sc preContentFailoverScenario) (*httpte
 	upstream := &preContentFailoverUpstream{respond: sc.respond}
 	cfg := &config.Config{RunMode: config.RunModeSimple}
 	cfg.Gateway.MaxAccountSwitches = 3
+	if sc.maxSwitches > 0 {
+		cfg.Gateway.MaxAccountSwitches = sc.maxSwitches
+	}
 	cfg.Gateway.StreamKeepaliveInterval = 1
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
 	cfg.Security.URLAllowlist.AllowPrivateHosts = true
@@ -171,13 +176,18 @@ func serveMessagesScenario(t *testing.T, sc preContentFailoverScenario) (*httpte
 		c.Next()
 	})
 	router.POST("/v1/messages", h.Messages)
+	router.POST("/v1/chat/completions", h.ChatCompletions)
 
 	rec := httptest.NewRecorder()
 	requestBody := sc.requestBody
 	if requestBody == "" {
 		requestBody = `{"model":"gpt-5.4","max_tokens":32,"messages":[{"role":"user","content":"hello"}],"stream":true}`
 	}
-	req := httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewBufferString(requestBody))
+	path := sc.path
+	if path == "" {
+		path = "/v1/messages"
+	}
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(requestBody))
 	req.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(rec, req)
 	return rec, upstream
@@ -224,14 +234,16 @@ func requireEndsWithSSEError(t *testing.T, body string) {
 	}
 }
 
-func TestOpenAIMessagesLifecycleThenFailureNeverSwitchesAccounts(t *testing.T) {
+func TestOpenAIMessagesFailsOverAfterKeepaliveOnlyWrite(t *testing.T) {
 	rec, upstream := servePreContentFailoverMessages(t, 2)
 
 	body := rec.Body.String()
-	require.Equal(t, 1, upstream.calls(), "accepted lifecycle output must retain the first attempt: %q", body)
+	require.Equal(t, []int64{9201, 9202}, upstream.hits, "body: %q", body)
+	require.True(t, strings.HasPrefix(body, "event: ping\n"), "body: %q", body)
 	require.Equal(t, 1, strings.Count(body, "event: message_start"), "body: %q", body)
-	require.NotContains(t, body, "answer from second account")
-	requireEndsWithSSEError(t, body)
+	require.Equal(t, 1, strings.Count(body, "answer from second account"))
+	require.Equal(t, 1, strings.Count(body, "event: message_stop"))
+	require.NotContains(t, body, "event: error")
 }
 
 func TestOpenAIMessagesLifecycleAndKeepaliveThenFailureEndsWithSSEError(t *testing.T) {
@@ -306,23 +318,36 @@ func newFailedFrameCodeRule(code string) *service.ErrorPassthroughService {
 	return service.NewErrorPassthroughService(&errorPassthroughRepoStub{rules: []*model.ErrorPassthroughRule{rule}}, nil)
 }
 
-// Once lifecycle output commits the stream, rules still apply in-band without
-// switching accounts or writing a JSON response into the SSE stream.
-func TestOpenAIMessagesLifecycleThenFailedFrameAppliesRuleInBand(t *testing.T) {
+func TestOpenAIMessagesFailoverExhaustedAppliesFailedFrameRule(t *testing.T) {
 	rec, upstream := serveMessagesScenario(t, preContentFailoverScenario{
 		accounts:    preContentAccounts(1),
 		passthrough: newFailedFrameCodeRule("rate_limit_exceeded"),
 		respond: func(call int) (*http.Response, error) {
-			failed := `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"rate_limit_exceeded","message":"Rate limit reached for gpt-5.4"}}}` + "\n\n"
-			return preContentSSEResponse(io.NopCloser(strings.NewReader(preContentHandlerCreated + failed))), nil
+			return preContentSSEResponse(io.NopCloser(strings.NewReader(preContentHandlerCreated + preContentRateLimitFailed))), nil
+		},
+	})
+
+	require.Equal(t, 1, upstream.calls())
+	requireFailedFrameRuleJSON(t, rec)
+}
+
+func TestOpenAIMessagesContentThenFailedFrameAppliesRuleInBand(t *testing.T) {
+	const partial = `data: {"type":"response.output_text.delta","delta":"partial answer"}` + "\n\n"
+	rec, upstream := serveMessagesScenario(t, preContentFailoverScenario{
+		accounts:    preContentAccounts(2),
+		passthrough: newFailedFrameCodeRule("rate_limit_exceeded"),
+		respond: func(call int) (*http.Response, error) {
+			return preContentSSEResponse(io.NopCloser(strings.NewReader(preContentHandlerCreated + partial + preContentRateLimitFailed))), nil
 		},
 	})
 
 	body := rec.Body.String()
-	t.Logf("status=%d body=%q", rec.Code, body)
 	require.Equal(t, 1, upstream.calls(), "body: %q", body)
 	require.Equal(t, http.StatusOK, rec.Code, "committed SSE status remains 200: %q", body)
-	require.Contains(t, body, "event: message_start")
+	require.Equal(t, 1, strings.Count(body, "event: message_start"))
+	require.Equal(t, 1, strings.Count(body, "partial answer"))
+	require.Equal(t, 1, strings.Count(body, "event: error"))
+	require.NotContains(t, body, "event: message_stop")
 	requireEndsWithSSEError(t, body)
 	require.Contains(t, body, `"type":"upstream_error"`)
 	require.Contains(t, body, `"message":"Rate limit reached for gpt-5.4"`)

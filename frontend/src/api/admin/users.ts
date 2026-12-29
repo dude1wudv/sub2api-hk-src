@@ -430,7 +430,15 @@ export async function resetPlatformQuotaWindow(
   return data
 }
 
+export async function sendUserPasswordResetLink(id: number) {
+  const { data } = await apiClient.post<{ user_id: number; email_masked: string; expires_in_minutes: number }>(
+    `/admin/users/${id}/send-password-reset`
+  )
+  return data
+}
+
 export const usersAPI = {
+  sendUserPasswordResetLink,
   list,
   getById,
   create,

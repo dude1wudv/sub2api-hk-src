@@ -1,5 +1,8 @@
 export default {
     scheduledTests: {
+      reasoningEffort: 'Reasoning effort',
+      outputLimit: 'Output limit (1–4096 tokens)',
+      probeDefault: 'Model default',
       title: 'Scheduled Tests',
       addPlan: 'Add Plan',
       editPlan: 'Edit Plan',

@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/tidwall/gjson"
 )
 
 // DeepSeekToolKind identifies a native, model-independent DeepSeek tool call.
@@ -43,25 +44,24 @@ func (kind DeepSeekToolKind) Model() string {
 	return "deepseek-" + string(kind)
 }
 
-// ValidateDeepSeekToolRequest validates only the documented fields. The original
-// bytes are forwarded unchanged so unknown fields and search operators survive.
-// The returned text is suitable for the existing request content audit.
+const deepSeekSearchBodyLimit = 48 << 20
+
+// ValidateDeepSeekToolRequest returns only text for moderation. Scan every
+// occurrence of the two search text keys without unmarshalling large images.
 func ValidateDeepSeekToolRequest(kind DeepSeekToolKind, body []byte) (string, error) {
 	if kind.Endpoint() == "" {
 		return "", errors.New("unsupported DeepSeek tool")
 	}
-	if !utf8.Valid(body) || !json.Valid(body) {
+	if kind == DeepSeekToolSearch && len(body) > deepSeekSearchBodyLimit {
+		return "", errors.New("DeepSeek Search body exceeds 48 MiB")
+	}
+	if !utf8.Valid(body) || !gjson.ValidBytes(body) || !gjson.ParseBytes(body).IsObject() {
 		return "", errors.New("request body must be a JSON object")
 	}
-	var request map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-	if err := decoder.Decode(&request); err != nil || request == nil {
-		return "", errors.New("request body must be a JSON object")
-	}
+	request := gjson.ParseBytes(body)
 	if kind == DeepSeekToolFetch {
-		rawURL, ok := request["url"].(string)
-		if !ok || utf8.RuneCountInString(rawURL) > 8192 {
+		rawURL := request.Get("url").Str
+		if utf8.RuneCountInString(rawURL) > 8192 {
 			return "", errors.New("'url' must be an HTTP/HTTPS URL of at most 8192 characters")
 		}
 		parsed, err := url.Parse(rawURL)
@@ -70,40 +70,47 @@ func ValidateDeepSeekToolRequest(kind DeepSeekToolKind, body []byte) (string, er
 		}
 		return rawURL, nil
 	}
-
-	query, ok := request["query"].(string)
-	if !ok || strings.TrimSpace(query) == "" || utf8.RuneCountInString(query) > 128 {
-		return "", errors.New("'query' must contain 1 to 128 Unicode characters and cannot be blank")
+	imageSearch := strings.EqualFold(strings.TrimSpace(request.Get("type").Str), "image_to_image")
+	if imageSearch && !request.Get("image").IsObject() {
+		return "", errors.New("'image' is required for image_to_image search")
 	}
-	if value, exists := request["count"]; exists {
-		number, isNumber := value.(json.Number)
-		if !isNumber {
-			return "", errors.New("'count' must be an integer between 1 and 50")
-		}
-		count, err := number.Float64()
-		if err != nil || count < 1 || count > 50 || math.Trunc(count) != count {
-			return "", errors.New("'count' must be an integer between 1 and 50")
-		}
+	if !imageSearch && !request.Get("query").Exists() {
+		return "", errors.New("'query' is required")
 	}
-	auditText := query
-	if value, exists := request["ori_question"]; exists && value != nil {
-		question, isString := value.(string)
-		if !isString || utf8.RuneCountInString(question) < 1 || utf8.RuneCountInString(question) > 128 {
-			return "", errors.New("'ori_question' must contain 1 to 128 Unicode characters or be null")
+	seen := make(map[string]bool, 2)
+	var audit []string
+	var err error
+	request.ForEach(func(key, value gjson.Result) bool {
+		name := key.Str
+		switch {
+		case strings.EqualFold(name, "query"), strings.EqualFold(name, "ori_question"):
+			if strings.EqualFold(name, "ori_question") && value.Type == gjson.Null {
+				return true
+			}
+			text := strings.TrimSpace(value.Str)
+			if value.Type != gjson.String || text == "" || utf8.RuneCountInString(value.Str) > 10000 {
+				err = errors.New("'query' and 'ori_question' must contain 1 to 10000 Unicode characters and cannot be blank")
+				return false
+			}
+			if !seen[text] {
+				seen[text] = true
+				audit = append(audit, text)
+			}
+		case name == "count":
+			if value.Type != gjson.Number || value.Num < 1 || value.Num > 50 || math.Trunc(value.Num) != value.Num {
+				err = errors.New("'count' must be an integer between 1 and 50")
+			}
+		case name == "localization" && value.Type != gjson.String:
+			err = errors.New("'localization' must be a string")
+		case name == "need_content" && value.Type != gjson.True && value.Type != gjson.False:
+			err = errors.New("'need_content' must be a boolean")
 		}
-		auditText += "\n" + question
+		return err == nil
+	})
+	if err != nil {
+		return "", err
 	}
-	if value, exists := request["localization"]; exists {
-		if _, isString := value.(string); !isString {
-			return "", errors.New("'localization' must be a string")
-		}
-	}
-	if value, exists := request["need_content"]; exists {
-		if _, isBool := value.(bool); !isBool {
-			return "", errors.New("'need_content' must be a boolean")
-		}
-	}
-	return auditText, nil
+	return strings.Join(audit, "\n"), nil
 }
 
 // ForwardDeepSeekTool sends one native JSON request. Errors are deliberately

@@ -1617,21 +1617,9 @@ func chatResponsesIncompleteReason(finishReason string) string {
 
 func chatMessageToResponsesOutput(message ChatMessage, finishReason string, customTools, functionTools map[string]bool, toolSearch bool, namespaceTools map[string]NamespacedToolName) []ResponsesOutput {
 	var outputs []ResponsesOutput
-	reasoning := message.reasoningText()
+	reasoning, text := splitChatReasoningAndTextForFinishReason(message.reasoningText(), chatMessageContentText(message.Content), finishReason)
 	if reasoning != "" {
-		outputs = append(outputs, ResponsesOutput{
-			Type: "reasoning",
-			ID:   generateItemID(),
-			Summary: []ResponsesSummary{{
-				Type: "summary_text",
-				Text: reasoning,
-			}},
-		})
-	}
-
-	text := chatMessageContentText(message.Content)
-	if text == "" && message.Refusal == "" && finishReason != "content_filter" && strings.TrimSpace(reasoning) != "" && len(message.ToolCalls) == 0 {
-		text = reasoning
+		outputs = append(outputs, ResponsesOutput{Type: "reasoning", ID: generateItemID(), Summary: []ResponsesSummary{{Type: "summary_text", Text: reasoning}}, Content: []ResponsesContentPart{{Type: "reasoning_text", Text: reasoning}}})
 	}
 	var content []ResponsesContentPart
 	if text != "" || (message.Refusal == "" && len(message.ToolCalls) == 0) {
@@ -1781,6 +1769,11 @@ func ChatUsageToResponsesUsage(usage *ChatUsage) *ResponsesUsage {
 	return out
 }
 
+type closedChatReasoningItem struct {
+	Index int
+	Item  ResponsesOutput
+}
+
 // ChatCompletionsToResponsesStreamState tracks state while converting Chat
 // Completions SSE chunks into Responses SSE events.
 type ChatCompletionsToResponsesStreamState struct {
@@ -1801,10 +1794,12 @@ type ChatCompletionsToResponsesStreamState struct {
 	// reasoning_content before any content, so reasoning is modeled as its own
 	// "reasoning" output item that must be opened (output_item.added) before any
 	// reasoning delta and closed before the message/tool items open.
-	ReasoningItemID string
-	ReasoningIndex  int
-	ReasoningOpen   bool
-	ReasoningDone   bool
+	ReasoningItemID      string
+	ReasoningIndex       int
+	ReasoningOpen        bool
+	ReasoningDone        bool
+	inlineThink          InlineThinkSplitter
+	closedReasoningItems []closedChatReasoningItem
 
 	// Message item + output_text content-part lifecycle.
 	MessageItemID string
@@ -1954,34 +1949,19 @@ func ChatCompletionsChunkToResponsesEvents(
 	events = append(events, ensureChatToResponsesCreated(state)...)
 
 	for _, choice := range chunk.Choices {
-		// Reasoning is emitted as its own output item and must be opened
-		// (output_item.added + reasoning_summary_part.added) before the first
-		// delta, otherwise a strict client discards the delta. The leading
-		// empty-string reasoning delta upstreams send is filtered out.
-		reasoning := choice.Delta.reasoningText()
-		if reasoning != nil && *reasoning != "" {
-			events = append(events, ensureChatReasoningItem(state)...)
-			_, _ = state.Reasoning.WriteString(*reasoning)
-			events = append(events, chatToResponsesEvent(state, "response.reasoning_summary_text.delta", &ResponsesStreamEvent{
-				OutputIndex:  state.ReasoningIndex,
-				SummaryIndex: 0,
-				Delta:        *reasoning,
-				ItemID:       state.ReasoningItemID,
-			}))
+		if reasoning := choice.Delta.reasoningText(); reasoning != nil {
+			if *reasoning != "" {
+				state.inlineThink.seenReasoning = true
+			}
+			events = append(events, emitChatInlineThink(state, *reasoning, "")...)
 		}
 		if choice.Delta.Content != nil && *choice.Delta.Content != "" {
-			// First real content closes the reasoning item, then opens the
-			// message item and its output_text content part.
-			events = append(events, closeChatReasoningItem(state)...)
-			events = append(events, ensureChatToResponsesMessageItem(state)...)
-			events = append(events, ensureChatToResponsesTextPart(state)...)
-			_, _ = state.Text.WriteString(*choice.Delta.Content)
-			events = append(events, chatToResponsesEvent(state, "response.output_text.delta", &ResponsesStreamEvent{
-				OutputIndex:  state.MessageIndex,
-				ContentIndex: 0,
-				Delta:        *choice.Delta.Content,
-				ItemID:       state.MessageItemID,
-			}))
+			thinking, text := state.inlineThink.Push(*choice.Delta.Content)
+			events = append(events, emitChatInlineThink(state, thinking, text)...)
+		}
+		if len(choice.Delta.ToolCalls) > 0 || choice.Delta.Refusal != nil || choice.FinishReason != nil && *choice.FinishReason != "" {
+			thinking, text := state.inlineThink.Flush()
+			events = append(events, emitChatInlineThink(state, thinking, text)...)
 		}
 		if refusal := choice.Delta.Refusal; refusal != nil && *refusal != "" {
 			events = append(events, closeChatReasoningItem(state)...)
@@ -2070,10 +2050,12 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	var events []ResponsesStreamEvent
 	events = append(events, ensureChatToResponsesCreated(state)...)
 
+	thinking, text := state.inlineThink.Flush()
+	events = append(events, emitChatInlineThink(state, thinking, text)...)
+
 	// Close a reasoning item that never transitioned to content (reasoning-only
 	// or empty completion).
 	events = append(events, closeChatReasoningItem(state)...)
-	events = append(events, synthesizeChatReasoningFallbackMessage(state)...)
 
 	if state.MessageItemID != "" {
 		if state.TextPartOpen {
@@ -2174,10 +2156,12 @@ func ensureChatToResponsesCreated(state *ChatCompletionsToResponsesStreamState) 
 // reasoning_summary_part.added) before the first reasoning delta. Codex renders
 // streaming reasoning only when this summary-part lifecycle is present.
 func ensureChatReasoningItem(state *ChatCompletionsToResponsesStreamState) []ResponsesStreamEvent {
-	if state.ReasoningOpen || state.ReasoningDone {
+	if state.ReasoningOpen {
 		return nil
 	}
 	state.ReasoningOpen = true
+	state.ReasoningDone = false
+	state.Reasoning.Reset()
 	state.ReasoningItemID = generateItemID()
 	state.ReasoningIndex = state.allocOutputIndex()
 	return []ResponsesStreamEvent{
@@ -2203,6 +2187,17 @@ func closeChatReasoningItem(state *ChatCompletionsToResponsesStreamState) []Resp
 	state.ReasoningOpen = false
 	state.ReasoningDone = true
 	reasoning := state.Reasoning.String()
+	doneItem := ResponsesOutput{
+		Type:    "reasoning",
+		ID:      state.ReasoningItemID,
+		Status:  "completed",
+		Content: []ResponsesContentPart{{Type: "reasoning_text", Text: reasoning}},
+		Summary: []ResponsesSummary{{Type: "summary_text", Text: reasoning}},
+	}
+	state.closedReasoningItems = append(state.closedReasoningItems, closedChatReasoningItem{
+		Index: state.ReasoningIndex,
+		Item:  doneItem,
+	})
 	return []ResponsesStreamEvent{
 		chatToResponsesEvent(state, "response.reasoning_summary_text.done", &ResponsesStreamEvent{
 			OutputIndex:  state.ReasoningIndex,
@@ -2218,43 +2213,9 @@ func closeChatReasoningItem(state *ChatCompletionsToResponsesStreamState) []Resp
 		}),
 		chatToResponsesEvent(state, "response.output_item.done", &ResponsesStreamEvent{
 			OutputIndex: state.ReasoningIndex,
-			Item: &ResponsesOutput{
-				Type:    "reasoning",
-				ID:      state.ReasoningItemID,
-				Status:  "completed",
-				Summary: []ResponsesSummary{{Type: "summary_text", Text: reasoning}},
-			},
+			Item:        &doneItem,
 		}),
 	}
-}
-
-func synthesizeChatReasoningFallbackMessage(state *ChatCompletionsToResponsesStreamState) []ResponsesStreamEvent {
-	if state == nil ||
-		state.MessageItemID != "" ||
-		state.RefusalItemID != "" ||
-		state.FinishReason == "content_filter" ||
-		state.Text.Len() > 0 ||
-		state.Reasoning.Len() == 0 ||
-		len(state.ToolCalls) > 0 {
-		return nil
-	}
-
-	text := state.Reasoning.String()
-	if strings.TrimSpace(text) == "" {
-		return nil
-	}
-
-	var events []ResponsesStreamEvent
-	events = append(events, ensureChatToResponsesMessageItem(state)...)
-	events = append(events, ensureChatToResponsesTextPart(state)...)
-	_, _ = state.Text.WriteString(text)
-	events = append(events, chatToResponsesEvent(state, "response.output_text.delta", &ResponsesStreamEvent{
-		OutputIndex:  state.MessageIndex,
-		ContentIndex: 0,
-		Delta:        text,
-		ItemID:       state.MessageItemID,
-	}))
-	return events
 }
 
 func ensureChatToResponsesMessageItem(state *ChatCompletionsToResponsesStreamState) []ResponsesStreamEvent {
@@ -2464,16 +2425,6 @@ func (state *ChatCompletionsToResponsesStreamState) refusalItem(status string) R
 
 func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutput {
 	var outputs []ResponsesOutput
-	if state.Reasoning.Len() > 0 {
-		outputs = append(outputs, ResponsesOutput{
-			Type: "reasoning",
-			ID:   generateItemID(),
-			Summary: []ResponsesSummary{{
-				Type: "summary_text",
-				Text: state.Reasoning.String(),
-			}},
-		})
-	}
 	refusalBeforeText := state.RefusalItemID != "" &&
 		(state.MessageItemID == "" || state.RefusalIndex < state.MessageIndex)
 	if refusalBeforeText {
@@ -2539,6 +2490,13 @@ func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutp
 			Status:    "completed",
 		})
 	}
+	// Insert reasoning at the same indices and with the IDs announced on the wire.
+	for _, closed := range state.closedReasoningItems {
+		i := min(closed.Index, len(outputs))
+		outputs = append(outputs, ResponsesOutput{})
+		copy(outputs[i+1:], outputs[i:])
+		outputs[i] = closed.Item
+	}
 	return outputs
 }
 
@@ -2584,4 +2542,34 @@ func nonEmpty(value, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func emitChatInlineThink(state *ChatCompletionsToResponsesStreamState, thinking, text string) []ResponsesStreamEvent {
+	if state == nil || (thinking == "" && text == "") {
+		return nil
+	}
+	var events []ResponsesStreamEvent
+	if thinking != "" {
+		events = append(events, ensureChatReasoningItem(state)...)
+		_, _ = state.Reasoning.WriteString(thinking)
+		events = append(events, chatToResponsesEvent(state, "response.reasoning_summary_text.delta", &ResponsesStreamEvent{
+			OutputIndex:  state.ReasoningIndex,
+			SummaryIndex: 0,
+			Delta:        thinking,
+			ItemID:       state.ReasoningItemID,
+		}))
+	}
+	if text != "" {
+		events = append(events, closeChatReasoningItem(state)...)
+		events = append(events, ensureChatToResponsesMessageItem(state)...)
+		events = append(events, ensureChatToResponsesTextPart(state)...)
+		_, _ = state.Text.WriteString(text)
+		events = append(events, chatToResponsesEvent(state, "response.output_text.delta", &ResponsesStreamEvent{
+			OutputIndex:  state.MessageIndex,
+			ContentIndex: 0,
+			Delta:        text,
+			ItemID:       state.MessageItemID,
+		}))
+	}
+	return events
 }

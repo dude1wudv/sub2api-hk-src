@@ -370,6 +370,8 @@ func beginOpenAIIncompleteAttempt(ctx context.Context, c *gin.Context, body []by
 		}
 		if estimate && !a.tracker.inputReported && mainUsage.InputTokens == 0 {
 			a.inspectRequest(true)
+			// Media is stripped before text estimation. Never override metered input.
+			a.inputEstimate = max(a.inputEstimate, MediaInputTokenFloorFromContext(ctx))
 		} else if *result == nil {
 			a.inspectRequest(false)
 		}

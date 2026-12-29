@@ -895,6 +895,8 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			return
 		}
 		errorEventSent = true
+		MarkOpsStreamError(c, "upstream_error", "Upstream request failed", http.StatusBadGateway)
+		MarkResponseCommitted(c)
 		if message == "" {
 			message = reason
 		}
@@ -956,7 +958,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			}
 		}
 
-		if eventName == "error" {
+		if eventName == "error" || (eventName == "" && strings.HasPrefix(strings.TrimSpace(dataLine), "{") && strings.EqualFold(strings.TrimSpace(gjson.Get(dataLine, "type").String()), "error")) {
 			// Recover the proxy's final usage snapshot before returning the error.
 			outputUsage.Observe(dataLine)
 			parseSSEUsagePassthrough(dataLine, usage)
@@ -1250,13 +1252,11 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		if sawTerminalEvent {
 			flushToolCarry()
 		}
+		if data != "" && usagePatch != nil {
+			mergeSSEUsagePatch(usage, usagePatch)
+		}
 		for _, block := range outputBlocks {
 			writeToolRestoredBlock(block)
-			if data != "" {
-				if usagePatch != nil {
-					mergeSSEUsagePatch(usage, usagePatch)
-				}
-			}
 		}
 		return nil
 	}

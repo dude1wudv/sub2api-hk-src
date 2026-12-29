@@ -134,7 +134,11 @@ const maxVideoRequestBodyBytes = 4 << 20
 // Reference recognizes the hosted server-side video_read subset only.
 // Unrelated Responses requests (including user-defined function tools named
 // "video_read") return matched == false so existing routing is unaffected.
-func Reference(body []byte) (string, bool, error) {
+func Reference(body []byte) (string, bool, error) { return videoReference(body, false) }
+
+// LocalReference also permits foreground SSE. Upstream relay keeps its stricter contract.
+func LocalReference(body []byte) (string, bool, error) { return videoReference(body, true) }
+func videoReference(body []byte, local bool) (string, bool, error) {
 	if !MayContainVideoReference(body) {
 		return "", false, nil
 	}
@@ -149,6 +153,9 @@ func Reference(body []byte) (string, bool, error) {
 	}
 	var id string
 	unsupported := errors.New("expected one server video_read tool and one uploaded video in a non-streaming user message with text")
+	if local {
+		unsupported = errors.New("expected one server video_read tool and one uploaded video in a user message with text")
+	}
 	invalid := !root.IsObject() || !toolsVal.IsArray() || !root.Get("input").IsArray()
 	for _, m := range root.Get("input").Array() {
 		if !m.IsObject() {
@@ -183,7 +190,7 @@ func Reference(body []byte) (string, bool, error) {
 	if !matched {
 		return "", false, nil
 	}
-	if streamVal := root.Get("stream"); streamVal.Exists() && streamVal.Type != ojson.Null && (!streamVal.IsBool() || streamVal.Bool()) {
+	if streamVal := root.Get("stream"); streamVal.Exists() && streamVal.Type != ojson.Null && (!streamVal.IsBool() || (!local && streamVal.Bool())) {
 		invalid = true
 	}
 	if bgVal := root.Get("background"); bgVal.Exists() && bgVal.Type != ojson.Null && (!bgVal.IsBool() || bgVal.Bool()) {

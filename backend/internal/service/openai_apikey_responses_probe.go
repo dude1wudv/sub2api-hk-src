@@ -111,7 +111,8 @@ func selectResponsesProbeModel(account *Account) string {
 // && type=apikey 时。
 //
 // 探测策略（参见包文档 internal/pkg/openai_compat）：
-//   - 上游 404 / 405 → 端点不存在,写 false
+//   - 模型不可用的 400、模型或资源缺失的 404 → 不写标记
+//   - 其余 404 / 405 → 端点不存在,写 false
 //   - 上游 2xx → 端点存在,进一步看工具能力:响应含 function_call 输出项才写 true;
 //     仅 reasoning / 无 function_call(如火山方舟 coding/v3 × kimi-k2.6)写 false
 //   - 其他非 2xx（401/422/400/5xx 等）→ 端点存在但无法判定工具能力,保守写 true
@@ -214,7 +215,12 @@ func (s *AccountTestService) ProbeOpenAIAPIKeyResponsesSupport(ctx context.Conte
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Accept", "application/json")
-	applyOpenAICodexProbeHeaders(req.Header)
+	// Official Keys backed by ChatGPT subscription API-credit promos reject Codex
+	// usage (#9506), so the official endpoint gets no synthetic Codex identity.
+	// Cascaded relays may require it, matching the account connectivity test.
+	if !isOfficialOpenAIModelsBaseURL(probeURL) {
+		applyOpenAICodexProbeHeaders(req.Header)
+	}
 
 	// 账号级请求头覆写：能力探测与真实转发保持一致的最终头
 	account.ApplyHeaderOverrides(req.Context(), req.Header)
@@ -231,7 +237,7 @@ func (s *AccountTestService) ProbeOpenAIAPIKeyResponsesSupport(ctx context.Conte
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
-	bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, responsesProbeMaxBodyBytes))
+	bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, responsesProbeMaxBodyBytes+1))
 	// 有界排空剩余响应体:既帮助连接复用,又避免行为异常的上游用超大响应体拖住探测。
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, responsesProbeMaxBodyBytes))
 	if readErr != nil {
@@ -245,7 +251,7 @@ func (s *AccountTestService) ProbeOpenAIAPIKeyResponsesSupport(ctx context.Conte
 	// 标记一旦写成 false 就会一直粘住（只有下次账号创建/更新才重探），网关会静默
 	// 改走 /v1/chat/completions —— 对 Codex 客户端意味着 prompt 缓存前缀被打散。
 	// 宁可不写，让请求继续走既有的 Responses 路径。
-	if !responsesProbeVerdictIsConclusive(resp.StatusCode, bodyBytes) {
+	if len(bodyBytes) > responsesProbeMaxBodyBytes || !responsesProbeVerdictIsConclusive(resp.StatusCode, bodyBytes) {
 		logger.LegacyPrintf("service.openai_probe",
 			"probe_inconclusive_keep_unknown: account_id=%d base_url=%s probe_model=%s status=%d response_status=%s reason=%s",
 			accountID, normalizedBaseURL, probeModel, resp.StatusCode,
@@ -297,11 +303,11 @@ func (s *AccountTestService) ProbeOpenAIAPIKeyResponsesSupport(ctx context.Conte
 // 其余 2xx 一律可下结论——尤其 status=completed 却只回 reasoning 的上游（火山方舟
 // coding/v3 × kimi-k2.6），仍按原逻辑判为不支持。
 //
-// 明确指向探测模型不可用的 400/404(model_not_found 等)只说明模型不存在,不说明端点
-// 能力,不下结论;其余非 2xx 的结论只看状态码、不依赖响应内容，恒可下结论。
+// 探测模型或请求资源不可用时保留原有能力标记，避免一次探测改变后续路由。
 // 缺少 status 字段的响应体（含非 JSON）也按可下结论处理，保持既有行为。
 func responsesProbeVerdictIsConclusive(status int, body []byte) bool {
-	if isResponsesProbeModelUnavailable(status, body) {
+	if isResponsesProbeModelUnavailable(status, body) ||
+		(status == http.StatusNotFound && !isResponsesEndpointUnsupportedHTTPResponse(status, "", body)) {
 		return false
 	}
 	if status < 200 || status >= 300 {
@@ -317,28 +323,17 @@ func responsesProbeVerdictIsConclusive(status int, body []byte) bool {
 	}
 }
 
-// isResponsesEndpointSupportedByStatus 根据探测响应的 HTTP 状态码判定上游
-// 是否暴露 /v1/responses 端点。
-//
-// 关键观察：第三方 OpenAI 兼容上游（DeepSeek/Kimi 等）对未知端点统一返回 404
-// 或 405；而 OpenAI 官方/有 Responses 实现的上游会因为请求体最简（缺字段）
-// 返回 400/422 等业务错误，但端点本身存在。
-//
-// 因此：仅 404 和 405 视为"端点不存在"，其他 status 视为"端点存在"。
-//
-// 5xx 也视为"端点存在"——上游偶发故障不应误判为不支持。
-func isResponsesEndpointSupportedByStatus(status int) bool {
-	switch status {
-	case http.StatusNotFound, http.StatusMethodNotAllowed:
-		return false
-	}
-	return true
+// Both the account probe and live Chat conversion must distinguish a missing
+// route from a handler reporting a missing model, channel or requested object.
+func isResponsesEndpointUnsupportedHTTPResponse(status int, upstreamMsg string, body []byte) bool {
+	return status == http.StatusMethodNotAllowed ||
+		(status == http.StatusNotFound && classifyOpenAINotFound(body, upstreamMsg) == openAIEndpointMissing)
 }
 
 // decideResponsesProbeSupport 依据探测响应判定上游 /v1/responses 是否真正可用于
 // 携带工具的请求。
 //
-//   - 探测模型不可用的 400/404：与端点能力无关 → true(调用方同时不下结论,不写入)
+//   - 模型不可用的 400 或模型、资源缺失的 404：与端点能力无关 → true(调用方同时不下结论,不写入)
 //   - 其他 404 / 405：端点不存在 → false
 //   - 其他非 2xx（401/403/422/5xx 等）：端点存在,但本次无法判定工具能力
 //     （鉴权/校验/瞬时故障）→ 保守按 true,保持既有"端点存在即支持"行为
@@ -346,10 +341,7 @@ func isResponsesEndpointSupportedByStatus(status int) bool {
 //     输出项才算真正可用;否则(如火山方舟 coding/v3 × kimi-k2.6 仅回 reasoning)
 //     判为 false,使网关改走 /v1/chat/completions 直转路径。
 func decideResponsesProbeSupport(status int, body []byte) bool {
-	if isResponsesProbeModelUnavailable(status, body) {
-		return true // The model error says nothing negative about the endpoint.
-	}
-	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+	if isResponsesEndpointUnsupportedHTTPResponse(status, "", body) {
 		return false
 	}
 	if status < 200 || status >= 300 {
@@ -358,10 +350,10 @@ func decideResponsesProbeSupport(status int, body []byte) bool {
 	return responsesProbeBodyHasFunctionCall(body)
 }
 
-// isResponsesProbeModelUnavailable 判断 400/404 是否只是在说探测模型不可用
+// isResponsesProbeModelUnavailable 判断 400 是否只是在说探测模型不可用
 // (错误码/类型为 model_not_found 等,或错误文案明确说模型不存在/不可用)。
 func isResponsesProbeModelUnavailable(status int, body []byte) bool {
-	if status != http.StatusBadRequest && status != http.StatusNotFound {
+	if status != http.StatusBadRequest {
 		return false
 	}
 	for _, path := range []string{"error.code", "error.type", "response.error.code", "response.error.type"} {
@@ -370,7 +362,7 @@ func isResponsesProbeModelUnavailable(status int, body []byte) bool {
 			return true
 		}
 	}
-	return isExplicitOpenAIModelAvailabilityMessage(extractUpstreamErrorMessage(body))
+	return isOpenAICompatibleModelNotFoundBody(body) || isExplicitOpenAIModelAvailabilityMessage(extractUpstreamErrorMessage(body))
 }
 
 // responsesProbeBodyHasFunctionCall 判断非流式 Responses 响应体的 output 数组里

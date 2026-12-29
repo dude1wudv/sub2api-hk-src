@@ -29,6 +29,10 @@ const {
   authIsSimpleMode: { value: true },
 }))
 
+vi.mock('@/api/client', async () => ({
+  apiClient: (await import('../sections/__tests__/mockAccountSettings')).accountSettingsClient
+}))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError: vi.fn(),

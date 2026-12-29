@@ -73,6 +73,9 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	defaultMappedModel string,
 	startTime time.Time,
 ) (*OpenAIForwardResult, error) {
+	if diagnosticRequestedReasoningEffortFromContext(ctx) == nil {
+		ctx = WithRawRequestedReasoningEffort(ctx, body)
+	}
 
 	// 1. Parse minimal fields needed for routing/billing
 	originalModel := gjson.GetBytes(body, "model").String()
@@ -226,6 +229,15 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
+	if cappedBody, changed, policyErr := applyFinalOpenAIReasoningEffortCeiling(ctx, account, upstreamBody, upstreamModel); policyErr != nil {
+		if IsReasoningEffortPolicyDenied(policyErr) {
+			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			writeChatCompletionsError(c, http.StatusForbidden, "permission_error", policyErr.Error())
+		}
+		return nil, policyErr
+	} else if changed {
+		upstreamBody = cappedBody
+	}
 	SetActualOpenAIUpstreamEndpoint(c, grokChatRawEndpoint)
 	customUA := account.GetOpenAIUserAgent()
 	if customUA == "" && account.IsGrokOAuth() {
@@ -354,7 +366,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	// 读间隔上限：上游返回 200 后挂住 SSE（不发数据也不断连）时结束读取。
 	// 启用时由行泵 goroutine 读上游，flush 改在本 goroutine 的读循环里做，
 	// 不能再挂在上游 Read 上（否则与写客户端并发）。
-	streamInterval := anthropicNativeStreamInterval(s.cfg)
+	streamInterval := applyDeepSeekStreamIntervalOverride(account, anthropicNativeStreamInterval(s.cfg))
 	var upstreamBody io.Reader = &flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient}
 	if streamInterval > 0 {
 		upstreamBody = resp.Body
@@ -493,6 +505,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			Stream:                        true,
 			Duration:                      time.Since(startTime),
 			FirstTokenMs:                  firstTokenMs,
+			ImageCountUnmeasured:          true,
 		}
 	}
 
@@ -662,6 +675,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		Stream:                        false,
 		FirstTokenMs:                  firstTokenMs,
 		Duration:                      time.Since(startTime),
+		ImageCountUnmeasured:          true,
 	}, nil
 }
 
@@ -675,4 +689,12 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 // 与 buildOpenAIResponsesURL 是姐妹函数。
 func buildOpenAIChatCompletionsURL(base string) string {
 	return buildOpenAIEndpointURL(base, "/v1/chat/completions")
+}
+
+// Long reasoning runs can be quiet between chunks. Respect a disabled or longer operator timeout.
+func applyDeepSeekStreamIntervalOverride(account *Account, interval time.Duration) time.Duration {
+	if interval > 0 && interval < 30*time.Minute && account != nil && account.Platform == PlatformDeepseek {
+		return 30 * time.Minute
+	}
+	return interval
 }

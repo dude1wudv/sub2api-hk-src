@@ -47,6 +47,8 @@ func RegisterUserRoutes(
 				user.GET("/ip-whitelist-assist", h.IPWhitelistAssist.Get)
 			}
 			user.PUT("/password", h.User.ChangePassword)
+			user.POST("/password/email-code", panelRateLimiter.PasswordRecovery(), h.Auth.SendPasswordEmailCode)
+			user.PUT("/password/email", panelRateLimiter.PasswordRecovery(), h.SetPasswordByEmail)
 			user.PUT("", h.User.UpdateProfile)
 			user.GET("/aff", h.User.GetAffiliate)
 			user.POST("/aff/transfer", h.User.TransferAffiliateQuota)

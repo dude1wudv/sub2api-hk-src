@@ -90,6 +90,16 @@
               placeholder="100"
             />
           </div>
+          <template v-if="supportsProbeOptions">
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.scheduledTests.reasoningEffort') }}</label>
+              <Select v-model="newPlan.reasoning_effort" :options="efforts" :placeholder="t('admin.scheduledTests.probeDefault')" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.scheduledTests.outputLimit') }}</label>
+              <Input v-model="newPlan.max_output_tokens" type="number" :placeholder="t('admin.scheduledTests.probeDefault')" />
+            </div>
+          </template>
           <div class="flex items-end">
             <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
               <Toggle v-model="newPlan.enabled" />
@@ -117,7 +127,7 @@
           </button>
           <button
             @click="handleCreate"
-            :disabled="!newPlan.model_id || !newPlan.cron_expression || creating"
+            :disabled="!newPlan.model_id || !newPlan.cron_expression || invalidLimit(newPlan.max_output_tokens) || creating"
             class="flex items-center gap-1.5 rounded-lg bg-primary-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Icon v-if="creating" name="refresh" size="sm" class="animate-spin" :stroke-width="2" />
@@ -300,6 +310,16 @@
                   placeholder="100"
                 />
               </div>
+              <template v-if="supportsProbeOptions">
+                <div>
+                  <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.scheduledTests.reasoningEffort') }}</label>
+                  <Select v-model="editForm.reasoning_effort" :options="efforts" :placeholder="t('admin.scheduledTests.probeDefault')" />
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">{{ t('admin.scheduledTests.outputLimit') }}</label>
+                  <Input v-model="editForm.max_output_tokens" type="number" :placeholder="t('admin.scheduledTests.probeDefault')" />
+                </div>
+              </template>
               <div class="flex items-end">
                 <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                   <Toggle v-model="editForm.enabled" />
@@ -327,7 +347,7 @@
               </button>
               <button
                 @click="handleEdit"
-                :disabled="!editForm.model_id || !editForm.cron_expression || updating"
+                :disabled="!editForm.model_id || !editForm.cron_expression || invalidLimit(editForm.max_output_tokens) || updating"
                 class="flex items-center gap-1.5 rounded-lg bg-primary-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Icon v-if="updating" name="refresh" size="sm" class="animate-spin" :stroke-width="2" />
@@ -463,7 +483,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, reactive, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -482,6 +502,7 @@ const appStore = useAppStore()
 
 const props = defineProps<{
   show: boolean
+  platform?: string
   accountId: number | null
   modelOptions: SelectOption[]
 }>()
@@ -489,6 +510,17 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
+
+const supportsProbeOptions = computed(() => ['openai', 'anthropic', 'deepseek'].includes(props.platform ?? ''))
+const efforts = computed(() => {
+  const values = props.platform === 'anthropic'
+    ? ['low', 'medium', 'high', 'max']
+    : ['none', 'minimal', 'low', 'medium', 'high', 'xhigh']
+  return [{ label: t('admin.scheduledTests.probeDefault'), value: '' }, ...values.map(value => ({ label: value, value }))]
+})
+function invalidLimit(value: string) {
+  return value !== '' && (!Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 4096)
+}
 
 // State
 const loading = ref(false)
@@ -515,6 +547,8 @@ const editForm = reactive({
   cron_expression: '' as string,
   max_results: '100' as string,
   enabled: true,
+  reasoning_effort: '',
+  max_output_tokens: '',
   auto_recover: false
 })
 
@@ -523,6 +557,8 @@ const newPlan = reactive({
   cron_expression: '' as string,
   max_results: '100' as string,
   enabled: true,
+  reasoning_effort: '',
+  max_output_tokens: '',
   auto_recover: false
 })
 
@@ -531,6 +567,8 @@ const resetNewPlan = () => {
   newPlan.cron_expression = ''
   newPlan.max_results = '100'
   newPlan.enabled = true
+  newPlan.reasoning_effort = ''
+  newPlan.max_output_tokens = ''
   newPlan.auto_recover = false
 }
 
@@ -574,6 +612,8 @@ const handleCreate = async () => {
       cron_expression: newPlan.cron_expression,
       enabled: newPlan.enabled,
       max_results: maxResults,
+      reasoning_effort: newPlan.reasoning_effort,
+      max_output_tokens: Number(newPlan.max_output_tokens),
       auto_recover: newPlan.auto_recover
     })
     appStore.showSuccess(t('admin.scheduledTests.createSuccess'))
@@ -606,6 +646,8 @@ const startEdit = (plan: ScheduledTestPlan) => {
   editForm.cron_expression = plan.cron_expression
   editForm.max_results = String(plan.max_results)
   editForm.enabled = plan.enabled
+  editForm.reasoning_effort = plan.reasoning_effort ?? ''
+  editForm.max_output_tokens = plan.max_output_tokens ? String(plan.max_output_tokens) : ''
   editForm.auto_recover = plan.auto_recover
 }
 
@@ -622,6 +664,8 @@ const handleEdit = async () => {
       cron_expression: editForm.cron_expression,
       max_results: Number(editForm.max_results) || 100,
       enabled: editForm.enabled,
+      reasoning_effort: editForm.reasoning_effort,
+      max_output_tokens: Number(editForm.max_output_tokens),
       auto_recover: editForm.auto_recover
     })
     const index = plans.value.findIndex((p) => p.id === editingPlanId.value)

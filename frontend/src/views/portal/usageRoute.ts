@@ -31,6 +31,13 @@ export function validUsageDate(value: string): boolean {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 }
 
+export function validUsageRange(start: string, end: string): boolean {
+  if (validUsageDate(start) && validUsageDate(end)) return start <= end
+  // Dashboard drilldowns preserve the exact rolling window across navigation.
+  const timestamp = (value: string) => validUsageDate(value.slice(0, 10)) && /^T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value.slice(10))
+  return timestamp(start) && timestamp(end) && [86_399_000, 86_400_000].includes(Date.parse(end) - Date.parse(start))
+}
+
 /** Start from defaults so a chart drilldown never inherits unrelated filters. */
 export function parseUsageRoute(query: LocationQuery, defaults: UsageRouteFilters): UsageRouteFilters {
   const filters = { ...defaults }
@@ -38,7 +45,7 @@ export function parseUsageRoute(query: LocationQuery, defaults: UsageRouteFilter
     const value = scalar(query[param])
     if (value) filters[field] = value
   }
-  if (!validUsageDate(filters.start) || !validUsageDate(filters.end) || filters.start > filters.end) {
+  if (!validUsageRange(filters.start, filters.end)) {
     filters.start = defaults.start
     filters.end = defaults.end
   }
@@ -67,7 +74,7 @@ export function usageFiltersQuery(filters: UsageRouteFilters): LocationQueryRaw 
 export interface UsageDrilldown { start: string; end: string; model?: string; key?: number }
 export function usageDrilldownQuery({ start, end, model, key }: UsageDrilldown): LocationQueryRaw {
   const query: LocationQueryRaw = {}
-  if (validUsageDate(start) && validUsageDate(end) && start <= end) {
+  if (validUsageRange(start, end)) {
     query.start_date = start
     query.end_date = end
   }

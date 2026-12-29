@@ -1,5 +1,8 @@
 export default {
     scheduledTests: {
+      reasoningEffort: '思考强度',
+      outputLimit: '输出上限（1–4096 Token）',
+      probeDefault: '使用模型默认值',
       title: '定时测试',
       addPlan: '添加计划',
       editPlan: '编辑计划',
