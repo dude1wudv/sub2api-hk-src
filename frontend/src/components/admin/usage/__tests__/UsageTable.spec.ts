@@ -235,7 +235,7 @@ describe('admin UsageTable TPS metrics', () => {
       expect(trigger.text()).toContain('usage.upstreamFirstByte90ms')
       expect(trigger.text()).not.toMatch(/FirstToken|1\.50s/)
       expect(trigger.text()).toContain('50.0 tok/s')
-      expect(wrapper.text()).toContain('Output 200.0 tok/s')
+      expect(trigger.get('[data-testid="stage-tps"]').text()).toBe('200.0 tok/s')
       trigger.element.parentElement!.dispatchEvent(new MouseEvent('mouseenter'))
       await flushPromises()
       expect(trigger.attributes('aria-expanded')).toBe('true')
@@ -249,8 +249,8 @@ describe('admin UsageTable TPS metrics', () => {
 
   it.each([
     { tokens: 120, first: 1597, duration: 1997, stage: '300.0 tok/s', overall: '60.1 tok/s' },
-    { tokens: 51, first: 1913, duration: 2073, stage: '318.8 tok/s', overall: '24.6 tok/s' },
-  ])('shows output-stage TPS for $tokens tokens in a short generation window', ({ tokens, first, duration, stage, overall }) => {
+    { tokens: 51, first: 1913, duration: 2073, stage: null, overall: '24.6 tok/s' },
+  ])('filters short generation windows for $tokens tokens without hiding total TPS', ({ tokens, first, duration, stage, overall }) => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{ ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: tokens, duration_ms: duration, first_token_ms: first }],
@@ -260,7 +260,8 @@ describe('admin UsageTable TPS metrics', () => {
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
     })
 
-    expect(wrapper.text()).toContain(`Output ${stage}`)
+    if (stage) expect(wrapper.get('[data-testid="stage-tps"]').text()).toBe(stage)
+    else expect(wrapper.find('[data-testid="stage-tps"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="output-tps"]').text()).toBe(overall)
     wrapper.unmount()
   })
@@ -736,7 +737,8 @@ describe('admin UsageTable tooltip', () => {
 
     try {
       const { tooltip } = await openUsageDetails(wrapper, 'usage-token-details-trigger')
-      expect(tooltip.textContent).toContain(`R-${marker.slice(2)}`)
+      expect(tooltip.textContent).toContain('TTL Override')
+      expect(tooltip.textContent).toContain(marker)
       expect(tooltip.textContent).toContain(explanation)
     } finally {
       wrapper.unmount()

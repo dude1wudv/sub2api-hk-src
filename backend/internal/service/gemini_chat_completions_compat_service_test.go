@@ -2,7 +2,13 @@ package service
 
 import (
 	"encoding/json"
+	"github.com/gin-gonic/gin"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -162,7 +168,7 @@ func TestGeminiResponseToChatCompletionsRetainsTextAndToolBehavior(t *testing.T)
 	require.JSONEq(t, `{"city":"Paris"}`, choice.Message.ToolCalls[0].Function.Arguments)
 }
 
-func TestGeminiResponseToChatCompletionsOmitsThoughtParts(t *testing.T) {
+func TestGeminiResponseToChatCompletionsIsolatesThoughtParts(t *testing.T) {
 	rawData := []byte(`{"candidates":[{"content":{"role":"model","parts":[` +
 		`{"text":"**Solving the puzzle**\n\nThe ball costs 0.05.\n\n\n","thought":true},` +
 		`{"text":"0.05","thoughtSignature":"sig_1"}]},"finishReason":"STOP","index":0}],` +
@@ -177,7 +183,7 @@ func TestGeminiResponseToChatCompletionsOmitsThoughtParts(t *testing.T) {
 	var content string
 	require.NoError(t, json.Unmarshal(got.Choices[0].Message.Content, &content))
 	require.Equal(t, "0.05", content)
-	require.Empty(t, got.Choices[0].Message.ReasoningContent)
+	require.Contains(t, got.Choices[0].Message.ReasoningContent, "Solving the puzzle")
 	require.Equal(t, "stop", got.Choices[0].FinishReason)
 	require.Equal(t, 221, usage.OutputTokens)
 }
@@ -193,12 +199,12 @@ func TestGeminiResponseToChatCompletionsThoughtOnlyResponse(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got.Choices, 1)
 	require.Empty(t, got.Choices[0].Message.Content)
-	require.Empty(t, got.Choices[0].Message.ReasoningContent)
+	require.Equal(t, "Still reasoning about", got.Choices[0].Message.ReasoningContent)
 	require.Equal(t, "length", got.Choices[0].FinishReason)
 	require.Equal(t, 64, usage.OutputTokens)
 }
 
-func TestConvertGeminiToClaudeMessageOmitsThoughtParts(t *testing.T) {
+func TestConvertGeminiToClaudeMessageIsolatesThoughtParts(t *testing.T) {
 	geminiResp := map[string]any{
 		"candidates": []any{map[string]any{
 			"content": map[string]any{"parts": []any{
@@ -215,11 +221,414 @@ func TestConvertGeminiToClaudeMessageOmitsThoughtParts(t *testing.T) {
 	got, _ := convertGeminiToClaudeMessage(geminiResp, "gemini-test", rawData, false)
 	content, ok := got["content"].([]any)
 	require.True(t, ok)
-	require.Len(t, content, 2)
-	require.Equal(t, map[string]any{"type": "text", "text": "checking"}, content[0])
-	toolUse, ok := content[1].(map[string]any)
+	require.Len(t, content, 3)
+	require.Equal(t, map[string]any{"type": "thinking", "thinking": "planning the call"}, content[0])
+	require.Equal(t, map[string]any{"type": "text", "text": "checking"}, content[1])
+	toolUse, ok := content[2].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "tool_use", toolUse["type"])
 	require.Equal(t, "get_weather", toolUse["name"])
 	require.Equal(t, "tool_use", got["stop_reason"])
+}
+
+func TestGeminiResponseToChatCompletionsIsolatesThoughtsAndUsesChatCmplID(t *testing.T) {
+	geminiResp := map[string]any{
+		"candidates": []any{map[string]any{
+			"content": map[string]any{"parts": []any{
+				map[string]any{"text": "internal chain of thought", "thought": true, "thoughtSignature": "sig_abc"},
+				map[string]any{"text": "", "thought": true, "thoughtSignature": "sig_only"},
+				map[string]any{"text": "Final answer."},
+			}},
+			"finishReason": "STOP",
+		}},
+		"usageMetadata": map[string]any{
+			"promptTokenCount":     12,
+			"candidatesTokenCount": 5,
+			"thoughtsTokenCount":   8,
+		},
+	}
+	rawData, err := json.Marshal(geminiResp)
+	require.NoError(t, err)
+
+	got, _, err := geminiResponseToChatCompletions(geminiResp, "gemini-4-carbon", rawData, nil)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(got.ID, "chatcmpl-"), "expected chatcmpl- ID, got %q", got.ID)
+	require.Len(t, got.Choices, 1)
+
+	var content string
+	require.NoError(t, json.Unmarshal(got.Choices[0].Message.Content, &content))
+	require.Equal(t, "Final answer.", content)
+	require.Equal(t, "internal chain of thought", got.Choices[0].Message.ReasoningContent)
+
+	claudeMsg, _ := convertGeminiToClaudeMessage(geminiResp, "gemini-4-carbon", rawData, false)
+	blocks, ok := claudeMsg["content"].([]any)
+	require.True(t, ok)
+	require.Len(t, blocks, 2)
+	require.Equal(t, map[string]any{"type": "thinking", "thinking": "internal chain of thought", "signature": geminiThinkingSignatureMarker + "sig_abc"}, blocks[0])
+	require.Equal(t, map[string]any{"type": "text", "text": "Final answer."}, blocks[1])
+}
+
+func TestGeminiChatCompletionsStreamingIsolatesThoughtsAndUsesChatCmplID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	sseBody := strings.Join([]string{
+		`data: {"candidates":[{"content":{"parts":[{"text":"step 1 ","thought":true}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"text":"step 2","thought":true,"thoughtSignature":"sig_1"}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"text":"Hello "}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"text":"world!"}],"role":"model"},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":4,"thoughtsTokenCount":6}}`,
+		``,
+	}, "\n")
+
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader(sseBody)),
+	}
+
+	svc := &GeminiMessagesCompatService{}
+	res, err := svc.handleChatCompletionsStreamingResponseFromGemini(
+		c, resp, time.Now(), "gemini-4-carbon", false, true,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+
+	var reasoningBuf, contentBuf strings.Builder
+	var chunkIDs []string
+	for _, line := range strings.Split(w.Body.String(), "\n") {
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		payload := strings.TrimPrefix(line, "data: ")
+		if payload == "[DONE]" {
+			continue
+		}
+		var chunk struct {
+			ID      string `json:"id"`
+			Choices []struct {
+				Delta struct {
+					Content          *string `json:"content"`
+					ReasoningContent *string `json:"reasoning_content"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(payload), &chunk))
+		if chunk.ID != "" {
+			chunkIDs = append(chunkIDs, chunk.ID)
+		}
+		for _, ch := range chunk.Choices {
+			if ch.Delta.ReasoningContent != nil {
+				_, _ = reasoningBuf.WriteString(*ch.Delta.ReasoningContent)
+			}
+			if ch.Delta.Content != nil {
+				_, _ = contentBuf.WriteString(*ch.Delta.Content)
+			}
+		}
+	}
+
+	require.NotEmpty(t, chunkIDs)
+	for _, id := range chunkIDs {
+		require.Equal(t, chunkIDs[0], id)
+	}
+	for _, id := range chunkIDs {
+		require.True(t, strings.HasPrefix(id, "chatcmpl-"), "expected chatcmpl- chunk ID, got %q", id)
+	}
+	require.Equal(t, "step 1 step 2", reasoningBuf.String())
+	require.Equal(t, "Hello world!", contentBuf.String())
+}
+
+func TestGeminiMessagesStreamingIsolatesThoughts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+
+	sseBody := strings.Join([]string{
+		`data: {"candidates":[{"content":{"parts":[{"text":"let me think","thought":true,"thoughtSignature":"sig_x"}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"text":"Answer."}],"role":"model"},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":2,"thoughtsTokenCount":4}}`,
+		``,
+	}, "\n")
+
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader(sseBody)),
+	}
+
+	svc := &GeminiMessagesCompatService{}
+	res, err := svc.handleStreamingResponse(
+		c, resp, time.Now(), "gemini-4-carbon",
+	)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+
+	out := w.Body.String()
+	require.Contains(t, out, `"type":"thinking"`)
+	require.Contains(t, out, `"thinking":"let me think","type":"thinking_delta"`)
+	require.Contains(t, out, `"signature":"gemini-thought-v1:sig_x","type":"signature_delta"`)
+	require.Contains(t, out, `"text":"Answer.","type":"text_delta"`)
+	require.NotContains(t, out, `"text":"let me think"`)
+}
+
+func TestCollectGeminiSSEKeepsThoughtsSeparateFromText(t *testing.T) {
+	t.Run("unsigned thought", func(t *testing.T) {
+		sseBody := strings.Join([]string{
+			`data: {"candidates":[{"content":{"parts":[{"text":"think A ","thought":true}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"think B","thought":true}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"Hello "}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"world"}],"role":"model"},"finishReason":"STOP"}]}`,
+			``,
+		}, "\n")
+
+		collected, _, _, err := collectGeminiSSEObserved(nil, strings.NewReader(sseBody), false, nil)
+		require.NoError(t, err)
+
+		raw, err := json.Marshal(collected)
+		require.NoError(t, err)
+		claudeMsg, _ := convertGeminiToClaudeMessage(collected, "gemini-4-carbon", raw, false)
+		blocks, ok := claudeMsg["content"].([]any)
+		require.True(t, ok)
+		require.Len(t, blocks, 2)
+		require.Equal(t, map[string]any{"type": "thinking", "thinking": "think A think B"}, blocks[0])
+		require.Equal(t, map[string]any{"type": "text", "text": "Hello world"}, blocks[1])
+	})
+
+	t.Run("signed thought followed by answer retains thoughtSignature", func(t *testing.T) {
+		sseBody := strings.Join([]string{
+			`data: {"candidates":[{"content":{"parts":[{"text":"think A ","thought":true}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"think B","thought":true,"thoughtSignature":"sig_stream_1"}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"Hello "}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"world"}],"role":"model"},"finishReason":"STOP"}]}`,
+			``,
+		}, "\n")
+
+		collected, _, _, err := collectGeminiSSEObserved(nil, strings.NewReader(sseBody), false, nil)
+		require.NoError(t, err)
+
+		parts := extractGeminiParts(collected)
+		require.Len(t, parts, 2)
+		require.Equal(t, map[string]any{
+			"text":             "think A think B",
+			"thought":          true,
+			"thoughtSignature": "sig_stream_1",
+		}, parts[0])
+		require.Equal(t, map[string]any{"text": "Hello world"}, parts[1])
+
+		raw, err := json.Marshal(collected)
+		require.NoError(t, err)
+		claudeMsg, _ := convertGeminiToClaudeMessage(collected, "gemini-4-carbon", raw, false)
+		blocks, ok := claudeMsg["content"].([]any)
+		require.True(t, ok)
+		require.Len(t, blocks, 2)
+		require.Equal(t, map[string]any{
+			"type":      "thinking",
+			"thinking":  "think A think B",
+			"signature": geminiThinkingSignatureMarker + "sig_stream_1",
+		}, blocks[0])
+		require.Equal(t, map[string]any{"type": "text", "text": "Hello world"}, blocks[1])
+	})
+
+	t.Run("signature-only trailing thought chunk retains thoughtSignature", func(t *testing.T) {
+		sseBody := strings.Join([]string{
+			`data: {"candidates":[{"content":{"parts":[{"text":"deep thought","thought":true}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"","thought":true,"thoughtSignature":"sig_tail_2"}],"role":"model"}}]}`,
+			``,
+			`data: {"candidates":[{"content":{"parts":[{"text":"Final."}],"role":"model"},"finishReason":"STOP"}]}`,
+			``,
+		}, "\n")
+
+		collected, _, _, err := collectGeminiSSEObserved(nil, strings.NewReader(sseBody), false, nil)
+		require.NoError(t, err)
+
+		raw, err := json.Marshal(collected)
+		require.NoError(t, err)
+		claudeMsg, _ := convertGeminiToClaudeMessage(collected, "gemini-4-carbon", raw, false)
+		blocks, ok := claudeMsg["content"].([]any)
+		require.True(t, ok)
+		require.Len(t, blocks, 2)
+		require.Equal(t, map[string]any{
+			"type":      "thinking",
+			"thinking":  "deep thought",
+			"signature": geminiThinkingSignatureMarker + "sig_tail_2",
+		}, blocks[0])
+		require.Equal(t, map[string]any{"type": "text", "text": "Final."}, blocks[1])
+	})
+}
+
+func TestGeminiMessagesStreamingEmptyThoughtChunkDoesNotSplitToolUse(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+
+	sseBody := strings.Join([]string{
+		`data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"get_weather","args":"{\"city\":"}}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"text":"","thought":true,"thoughtSignature":"sig_mid"}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"get_weather","args":"{\"city\":\"Paris\"}"}}],"role":"model"},"finishReason":"STOP"}]}`,
+		``,
+	}, "\n")
+
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader(sseBody)),
+	}
+
+	svc := &GeminiMessagesCompatService{}
+	res, err := svc.handleStreamingResponse(
+		c, resp, time.Now(), "gemini-4-carbon",
+	)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+
+	out := w.Body.String()
+	require.Equal(t, 1, strings.Count(out, `"type":"tool_use"`), "empty thought chunk must not split an active tool_use block: %s", out)
+	require.NotContains(t, out, `"type":"signature_delta"`)
+}
+
+func TestGeminiChatCompletionsStreamingDuplicateThoughtDoesNotSplitToolUse(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	sseBody := strings.Join([]string{
+		`data: {"candidates":[{"content":{"parts":[{"text":"plan","thought":true}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"get_weather","args":"{\"city\":"}}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"text":"plan","thought":true,"thoughtSignature":"sig_dup"}],"role":"model"}}]}`,
+		``,
+		`data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"get_weather","args":"{\"city\":\"Paris\"}"}}],"role":"model"},"finishReason":"STOP"}]}`,
+		``,
+	}, "\n")
+
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader(sseBody)),
+	}
+
+	svc := &GeminiMessagesCompatService{}
+	res, err := svc.handleChatCompletionsStreamingResponseFromGemini(
+		c, resp, time.Now(), "gemini-4-carbon", false, true,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+
+	var toolStarts int
+	var argsBuf strings.Builder
+	for _, line := range strings.Split(w.Body.String(), "\n") {
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		payload := strings.TrimPrefix(line, "data: ")
+		if payload == "[DONE]" {
+			continue
+		}
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					ToolCalls []struct {
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(payload), &chunk))
+		for _, ch := range chunk.Choices {
+			for _, tc := range ch.Delta.ToolCalls {
+				if tc.ID != "" {
+					toolStarts++
+				}
+				_, _ = argsBuf.WriteString(tc.Function.Arguments)
+			}
+		}
+	}
+
+	require.Equal(t, 1, toolStarts, "zero-delta thought chunk must not split an active tool_use block")
+	require.JSONEq(t, `{"city":"Paris"}`, argsBuf.String())
+}
+
+func TestConvertClaudeMessagesToGeminiGenerateContent_PreservesAssistantThinkingHistory(t *testing.T) {
+	// Round-trip: Gemini response -> Claude assistant message -> next-turn Gemini request.
+	geminiResp := map[string]any{
+		"candidates": []any{map[string]any{
+			"content": map[string]any{"parts": []any{
+				map[string]any{"text": "step 1 analysis", "thought": true, "thoughtSignature": "sig_rt_1"},
+				map[string]any{"text": "Here is the answer."},
+			}},
+			"finishReason": "STOP",
+		}},
+	}
+	rawResp, err := json.Marshal(geminiResp)
+	require.NoError(t, err)
+
+	claudeAssistantMsg, _ := convertGeminiToClaudeMessage(geminiResp, "gemini-4-carbon", rawResp, false)
+	assistantBlocks, ok := claudeAssistantMsg["content"].([]any)
+	require.True(t, ok)
+	// Also append an unsigned thinking block and an empty thinking block to cover both edge cases.
+	assistantBlocks = append(assistantBlocks,
+		map[string]any{"type": "thinking", "thinking": "unsigned thought"},
+		map[string]any{"type": "thinking", "thinking": ""},
+		map[string]any{"type": "thinking", "thinking": "   ", "signature": "ignored_empty"},
+	)
+
+	claudeReq := map[string]any{
+		"model":      "gemini-4-carbon",
+		"max_tokens": 128,
+		"messages": []any{
+			map[string]any{"role": "user", "content": "Explain why."},
+			map[string]any{"role": "assistant", "content": assistantBlocks},
+			map[string]any{"role": "user", "content": "Follow-up question."},
+		},
+	}
+	reqBytes, err := json.Marshal(claudeReq)
+	require.NoError(t, err)
+
+	outBytes, err := convertClaudeMessagesToGeminiRequest(reqBytes, "gemini-4-carbon", true)
+	require.NoError(t, err)
+
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(outBytes, &out))
+
+	contents, ok := out["contents"].([]any)
+	require.True(t, ok)
+	require.Len(t, contents, 3)
+
+	modelTurn, ok := contents[1].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, "model", modelTurn["role"])
+
+	parts, ok := modelTurn["parts"].([]any)
+	require.True(t, ok)
+	require.Len(t, parts, 2)
+	require.Equal(t, map[string]any{
+		"text":             "step 1 analysis",
+		"thought":          true,
+		"thoughtSignature": "sig_rt_1",
+	}, parts[0])
+	require.Equal(t, map[string]any{
+		"text": "Here is the answer.",
+	}, parts[1])
+	require.NotContains(t, string(outBytes), "unsigned thought")
 }

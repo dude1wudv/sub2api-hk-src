@@ -23,6 +23,9 @@ const openAIRemoteCompactionV2Feature = "remote_compaction_v2"
 func MarkOpenAINativeCompactionV2(c *gin.Context) {
 	if c != nil {
 		c.Set(openAINativeCompactionV2Key, true)
+		if c.Request != nil {
+			c.Request = c.Request.WithContext(WithOpenAINativeCompactionRequired(c.Request.Context()))
+		}
 	}
 }
 

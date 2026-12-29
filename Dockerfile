@@ -161,6 +161,7 @@ LABEL org.opencontainers.image.source="https://github.com/dude1wudv/sub2api-hk-s
 RUN apk add --no-cache \
     ca-certificates \
     tzdata \
+    ffmpeg \
     su-exec \
     libpq \
     zstd-libs \

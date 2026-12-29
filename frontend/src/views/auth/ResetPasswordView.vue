@@ -295,7 +295,9 @@ async function loadResetSettings(force = false) {
   settingsError.value = ''
   try {
     const settings = (!force && (appStore.cachedPublicSettings || window.__APP_CONFIG__)) || await getPublicSettings()
-    resetEnabled.value = settings.password_reset_enabled === true && settings.backend_mode_enabled !== true
+    // The prefix only selects the form. The server checks the bound, single-use token.
+    const adminLink = /^admin_[a-f0-9]{64}$/.test(token.value)
+    resetEnabled.value = (settings.password_reset_enabled === true || adminLink) && settings.backend_mode_enabled !== true
     settingsLoaded.value = true
   } catch (cause) {
     startRetry(cause)

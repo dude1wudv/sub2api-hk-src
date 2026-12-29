@@ -45,6 +45,7 @@ def digest(data):
 
 
 IMAGE_8K_MIGRATION = {"253_group_image_price_8k.sql": "374502b6fb23349053fa71cb9ee73f51c6ea3f9d1544df1344cf5e374398579c"}
+HK_033_MIGRATIONS = {'391_scheduled_probe_options.sql': '8d58fcc2349df5b466afcd0dc792e370078be479ec14bead644b7a07a3692dea', '254_allow_8k_image_usage.sql': 'aa4288638694b879398387c617dda47ef85def759a94a867ef1f720a23c2d479'}
 
 
 def migrations(*, upgrading=False):
@@ -53,7 +54,8 @@ def migrations(*, upgrading=False):
     actual = dict(line.split("|",1) for line in sql("SELECT filename,checksum FROM schema_migrations").splitlines())
     if upgrading and actual != expected:
         pending = {k:v for k,v in expected.items() if k not in actual}
-        check(pending == IMAGE_8K_MIGRATION and {**actual,**pending} == expected and actual,
+        check(pending == HK_033_MIGRATIONS and IMAGE_8K_MIGRATION.items() <= actual.items()
+              and {**actual, **pending} == expected,
               "Unexpected migration or checksum drift before upgrade")
     else:
         check(actual==expected and len(actual)>0,"Migration set or checksum mismatch")

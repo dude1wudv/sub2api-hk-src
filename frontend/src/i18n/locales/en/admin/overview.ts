@@ -953,6 +953,11 @@ export default {
         searchPricePer1k: 'Search price per 1k calls (USD)',
         pricePlaceholder: 'optional'
       },
+      geminiGroundingPricing: {
+        title: 'Gemini Google Search Grounding',
+        description: 'Adds a fee for distinct Google Search queries returned by native Gemini 3 and newer text requests. Leave blank or enter zero to disable the fee.',
+        price: 'Price per 1,000 search queries (USD)'
+      },
       modelPricing: {
         rateIndependent: '1x, no group or user multiplier',
         inheritsChannelPricing: 'Inherits channel prices and time schedules',

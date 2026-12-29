@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -422,11 +423,54 @@ func TestNormalizeOpenAIResponsesWebSocketCompatibilityBodyStripsReasoningConten
 		require.Equal(t, "keep", gjson.GetBytes(normalized, "input.0.summary.0.text").String())
 	}
 
-	normalized, changed, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(body, &Account{
-		Platform: PlatformZhipu,
-		Type:     AccountTypeAPIKey,
-	}, false)
-	require.NoError(t, err)
-	require.False(t, changed)
-	require.JSONEq(t, string(body), string(normalized))
+	for _, account := range []*Account{
+		{
+			Platform:    PlatformOpenAI,
+			Type:        AccountTypeAPIKey,
+			Credentials: map[string]any{"base_url": "https://api.openai.com/v1"},
+		},
+	} {
+		normalized, changed, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(body, account, false)
+		require.NoError(t, err)
+		require.True(t, changed)
+		require.False(t, gjson.GetBytes(normalized, "input.0.content").Exists())
+	}
+
+	for _, account := range []*Account{
+		{
+			Platform: PlatformZhipu,
+			Type:     AccountTypeAPIKey,
+		},
+		{
+			Platform:    PlatformOpenAI,
+			Type:        AccountTypeAPIKey,
+			Credentials: map[string]any{"base_url": "https://vllm.example.com/v1"},
+		},
+	} {
+		normalized, changed, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(body, account, false)
+		require.NoError(t, err)
+		require.False(t, changed)
+		require.JSONEq(t, string(body), string(normalized))
+	}
+}
+
+func TestOpenAIBridgeRequestedEffortEntryPoints(t *testing.T) {
+	for _, tc := range []struct{ name, body, model, output, want string }{
+		{"thinking disabled", `{"thinking":{"type":"disabled"}}`, "", "", "none"},
+		{"output config overrides thinking", `{"output_config":{"effort":"high"},"thinking":{"type":"disabled"}}`, "", "high", "high"},
+		{"current turn overrides top-level persistent", `{"model":"gpt-6.3-astra","reasoning":{"experimental":{"persistent":{}}},"input":[{"type":"configuration_update","reasoning":{"effort":"max"}}]}`, "gpt-6.3-astra", "", "max"},
+		{"native persistent update", `{"model":"gpt-6.3-astra","input":[{"type":"configuration_update","reasoning":{"effort":null,"experimental":{"persistent":{}}}}]}`, "gpt-6.3-astra", "", "persistent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(tc.body)
+			var parsed map[string]any
+			require.NoError(t, json.Unmarshal(body, &parsed))
+			scanned, _ := InspectRequestedReasoningEffort(body, tc.model)
+			ingress, _ := InspectRequestedReasoningEffortWithIngressFields(body, tc.model, "", "", tc.output, hasResponsesExperimentalPersistent(body))
+			for _, got := range []*string{scanned, ingress, CanonicalRequestedReasoningEffort(body), CanonicalRequestedReasoningEffortWithFields(body, "", "", tc.output, tc.model), CanonicalRequestedReasoningEffortFromReqBody(parsed), ResolveRequestedReasoningEffort(body, tc.model, tc.model)} {
+				require.NotNil(t, got)
+				require.Equal(t, tc.want, *got)
+			}
+		})
+	}
 }

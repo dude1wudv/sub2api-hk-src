@@ -168,6 +168,7 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 	"POST /api/v1/user/totp/disable":                            {},
 	"POST /api/v1/user/totp/step-up":                            {},
 	"PUT /api/v1/user/password":                                 {},
+	"PUT /api/v1/user/password/email":                           {},
 	"POST /api/v1/user/account-bindings/email":                  {},
 	"POST /api/v1/admin/accounts/data":                          {},
 	"POST /api/v1/user/step-up/passkey/finish":                  {},

@@ -13,7 +13,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { isUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 import {
-  usageMonthWindow, aggregateUsageMonths, formatUsageMoney, formatUsageNumber, isUsageAbort,
+  usageMonthWindow, usageLast24Hours, aggregateUsageMonths, formatUsageMoney, formatUsageNumber, isUsageAbort,
   portalUsageColumns, portalErrorColumns, usageLogsCsv, usageErrorsCsv, usageErrorRequestLabel, usageColumnLabel,
   type PortalUsageColumnKey, type PortalErrorColumnKey, type PortalUsageMonth,
 } from '@/utils/portalUsage'
@@ -29,7 +29,7 @@ import Icon from '@/components/icons/Icon.vue'
 import InflightRequests from '@/components/usage/InflightRequests.vue'
 import TrafficPanel from '@/components/usage/TrafficPanel.vue'
 import { useUsageRecords, useUsageRecordsResume } from '@/composables/useUsageRecords'
-import { parseUsageRoute, usageFiltersQuery, usageDrilldownQuery, validUsageDate, type UsageDrilldown } from './usageRoute'
+import { parseUsageRoute, usageFiltersQuery, usageDrilldownQuery, validUsageRange, type UsageDrilldown } from './usageRoute'
 import { UiButton, UiCheckbox, UiSegmented, UiSelect, UiTabs, type UiSelectOption } from '@/ui'
 
 const { locale } = useI18n()
@@ -41,6 +41,7 @@ const route = useRoute()
 const router = useRouter()
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const dates = usageMonthWindow()
+let rollingRange = usageLast24Hours()
 const sectionTab = ref<string>(route.query.tab === 'traffic' ? 'traffic' : 'usage')
 const sectionTabs = computed(() => [
   { value: 'usage', label: copy('Token 用量与明细', 'Token usage & logs') },
@@ -146,7 +147,7 @@ const pageSizeOptions: UiSelectOption[] = [
 ]
 
 function defaultFilters() {
-  return { start: dates.currentStart, end: dates.end, key: '', keyScope: '', group: '', model: '', requestType: '', billingType: '', billingMode: '', compaction: '', status: '', category: '' }
+  return { ...rollingRange, key: '', keyScope: '', group: '', model: '', requestType: '', billingType: '', billingMode: '', compaction: '', status: '', category: '' }
 }
 function restoreFilters(query: LocationQuery) {
   const filters = parseUsageRoute(query, defaultFilters())
@@ -203,18 +204,23 @@ function errorParams(): UserErrorListParams {
   const filter = applied.value
   return { start_date: filter.start, end_date: filter.end, timezone, api_key_id: filter.key ? Number(filter.key) : undefined, model: filter.model.trim() || undefined, category: filter.category || undefined, status_code: filter.status ? Number(filter.status) : undefined }
 }
-function loadRows(staleOnly = false) {
+function loadRows(staleOnly = false, keepPrevious = false) {
   if (sectionTab.value !== 'usage') return
   const tab = activeTab.value
   if (tab === 'errors' && !errorsEnabled.value) return
   const page = { page: pageState.value.page, page_size: pageState.value.size, sort_by: sortState.value.by, sort_order: sortState.value.order }
   if (tab === 'usage') {
-    void usageRecords.load({ ...usageParams(), ...page }, (params, signal) => usageAPI.query(params, { signal }), staleOnly)
+    void usageRecords.load({ ...usageParams(), ...page }, (params, signal) => usageAPI.query(params, { signal }), staleOnly, keepPrevious)
   } else {
-    void errorRecords.load({ ...errorParams(), ...page }, (params, signal) => usageAPI.listMyErrorRequests(params, { signal }), staleOnly)
+    void errorRecords.load({ ...errorParams(), ...page }, (params, signal) => usageAPI.listMyErrorRequests(params, { signal }), staleOnly, keepPrevious)
   }
 }
-useUsageRecordsResume(() => { if (sectionTab.value === 'usage') loadRows(true) })
+function resumeRows() {
+  if (sectionTab.value !== 'usage' || rowsLoading.value || rowsRefreshing.value) return
+  if (pageState.value.page === 1 && applied.value.start.includes('T') && activeRecords.value.isStale()) refreshRows()
+  else loadRows(true)
+}
+useUsageRecordsResume(resumeRows)
 async function loadOverview() {
   if (overviewLoading.value) return
   overviewLoading.value = true
@@ -262,12 +268,31 @@ async function loadOptions() {
   }
   optionsError.value = !optionsLoaded ? copy('部分筛选候选暂未加载完整，可输入模型名，或重试加载候选。', 'Some filter options could not be loaded. Enter a model name or retry.') : ''
 }
+function editDate(field: 'start' | 'end', event: Event) {
+  draft.start = draft.start.slice(0, 10)
+  draft.end = draft.end.slice(0, 10)
+  draft[field] = (event.target as HTMLInputElement).value
+}
+function refreshRows(range = usageLast24Hours()) {
+  if (!applied.value.start.includes('T')) return loadRows()
+  if (draft.start.includes('T')) Object.assign(draft, range)
+  rollingRange = range
+  Object.assign(applied.value, range)
+  const keepPage = pageState.value.page === 1
+  pagination.usage.page = pagination.errors.page = 1
+  loadRows(false, keepPage)
+  if (route.query.start_date) void router.replace({ path: '/usage', query: usageFiltersQuery(applied.value) })
+}
 function applyFilters() {
-  if (!validUsageDate(draft.start) || !validUsageDate(draft.end) || draft.start > draft.end) {
+  if (!validUsageRange(draft.start, draft.end)) {
     filterError.value = copy('请选择有效的开始日期和结束日期。', 'Choose a valid start and end date.')
     return
   }
   filterError.value = ''
+  if (draft.start.includes('T')) {
+    rollingRange = usageLast24Hours()
+    Object.assign(draft, rollingRange)
+  }
   draft.model = draft.model.trim()
   applied.value = { ...draft }
   pagination.usage.page = 1
@@ -277,6 +302,7 @@ function applyFilters() {
 }
 function resetFilters() { Object.assign(draft, defaultFilters()); applyFilters() }
 function changeAnalysisRange(value: { start: string; end: string }) {
+  if (value.start.includes('T')) rollingRange = value
   Object.assign(draft, value)
   applied.value = { ...applied.value, ...value }
   pagination.usage.page = pagination.errors.page = 1
@@ -399,7 +425,7 @@ async function exportCsv() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `${tab === 'usage' ? 'usage' : 'errors'}_${params.start_date}_${params.end_date}.csv`
+    link.download = `${tab === 'usage' ? 'usage' : 'errors'}_${params.start_date}_${params.end_date}.csv`.replace(/:/g, '-')
     link.click()
     URL.revokeObjectURL(url)
     exportProgress.value = copy(`已导出 ${seen.size} 条记录。`, `Exported ${seen.size} records.`)
@@ -420,7 +446,7 @@ watch(() => route.query, query => {
   sectionTab.value = query.tab === 'traffic' ? 'traffic' : 'usage'
   const restored = restoreFilters(query)
   if (JSON.stringify(restored) === JSON.stringify(applied.value)) {
-    if (wasTraffic && sectionTab.value === 'usage') loadRows(true)
+    if (wasTraffic) resumeRows()
     return
   }
   Object.assign(draft, restored)
@@ -468,6 +494,7 @@ function handleSectionTabChange(val: string) {
         v-if="sectionTab === 'usage'"
         :filters="analyticsFilters"
         @range-change="changeAnalysisRange"
+        @refresh-rolling="refreshRows"
         @drilldown="drilldown"
       >
         <template #actions>
@@ -514,11 +541,11 @@ function handleSectionTabChange(val: string) {
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0 [&_input]:min-w-0">
               <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
                 <span>{{ copy('开始日期', 'Start date') }}</span>
-                <input v-model="draft.start" type="date" :max="draft.end || dates.end" required class="atelier-input" />
+                <input :value="draft.start.slice(0, 10)" type="date" :max="draft.end.slice(0, 10) || dates.end" @input="editDate('start', $event)" required class="atelier-input" />
               </label>
               <label class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
                 <span>{{ copy('结束日期', 'End date') }}</span>
-                <input v-model="draft.end" type="date" :min="draft.start" :max="dates.end" required class="atelier-input" />
+                <input :value="draft.end.slice(0, 10)" type="date" :min="draft.start.slice(0, 10)" :max="rollingRange.end.slice(0, 10)" @input="editDate('end', $event)" required class="atelier-input" />
               </label>
               <div class="flex flex-col gap-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
                 <span>API Key</span>
@@ -666,7 +693,7 @@ function handleSectionTabChange(val: string) {
           </span>
           <div class="desk-toolbar sm:ml-auto usage-record-actions">
             <UiButton variant="secondary" :disabled="rowsLoading || rowsRefreshing" :aria-busy="rowsRefreshing"
-              :aria-label="copy('刷新明细', 'Refresh details')" @click="loadRows()">
+              :aria-label="copy('刷新明细', 'Refresh details')" @click="refreshRows()">
               <Icon name="refresh" size="sm" :class="{ 'motion-safe:animate-spin': rowsRefreshing }" />
             </UiButton>
             <UiButton variant="secondary" @click="showColumns = true">

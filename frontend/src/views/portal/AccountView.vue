@@ -277,7 +277,8 @@
       </div>
     </div>
 
-    <PortalAccountDialog v-if="editor" :title="editorTitle" :busy="busy" :close-label="copy('关闭', 'Close')" @close="closeEditor">
+    <TotpStepUpDialog :controller="stepUp" />
+    <PortalAccountDialog v-if="editor && !stepUp.visible.value" :title="editorTitle" :busy="busy" :close-label="copy('关闭', 'Close')" @close="closeEditor">
       <p v-if="error" class="mb-3 rounded-lg bg-[var(--atelier-err-bg)] px-3.5 py-2.5 text-xs text-[var(--atelier-err)]" role="alert">{{ error }}</p>
       <p v-if="actionRetryAfter > 0" class="mb-3 text-xs text-[var(--atelier-ink-muted)]" role="status">
         {{ copy(`请在 ${actionRetryAfter} 秒后重试。`, `Try again in ${actionRetryAfter} seconds.`) }}
@@ -318,7 +319,24 @@
         </template>
 
         <template v-else-if="editor === 'password'">
-          <label class="block space-y-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+          <div v-if="canSetByEmail" class="space-y-2">
+            <UiButton type="button" variant="secondary" size="sm" :disabled="busy" @click="byEmail = !byEmail; resetSecrets(); error = ''">
+              {{ byEmail ? copy('使用当前密码', 'Use current password') : copy('通过邮箱设置密码', 'Set password by email') }}
+            </UiButton>
+            <p v-if="byEmail" class="text-xs leading-relaxed text-[var(--atelier-ink-secondary)]">
+              {{ copy(`验证码将发至 ${displayEmail}。保存后所有设备会退出登录，个人接口密钥和 MCP 授权会失效。`, `We’ll send a code to ${displayEmail}. Saving signs you out everywhere and revokes your personal access key and MCP grants.`) }}
+            </p>
+          </div>
+          <label v-if="byEmail" class="block space-y-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
+            <span>{{ copy('邮箱验证码', 'Email verification code') }}</span>
+            <div class="flex gap-2">
+              <input v-model="emailCode" class="atelier-input min-w-0 flex-1 font-mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required />
+              <UiButton variant="secondary" size="md" type="button" :disabled="busy || cooldown > 0 || actionRetryAfter > 0" @click="sendEmailCode">
+                {{ cooldown > 0 ? `${cooldown}s` : copy('发送验证码', 'Send code') }}
+              </UiButton>
+            </div>
+          </label>
+          <label v-else class="block space-y-1.5 text-xs font-medium text-[var(--atelier-ink-secondary)]">
             <span>{{ copy('当前密码', 'Current password') }}</span>
             <input v-model="password" class="atelier-input" type="password" autocomplete="current-password" required autofocus />
           </label>
@@ -375,6 +393,8 @@ import { userFacingError } from '@/utils/userFacingError'
 import { useRetryCooldown } from '@/composables/useRetryCooldown'
 import { resolvePasswordPolicy, newPasswordError, passwordPolicyHint } from '@/utils/passwordPolicy'
 import type { User, UserAuthBindingStatus, UserAuthProvider } from '@/types'
+import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
+import { isStepUpCancelled, useStepUp } from '@/composables/useStepUp'
 import PortalAccountDialog from '@/components/portal/PortalAccountDialog.vue'
 import PortalAccountSecurity from '@/components/portal/PortalAccountSecurity.vue'
 import PortalAccountNotifications from '@/components/portal/PortalAccountNotifications.vue'
@@ -391,6 +411,9 @@ const route = useRoute()
 const app = useAppStore()
 const auth = useAuthStore()
 const user = computed(() => auth.user)
+const canSetByEmail = computed(() => (user.value as (User & { email_password_reset_eligible?: boolean }) | null)?.email_password_reset_eligible === true)
+const byEmail = ref(false)
+const stepUp = useStepUp()
 const settings = computed(() => app.cachedPublicSettings)
 const passwordPolicy = computed(() => resolvePasswordPolicy(settings.value))
 const passwordHint = computed(() => passwordPolicyHint(locale.value, passwordPolicy.value))
@@ -488,6 +511,7 @@ function openEditor(value: 'name' | 'avatar' | 'email' | 'password' | 'revokeAll
   resetSecrets()
   error.value = ''
   notice.value = ''
+  byEmail.value = false
   editor.value = value
 }
 function closeEditor() {
@@ -540,13 +564,16 @@ async function bindProvider(provider: BindableOAuthProvider) {
   finally { busy.value = false }
 }
 async function sendEmailCode() {
-  if (!validEmail.value || busy.value || cooldown.value > 0 || actionRetryAfter.value > 0) return
+  const passwordCode = editor.value === 'password' && byEmail.value
+  if ((passwordCode ? !canSetByEmail.value : !validEmail.value) || busy.value || cooldown.value > 0 || actionRetryAfter.value > 0) return
   busy.value = true
   error.value = ''
   try {
-    await userAPI.sendEmailBindingCode(email.value.trim())
+    let seconds = 60
+    if (passwordCode) seconds = (await userAPI.sendPasswordEmailCode()).cooldown_seconds
+    else await userAPI.sendEmailBindingCode(email.value.trim())
     if (disposed) return
-    cooldown.value = 60
+    cooldown.value = seconds
     if (timer) clearInterval(timer)
     timer = setInterval(() => {
       cooldown.value = Math.max(0, cooldown.value - 1)
@@ -569,7 +596,8 @@ async function submit() {
   if (editor.value === 'email' && (!validEmail.value || !/^\d{6}$/.test(emailCode.value) || !password.value)) { error.value = copy('请填写有效邮箱、6 位验证码和密码。', 'Enter a valid email, 6-digit verification code, and password.'); return }
   if (editor.value === 'email' && !emailBound.value) { error.value = newPasswordError(password.value, locale.value, passwordPolicy.value); if (error.value) return }
   if (editor.value === 'password') {
-    if (!password.value) { error.value = copy('请输入当前密码。', 'Enter your current password.'); return }
+    if (byEmail.value && (!canSetByEmail.value || !/^\d{6}$/.test(emailCode.value))) { error.value = copy('请输入 6 位邮箱验证码。', 'Enter the 6-digit email code.'); return }
+    if (!byEmail.value && !password.value) { error.value = copy('请输入当前密码。', 'Enter your current password.'); return }
     error.value = newPasswordError(newPassword.value, locale.value, passwordPolicy.value)
     if (error.value) return
     if (newPassword.value !== confirmPassword.value) { error.value = copy('两次输入的密码必须一致。', 'The passwords must match.'); return }
@@ -580,7 +608,13 @@ async function submit() {
     if (editor.value === 'name') auth.user = await userAPI.updateProfile({ username: name.value.trim() })
     else if (editor.value === 'avatar') auth.user = await userAPI.updateProfile({ avatar_url: avatarInput.value.trim() } as Record<string, string>)
     else if (editor.value === 'email') auth.user = await userAPI.bindEmailIdentity({ email: email.value.trim(), verify_code: emailCode.value, password: password.value })
-    else if (editor.value === 'password') await userAPI.changePassword(password.value, newPassword.value)
+    else if (editor.value === 'password' && byEmail.value) {
+      await stepUp.run(() => userAPI.setPasswordByEmail(emailCode.value, newPassword.value))
+      resetSecrets()
+      editor.value = null
+      try { await auth.logout() } finally { window.location.assign('/login') }
+      return
+    } else if (editor.value === 'password') await userAPI.changePassword(password.value, newPassword.value)
     else if (editor.value === 'unbind' && targetProvider.value) auth.user = await userAPI.unbindAuthIdentity(targetProvider.value)
     else if (editor.value === 'revokeAll') {
       await revokeAllSessions()
@@ -591,13 +625,18 @@ async function submit() {
     notice.value = copy('账户设置已更新。', 'Account settings updated.')
     editor.value = null
     resetSecrets()
-  } catch (cause) { startActionRetry(cause); error.value = userFacingError(cause, locale.value, copy('更新失败，请重试。', 'Could not update the account. Please retry.')) }
+  } catch (cause) {
+    if (isStepUpCancelled(cause)) return
+    startActionRetry(cause)
+    error.value = userFacingError(cause, locale.value, copy('更新失败，请重试。', 'Could not update the account. Please retry.'))
+  }
   finally { busy.value = false }
 }
 
 onMounted(() => { void loadAccount() })
 onBeforeUnmount(() => {
   disposed = true
+  stepUp.onCancel()
   if (timer) clearInterval(timer)
   resetSecrets()
 })

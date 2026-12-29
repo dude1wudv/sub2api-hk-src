@@ -84,6 +84,7 @@ type UpdateProfileRequest struct {
 }
 
 type userProfileResponse struct {
+	EmailPasswordResetEligible bool `json:"email_password_reset_eligible"`
 	dto.User
 	AvatarURL         string                                 `json:"avatar_url,omitempty"`
 	AvatarSource      *userProfileSourceContext              `json:"avatar_source,omitempty"`
@@ -546,21 +547,22 @@ func userProfileResponseFromService(user *service.User, identities service.UserI
 	bindings := userProfileBindingMap(identities)
 	profileSources, avatarSource, usernameSource := inferUserProfileSources(user, identities)
 	return userProfileResponse{
-		User:              *base,
-		AvatarURL:         user.AvatarURL,
-		AvatarSource:      avatarSource,
-		UsernameSource:    usernameSource,
-		DisplayNameSource: usernameSource,
-		NicknameSource:    usernameSource,
-		ProfileSources:    profileSources,
-		Identities:        identities,
-		AuthBindings:      bindings,
-		IdentityBindings:  bindings,
-		EmailBound:        identities.Email.Bound,
-		LinuxDoBound:      identities.LinuxDo.Bound,
-		OIDCBound:         identities.OIDC.Bound,
-		WeChatBound:       identities.WeChat.Bound,
-		DingTalkBound:     identities.DingTalk.Bound,
+		User:                       *base,
+		EmailPasswordResetEligible: identities.EmailPasswordResetEligible,
+		AvatarURL:                  user.AvatarURL,
+		AvatarSource:               avatarSource,
+		UsernameSource:             usernameSource,
+		DisplayNameSource:          usernameSource,
+		NicknameSource:             usernameSource,
+		ProfileSources:             profileSources,
+		Identities:                 identities,
+		AuthBindings:               bindings,
+		IdentityBindings:           bindings,
+		EmailBound:                 identities.Email.Bound,
+		LinuxDoBound:               identities.LinuxDo.Bound,
+		OIDCBound:                  identities.OIDC.Bound,
+		WeChatBound:                identities.WeChat.Bound,
+		DingTalkBound:              identities.DingTalk.Bound,
 	}
 }
 

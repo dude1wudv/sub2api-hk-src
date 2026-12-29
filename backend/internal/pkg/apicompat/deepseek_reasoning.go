@@ -13,6 +13,8 @@ func RepairDeepSeekReasoning(input any) (any, bool) {
 	if !ok {
 		return input, false
 	}
+	input, renamed := RenameDuplicateResponsesCallIDs(items)
+	items = input.([]any)
 	used := map[string]bool{}
 	for _, raw := range items {
 		if item, ok := raw.(map[string]any); ok {
@@ -32,7 +34,7 @@ func RepairDeepSeekReasoning(input any) (any, bool) {
 			}
 		}
 	}
-	changed, reasoning := false, false
+	changed, reasoning := renamed, false
 	out := make([]any, 0, len(items))
 	for _, raw := range items {
 		item, ok := raw.(map[string]any)

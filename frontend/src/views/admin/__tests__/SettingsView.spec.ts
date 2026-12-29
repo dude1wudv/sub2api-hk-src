@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
-import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, h, ref } from "vue";
+import { flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
+import { accountSettingsClient } from "@/components/account/sections/__tests__/mockAccountSettings";
 
 import enCommon from "@/i18n/locales/en/common";
 import enSettings from "@/i18n/locales/en/admin/settings";
@@ -81,7 +82,14 @@ const {
   showSuccess: vi.fn(),
 }));
 
-const localeRef = vi.hoisted(() => ({ value: "zh-CN" }));
+const localeRef = ref("zh-CN");
+
+vi.mock("@/api/client", async () => ({
+  apiClient: (await import("@/components/account/sections/__tests__/mockAccountSettings")).accountSettingsClient,
+}));
+vi.mock("@/stores/app", () => ({
+  useAppStore: () => ({ showError, showSuccess }),
+}));
 
 vi.mock("@/api", () => ({
   adminAPI: {
@@ -399,6 +407,7 @@ const baseSettingsResponse = {
   custom_menu_items: [],
   custom_endpoints: [],
   frontend_url: "",
+  frontend_url_allowlist: [],
   smtp_host: "",
   smtp_port: 587,
   smtp_username: "",
@@ -555,6 +564,7 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: AppLayoutStub,
+        RouterLink: RouterLinkStub,
         AdminAccessKeysSettings: true,
         Select: SelectStub,
         Toggle: ToggleStub,
@@ -1154,6 +1164,56 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
+  it("loads, validates, and saves frontend_url_allowlist under password reset settings", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      email_verify_enabled: true,
+      password_reset_enabled: true,
+      frontend_url: "https://main.example.com",
+      frontend_url_allowlist: [
+        "https://mirror.example.com",
+        "https://alt.example.com/portal",
+      ],
+    });
+    const wrapper = mountView();
+
+    await flushPromises();
+    await openSecurityTab(wrapper);
+
+    const textarea = wrapper.get('[data-testid="frontend-url-allowlist-input"]');
+    expect((textarea.element as HTMLTextAreaElement).value).toBe(
+      "https://mirror.example.com\nhttps://alt.example.com/portal",
+    );
+
+    // Invalid entry blocks submit and surfaces an error
+    showError.mockClear();
+    updateSettings.mockClear();
+    await textarea.setValue("https://mirror.example.com\nhttps://user:pass@evil.example.com");
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(showError).toHaveBeenCalledTimes(1);
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    // Valid entries trim trailing slashes, skip blank lines, and deduplicate
+    showError.mockClear();
+    await textarea.setValue(
+      "  https://mirror.example.com/ \n\nhttps://mirror.example.com\nhttps://new.example.com:8443/sub/\n",
+    );
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(showError).not.toHaveBeenCalled();
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        frontend_url: "https://main.example.com",
+        frontend_url_allowlist: [
+          "https://mirror.example.com",
+          "https://new.example.com:8443/sub",
+        ],
+      }),
+    );
+  });
+
   it("loads, edits, and saves recharge bonus tiers and the notice", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
@@ -1444,6 +1504,7 @@ describe("admin SettingsView payment visible method controls", () => {
       global: {
         stubs: {
           AppLayout: AppLayoutStub,
+          RouterLink: RouterLinkStub,
           Select: SelectStub,
           Toggle: ToggleStub,
           Icon: true,
@@ -1517,10 +1578,37 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(summary.text()).not.toContain("透传");
   });
 
+  it("loads account defaults and enables the required probe when saving rate sync", async () => {
+    accountSettingsClient.get.mockClear();
+    accountSettingsClient.put.mockClear();
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const card = wrapper.get('[data-testid="account-create-defaults"]');
+    expect(card.isVisible()).toBe(true);
+    expect(accountSettingsClient.get).toHaveBeenCalledWith("/admin/accounts/create-defaults");
+    expect(accountSettingsClient.get).toHaveBeenCalledWith("/admin/accounts/model-whitelist-auto-sync/settings");
+    await card.get('[aria-label="自动写回上游倍率"]').setValue(true);
+    const save = card.findAll("button").find((button) => button.text() === "保存创建默认值");
+    expect(save).toBeDefined();
+    await save!.trigger("click");
+    await flushPromises();
+    expect(accountSettingsClient.put).toHaveBeenCalledWith("/admin/accounts/create-defaults", {
+      pool_mode_enabled: false,
+      pool_mode_retry_count: 3,
+      upstream_billing_probe_enabled: true,
+      upstream_billing_rate_sync_enabled: true,
+    });
+    expect(updateSettings).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("loads and saves upstream billing probe settings from the gateway tab", async () => {
     getUpstreamBillingProbeSettings.mockResolvedValueOnce({
       enabled: false,
       interval_minutes: 45,
+      balance_interval_minutes: 15,
     });
 
     const wrapper = mountView();
@@ -1539,12 +1627,16 @@ describe("admin SettingsView payment visible method controls", () => {
 
     await card.get('[data-testid="upstream-billing-probe-enabled"]').setValue(true);
     await card.get('[data-testid="upstream-billing-probe-interval"]').setValue(60);
+    const balanceInterval = card.get("#account-balance-sync-minutes");
+    expect((balanceInterval.element as HTMLInputElement).value).toBe("15");
+    await balanceInterval.setValue(20);
     await card.get('[data-testid="upstream-billing-probe-save"]').trigger("click");
     await flushPromises();
 
     expect(updateUpstreamBillingProbeSettings).toHaveBeenCalledWith({
       enabled: true,
       interval_minutes: 60,
+      balance_interval_minutes: 20,
     });
     expect(showSuccess).toHaveBeenCalledWith("上游倍率自动探测设置已保存");
   });
@@ -1794,6 +1886,7 @@ describe("admin SettingsView payment visible method controls", () => {
       global: {
         stubs: {
           AppLayout: AppLayoutStub,
+          RouterLink: RouterLinkStub,
           Select: SelectStub,
           Toggle: ToggleStub,
           Icon: true,

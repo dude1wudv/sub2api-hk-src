@@ -950,6 +950,11 @@ export default {
         searchPricePer1k: '搜索每千次价格（USD）',
         pricePlaceholder: '可选'
       },
+      geminiGroundingPricing: {
+        title: 'Gemini Google Search 搜索定价',
+        description: '为 Gemini 3 及以上原生文本响应中返回的去重 Google Search 查询叠加费用。留空或填 0 可关闭这项收费。',
+        price: '每千条搜索查询价格（USD）'
+      },
       modelPricing: {
         rateIndependent: '1×，不乘分组或用户倍率',
         inheritsChannelPricing: '继承渠道价格与时段规则',

@@ -435,7 +435,7 @@ func ChatCompletionsResponseToAnthropic(resp *ChatCompletionsResponse, model str
 
 		if len(resp.Choices) > 0 {
 			choice := resp.Choices[0]
-			out.Content = chatMessageToAnthropicBlocks(choice.Message)
+			out.Content = chatMessageToAnthropicBlocksWithFinishReason(choice.Message, choice.FinishReason)
 			out.StopReason = AnthropicStopReasonPtr(chatFinishReasonToAnthropicStopReason(choice.FinishReason, out.Content))
 			// "length" → "max_tokens" is handled by chatFinishReasonToAnthropicStopReason;
 			// Anthropic conveys max-tokens via stop_reason only, no incomplete_details field.
@@ -468,8 +468,13 @@ func ChatCompletionsResponseToAnthropic(resp *ChatCompletionsResponse, model str
 // text block; tool_calls → tool_use blocks. Mirrors chatMessageToResponsesOutput
 // + the reasoning→thinking mapping in ResponsesToAnthropic.
 func chatMessageToAnthropicBlocks(message ChatMessage) []AnthropicContentBlock {
+	return chatMessageToAnthropicBlocksWithFinishReason(message, "")
+}
+
+func chatMessageToAnthropicBlocksWithFinishReason(message ChatMessage, finishReason string) []AnthropicContentBlock {
 	var blocks []AnthropicContentBlock
-	reasoning := message.reasoningText()
+	text := chatMessageContentText(message.Content)
+	reasoning, text := splitChatReasoningAndTextForFinishReason(message.reasoningText(), text, finishReason)
 
 	if reasoning != "" {
 		blocks = append(blocks, AnthropicContentBlock{
@@ -478,12 +483,9 @@ func chatMessageToAnthropicBlocks(message ChatMessage) []AnthropicContentBlock {
 		})
 	}
 
-	text := chatMessageContentText(message.Content)
-	// DeepSeek reasoning-only fallback: when there is no text and no tool calls,
-	// surface the reasoning content as visible text so the turn isn't empty.
-	if text == "" && strings.TrimSpace(reasoning) != "" && len(message.ToolCalls) == 0 {
-		text = reasoning
-	}
+	// Never copy reasoning_content into visible text: Anthropic clients render
+	// the thinking block separately, and duplicating thinking into text leaks
+	// internal reasoning into the final answer and multi-turn history.
 	if text != "" || len(message.ToolCalls) == 0 {
 		blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: text})
 	}
@@ -570,6 +572,7 @@ type ChatCompletionsToAnthropicStreamState struct {
 	// Current content block lifecycle.
 	ContentBlockIndex   int
 	ContentBlockOpen    bool
+	inlineThink         InlineThinkSplitter
 	CurrentBlockType    string // "text" | "thinking" | "tool_use"
 	CurrentToolName     string
 	CurrentToolHadDelta bool
@@ -651,6 +654,7 @@ func ChatCompletionsChunkToAnthropicEvents(
 		// Reasoning content → thinking block.
 		reasoning := choice.Delta.reasoningText()
 		if reasoning != nil && *reasoning != "" {
+			state.inlineThink.seenReasoning = true
 			events = append(events, ensureCCAnthropicThinkingBlock(state)...)
 			events = append(events, ccAnthropicDelta(state, &AnthropicDelta{
 				Type:     "thinking_delta",
@@ -658,16 +662,14 @@ func ChatCompletionsChunkToAnthropicEvents(
 			})...)
 		}
 
-		// Text content → text block (closes any open thinking block first).
 		if choice.Delta.Content != nil && *choice.Delta.Content != "" {
-			events = append(events, closeCCAnthropicBlockIfOpen(state, "thinking")...)
-			events = append(events, ensureCCAnthropicTextBlock(state)...)
-			events = append(events, ccAnthropicDelta(state, &AnthropicDelta{
-				Type: "text_delta",
-				Text: *choice.Delta.Content,
-			})...)
+			thinking, text := state.inlineThink.Push(*choice.Delta.Content)
+			events = append(events, emitCCInlineThink(state, thinking, text)...)
 		}
-
+		if len(choice.Delta.ToolCalls) > 0 || choice.FinishReason != nil && *choice.FinishReason != "" {
+			thinking, text := state.inlineThink.Flush()
+			events = append(events, emitCCInlineThink(state, thinking, text)...)
+		}
 		// Tool calls → tool_use blocks.
 		for _, toolCall := range choice.Delta.ToolCalls {
 			events = append(events, closeCCAnthropicBlockIfOpen(state, "thinking")...)
@@ -693,6 +695,9 @@ func FinalizeChatCompletionsAnthropicStream(state *ChatCompletionsToAnthropicStr
 	if !state.MessageStartSent {
 		events = append(events, ensureCCAnthropicMessageStart(state)...)
 	}
+
+	thinking, text := state.inlineThink.Flush()
+	events = append(events, emitCCInlineThink(state, thinking, text)...)
 
 	// Announce tools whose name never arrived so their buffered arguments are
 	// not silently dropped. The double-conversion path announced these
@@ -975,4 +980,27 @@ func ccFinishReasonToAnthropicStopReason(reason string, hasToolCall bool) string
 		}
 		return "end_turn"
 	}
+}
+
+func emitCCInlineThink(state *ChatCompletionsToAnthropicStreamState, thinking, text string) []AnthropicStreamEvent {
+	if state == nil || (thinking == "" && text == "") {
+		return nil
+	}
+	var events []AnthropicStreamEvent
+	if thinking != "" {
+		events = append(events, ensureCCAnthropicThinkingBlock(state)...)
+		events = append(events, ccAnthropicDelta(state, &AnthropicDelta{
+			Type:     "thinking_delta",
+			Thinking: thinking,
+		})...)
+	}
+	if text != "" {
+		events = append(events, closeCCAnthropicBlockIfOpen(state, "thinking")...)
+		events = append(events, ensureCCAnthropicTextBlock(state)...)
+		events = append(events, ccAnthropicDelta(state, &AnthropicDelta{
+			Type: "text_delta",
+			Text: text,
+		})...)
+	}
+	return events
 }

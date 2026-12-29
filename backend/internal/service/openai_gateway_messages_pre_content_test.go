@@ -3,6 +3,7 @@
 package service
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -46,7 +47,7 @@ func forwardPreContent(t *testing.T, cfg *config.Config, header http.Header, ups
 	return rec, c, err
 }
 
-func TestForwardAsAnthropic_LifecycleThenFailedDoesNotReplay(t *testing.T) {
+func TestForwardAsAnthropic_PreContentFailedFailsOver(t *testing.T) {
 	stream := preContentCreatedFrame +
 		`data: {"type":"response.in_progress","response":{"id":"resp_pre","object":"response","model":"gpt-5.4","status":"in_progress","output":[]}}` + "\n\n" +
 		`data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[]}}` + "\n\n" +
@@ -54,35 +55,127 @@ func TestForwardAsAnthropic_LifecycleThenFailedDoesNotReplay(t *testing.T) {
 	rec, c, err := forwardPreContent(t, rawChatCompletionsTestConfig(), nil, io.NopCloser(strings.NewReader(stream)))
 
 	var failoverErr *UpstreamFailoverError
-	require.Error(t, err)
-	require.False(t, errors.As(err, &failoverErr), "accepted lifecycle output forbids replay: %T: %v", err, err)
-	require.Contains(t, rec.Body.String(), "event: message_start")
-	require.Contains(t, rec.Body.String(), "event: error")
-	require.True(t, c.Writer.Written())
+	require.ErrorAs(t, err, &failoverErr)
+	require.Empty(t, rec.Body.String())
+	require.False(t, c.Writer.Written())
 }
 
-func TestForwardAsAnthropic_LifecycleThenEOFDoesNotReplay(t *testing.T) {
+func TestForwardAsAnthropic_PreContentMissingTerminalFailsOver(t *testing.T) {
 	rec, c, err := forwardPreContent(t, rawChatCompletionsTestConfig(), nil, io.NopCloser(strings.NewReader(preContentCreatedFrame)))
 
 	var failoverErr *UpstreamFailoverError
-	require.ErrorContains(t, err, "missing terminal event")
-	require.False(t, errors.As(err, &failoverErr), "ordinary EOF after lifecycle output is uncertain work: %T: %v", err, err)
-	require.Contains(t, rec.Body.String(), "event: message_start")
-	require.NotContains(t, rec.Body.String(), "event: message_stop")
-	require.True(t, c.Writer.Written())
+	require.ErrorAs(t, err, &failoverErr)
+	require.Empty(t, rec.Body.String())
+	require.False(t, c.Writer.Written())
 }
 
-func TestForwardAsAnthropic_PreContentReadErrorDoesNotFailOver(t *testing.T) {
-	reader := &errAfterReader{data: strings.NewReader(preContentCreatedFrame), err: io.ErrUnexpectedEOF}
-	rec, _, err := forwardPreContent(t, rawChatCompletionsTestConfig(), nil, io.NopCloser(reader))
+func TestForwardAsAnthropic_PreContentReadErrorFailsOver(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		err       error
+		keepalive int
+		code      string
+	}{
+		{"http2 reset", errStreamReadFailoverHTTP2, 0, OpenAIUpstreamHTTP2StreamErrorCode},
+		{"http2 reset, keepalive loop", errStreamReadFailoverHTTP2, 30, OpenAIUpstreamHTTP2StreamErrorCode},
+		{"unexpected EOF", io.ErrUnexpectedEOF, 0, OpenAIUpstreamStreamReadErrorCode},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := rawChatCompletionsTestConfig()
+			cfg.Gateway.StreamKeepaliveInterval = tc.keepalive
+			rec, c, err := forwardPreContent(t, cfg, nil, &errTailReader{err: tc.err})
 
-	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			var failoverErr *UpstreamFailoverError
+			require.ErrorAs(t, err, &failoverErr)
+			require.Equal(t, tc.code, failoverErr.StreamReadErrorCode)
+			require.Empty(t, rec.Body.String())
+			require.False(t, c.Writer.Written())
+
+			rec, c, err = forwardPreContent(t, cfg, nil, &errTailReader{data: []byte(preContentCreatedFrame), err: tc.err})
+			require.ErrorAs(t, err, &failoverErr)
+			require.Equal(t, tc.code, failoverErr.StreamReadErrorCode)
+			require.Empty(t, rec.Body.String())
+			require.False(t, c.Writer.Written())
+		})
+	}
+}
+
+func TestForwardAsAnthropic_PreContentReadErrorAfterPingFailsOver(t *testing.T) {
+	cfg := rawChatCompletionsTestConfig()
+	cfg.Gateway.StreamKeepaliveInterval = 1
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(pw, preContentCreatedFrame)
+		time.Sleep(1300 * time.Millisecond)
+		_ = pw.CloseWithError(errStreamReadFailoverHTTP2)
+	}()
+	rec, c, err := forwardPreContent(t, cfg, nil, pr)
+
 	var failoverErr *UpstreamFailoverError
-	require.False(t, errors.As(err, &failoverErr), "a read error never fails over: %v", err)
-	require.Contains(t, rec.Body.String(), "message_start")
+	require.ErrorAs(t, err, &failoverErr)
+	require.Equal(t, OpenAIUpstreamHTTP2StreamErrorCode, failoverErr.StreamReadErrorCode)
+	require.True(t, strings.HasPrefix(rec.Body.String(), "event: ping"))
+	require.NotContains(t, rec.Body.String(), "event: message_start")
+	require.NotContains(t, rec.Body.String(), "event: error")
+	require.Equal(t, -1, OpenAICompactKeepaliveAdjustedWrittenSize(c))
 }
 
-func TestForwardAsAnthropic_LifecycleAndPingDoNotReplay(t *testing.T) {
+func TestForwardAsAnthropic_PreContentReadErrorAfterFailedPingDoesNotFailOver(t *testing.T) {
+	cfg := rawChatCompletionsTestConfig()
+	cfg.Gateway.StreamKeepaliveInterval = 1
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(pw, preContentCreatedFrame)
+		time.Sleep(1300 * time.Millisecond)
+		_ = pw.CloseWithError(errStreamReadFailoverHTTP2)
+	}()
+	_, c, body := newPreContentContext()
+	c.Writer = &failingGinWriter{ResponseWriter: c.Writer}
+	svc := &OpenAIGatewayService{cfg: cfg, httpUpstream: &httpUpstreamRecorder{resp: newStreamReadFailoverResponse(pr)}}
+	result, err := svc.ForwardAsAnthropic(context.Background(), c, rawChatCompletionsTestAccount(), body, "", "")
+
+	// HK closes upstream immediately on a failed client write.
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	var failoverErr *UpstreamFailoverError
+	require.False(t, errors.As(err, &failoverErr))
+	require.NotNil(t, result)
+	require.True(t, result.ClientDisconnect)
+	require.Empty(t, streamReadFailoverEvents(c))
+}
+
+func TestForwardAsAnthropic_PreContentReadErrorDoesNotFailOverOnClientCancelOrLineLimit(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+	}{
+		{"client cancel", canceled, errStreamReadFailoverHTTP2},
+		{"local line limit", context.Background(), bufio.ErrTooLong},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, c, body := newPreContentContext()
+			c.Request = c.Request.WithContext(tc.ctx)
+			upstream := &httpUpstreamRecorder{resp: newStreamReadFailoverResponse(&errTailReader{data: []byte(preContentCreatedFrame), err: tc.err})}
+			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
+			_, err := svc.ForwardAsAnthropic(context.Background(), c, rawChatCompletionsTestAccount(), body, "", "")
+
+			require.ErrorIs(t, err, tc.err)
+			var failoverErr *UpstreamFailoverError
+			require.False(t, errors.As(err, &failoverErr))
+			require.Empty(t, streamReadFailoverEvents(c))
+			if tc.ctx.Err() != nil {
+				require.Empty(t, rec.Body.String())
+			} else {
+				require.Contains(t, rec.Body.String(), "event: message_start")
+				require.Equal(t, 1, strings.Count(rec.Body.String(), "event: error"))
+			}
+		})
+	}
+}
+
+func TestForwardAsAnthropic_PreContentPingKeepsFailover(t *testing.T) {
 	cfg := rawChatCompletionsTestConfig()
 	cfg.Gateway.StreamKeepaliveInterval = 1
 	pr, pw := io.Pipe()
@@ -95,15 +188,14 @@ func TestForwardAsAnthropic_LifecycleAndPingDoNotReplay(t *testing.T) {
 	rec, c, err := forwardPreContent(t, cfg, http.Header{"X-Request-Id": []string{"attempt-1"}}, pr)
 
 	var failoverErr *UpstreamFailoverError
-	require.Error(t, err)
-	require.False(t, errors.As(err, &failoverErr), "lifecycle and keepalive output must retain the same attempt: %T: %v", err, err)
+	require.ErrorAs(t, err, &failoverErr)
 	body := rec.Body.String()
 	require.GreaterOrEqual(t, strings.Count(body, "event: ping"), 1)
-	require.Contains(t, body, "message_start")
-	require.Contains(t, body, "event: error")
+	require.NotContains(t, body, "message_start")
+	require.NotContains(t, body, "event: error")
 	require.Equal(t, "text/event-stream", rec.Header().Get("Content-Type"))
-	require.Equal(t, "attempt-1", rec.Header().Get("X-Request-Id"))
-	require.Greater(t, OpenAICompactKeepaliveAdjustedWrittenSize(c), 0)
+	require.Empty(t, rec.Header().Get("X-Request-Id"))
+	require.Equal(t, -1, OpenAICompactKeepaliveAdjustedWrittenSize(c))
 }
 
 func TestForwardAsAnthropic_ContentReleasedNeverFailsOver(t *testing.T) {
@@ -120,6 +212,37 @@ func TestForwardAsAnthropic_ContentReleasedNeverFailsOver(t *testing.T) {
 	text := strings.Index(body, `"text":"partial"`)
 	errEvt := strings.Index(body, "event: error")
 	require.True(t, start >= 0 && text > start && errEvt > text, "body order: %q", body)
+}
+
+func TestForwardAsAnthropic_ThinkingOrToolUsePreventsReplay(t *testing.T) {
+	for _, tc := range []struct {
+		name, frames, want string
+	}{
+		{
+			name: "thinking",
+			frames: `data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[]}}` + "\n\n" +
+				`data: {"type":"response.reasoning_summary_text.delta","output_index":0,"summary_index":0,"delta":"considering"}` + "\n\n",
+			want: `"thinking":"considering"`,
+		},
+		{
+			name:   "tool call before arguments",
+			frames: `data: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"call_1","name":"lookup","arguments":""}}` + "\n\n",
+			want:   `"name":"lookup"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stream := preContentCreatedFrame + tc.frames + preContentFailoverFailed
+			rec, _, err := forwardPreContent(t, rawChatCompletionsTestConfig(), nil, io.NopCloser(strings.NewReader(stream)))
+			require.Error(t, err)
+			var failoverErr *UpstreamFailoverError
+			require.False(t, errors.As(err, &failoverErr))
+			body := rec.Body.String()
+			require.Equal(t, 1, strings.Count(body, "event: message_start"))
+			require.Contains(t, body, tc.want)
+			require.Equal(t, 1, strings.Count(body, "event: error"))
+			require.NotContains(t, body, "event: message_stop")
+		})
+	}
 }
 
 func TestForwardAsAnthropic_InterruptedAfterContent(t *testing.T) {

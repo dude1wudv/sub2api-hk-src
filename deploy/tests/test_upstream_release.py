@@ -24,6 +24,8 @@ class UpstreamReleaseTests(unittest.TestCase):
             for path in (DEPLOY.parent / 'backend/migrations').glob('*.sql')
         }
         # Reconstruct the v0.2.30 manifest pinned by this historical release script.
+        candidate.pop('254_allow_8k_image_usage.sql')
+        candidate.pop('391_scheduled_probe_options.sql')
         candidate.pop('253_group_image_price_8k.sql')
         before = {name: value for name, value in candidate.items()
                   if name not in release.UPSTREAM_MIGRATIONS}

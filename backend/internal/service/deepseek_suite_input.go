@@ -171,6 +171,8 @@ func ParseDeepSeekSuiteInput(request *http.Request, kind string, audioCompat boo
 	input.Conversation = kind == "chat" || kind == "responses" || kind == "messages"
 	if input.Conversation {
 		limit = 32 << 20
+	} else if kind == "search" {
+		limit = deepSeekSearchBodyLimit
 	}
 	input.Body, err = readChatBounded(request.Body, limit)
 	if err != nil || !validDeepSeekSuiteJSON(input.Body) {

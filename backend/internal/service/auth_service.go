@@ -1718,6 +1718,9 @@ func (s *AuthService) RequestPasswordResetAsync(ctx context.Context, email, fron
 // ResetPassword 重置密码
 // Security: Increments TokenVersion to invalidate all existing JWT tokens
 func (s *AuthService) ResetPassword(ctx context.Context, email, token, newPassword string) error {
+	if strings.HasPrefix(token, adminResetPrefix) {
+		return s.resetWithAdminLink(ctx, email, token, newPassword)
+	}
 	// Check if password reset is enabled
 	if !s.IsPasswordResetEnabled(ctx) {
 		return infraerrors.Forbidden("PASSWORD_RESET_DISABLED", "password reset is not enabled")

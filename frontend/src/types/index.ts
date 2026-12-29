@@ -2714,6 +2714,8 @@ export interface ScheduledTestPlan {
   cron_expression: string
   enabled: boolean
   max_results: number
+  reasoning_effort?: string
+  max_output_tokens?: number
   auto_recover: boolean
   last_run_at: string | null
   next_run_at: string | null
@@ -2739,6 +2741,8 @@ export interface CreateScheduledTestPlanRequest {
   cron_expression: string
   enabled?: boolean
   max_results?: number
+  reasoning_effort?: string
+  max_output_tokens?: number
   auto_recover?: boolean
 }
 
@@ -2747,6 +2751,8 @@ export interface UpdateScheduledTestPlanRequest {
   cron_expression?: string
   enabled?: boolean
   max_results?: number
+  reasoning_effort?: string
+  max_output_tokens?: number
   auto_recover?: boolean
 }
 

@@ -225,11 +225,12 @@ type UserIdentitySummary struct {
 }
 
 type UserIdentitySummarySet struct {
-	Email    UserIdentitySummary `json:"email"`
-	LinuxDo  UserIdentitySummary `json:"linuxdo"`
-	OIDC     UserIdentitySummary `json:"oidc"`
-	WeChat   UserIdentitySummary `json:"wechat"`
-	DingTalk UserIdentitySummary `json:"dingtalk"`
+	EmailPasswordResetEligible bool                `json:"-"`
+	Email                      UserIdentitySummary `json:"email"`
+	LinuxDo                    UserIdentitySummary `json:"linuxdo"`
+	OIDC                       UserIdentitySummary `json:"oidc"`
+	WeChat                     UserIdentitySummary `json:"wechat"`
+	DingTalk                   UserIdentitySummary `json:"dingtalk"`
 }
 
 type StartUserIdentityBindingRequest struct {
@@ -352,11 +353,11 @@ func (s *UserService) GetProfileIdentitySummaries(ctx context.Context, userID in
 		DingTalk: s.buildProviderIdentitySummary("dingtalk", user, records),
 	}
 
-	s.applyExplicitProviderAvailability(ctx, &summaries)
+	s.applyExplicitProviderAvailability(ctx, &summaries, verifiedOAuthInbox(user, records))
 	return summaries, nil
 }
 
-func (s *UserService) applyExplicitProviderAvailability(ctx context.Context, summaries *UserIdentitySummarySet) {
+func (s *UserService) applyExplicitProviderAvailability(ctx context.Context, summaries *UserIdentitySummarySet, verifiedInbox bool) {
 	if s == nil || summaries == nil || s.settingRepo == nil {
 		return
 	}
@@ -370,11 +371,13 @@ func (s *UserService) applyExplicitProviderAvailability(ctx context.Context, sum
 		SettingKeyWeChatConnectMobileEnabled,
 		SettingKeyWeChatConnectMode,
 		SettingKeyDingTalkConnectEnabled,
+		SettingKeySMTPHost,
 	})
 	if err != nil {
 		return
 	}
 
+	summaries.EmailPasswordResetEligible = verifiedInbox && strings.TrimSpace(settings[SettingKeySMTPHost]) != ""
 	if raw, ok := settings[SettingKeyLinuxDoConnectEnabled]; ok && strings.TrimSpace(raw) != "" && raw != "true" {
 		disableIdentityBindAction(&summaries.LinuxDo)
 	}

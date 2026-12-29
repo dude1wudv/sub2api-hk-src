@@ -62,6 +62,15 @@ export async function changePassword(
   return data
 }
 
+export async function sendPasswordEmailCode() {
+  const { data } = await apiClient.post<{ email_masked: string; expires_in_minutes: number; cooldown_seconds: number }>('/user/password/email-code')
+  return data
+}
+
+export async function setPasswordByEmail(verifyCode: string, newPassword: string) {
+  await apiClient.put('/user/password/email', { verify_code: verifyCode, new_password: newPassword })
+}
+
 /**
  * Send verification code for adding a notify email
  * @param email - Email address to verify
@@ -224,6 +233,8 @@ export const userAPI = {
   getProfile,
   updateProfile,
   changePassword,
+  sendPasswordEmailCode,
+  setPasswordByEmail,
   sendNotifyEmailCode,
   verifyNotifyEmail,
   removeNotifyEmail,

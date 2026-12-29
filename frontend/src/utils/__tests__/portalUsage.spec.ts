@@ -8,6 +8,7 @@ import {
   usageLogsCsv,
   usageOutputRate,
   usageOutputStageRate,
+  usageDisplayStageRate,
   usageEstimates,
   usageEstimationReasonKey,
 } from '../portalUsage'
@@ -100,6 +101,15 @@ describe('portal usage calculations', () => {
     expect(usageOutputStageRate(usage({ first_token_ms: 4600, output_tokens: 4 }))).toBe(10)
     expect(usageOutputRate(usage({ duration_ms: 0 }))).toBeNull()
     expect(usageOutputStageRate(usage({ output_tokens: 0 }))).toBeNull()
+  })
+
+  it('filters short and rounded-equal samples in the table while keeping the detail estimate', () => {
+    expect(usageDisplayStageRate(usage({ output_tokens: 20, first_token_ms: 4800 }))).toBe(100)
+    expect(usageDisplayStageRate(usage({ output_tokens: 19 }))).toBeNull()
+    expect(usageDisplayStageRate(usage({ first_token_ms: 4801 }))).toBeNull()
+    const rounded = usage({ first_token_ms: 60_000, duration_ms: 60_300 })
+    expect(usageDisplayStageRate(rounded)).toBeNull()
+    expect(usageOutputStageRate(rounded)).toBeCloseTo(266.67)
   })
 
   it.each([null, -1, NaN, 5000, 5001])('shows total TPS even when first-token timing is invalid or unavailable (%s)', firstToken => {

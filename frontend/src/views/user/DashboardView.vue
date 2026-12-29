@@ -93,7 +93,7 @@
             <h2>{{ zh ? '用量趋势' : 'Usage trend' }}</h2>
             <div class="chart-options">
               <UiSegmented
-                v-model="rangePreset"
+                :model-value="rangePreset"
                 :options="rangeOptions"
                 size="sm"
                 :aria-label="zh ? '时间范围' : 'Time range'"
@@ -112,7 +112,7 @@
             <strong v-if="trendSummaryText" :aria-label="(zh ? '区间合计 ' : 'Period total ') + trendSummaryText">
               {{ trendSummaryText }}
             </strong>
-            <span>{{ startDate }} – {{ endDate }}</span>
+            <span>{{ usagePeriodLabel(startDate) }} – {{ usagePeriodLabel(endDate) }}</span>
           </div>
 
           <div
@@ -506,7 +506,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UserOnboardingChecklist from '@/components/user/dashboard/UserOnboardingChecklist.vue'
 import { formatDateLocalInput, formatDateTime } from '@/utils/format'
-import { formatUsageMoney } from '@/utils/portalUsage'
+import { formatUsageMoney, usageLast24Hours, usagePeriodLabel } from '@/utils/portalUsage'
 import { maskApiKey } from '@/utils/maskApiKey'
 import type {
   ApiKey,
@@ -559,13 +559,13 @@ type RangePreset = '24h' | '7d' | '30d'
 type ChartMetric = 'cost' | 'tokens'
 type FeedTab = 'activity' | 'notices'
 
-const rangePreset = ref<RangePreset>('7d')
+const rangePreset = ref<RangePreset>('24h')
 const chartMetric = ref<ChartMetric>('cost')
 const feedTab = ref<FeedTab>('activity')
 
-const startDate = ref(formatDateLocalInput(new Date(Date.now() - 6 * 86400000)))
-const endDate = ref(formatDateLocalInput(new Date()))
-const granularity = ref<'day' | 'hour'>('day')
+const startDate = ref('')
+const endDate = ref('')
+const granularity = computed(() => rangePreset.value === '24h' ? 'hour' : 'day')
 
 let chartRequest = 0
 let disposed = false
@@ -596,20 +596,7 @@ const feedTabOptions = computed<SegmentedOption<FeedTab>[]>(() => [
 ])
 
 function onRangeChange(next: RangePreset) {
-  const now = Date.now()
-  if (next === '24h') {
-    startDate.value = formatDateLocalInput(new Date(now - 86400000))
-    endDate.value = formatDateLocalInput(new Date(now))
-    granularity.value = 'hour'
-  } else if (next === '30d') {
-    startDate.value = formatDateLocalInput(new Date(now - 29 * 86400000))
-    endDate.value = formatDateLocalInput(new Date(now))
-    granularity.value = 'day'
-  } else {
-    startDate.value = formatDateLocalInput(new Date(now - 6 * 86400000))
-    endDate.value = formatDateLocalInput(new Date(now))
-    granularity.value = 'day'
-  }
+  rangePreset.value = next
   void loadCharts()
 }
 
@@ -929,6 +916,13 @@ async function loadStats() {
 
 async function loadCharts() {
   const request = ++chartRequest
+  const now = Date.now()
+  const range = rangePreset.value === '24h' ? usageLast24Hours(now) : {
+    start: formatDateLocalInput(new Date(now - (rangePreset.value === '30d' ? 29 : 6) * 86400000)),
+    end: formatDateLocalInput(new Date(now)),
+  }
+  startDate.value = range.start
+  endDate.value = range.end
   loadingCharts.value = true
   chartError.value = ''
   try {

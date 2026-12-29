@@ -13,6 +13,17 @@ export function localDate(value: Date): string {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
 }
 
+// Keep both bounds on one clock reading, including across DST transitions.
+export function usageLast24Hours(now = Date.now()) {
+  const format = (date: Date) => localDate(date) + 'T' + date.toTimeString().slice(0, 8)
+  // Both second-resolution endpoints are inclusive on the API.
+  return { start: format(new Date(now - 86_400_000 + 1_000)), end: format(new Date(now)) }
+}
+
+export function usagePeriodLabel(value: string) {
+  return value.includes('T') ? value.slice(5, 16).replace('T', ' ') : value
+}
+
 export function usageMonthWindow(now = new Date()) {
   return {
     start: localDate(new Date(now.getFullYear(), now.getMonth() - 11, 1)),
@@ -142,6 +153,14 @@ export function usageOutputStageRate(row: UsageTiming): number | null {
   if (first == null || row.duration_ms == null || usageOutputRate(row) == null) return null
   // Approximate only. Upstream TTFT may start later than the total request timer.
   return row.output_tokens * 1000 / (row.duration_ms - first)
+}
+
+// Short or buffered responses can produce large spikes. Keep raw estimates in details and exports.
+export function usageDisplayStageRate(row: UsageTiming): number | null {
+  const first = usageFirstTokenMs(row)
+  if (first == null || row.duration_ms == null || row.output_tokens < 20 || row.duration_ms - first < 200
+    || formatUsageDuration(first) === formatUsageDuration(row.duration_ms)) return null
+  return usageOutputStageRate(row)
 }
 
 export function usageOutputRate(row: UsageTiming): number | null {

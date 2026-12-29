@@ -279,7 +279,7 @@
                   {{ t('usage.cacheReadRateShort') }} {{ formatCacheReadRate(row) }}
                 </span>
                 <span
-                  v-if="usageOutputStageRate(row) != null"
+                  v-if="!showLatency && usageDisplayStageRate(row) != null"
                   class="inline-flex items-center rounded bg-violet-50 px-1.5 py-0.5 text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/30"
                   :title="t('usage.outputTpsFormula')"
                 >
@@ -556,7 +556,7 @@
 
         <!-- 色条上端按上游首包分档，旧记录沿用原首字。下端按总耗时分档。 -->
         <template #cell-latency="{ row }">
-          <UsageTimingTooltip v-slot="{ firstLabel, firstMs, averageRate }" :row="row">
+          <UsageTimingTooltip v-slot="{ firstLabel, firstMs, averageRate, stageRate }" :row="row">
             <span class="flex items-stretch justify-end gap-2">
               <span
                 class="w-1 shrink-0 rounded-full"
@@ -575,6 +575,10 @@
                 <template v-if="averageRate != null">
                   <span class="text-gray-400 dark:text-gray-500">{{ t('usage.outputTps') }}</span>
                   <span data-testid="output-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageRate(averageRate) }}</span>
+                </template>
+                <template v-if="stageRate != null">
+                  <span class="text-gray-500 dark:text-gray-400" :title="t('usage.outputTpsFormula')">{{ t('usage.outputTpsShort') }}</span>
+                  <span data-testid="stage-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageRate(stageRate) }}</span>
                 </template>
               </span>
             </span>
@@ -653,7 +657,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usageEstimates, usageEstimationReasonKey, usageCacheRate, usageOutputStageRate, formatUsagePercent, formatUsageRate } from '@/utils/portalUsage'
+import { usageEstimates, usageEstimationReasonKey, usageCacheRate, usageDisplayStageRate, usageOutputStageRate, formatUsagePercent, formatUsageRate } from '@/utils/portalUsage'
 import { useAppStore } from '@/stores/app'
 import { formatDateTime, formatReasoningEffort, reasoningEffortValuesEqual } from '@/utils/format'
 import { formatCacheTokens, formatMultiplier } from '@/utils/formatters'
@@ -780,6 +784,7 @@ const accountSwitchWarning = (row: AdminUsageLog): string => t('admin.usage.acco
   previous: row.previous_account?.name || `#${row.previous_account_id}`,
   current: row.account?.name || `#${row.account_id}`,
 })
+const showLatency = computed(() => props.columns.some(col => col.key === 'latency'))
 const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_address'))
 
 const formatReasoningEffortSource = (source: string | null | undefined): string => {

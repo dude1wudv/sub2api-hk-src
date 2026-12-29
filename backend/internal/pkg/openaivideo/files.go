@@ -113,6 +113,8 @@ func DeriveOwnerHash(userID, apiKeyID int64, apiKey string) (OwnerHash, bool) {
 // caller identity that uploaded them. Global, per-user, and per-caller limits
 // count in-flight reservations, stored files, and leased removals.
 type Store struct {
+	bridgeOnce     sync.Once
+	bridge         *FFmpegBridge
 	mu             sync.Mutex
 	files          map[string]*storedFile
 	owners         map[OwnerHash]*ownerUsage
@@ -546,6 +548,9 @@ func (s *Store) Stop() {
 	}
 	s.mu.Lock()
 	s.stopped = true
+	if s.bridge != nil {
+		_ = s.bridge.Close()
+	}
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil

@@ -466,7 +466,7 @@ export default {
     cacheReadRateShort: 'Cache',
     cacheReadRateFormula: 'Cache read ÷ (input + cache creation + cache read)',
     outputPhaseTps: 'Estimated output-stage TPS',
-    outputTpsShort: 'Est. output rate',
+    outputTpsShort: 'After TTFT',
     outputTokensEstimated: 'Estimated output',
     outputTokensEstimatedHint: 'Confirmed upstream output usage is retained. Only received, unmetered text, reasoning and tool arguments are estimated; counts may differ from upstream.',
     inputTokensEstimated: 'Estimated input',

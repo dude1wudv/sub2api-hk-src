@@ -73,10 +73,11 @@ describe('portal UsageView access and request races', () => {
   it('does not expose or request error records when that feature is disabled', async () => {
     const wrapper = mountUsage()
     await flushPromises()
-    const dates = usageMonthWindow()
+    const { start_date, end_date } = query.mock.calls[0][0]
+    expect(Date.parse(end_date) - Date.parse(start_date) + 1_000).toBe(86_400_000)
     expect(getStats).toHaveBeenCalledWith(expect.objectContaining({
-      start_date: dates.currentStart,
-      end_date: dates.end,
+      start_date,
+      end_date,
       timezone: expect.any(String),
     }))
     expect(wrapper.find('[aria-label="Record type"]').exists()).toBe(false)
@@ -84,6 +85,50 @@ describe('portal UsageView access and request races', () => {
     expect(listMyErrorRequests).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="usage-table"]').text()).toBe('1')
     wrapper.unmount()
+  })
+
+  it('slides the hourly window on refresh while retaining calendar ranges and model drilldowns', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 8, 23, 12, 34, 56).getTime())
+    const wrapper = mountUsage()
+    try {
+      await flushPromises()
+      const range = { start_date: '2026-09-22T12:34:57', end_date: '2026-09-23T12:34:56' }
+      expect(getDashboardSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({ ...range, granularity: 'hour' }))
+      const analytics = wrapper.getComponent(PortalUsageAnalytics)
+      analytics.vm.$emit('drilldown', { start: range.start_date, end: range.end_date, model: 'gpt-5' })
+      await flushPromises()
+      expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ ...range, model: 'gpt-5' }), expect.anything())
+      const calls = getStats.mock.calls.length
+      await wrapper.get('[aria-label="Refresh usage analytics"]').trigger('click')
+      await flushPromises()
+      expect(getStats).toHaveBeenCalledTimes(calls + 1)
+      analytics.get('[data-testid="analytics-granularity"]').getComponent(UiSelect).vm.$emit('update:modelValue', 'day')
+      await flushPromises()
+      clock.mockReturnValue(new Date(2026, 8, 23, 14, 0, 0).getTime())
+      await wrapper.get('[aria-label="Refresh usage analytics"]').trigger('click')
+      await flushPromises()
+      const moved = { start_date: '2026-09-22T14:00:01', end_date: '2026-09-23T14:00:00', model: 'gpt-5' }
+      for (const api of [getDashboardSnapshotV2, getStats, getDashboardModels]) {
+        expect(api).toHaveBeenLastCalledWith(expect.objectContaining(moved))
+      }
+      expect(query).toHaveBeenLastCalledWith(expect.objectContaining(moved), expect.anything())
+      expect(wrapper.vm.$router.currentRoute.value.query).toMatchObject(moved)
+      expect(getDashboardSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({ ...moved, granularity: 'day' }))
+      const presets = analytics.get('[data-testid="analytics-preset"]').getComponent(UiSelect)
+      presets.vm.$emit('update:modelValue', '7')
+      await flushPromises()
+      const calendar = query.mock.calls.at(-1)?.[0]
+      await wrapper.get('[aria-label="Refresh details"]').trigger('click')
+      await flushPromises()
+      expect(query).toHaveBeenLastCalledWith(calendar, expect.anything())
+      expect(calendar.start_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      presets.vm.$emit('update:modelValue', '24h')
+      await flushPromises()
+      expect(query).toHaveBeenLastCalledWith(expect.objectContaining(moved), expect.anything())
+    } finally {
+      wrapper.unmount()
+      clock.mockRestore()
+    }
   })
 
   it('defers annual data and filter options until opened and reuses them on reopen', async () => {
@@ -150,9 +195,12 @@ describe('portal UsageView access and request races', () => {
     finishFirst({ items: [{ id: 1 }], total: 20 })
     await flushPromises()
     const table = wrapper.get('[data-testid="usage-table"]').element
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000)
     let failRefresh!: (error: Error) => void
     query.mockReturnValueOnce(new Promise((_resolve, reject) => { failRefresh = reject }))
     await wrapper.get('[aria-label="Refresh details"]').trigger('click')
+    clock.mockRestore()
+    expect(query.mock.calls[1][0].end_date).not.toBe(query.mock.calls[0][0].end_date)
     expect(wrapper.get('[aria-label="Refresh details"]').attributes('aria-busy')).toBe('true')
     expect(wrapper.get('[data-testid="usage-table"]').element).toBe(table)
     expect(wrapper.get('[aria-label="Next page"]').attributes('disabled')).toBeUndefined()
@@ -185,6 +233,7 @@ describe('portal UsageView access and request races', () => {
       document.dispatchEvent(new Event('visibilitychange'))
       window.dispatchEvent(new Event('pageshow'))
       expect(query).toHaveBeenCalledTimes(2)
+      expect(Date.parse(query.mock.calls[1][0].end_date) - Date.parse(query.mock.calls[0][0].end_date)).toBe(60_000)
       await flushPromises()
       expect(wrapper.get('[data-testid="usage-table"]').text()).toBe('2')
     } finally {

@@ -7,11 +7,11 @@ import Icon from '@/components/icons/Icon.vue'
 import {
   isTokenUsage, usageBillingLabel, usageBillingMode,
   formatUsageNumber, formatUsageRate,
-  usageOutputStageRate, usageEstimates,
+  usageDisplayStageRate, usageEstimates,
 } from '@/utils/portalUsage'
 
-const props = defineProps<{ row: UsageLog }>()
-const stageRate = computed(() => usageOutputStageRate(props.row))
+const props = defineProps<{ row: UsageLog; showRate?: boolean }>()
+const stageRate = computed(() => props.showRate === false ? null : usageDisplayStageRate(props.row))
 const hitRate = computed(() => {
   const { row } = props
   return row.input_tokens_estimated || row.cache_read_tokens_estimated ? null : formatCacheHitRateValue(row)

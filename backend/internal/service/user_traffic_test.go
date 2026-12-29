@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -134,7 +135,12 @@ func TestTrafficDeliverySurvivesDatabaseOutageAndRestart(t *testing.T) {
 	path := filepath.Join(dir, e.EventID+".json")
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	require.True(t, info.Mode().IsRegular())
+	// Win32 projects the read-only attribute onto all three POSIX classes;
+	// access is controlled by the parent directory ACL on that platform.
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	}
 	var mu sync.Mutex
 	var received []TrafficEvent
 	d, err = NewTrafficDelivery(dir, func(_ context.Context, e TrafficEvent) error {

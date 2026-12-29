@@ -579,6 +579,14 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 }
 
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
+	input = copyCreateAccountInput(input)
+	if err := validateAccountSyncExtra(input.Extra); err != nil {
+		return nil, err
+	}
+	syncRate, err := s.applyAccountDefaults(ctx, input)
+	if err != nil {
+		return nil, err
+	}
 	if err := PrepareSlowTTFTExtra(input.Extra); err != nil {
 		return nil, err
 	}
@@ -642,6 +650,9 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	if err != nil {
 		return nil, err
 	}
+	if syncRate {
+		account.Extra[UpstreamBillingRateSyncEnabledExtraKey] = true
+	}
 	// B2-③ 保存期无价门禁：ollama_cloud 账号的可出站模型名必须全部可定价。
 	if err := validateOllamaCloudAccountModelPricingGate(s.billingService, account); err != nil {
 		return nil, err
@@ -692,6 +703,9 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 }
 
 func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *UpdateAccountInput) (*Account, error) {
+	if err := validateAccountSyncExtra(input.Extra); err != nil {
+		return nil, err
+	}
 	if err := PrepareSlowTTFTExtra(input.Extra); err != nil {
 		return nil, err
 	}
@@ -850,6 +864,15 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		} {
 			if v, ok := account.Extra[key]; ok {
 				normalizedExtra[key] = v
+			}
+		}
+		for _, key := range []string{ModelWhitelistAutoSyncExtraKey, CountTokensRateLimitFallbackExtraKey, UpstreamBillingProbeIntervalMinutesExtraKey, UpstreamBillingProbeBalanceIntervalMinutesExtraKey, ModelWhitelistAutoSyncStateExtraKey, AccountBalanceSnapshotKey} {
+			if v, provided := normalizedExtra[key]; provided {
+				if v == nil {
+					delete(normalizedExtra, key)
+				}
+			} else if prev, ok := account.Extra[key]; ok {
+				normalizedExtra[key] = prev
 			}
 		}
 		normalizedExtra = prepareCodexFingerprintExtraForUpdate(account, normalizedExtra)
@@ -1114,6 +1137,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 // UpdateAccountExtra 仅对 Extra JSONB 做 key 级合并，避免覆盖其它运行态键
 // （如 model_rate_limits / passive_usage_* 等）。
 func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, updates map[string]any) error {
+	if err := validateAccountSyncExtra(updates); err != nil {
+		return err
+	}
 	if err := PrepareSlowTTFTExtra(updates); err != nil {
 		return err
 	}
@@ -1194,6 +1220,9 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 // BulkUpdateAccounts updates multiple accounts in one request.
 // It merges credentials/extra keys instead of overwriting the whole object.
 func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUpdateAccountsInput) (*BulkUpdateAccountsResult, error) {
+	if err := validateAccountSyncExtra(input.Extra); err != nil {
+		return nil, err
+	}
 	if err := PrepareSlowTTFTExtra(input.Extra); err != nil {
 		return nil, err
 	}

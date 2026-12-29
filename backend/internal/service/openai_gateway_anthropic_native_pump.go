@@ -167,9 +167,13 @@ func (p *anthropicNativeLinePump) stop() {
 
 // anthropicNativeStreamInterval 返回 Anthropic 上游协议转换路径适用的读间隔上限；
 // gateway.stream_data_interval_timeout <= 0 时视为禁用。
-func anthropicNativeStreamInterval(cfg *config.Config) time.Duration {
+func anthropicNativeStreamInterval(cfg *config.Config, accounts ...*Account) time.Duration {
 	if cfg != nil && cfg.Gateway.StreamDataIntervalTimeout > 0 {
-		return time.Duration(cfg.Gateway.StreamDataIntervalTimeout) * time.Second
+		interval := time.Duration(cfg.Gateway.StreamDataIntervalTimeout) * time.Second
+		if len(accounts) > 0 {
+			return applyDeepSeekStreamIntervalOverride(accounts[0], interval)
+		}
+		return interval
 	}
 	return 0
 }

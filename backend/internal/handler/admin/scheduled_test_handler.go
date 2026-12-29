@@ -20,20 +20,24 @@ func NewScheduledTestHandler(scheduledTestSvc *service.ScheduledTestService) *Sc
 }
 
 type createScheduledTestPlanRequest struct {
-	AccountID      int64  `json:"account_id" binding:"required"`
-	ModelID        string `json:"model_id"`
-	CronExpression string `json:"cron_expression" binding:"required"`
-	Enabled        *bool  `json:"enabled"`
-	MaxResults     int    `json:"max_results"`
-	AutoRecover    *bool  `json:"auto_recover"`
+	ReasoningEffort *string `json:"reasoning_effort"`
+	MaxOutputTokens *int    `json:"max_output_tokens"`
+	AccountID       int64   `json:"account_id" binding:"required"`
+	ModelID         string  `json:"model_id"`
+	CronExpression  string  `json:"cron_expression" binding:"required"`
+	Enabled         *bool   `json:"enabled"`
+	MaxResults      int     `json:"max_results"`
+	AutoRecover     *bool   `json:"auto_recover"`
 }
 
 type updateScheduledTestPlanRequest struct {
-	ModelID        string `json:"model_id"`
-	CronExpression string `json:"cron_expression"`
-	Enabled        *bool  `json:"enabled"`
-	MaxResults     int    `json:"max_results"`
-	AutoRecover    *bool  `json:"auto_recover"`
+	ReasoningEffort *string `json:"reasoning_effort"`
+	MaxOutputTokens *int    `json:"max_output_tokens"`
+	ModelID         string  `json:"model_id"`
+	CronExpression  string  `json:"cron_expression"`
+	Enabled         *bool   `json:"enabled"`
+	MaxResults      int     `json:"max_results"`
+	AutoRecover     *bool   `json:"auto_recover"`
 }
 
 // ListByAccount GET /admin/accounts/:id/scheduled-test-plans
@@ -66,6 +70,12 @@ func (h *ScheduledTestHandler) Create(c *gin.Context) {
 		CronExpression: req.CronExpression,
 		Enabled:        true,
 		MaxResults:     req.MaxResults,
+	}
+	if req.ReasoningEffort != nil {
+		plan.ReasoningEffort = *req.ReasoningEffort
+	}
+	if req.MaxOutputTokens != nil {
+		plan.MaxOutputTokens = *req.MaxOutputTokens
 	}
 	if req.Enabled != nil {
 		plan.Enabled = *req.Enabled
@@ -107,6 +117,12 @@ func (h *ScheduledTestHandler) Update(c *gin.Context) {
 	}
 	if req.CronExpression != "" {
 		existing.CronExpression = req.CronExpression
+	}
+	if req.ReasoningEffort != nil {
+		existing.ReasoningEffort = *req.ReasoningEffort
+	}
+	if req.MaxOutputTokens != nil {
+		existing.MaxOutputTokens = *req.MaxOutputTokens
 	}
 	if req.Enabled != nil {
 		existing.Enabled = *req.Enabled

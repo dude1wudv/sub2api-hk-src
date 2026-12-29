@@ -48,6 +48,7 @@ func RegisterAdminRoutes(
 
 		// 用户管理
 		registerUserManagementRoutes(admin, h)
+		admin.POST("/users/:id/send-password-reset", gin.HandlerFunc(stepUpAuth), panelRateLimiter.AdminPasswordReset(), h.Auth.AdminSendPasswordResetLink)
 
 		// 分组管理
 		registerGroupRoutes(admin, h)
@@ -405,6 +406,12 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.POST("/:id/slow-ttft/clear", h.Admin.Account.ClearSlowTTFT)
 		accounts.GET("", h.Admin.Account.List)
 		accounts.GET("/summary", h.Admin.Account.Summary)
+		accounts.GET("/create-defaults", h.Admin.Setting.GetAPIKeyAccountCreateDefaults)
+		accounts.PUT("/create-defaults", h.Admin.Setting.UpdateAPIKeyAccountCreateDefaults)
+		accounts.GET("/model-whitelist-auto-sync/settings", h.Admin.Setting.GetModelWhitelistAutoSyncSettings)
+		accounts.PUT("/model-whitelist-auto-sync/settings", h.Admin.Setting.UpdateModelWhitelistAutoSyncSettings)
+		accounts.POST("/model-whitelist-auto-sync/apply-defaults", h.Admin.Account.ApplyModelWhitelistAutoSyncDefaults)
+		accounts.POST("/upstream-billing-probe/apply-defaults", h.Admin.Account.ApplyUpstreamBillingProbeDefaults)
 		accounts.GET("/oauth-usage-summary", h.Admin.Account.OAuthUsageSummary)
 		accounts.GET("/upstream-billing-rates", h.Admin.Account.GetUpstreamBillingRates)
 		accounts.GET("/upstream-billing-probe/settings", h.Admin.Account.GetUpstreamBillingProbeSettings)

@@ -5,6 +5,7 @@ import type { AdminUser } from '@/types'
 import UsersView from '../UsersView.vue'
 
 const {
+  sendUserPasswordResetLink,
   listUsers,
   toggleStatus,
   deleteUser,
@@ -15,6 +16,7 @@ const {
   listEnabledDefinitions,
   getBatchUserAttributes
 } = vi.hoisted(() => ({
+  sendUserPasswordResetLink: vi.fn(),
   listUsers: vi.fn(),
   toggleStatus: vi.fn(),
   deleteUser: vi.fn(),
@@ -29,6 +31,7 @@ const {
 vi.mock('@/api/admin', () => ({
   adminAPI: {
     users: {
+      sendUserPasswordResetLink,
       list: listUsers,
       toggleStatus,
       delete: deleteUser
@@ -133,6 +136,7 @@ const BulkEditUserModalStub = {
 const mountBulkDeleteView = () => mount(UsersView, {
   global: {
     stubs: {
+      TotpStepUpDialog: true,
       AppLayout: { template: '<div><slot /></div>' },
       TablePageLayout: {
         template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
@@ -209,6 +213,21 @@ describe('admin UsersView', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('requires confirmation and sends only the selected user ID for a password reset', async () => {
+    sendUserPasswordResetLink.mockResolvedValue({ email_masked: 's***d@example.com', expires_in_minutes: 30 })
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    await wrapper.get('.action-menu-trigger').trigger('click')
+    await wrapper.findAll('.action-menu-content button').find(b => b.text() === 'Send password reset link')!.trigger('click')
+    expect(sendUserPasswordResetLink).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="delete-dialog"]').text()).toContain('scoped@example.com')
+    await wrapper.get('[data-test="confirm-delete"]').trigger('click')
+    await flushPromises()
+    expect(sendUserPasswordResetLink).toHaveBeenCalledWith(42)
+    expect(showSuccess).toHaveBeenCalledWith(expect.stringContaining('s***d@example.com'))
+    wrapper.unmount()
   })
 
   it.each([320, 360, 390, 1280])('keeps the user action menu scrollable and inside a %spx viewport', async (width) => {

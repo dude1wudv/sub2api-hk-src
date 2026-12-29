@@ -47,16 +47,16 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	includeUsage := ccReq.StreamOptions != nil && ccReq.StreamOptions.IncludeUsage
 
 	// 历史推理内容不回传给 Gemini：Gemini 的思考连续性由 thoughtSignature 承载。
-	for i := range ccReq.Messages {
-		ccReq.Messages[i].ReasoningContent = ""
-		ccReq.Messages[i].Reasoning = ""
-		if ccReq.Messages[i].Role == "assistant" {
-			ccReq.Messages[i].Content = dropChatReasoningContentParts(ccReq.Messages[i].Content)
-		}
-	}
+	dropChatHistoryReasoning(ccReq.Messages)
 
-	responsesReq, err := chatCompletionsToResponses(s.cfg, &ccReq)
+	responsesReq, err := apicompat.ChatCompletionsToResponsesForGeminiWithMinOutputTokens(
+		&ccReq,
+		configuredMinOutputTokens(s.cfg),
+	)
 	if err != nil {
+		if writeChatInputAudioValidationError(c, err) {
+			return nil, err
+		}
 		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
 
@@ -306,7 +306,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(
 				return nil, err
 			}
 		} else {
-			c.JSON(http.StatusOK, apicompat.ResponsesToChatCompletions(responsesResp, originalModel))
+			c.JSON(http.StatusOK, geminiChatResponse(responsesResp, originalModel))
 		}
 		usage = usageObj2
 	} else {
@@ -533,7 +533,7 @@ func (s *GeminiMessagesCompatService) handleOpenAINonStreamingResponseFromGemini
 		return usage, nil
 	}
 
-	chatResp := apicompat.ResponsesToChatCompletions(responsesResp, originalModel)
+	chatResp := geminiChatResponse(responsesResp, originalModel)
 	c.JSON(http.StatusOK, chatResp)
 	return usage, nil
 }
@@ -548,7 +548,7 @@ func geminiResponseToChatCompletions(
 	if err != nil {
 		return nil, nil, err
 	}
-	return apicompat.ResponsesToChatCompletions(responsesResp, originalModel), usage, nil
+	return geminiChatResponse(responsesResp, originalModel), usage, nil
 }
 
 func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFromGemini(
@@ -615,7 +615,9 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 		return &geminiStreamResult{usage: &usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnect, finished: finishReason != ""}
 	}
 
+	chatID := "chatcmpl-" + randomHex(12)
 	writeChatChunk := func(chunk apicompat.ChatCompletionsChunk) bool {
+		chunk.ID = chatID
 		sse, err := apicompat.ChatChunkToSSE(chunk)
 		if err != nil {
 			return false
@@ -753,7 +755,7 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 						}
 
 						for _, part := range extractGeminiParts(geminiResp) {
-							if text, ok := part["text"].(string); ok && isGeminiThoughtPart(part) {
+							if text, ok := geminiPartThoughtText(part); ok {
 								delta := seenThought.next(text)
 								if delta == "" {
 									continue
@@ -1075,6 +1077,11 @@ func (s *GeminiMessagesCompatService) writeChatCompletionsError(c *gin.Context, 
 		WriteProtectedUpstreamError(c, status)
 		return fmt.Errorf("%s", message)
 	}
+	// 组合池从 OpenAI 委派链换号而来时，心跳可能已提交 SSE 响应头。
+	if gatewaySSEStarted(c) {
+		writeGatewayCCError(c, status, errType, message)
+		return fmt.Errorf("%s", message)
+	}
 	c.JSON(status, gin.H{
 		"error": gin.H{
 			"type":    errType,
@@ -1082,4 +1089,10 @@ func (s *GeminiMessagesCompatService) writeChatCompletionsError(c *gin.Context, 
 		},
 	})
 	return fmt.Errorf("%s", message)
+}
+
+func geminiChatResponse(resp *apicompat.ResponsesResponse, model string) *apicompat.ChatCompletionsResponse {
+	chat := apicompat.ResponsesToChatCompletions(resp, model)
+	chat.ID = "chatcmpl-" + randomHex(12)
+	return chat
 }

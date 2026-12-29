@@ -806,6 +806,11 @@ func isZhipuOfficialHost(u *url.URL) bool {
 // joinURL 保留 base 的上游路径前缀，并避免重复追加已有的 API 路径前缀。
 // 使用 EscapedPath 匹配完整路径段，避免把 hostname 或编码斜杠当作路径。
 func joinURL(base, path string) string {
+	if path == providerOpenAIPath || path == providerOpenAIResponsesPath {
+		if u, err := url.Parse(base); err == nil && openAIBaseURLHasVersionSuffix(strings.TrimRight(u.EscapedPath(), "/")) {
+			path = strings.TrimPrefix(path, "/v1")
+		}
+	}
 	return urljoin.APIPath(base, path)
 }
 

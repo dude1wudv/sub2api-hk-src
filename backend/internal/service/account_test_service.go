@@ -133,7 +133,7 @@ const (
 
 // isOpenAIImageModel checks if the model is an OpenAI image generation model (e.g. gpt-image-2).
 func isOpenAIImageModel(model string) bool {
-	return strings.HasPrefix(strings.ToLower(model), "gpt-image-")
+	return IsGPTImageGenerationModel(model)
 }
 
 func isGrokVideoGenerationModel(model string) bool {
@@ -242,14 +242,25 @@ func (s *AccountTestService) FetchOpenAIAccountModels(ctx context.Context, accou
 		}
 	}
 	// Codex discovery lists Responses drivers, not image_generation tool models.
-	// Add locally supported image choices only for OAuth accounts; keep the
-	// shared upstream catalog and API-key discovery authoritative.
+	// Add locally supported image choices for OAuth accounts.
 	if account != nil && account.IsOpenAIOAuthLike() {
 		seen := make(map[string]struct{}, len(payload.Data))
 		for _, model := range payload.Data {
 			seen[model.ID] = struct{}{}
 		}
 		payload.Data = append(payload.Data, openAIOAuthSupplementImageModels(account, seen)...)
+	}
+	// OpenAI-compatible API-key upstreams sometimes list only text models while
+	// still serving the GPT image models the account explicitly maps. Add back
+	// just those configured image entries; unlike OAuth manifests, an API-key
+	// upstream catalog stays authoritative for everything the account did not
+	// configure.
+	if account != nil && account.IsOpenAIApiKey() {
+		seen := make(map[string]struct{}, len(payload.Data))
+		for _, model := range payload.Data {
+			seen[model.ID] = struct{}{}
+		}
+		payload.Data = append(payload.Data, openAIAPIKeySupplementImageModels(account, seen)...)
 	}
 	return payload.Data, nil
 }
@@ -475,6 +486,13 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		return s.sendErrorAndEnd(c, "Provider has been retired")
 	}
 	bindAccountTestPlatform(c, account)
+	if probeOptions(c) != (scheduledProbeOptions{}) {
+		switch account.Platform {
+		case PlatformOpenAI, PlatformAnthropic, PlatformDeepseek:
+		default:
+			return s.sendErrorAndEnd(c, "Scheduled probe options are unsupported for this platform")
+		}
+	}
 
 	// Synthetic UI load-test accounts exercise the real SSE parsing and modal
 	// interactions, but intentionally do not send their placeholder credentials
@@ -693,14 +711,14 @@ func (s *AccountTestService) testDeepSeekAccountConnection(c *gin.Context, accou
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid base URL: %s", validationErr.Error()))
 		}
 		apiURL = buildOpenAIChatCompletionsURL(baseURL)
-		payloadBytes, err = json.Marshal(createOpenAIChatCompletionsTestPayload(testModelID, prompt))
+		payloadBytes, err = json.Marshal(probeOptions(c).apply(createOpenAIChatCompletionsTestPayload(testModelID, prompt), APIProtocolChatCompletions))
 	case APIProtocolResponses:
 		baseURL, validationErr := s.validateUpstreamBaseURL(account.GetOpenAIFormatBaseURL())
 		if validationErr != nil {
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid base URL: %s", validationErr.Error()))
 		}
 		apiURL = buildOpenAIResponsesURLForPlatform(account.Platform, baseURL)
-		payloadBytes, err = json.Marshal(createOpenAITestPayload(testModelID, false))
+		payloadBytes, err = json.Marshal(probeOptions(c).apply(createOpenAITestPayload(testModelID, false), APIProtocolResponses))
 		if err != nil {
 			return s.sendErrorAndEnd(c, "Failed to create test payload")
 		}
@@ -718,7 +736,7 @@ func (s *AccountTestService) testDeepSeekAccountConnection(c *gin.Context, accou
 		if payloadErr != nil {
 			return s.sendErrorAndEnd(c, "Failed to create test payload")
 		}
-		payloadBytes, err = json.Marshal(payload)
+		payloadBytes, err = json.Marshal(probeOptions(c).apply(payload, APIProtocolAnthropic))
 	default:
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Unsupported DeepSeek API protocol: %s", protocol))
 	}
@@ -855,7 +873,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
 	}
-	payloadBytes, _ := json.Marshal(payload)
+	payloadBytes, _ := json.Marshal(probeOptions(c).apply(payload, APIProtocolAnthropic))
 
 	// Send test_start event
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
@@ -1092,22 +1110,32 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	mode = normalizeAccountTestMode(mode)
 
 	// Default to openai.DefaultTestModel for OpenAI testing
-	testModelID := modelID
+	testModelID := strings.TrimSpace(modelID)
 	if testModelID == "" {
 		testModelID = openai.DefaultTestModel
 	}
 
 	// Align test routing with gateway behavior: OpenAI accounts apply normal
-	// account model mapping. Native remote compaction v2 rides the ordinary
-	// /responses wire and does NOT apply the legacy compact-only mapping
-	// (post-#5641 semantics: compact_model_mapping is /responses/compact-only).
-	testModelID = account.GetMappedModel(testModelID)
+	// account model mapping unless passthrough is enabled (passthrough only
+	// replaces authentication and preserves the request model; filtered
+	// passthrough uses mapping keys solely as an allowlist). Native remote
+	// compaction v2 rides the ordinary /responses wire and does NOT apply the
+	// legacy compact-only mapping (post-#5641 semantics: compact_model_mapping
+	// is /responses/compact-only).
+	if account != nil && !account.IsOpenAIPassthroughEnabled() {
+		if mapped := strings.TrimSpace(account.GetMappedModel(testModelID)); mapped != "" {
+			testModelID = mapped
+		}
+	}
 	if mode == AccountTestModeCompact {
 		return s.testOpenAICompactConnection(c, account, testModelID)
 	}
 
 	// Route to image generation test if an image model is selected
 	if isOpenAIImageModel(testModelID) {
+		if probeOptions(c) != (scheduledProbeOptions{}) {
+			return s.sendErrorAndEnd(c, "Scheduled text probe options do not apply to images")
+		}
 		imagePrompt := strings.TrimSpace(prompt)
 		if imagePrompt == "" {
 			imagePrompt = defaultOpenAIImageTestPrompt
@@ -1187,7 +1215,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	if officialAPIKey {
 		delete(payload, "instructions")
 	}
-	payloadBytes, _ := json.Marshal(payload)
+	payloadBytes, _ := json.Marshal(probeOptions(c).apply(payload, APIProtocolResponses))
 
 	// Send test_start event once. A task-invalid Agent Identity response may
 	// restart this probe after registering a replacement task.
@@ -2429,7 +2457,7 @@ func (s *AccountTestService) testOpenAIChatCompletionsConnection(
 	c.Writer.Flush()
 
 	payload := createOpenAIChatCompletionsTestPayload(testModelID, prompt)
-	payloadBytes, _ := json.Marshal(payload)
+	payloadBytes, _ := json.Marshal(probeOptions(c).apply(payload, APIProtocolChatCompletions))
 
 	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 	s.sendEvent(c, TestEvent{Type: "status", Text: "正在通过 /v1/chat/completions 测试连接"})
@@ -3659,12 +3687,17 @@ func (s *AccountTestService) sendErrorAndEnd(c *gin.Context, errorMsg string) er
 // RunTestBackground executes an account test in-memory (no real HTTP client),
 // capturing SSE output via httptest.NewRecorder, then parses the result.
 func (s *AccountTestService) RunTestBackground(ctx context.Context, accountID int64, modelID string) (*ScheduledTestResult, error) {
+	return s.runProbe(ctx, accountID, modelID, scheduledProbeOptions{})
+}
+
+func (s *AccountTestService) runProbe(ctx context.Context, accountID int64, modelID string, options scheduledProbeOptions) (*ScheduledTestResult, error) {
 	startedAt := time.Now()
 
 	w := httptest.NewRecorder()
 	ginCtx, _ := gin.CreateTestContext(w)
 	ginCtx.Request = (&http.Request{}).WithContext(ctx)
 	ginCtx.Set(accountTestBackgroundKey, true)
+	ginCtx.Set(probeOptionsKey, options)
 
 	testErr := s.TestAccountConnection(ginCtx, accountID, modelID, "", AccountTestModeDefault)
 

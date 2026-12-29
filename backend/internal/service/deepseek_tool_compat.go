@@ -79,7 +79,7 @@ func NormalizeLegacyDeepSeekToolRequest(protocol string, body []byte) (DeepSeekT
 	}
 
 	if kind == DeepSeekToolSearch {
-		if _, exists := request["query"]; !exists {
+		if _, exists := request["query"]; !exists && !strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "type").Str), "image_to_image") {
 			text, found := lastDeepSeekToolUserInput(protocol, body)
 			if !found {
 				return kind, nil, errors.New("query is required or must be available in the last user input")

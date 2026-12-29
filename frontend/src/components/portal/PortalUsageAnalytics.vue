@@ -9,16 +9,16 @@ import type { TrendParams } from '@/api/usage'
 import type { UsageStatsResponse, ModelStat, GroupStat, TrendDataPoint } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 import type { UsageDrilldown } from '@/views/portal/usageRoute'
-import { validUsageDate } from '@/views/portal/usageRoute'
+import { validUsageDate, validUsageRange } from '@/views/portal/usageRoute'
 import { finiteChartValue } from '@/utils/chartDistribution'
 import { calculateCacheHitRate, formatCacheHitRateValue } from '@/utils/formatters'
-import { formatUsageMoney, localDate as dateText } from '@/utils/portalUsage'
+import { formatUsageMoney, localDate as dateText, usageLast24Hours, usagePeriodLabel } from '@/utils/portalUsage'
 import { BrandModelIcon, UiButton, UiSegmented, UiSelect, type UiSelectOption } from '@/ui'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend)
 const { locale, t } = useI18n()
 const props = defineProps<{ filters?: TrendParams }>()
-const emit = defineEmits<{ drilldown: [value: UsageDrilldown]; rangeChange: [value: { start: string; end: string }] }>()
+const emit = defineEmits<{ refreshRolling: [range: { start: string; end: string }]; drilldown: [value: UsageDrilldown]; rangeChange: [value: { start: string; end: string }] }>()
 const tx = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
 const now = new Date()
 const start = ref(dateText(new Date(now.getFullYear(), now.getMonth(), 1)))
@@ -28,6 +28,7 @@ const granularity = ref<'day' | 'hour'>('day')
 const applied = ref({ start: start.value, end: end.value })
 const scopeLabel = computed(() => {
   const { start, end } = applied.value
+  if (start.includes('T')) return tx('近 24 小时', 'Last 24 hours')
   const today = new Date()
   if (end === dateText(today)) {
     if (start === end) return tx('今日', 'Today')
@@ -61,6 +62,7 @@ const selectedDay = ref('')
 const availableDays = computed(() => [...new Set(trend.value.map(item => item.date.slice(0, 10)).filter(validUsageDate))])
 
 const presetOptions = computed<UiSelectOption[]>(() => [
+  { value: '24h', label: tx('近 24 小时', 'Last 24 hours') },
   { value: 'month', label: tx('本月', 'This month') },
   { value: 'today', label: tx('今天', 'Today') },
   { value: '7', label: tx('近 7 天', 'Last 7 days') },
@@ -81,6 +83,7 @@ function openDate(date: string) {
 }
 
 function presetDates(value: string) {
+  if (value === '24h') return usageLast24Hours()
   const today = new Date()
   const first = new Date(today)
   if (value === 'month') first.setDate(1)
@@ -91,17 +94,18 @@ function presetDates(value: string) {
 function restoreRange(range: { start: string; end: string }) {
   start.value = range.start
   end.value = range.end
+  const sliding = range.start.includes('T') && applied.value.start.includes('T')
   applied.value = range
   rangeError.value = ''
-  preset.value = ['month', 'today', '7', '30'].find(key => {
+  preset.value = range.start.includes('T') ? '24h' : ['month', 'today', '7', '30'].find(key => {
     const dates = presetDates(key)
     return range.start === dates.start && range.end === dates.end
   }) ?? 'custom'
-  granularity.value = preset.value === 'today' ? 'hour' : 'day'
+  if (!sliding) granularity.value = ['24h', 'today'].includes(preset.value) ? 'hour' : 'day'
 }
 
 function applyRange() {
-  if (!validUsageDate(start.value) || !validUsageDate(end.value) || start.value > end.value) {
+  if (!validUsageRange(start.value, end.value)) {
     rangeError.value = tx('请选择有效的起止日期。', 'Choose a valid date range.')
     return
   }
@@ -114,8 +118,11 @@ function applyRange() {
 
 function changePreset(value: string | number | boolean | null) {
   preset.value = String(value ?? 'month')
-  if (preset.value === 'custom') return
-  granularity.value = preset.value === 'today' ? 'hour' : 'day'
+  if (preset.value === 'custom') {
+    start.value = applied.value.start.slice(0, 10)
+    end.value = applied.value.end.slice(0, 10)
+    return
+  }
   const range = presetDates(preset.value)
   start.value = range.start
   end.value = range.end
@@ -173,6 +180,14 @@ async function loadSnapshot() {
 }
 
 function refresh() {
+  if (applied.value.start.includes('T')) {
+    const range = usageLast24Hours()
+    if (range.end !== applied.value.end) {
+      if (props.filters?.start_date && props.filters.end_date) emit('refreshRolling', range)
+      else restoreRange(range)
+      return
+    }
+  }
   void loadSummary()
   void loadSnapshot()
 }
@@ -251,7 +266,7 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
         <Icon name="refresh" size="sm" />
       </UiButton>
       <span class="scope" data-testid="analytics-scope">{{ scopeLabel }}</span>
-      <span class="period" data-testid="analytics-range">{{ applied.start }} {{ tx('至', 'to') }} {{ applied.end }}</span>
+      <span class="period" data-testid="analytics-range">{{ usagePeriodLabel(applied.start) }} {{ tx('至', 'to') }} {{ usagePeriodLabel(applied.end) }}</span>
       <span class="text-xs text-[var(--atelier-ink-muted)]">{{ timezone }}</span>
     </div>
     <form v-if="preset === 'custom'" class="desk-toolbar range" @submit.prevent="applyRange">

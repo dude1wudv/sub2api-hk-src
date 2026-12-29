@@ -32,10 +32,16 @@ func EstimateBalancePreauthorizationTokens(body []byte) BalancePreauthorizationT
 // vs :generateContent, where JSON "stream" is ignored or spoofable) and otherwise
 // falls back to the JSON body's "stream" boolean.
 func EstimateBalancePreauthorizationTokensForContext(ctx context.Context, body []byte) BalancePreauthorizationTokenEstimate {
-	if isStream, hasHint := BalancePreauthorizationStreamHintFromContext(ctx); hasHint {
-		return EstimateBalancePreauthorizationTokensForStream(body, isStream)
+	isStream, hasHint := BalancePreauthorizationStreamHintFromContext(ctx)
+	if !hasHint {
+		isStream = gjson.GetBytes(body, "stream").Bool()
 	}
-	return EstimateBalancePreauthorizationTokens(body)
+	est := EstimateBalancePreauthorizationTokensForStream(body, isStream)
+	if floor := MediaInputTokenFloorFromContext(ctx); floor > est.InputTokens {
+		est.InputTokens = floor
+		est.InputSource = "video_bridge"
+	}
+	return est
 }
 
 // EstimateBalancePreauthorizationTokensForStream estimates prompt and initial

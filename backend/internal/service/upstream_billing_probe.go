@@ -102,8 +102,9 @@ const (
 
 // UpstreamBillingProbeSettings controls the periodic probe runner.
 type UpstreamBillingProbeSettings struct {
-	Enabled         bool `json:"enabled"`
-	IntervalMinutes int  `json:"interval_minutes"`
+	Enabled                bool `json:"enabled"`
+	IntervalMinutes        int  `json:"interval_minutes"`
+	BalanceIntervalMinutes int  `json:"balance_interval_minutes"`
 }
 
 // UpstreamBillingProbeSnapshot is persisted in accounts.extra. Data is kept as
@@ -220,6 +221,9 @@ func (s *SettingService) SetUpstreamBillingProbeSettings(ctx context.Context, se
 			fmt.Sprintf("interval_minutes must be between %d and %d", upstreamBillingProbeMinIntervalMinutes, upstreamBillingProbeMaxIntervalMinutes),
 		)
 	}
+	if n := settings.BalanceIntervalMinutes; n != 0 && (n < upstreamBillingProbeMinIntervalMinutes || n > upstreamBillingProbeMaxIntervalMinutes) {
+		return infraerrors.BadRequest("INVALID_BALANCE_INTERVAL", "balance_interval_minutes must be 0 or 5–1440")
+	}
 	normalizeUpstreamBillingProbeSettings(settings)
 	data, err := json.Marshal(settings)
 	if err != nil {
@@ -320,9 +324,10 @@ func (s *UpstreamBillingProbeService) Start() {
 		return
 	}
 	s.started = true
-	s.wg.Add(1)
+	s.wg.Add(2)
 	s.mu.Unlock()
 	go s.runLoop()
+	go s.runAccountSyncLoop()
 }
 
 func (s *UpstreamBillingProbeService) Stop() {
@@ -513,6 +518,9 @@ func (s *UpstreamBillingProbeService) probeAccountWithMode(ctx context.Context, 
 				return nil, nil
 			}
 		}
+		if n, ok := modelWhitelistAutoSyncHours(account.Extra[UpstreamBillingProbeIntervalMinutesExtraKey]); ok && n >= 5 && n <= 1440 {
+			intervalMinutes = n
+		}
 		return s.probeLoadedAccount(ctx, account, intervalMinutes)
 	})
 	if err != nil {
@@ -629,6 +637,9 @@ type upstreamBillingReply struct {
 var errBillingUnsupported = errors.New("unsupported")
 
 func (s *UpstreamBillingProbeService) fetchBilling(ctx context.Context, account *Account, includeGroup bool, now time.Time) (upstreamBillingReply, error) {
+	return s.fetchAccountProbe(ctx, account, includeGroup, now, "/v1/sub2api/billing")
+}
+func (s *UpstreamBillingProbeService) fetchAccountProbe(ctx context.Context, account *Account, includeGroup bool, now time.Time, path string) (upstreamBillingReply, error) {
 	var result upstreamBillingReply
 	if s.accountTestService == nil || s.accountTestService.httpUpstream == nil {
 		return result, errors.New("transport_unavailable")
@@ -669,7 +680,7 @@ func (s *UpstreamBillingProbeService) fetchBilling(ctx context.Context, account 
 		}
 		proxyURL = account.Proxy.URL()
 	}
-	probeURL := buildOpenAIEndpointURL(normalizedBaseURL, "/v1/sub2api/billing")
+	probeURL := buildOpenAIEndpointURL(normalizedBaseURL, path)
 	probeCtx, cancel := context.WithTimeout(ctx, upstreamBillingProbeRequestTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, probeURL, nil)

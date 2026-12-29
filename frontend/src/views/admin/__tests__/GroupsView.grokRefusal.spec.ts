@@ -73,6 +73,37 @@ describe('GroupsView Grok moderation refusal charge', () => {
     vi.clearAllMocks()
   })
 
+  it('sets Gemini grounding pricing on create without showing Grok voice controls', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-tour="groups-create-btn"]').trigger('click')
+    await wrapper.getComponent(GroupI18nField).get('input').setValue('Grounding')
+    wrapper.getComponent<typeof Select>('[data-tour="group-form-platform"]').vm.$emit('update:modelValue', 'gemini')
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.groups.geminiGroundingPricing.price')
+    expect(wrapper.find('[data-testid^="create-audio-"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="create-search-price"]').setValue('1.25')
+    await wrapper.get('#create-group-form').trigger('submit')
+    await flushPromises()
+    expect(groups.create.mock.calls[0][0].search_price_per_1k).toBe(1.25)
+    wrapper.unmount()
+  })
+
+  it('clears the saved Gemini grounding price on edit', async () => {
+    const wrapper = mountView({ id: 42, name: 'Grounding', platform: 'gemini', rate_multiplier: 1, status: 'active', model_pricing: [], search_price_per_1k: 1.25 })
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text().includes('common.edit'))!.trigger('click')
+    await flushPromises()
+    const field = wrapper.get<HTMLInputElement>('[data-testid="edit-search-price"]')
+    expect(field.element.value).toBe('1.25')
+    expect(wrapper.find('[data-testid^="edit-audio-"]').exists()).toBe(false)
+    await field.setValue('')
+    await wrapper.get('#edit-group-form').trigger('submit')
+    await flushPromises()
+    expect(groups.update.mock.calls[0][1].search_price_per_1k).toBe(-1)
+    wrapper.unmount()
+  })
+
   it.each([
     ['grok', '', null],
     ['grok', '0', 0],
