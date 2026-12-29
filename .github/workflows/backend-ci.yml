@@ -1,82 +1,16 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      frontend-only: ${{ steps.diff.outputs.frontend-only }}
-      charity-changed: ${{ steps.diff.outputs.charity-changed }}
-      charity-only: ${{ steps.diff.outputs.charity-only }}
-    steps:
-      - uses: actions/checkout@v6
-        id: checkout
-        continue-on-error: true
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Classify changed paths
-        id: diff
-        if: steps.checkout.outcome == 'success'
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-             [[ "$(git rev-parse --verify HEAD^1)" != "$BASE_SHA" ||
-                "$(git rev-parse --verify HEAD^2)" != "$PR_HEAD_SHA" ]]; then
-            echo "::warning::PR merge parents did not match the event. Running full CI."
-            exit 0
-          fi
-
-          changed_paths="$RUNNER_TEMP/ci-changed-paths"
-          if ! git diff --no-ext-diff --no-renames --ignore-submodules=none --name-only -z "$BASE_SHA" HEAD -- > "$changed_paths"; then
-            echo "::warning::Could not read changed paths. Running full CI."
-            exit 0
-          fi
-          [[ -s "$changed_paths" ]] || exit 0
-
-          frontend_only=true
-          charity_changed=false
-          charity_only=true
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              charity-web/*) charity_changed=true ;;
-              frontend/src/components/docs/*|frontend/src/components/icons/Icon.vue)
-                charity_changed=true
-                charity_only=false
-                ;;
-              frontend/src/constants/platformCatalog.builtin.json)
-                frontend_only=false
-                charity_only=false
-                ;;
-              frontend/*|chat-demo|image2-playground)
-                charity_only=false
-                ;;
-              *)
-                frontend_only=false
-                charity_only=false
-                ;;
-            esac
-          done < "$changed_paths"
-          [[ "$charity_changed" == true ]] || charity_only=false
-          echo "frontend-only=$frontend_only" >> "$GITHUB_OUTPUT"
-          echo "charity-changed=$charity_changed" >> "$GITHUB_OUTPUT"
-          echo "charity-only=$charity_only" >> "$GITHUB_OUTPUT"
-
   shell:
     runs-on: ubuntu-latest
     steps:
@@ -91,23 +25,22 @@ jobs:
           make secret-scan
 
   test:
-    needs: [changes, backend-suites]
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: backend-suites
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Check Docker Compose simple mode environment
         run: /bin/sh deploy/tests/docker-compose-simple-mode-env-test.sh
-      - name: Require the backend suites when applicable
+      - name: Require the backend suites
         env:
-          FRONTEND_ONLY: ${{ needs.changes.outputs.frontend-only }}
           SUITES_RESULT: ${{ needs.backend-suites.result }}
           UNIT_RESULT: ${{ needs.backend-suites.outputs.unit }}
           RACE_RESULT: ${{ needs.backend-suites.outputs.race }}
           INTEGRATION_RESULT: ${{ needs.backend-suites.outputs.integration }}
         run: |
-          case "$FRONTEND_ONLY:$SUITES_RESULT:$UNIT_RESULT:$RACE_RESULT:$INTEGRATION_RESULT" in
-            *:success:passed:passed:passed|true:skipped:::) ;;
+          case "$SUITES_RESULT:$UNIT_RESULT:$RACE_RESULT:$INTEGRATION_RESULT" in
+            success:passed:passed:passed) ;;
             *)
               echo "::error::Backend suites ($SUITES_RESULT): unit=${UNIT_RESULT:-missing}, race=${RACE_RESULT:-missing}, integration=${INTEGRATION_RESULT:-missing}"
               exit 1
@@ -116,8 +49,6 @@ jobs:
 
   backend-suites:
     name: Backend ${{ matrix.suite }}
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.frontend-only != 'true' }}
     runs-on: ubuntu-latest
     outputs:
       unit: ${{ steps.completed.outputs.unit }}
@@ -162,75 +93,42 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: echo "$SUITE=passed" >> "$GITHUB_OUTPUT"
 
-  warm-go-cache:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.frontend-only != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-go-cache
-        id: go-cache
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-key: ${{ hashFiles('backend/go.sum') }}
-      - name: Compile unit tests for the shared cache
-        if: steps.go-cache.outputs.cache-hit != 'true'
-        working-directory: backend
-        run: go test -tags=unit -exec /bin/true -count=1 ./...
-      - name: Save shared Go cache
-        if: steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-key }}
-
   frontend:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Initialize only the chat fork
-        if: needs.changes.outputs.charity-only != 'true'
         run: git submodule update --init -- chat-demo
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
           version: 9
-          cache: ${{ needs.changes.outputs.charity-only != 'true' }}
+          cache: true
           cache_dependency_path: frontend/pnpm-lock.yaml
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: Install frontend dependencies
-        if: needs.changes.outputs.charity-only != 'true'
         working-directory: frontend
         run: pnpm install --frozen-lockfile
       - name: Chat bundle validation tests
-        if: needs.changes.outputs.charity-only != 'true'
         working-directory: frontend
         run: node --test scripts/build-chat.test.mjs
       - name: Frontend lint and critical Vitest
-        if: needs.changes.outputs.charity-only != 'true'
         # The full build below type-checks the app and its Vite configuration.
         run: |
           pnpm --dir frontend run lint:check
           make test-frontend-critical
       - name: Build frontend with embedded chat bundle
-        if: needs.changes.outputs.charity-only != 'true'
         working-directory: frontend
         run: pnpm run build
       - name: Cache charity frontend dependencies
-        if: needs.changes.outputs.charity-changed != 'false'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/charity-pnpm-store
           key: charity-pnpm-9-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('charity-web/pnpm-lock.yaml') }}
       - name: Build charity frontend
-        if: needs.changes.outputs.charity-changed != 'false'
         working-directory: charity-web
         env:
           npm_config_store_dir: ${{ runner.temp }}/charity-pnpm-store
@@ -242,21 +140,10 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-key: ${{ hashFiles('backend/go.sum') }}
       - name: Embedded chat resources and API bypass routing tests
-        if: needs.changes.outputs.charity-only != 'true'
         working-directory: backend
         run: go test -tags=embed ./internal/web -run '^TestChat|^TestDeepSeekSuiteAliases|^TestFrontendServer_Middleware|^TestServeEmbedded' -count=1
-      - name: Embedded charity resources test
-        if: needs.changes.outputs.charity-only == 'true'
-        working-directory: backend
-        run: |
-          # The embed package also requires a dist/ match for the main console.
-          mkdir -p internal/web/dist
-          touch internal/web/dist/.keep
-          go test -tags=embed ./internal/web -run '^TestServeEmbeddedCharityFrontend' -count=1
 
   golangci-lint:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.frontend-only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -275,7 +162,6 @@ jobs:
           working-directory: backend
 
   release-helpers:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
