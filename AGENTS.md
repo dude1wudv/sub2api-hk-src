@@ -4,10 +4,10 @@ Changes to the managed-protocol contract must be checked against `../apps/helios
 1. Create a feature branch from `main`/`master`. Never force push maintenance branches, never rewrite history, and never commit directly to `main`/`master`.
 2. Read the target repository's `AGENTS.md`, `README`, and existing check commands first.
 3. After editing, run the repository's existing tests, type checks, and builds; do not skip failing checks.
-4. Open a PR clearly stating: what changed, why, what was verified, what was not verified, and what the risks are. Confirm CI passes.
+4. Open a PR clearly stating: what changed, why, what was verified, what was not verified, and what the risks are. Record local checks for the affected components. HK push and PR events do not run GitHub CI. For chat-demo use pnpm install --frozen-lockfile, pnpm test:run, pnpm type and pnpm build in the client repository.
 5. Merge into `main`/`master`.
 
-For an authorized HK release, run the following command manually after CI passes and the PR merges. Replace `<SHA>` with the full 40-character merge commit on `main`. The GitHub deployment webhook is disabled.
+For an authorized HK release, run the following command manually after local checks pass and the PR merges. Replace `<SHA>` with the full 40-character merge commit on `main`. The GitHub deployment webhook is disabled.
 
 ```bash
 ssh hk "flock -n /var/lib/cloud-maintenance/worker.lock python3 /opt/cloud-maintenance/deploy.py --config /etc/cloud-maintenance/projects.json run sub2api --sha <SHA> --mode deploy"
