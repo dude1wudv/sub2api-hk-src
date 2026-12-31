@@ -230,6 +230,61 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(sync.static_svg(item['pics'][0]['src']))
         self.assertNotIn(b'outside', sync.base64.b64decode(item['pics'][0]['src'].split(',')[1]))
 
+    def test_history_pictures_inline_static_svg_paint_rules(self):
+        html = """<!doctype html><html><head><style>
+        .line { fill:none; stroke:#203c4c; stroke-linecap:round; animation:ride 2s infinite; }
+        .ink { stroke:#233847; stroke-width:5; stroke-linejoin:round; }
+        .bike-frame { fill:#dd5a35; stroke:#203c4c; stroke-width:4; }
+        .bad { fill:url(https://invalid.example/x); color:#f00; }
+        </style></head><body><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+        <g class="line"><path class="ink" d="M0 0L2 2"/></g>
+        <path class="bike-frame" d="M1 1L3 3"/><path class="bad" d="M3 3L4 4"/>
+        </svg></body></html>"""
+        extracted = sync.extract_static_svg(html)
+        self.assertIsNotNone(extracted)
+        encoded = sync.SVG_PREFIX + sync.base64.b64encode(extracted.encode()).decode()
+        self.assertTrue(sync.static_svg(encoded))
+        root = sync.ET.fromstring(extracted)
+        line = next(node for node in root.iter() if node.attrib.get('class') == 'line')
+        ink = next(node for node in root.iter() if node.attrib.get('class') == 'ink')
+        frame = next(node for node in root.iter() if node.attrib.get('class') == 'bike-frame')
+        bad = next(node for node in root.iter() if node.attrib.get('class') == 'bad')
+        self.assertEqual(line.attrib['style'], 'fill:none;stroke:#203c4c;stroke-linecap:round')
+        self.assertEqual(ink.attrib['style'], 'stroke:#233847;stroke-width:5;stroke-linejoin:round')
+        self.assertEqual(frame.attrib['style'], 'fill:#dd5a35;stroke:#203c4c;stroke-width:4')
+        self.assertEqual(bad.attrib['style'], 'color:#f00')
+        self.assertNotIn('url(https://invalid.example/x)', extracted)
+        self.assertNotIn(b'animation:ride', extracted.encode())
+
+    def test_full_card_repairs_only_the_matching_thumbnail(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><path class="frame" stroke="var(--ink)"/></svg>'
+        src = sync.SVG_PREFIX + sync.base64.b64encode(svg.encode()).decode()
+        signals = {'gpt-6-astra': {'pics': [{'t': t, 'src': src} for t in range(10, 0, -1)]}}
+        event = {'model': 'gpt-6-astra', 'started_at': '1970-01-01T00:00:03.6+00:00',
+                 'html': '<style>:root{--ink:#203c4c}.line, .frame{fill:none}</style><svg><broken></svg>'}
+        sync.add_history_pictures(signals, [event])
+        pics = signals['gpt-6-astra']['pics']
+        self.assertEqual([p['t'] for p in pics], list(range(10, 0, -1)))
+        self.assertEqual(sum(p['src'] == src for p in pics), 9)
+        repaired = sync.base64.b64decode(pics[6]['src'].split(',')[1])
+        self.assertIn(b'fill:none', repaired)
+        self.assertIn(b'stroke="#203c4c"', repaired)
+
+    def test_multiple_drawings_and_bad_markup_do_not_break_the_batch(self):
+        style = '<style>:root{--ink:#123456}#bike{stroke:var(--ink)}.line{fill:none}.rim{fill:red}</style>'
+        main = '<svg><svg><path class="rim line" id="bike" style="stroke:blue"/></svg></svg>'
+        icon = '<svg><circle r="1"/></svg>'
+        sample = {'model': 'gpt-6-astra', 'started_at': '2026-12-31T00:00:00+00:00'}
+        item = {'pics': []}
+        sync.add_history_pictures({sample['model']: item}, [
+            dict(sample, html=style + '<svg><broken></svg>'),
+            dict(sample, html=style + icon + main + icon),
+        ])
+        self.assertEqual(len(item['pics']), 1)
+        raw = sync.base64.b64decode(item['pics'][0]['src'].split(',')[1])
+        self.assertNotIn(b'circle', raw)
+        self.assertIn(b'fill:red;stroke:#123456;stroke:blue', raw)
+
     def test_cards_once_first_batch_only(self):
         cards = [{'group_id': 62, 'items': {'gpt-6-astra': {'candy': [[123, 'incorrect']]}}}]
         events = [{'group_id': 62, 'status': 'completed', 'model': model,

@@ -126,6 +126,115 @@ SVG_ELEMENTS = set("""svg g defs path circle rect ellipse line polyline polygon 
     feOffset feBlend feMerge feMergeNode feColorMatrix feDropShadow feFlood feComposite feTurbulence
     feDisplacementMap""".split())
 
+# Static paint rules can live outside the SVG in the original HTML artwork.
+# Copy only safe SVG presentation properties onto matched nodes so standalone
+# thumbnails preserve the artwork's shapes.
+SVG_STYLE_PROPERTIES = {
+    'color', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width',
+    'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+    'stroke-dasharray', 'stroke-dashoffset', 'paint-order', 'stop-color',
+    'stop-opacity', 'opacity', 'visibility', 'vector-effect',
+}
+SVG_CSS_RULE = re.compile(r'(?:^|(?<=[{}]))([^{}]+)\{([^{}]*)\}')
+ET.register_namespace('', 'http://www.w3.org/2000/svg')
+
+
+def paint_value(value, colors):
+    var = re.fullmatch(r'var\(\s*(--[\w-]+)\s*\)', value)
+    return colors.get(var[1], value) if var else value
+
+
+def static_style_declarations(body, colors):
+    result = {}
+    for declaration in body.split(';'):
+        name, _, value = declaration.partition(':')
+        name, value = name.strip().lower(), value.strip()
+        if name not in SVG_STYLE_PROPERTIES:
+            continue
+        value = paint_value(value, colors)
+        if re.fullmatch(r'[\w#.,% +\-]+|(?:rgb|hsl)a?\([\d.,% /+\-]+\)|url\(#[\w.-]+\)', value):
+            result[name] = value
+    return result
+
+
+def inline_static_svg_styles(svg, html):
+    styles = re.findall(r'<style\b[^>]*>(.*?)</style\s*>', html, flags=re.I | re.S)
+    css = re.sub(r'/\*.*?\*/', '', '\n'.join(styles), flags=re.S)
+    blocks = SVG_CSS_RULE.findall(css)
+    colors = {key: value for selector, body in blocks if selector.strip() == ':root'
+              for key, value in re.findall(r'(--[\w-]+)\s*:\s*(#[a-fA-F0-9]{3,8})\b', body)}
+    rules = []
+    for selector_list, body in blocks:
+        declarations = static_style_declarations(body, colors)
+        if not declarations:
+            continue
+        for selector in selector_list.split(','):
+            selector = selector.strip()
+            if re.fullmatch(r'[.#][A-Za-z_][\w-]*', selector):
+                rules.append((selector, declarations))
+    if not rules and not colors:
+        return svg
+    # Preserve CSS source order, with IDs after classes and inline styles last.
+    rules.sort(key=lambda pair: pair[0].startswith('#'))
+    root = ET.fromstring(svg)
+    changed = False
+    for node in root.iter():
+        for name in SVG_STYLE_PROPERTIES.intersection(node.attrib):
+            value = paint_value(node.get(name), colors)
+            if value != node.get(name):
+                node.set(name, value)
+                changed = True
+        selectors = {'.' + key for key in node.get('class', '').split()}
+        if node.get('id'):
+            selectors.add('#' + node.get('id'))
+        paint = {}
+        for selector, declarations in rules:
+            if selector in selectors:
+                paint.update(declarations)
+        if paint:
+            style = ';'.join(f'{name}:{value}' for name, value in paint.items())
+            if node.get('style'):
+                style += ';' + node.get('style')
+            node.set('style', style)
+            changed = True
+    return ET.tostring(root, encoding='unicode') if changed else svg
+
+
+def extract_static_svg(html, picture=None):
+    if picture:
+        # Already checked by model_signals. A card SVG may be cleaner than
+        # the original HTML (which can also contain scripts or controls).
+        svg = base64.b64decode(picture['src'][len(SVG_PREFIX):]).decode('utf-8')
+    else:
+        svg = largest_svg(html)
+    if not svg:
+        return None
+    try:
+        return inline_static_svg_styles(svg, html)
+    except (ET.ParseError, RecursionError):
+        return None
+
+
+def largest_svg(html):
+    # Controls can contain separate SVG icons. Keep the largest complete drawing.
+    svg = ''
+    depth = 0
+    for tag in re.finditer(r'</?svg\b[^>]*>', html, re.I):
+        if tag[0].startswith('</'):
+            if depth:
+                depth -= 1
+                if depth == 0 and tag.end() - start > len(svg):
+                    svg = html[start:tag.end()]
+        elif not tag[0].endswith('/>'):
+            if depth == 0:
+                start = tag.start()
+            depth += 1
+    if not svg:
+        return None
+    if 'xmlns=' not in svg.partition('>')[0].lower():
+        svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    return svg
+
 
 def static_svg(src):
     if not isinstance(src, str) or len(src) > 192 << 10 or not src.startswith(SVG_PREFIX):
@@ -155,26 +264,21 @@ def static_svg(src):
 
 
 def add_history_pictures(signals, events):
-    # The cards feed may omit thumbnails for non-default models. Only take
-    # static drawings from the corresponding completed event, never run HTML.
+    # Both supplied and extracted thumbnails can lack the HTML's paint rules.
     for event in events:
         item = signals.get(event['model'])
-        if not item or len(item['pics']) >= 10 or not isinstance(event.get('html'), str):
+        if not item or not isinstance(event.get('html'), str):
             continue
         t = int(dt.datetime.fromisoformat(event['started_at']).timestamp() + 0.5)
-        if any(pic['t'] == t for pic in item['pics']):
+        picture = next((pic for pic in item['pics'] if pic['t'] == t), None)
+        svg = extract_static_svg(event['html'], picture)
+        if not svg:
             continue
-        html = event['html']
-        start = re.search(r'<svg\b', html)
-        end = html.rfind('</svg>')
-        if not start or end < start.end():
-            continue
-        svg = html[start.start():end + 6]
-        if 'xmlns=' not in svg.partition('>')[0]:
-            svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"', 1)
         src = SVG_PREFIX + base64.b64encode(svg.encode()).decode('ascii')
         if static_svg(src):
-            item['pics'].append({'t': t, 'src': src})
+            pics = [pic for pic in item['pics'] if pic['t'] != t]
+            pics.append({'t': t, 'src': src})
+            item['pics'] = sorted(pics, key=lambda pic: -pic['t'])[:10]
 
 
 def timestamp(t):
