@@ -47,7 +47,7 @@ func (h *ChannelMonitorV2Handler) ExternalQuality(c *gin.Context) {
 	if !ok {
 		return
 	}
-	report, err := h.service.ExternalQuality(c.Request.Context(), groupID)
+	report, err := h.service.ExternalQuality(c.Request.Context(), groupID, c.Query("model"))
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

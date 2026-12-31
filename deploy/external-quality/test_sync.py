@@ -111,7 +111,8 @@ class SyncTests(unittest.TestCase):
             62: ('gpt-6.2-astra', 'gpt-6.2-sol'),
             142: ('gpt-6.2-astra', 'gpt-6.2-sol'),
             151: ('gpt-6.2-astra', 'gpt-6.2-sol'),
-            171: ('gpt-6-astra', 'gpt-6.1-sol'),
+            216: ('gpt-6-astra', 'gpt-6.1-sol'),
+            219: ('gpt-6-astra', 'gpt-6.1-sol'),
             205: ('gpt-6-astra', 'gpt-6.1-sol'),
         }
         events = {
@@ -126,6 +127,8 @@ class SyncTests(unittest.TestCase):
         calls = []
 
         def fake_request(url, body=None, headers=None):
+            if url.endswith('/svip-cards'):
+                return []
             calls.append((url, body, headers))
             if url.startswith('https://mdkj.lol/api/v1/channel-monitor-v2/quality/history/'):
                 if headers['Authorization'] == 'Bearer old-access':
@@ -143,18 +146,20 @@ class SyncTests(unittest.TestCase):
         self.assertFalse(any('/quality/history/170?' in item[0] for item in calls))
         imports = [item for item in calls if item[0].startswith('http://127.0.0.1')]
         self.assertEqual([(payload['group_id'], payload['remote_group_id']) for _, payload, _ in imports],
-                         [(72, 62), (237, 142), (208, 151), (252, 171), (238, 205)])
+                         [(72, 62), (237, 142), (208, 151), (252, 219), (238, 205), (253, 216)])
         self.assertTrue(all(item[2]['x-api-key'] == 'legacy-admin-secret' for item in imports))
         for _, payload, _ in imports:
             self.assertEqual(payload['source'], 'mdkj')
             self.assertEqual(payload['payload']['data'], events[payload['remote_group_id']])
         self.assertEqual([(item['group_id'], item['imported']) for item in result],
-                         [(72, 2), (237, 2), (208, 2), (252, 2), (238, 2)])
+                         [(72, 2), (237, 2), (208, 2), (252, 2), (238, 2), (253, 2)])
 
     def test_new_upstream_404_keeps_other_imports_and_reports_partial_failure(self):
         imported_groups = []
 
         def fake_request(url, body=None, headers=None):
+            if url.endswith('/svip-cards'):
+                return []
             if body:
                 imported_groups.append(body['group_id'])
                 return {'imported': 1}
@@ -176,7 +181,7 @@ class SyncTests(unittest.TestCase):
             status = json.loads((sync.ROOT / 'status.json').read_text())
 
         self.assertEqual(token.call_args_list, [mock.call(), mock.call(force=True)])
-        self.assertEqual(imported_groups, [72, 237, 252, 238])
+        self.assertEqual(imported_groups, [72, 237, 252, 238, 253])
         self.assertFalse(status['ok'])
         self.assertEqual(status['groups'][2], {'group_id': 208, 'error': 'HTTPError', 'http_status': 404})
         self.assertEqual([group['group_id'] for group in status['groups'] if group.get('imported')],
@@ -184,6 +189,95 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(json.loads(stderr.getvalue()), status)
         for secret in ('private response', 'old-access', 'new-access', 'admin-secret'):
             self.assertNotIn(secret, stderr.getvalue())
+
+    def test_cards_filtered_and_capped(self):
+        src = sync.SVG_PREFIX + sync.base64.b64encode(b'<svg/>').decode()
+        animated = sync.SVG_PREFIX + sync.base64.b64encode(b'<svg><animate/></svg>').decode()
+        item = {
+            'candy': [[t, 'correct'] for t in range(1, 105)] + [[105, 'invalid'], [True, 'failed']],
+            'fingerprints': [{'t': t, 'state': 'match', 'prediction': 'GPT 6.3/a-b', 'bank': 'private',
+                              'score': 98.6} for t in range(1, 104)] + [
+                {'t': 104, 'state': 'partial', 'score': 101, 'prediction': '<html>'},
+                {'t': 105, 'state': 'other'}],
+            'pics': [{'t': t, 'src': src, 'motion': {}, 'id': 'private'} for t in range(1, 13)] + [
+                {'t': 13, 'src': bad} for bad in (animated, src + 'a' * 196608, 'https://invalid',
+                                                 sync.SVG_PREFIX + '!!!')],
+        }
+        cards = sync.card_signals([{'group_id': g, 'items': {'gpt-6-astra': item, 'other': item}}
+                                   for g in (171, 219)])
+        self.assertEqual(list(cards), [219])
+        self.assertEqual(list(cards[219]), ['gpt-6-astra'])
+        signals = cards[219]['gpt-6-astra']
+        for field in ('candy', 'fingerprints'):
+            self.assertEqual([r['t'] for r in signals[field]], list(range(104, 4, -1)))
+        self.assertEqual(signals['fingerprints'][0], {'t': 104, 'state': 'partial'})
+        self.assertEqual(signals['fingerprints'][1], {'t': 103, 'state': 'match',
+                                                     'score': 98.6, 'prediction': 'GPT 6.3/a-b'})
+        self.assertEqual(signals['pics'], [{'t': t, 'src': src} for t in range(12, 2, -1)])
+
+    def test_history_pictures_match_model_and_skip_non_static_drawings(self):
+        item = {'pics': []}
+        sample = {'model': 'gpt-6-astra', 'started_at': '2026-12-31T00:00:00.700+00:00'}
+        groups = {sample['model']: item}
+        for body in ('<style/>', '<animate/>', '<image/>', '<use href="https://invalid"/>',
+                     '<circle fill="url(https://invalid)"/>', '<rect style="transition:all"/>'):
+            sync.add_history_pictures(groups, [dict(sample, html='<svg>' + body + '</svg>')])
+        self.assertEqual(item['pics'], [])
+        event = dict(sample, html='<svg><circle r="1"/></svg><p>outside</p>')
+        sync.add_history_pictures(groups, [event, event, dict(event, model='gpt-6.1-sol')])
+        self.assertEqual(len(item['pics']), 1)
+        self.assertEqual(item['pics'][0]['t'], 1798675201)
+        self.assertTrue(sync.static_svg(item['pics'][0]['src']))
+        self.assertNotIn(b'outside', sync.base64.b64decode(item['pics'][0]['src'].split(',')[1]))
+
+    def test_cards_once_first_batch_only(self):
+        cards = [{'group_id': 62, 'items': {'gpt-6-astra': {'candy': [[123, 'incorrect']]}}}]
+        events = [{'group_id': 62, 'status': 'completed', 'model': model,
+                   'started_at': '2026-11-09T00:00:00+08:00', 'finished_at': '2026-11-09T00:01:00+08:00'}
+                  for model in ('gpt-6-astra', 'gpt-6.1-sol') for _ in range(6)]
+        with mock.patch.object(sync, 'BINDINGS', ((72, 62), (237, 142))), \
+                mock.patch.object(sync, 'access_token', return_value='token'), \
+                mock.patch.object(sync, 'admin_key', return_value='key'), \
+                mock.patch.object(sync, 'request', side_effect=[cards, events, {'imported': 10},
+                                                               {'imported': 2}, []]) as request:
+            self.assertEqual(sync.sync()[0]['imported'], 12)
+        calls = request.call_args_list
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(calls[0], mock.call(sync.QUALITY + 'svip-cards', headers={
+            'Authorization': 'Bearer token', 'Referer': sync.ORIGIN + '/monitor/cards'}))
+        self.assertEqual(calls[2].args[1]['signals'], sync.card_signals(cards)[62])
+        self.assertNotIn('signals', calls[3].args[1])
+
+    def test_card_error_preserves_history_and_redacts(self):
+        error = urllib.error.HTTPError('private', 503, 'private', {}, None)
+        with mock.patch.object(sync, 'access_token', return_value='token'), \
+                mock.patch.object(sync, 'admin_key', return_value='key'), \
+                mock.patch.object(sync, 'request', side_effect=[error] + [[] for _ in sync.BINDINGS]):
+            result = sync.sync()
+        self.assertEqual(len(result), 7)
+        self.assertEqual(result[0], {'endpoint': 'svip-cards', 'error': 'HTTPError', 'http_status': 503})
+
+    def test_budget_prioritizes_three_per_model(self):
+        src = sync.SVG_PREFIX + sync.base64.b64encode(b'<svg>' + b' ' * 135000 + b'</svg>').decode()
+        signals = {model: {'pics': [{'t': i * 10 + t, 'src': src} for t in range(10, 0, -1)],
+                           'candy': [], 'fingerprints': []} for i, model in enumerate(sync.MODELS)}
+        body = {'payload': {'data': ['图' * 40000] * 10}}
+        sync.attach_signals(body, signals)
+        self.assertLessEqual(len(sync.encode(body)), 4 << 20)
+        for model, item in body['signals'].items():
+            self.assertEqual(item['pics'][:3], signals[model]['pics'][:3])
+        self.assertEqual(sum(len(v['pics']) for v in body['signals'].values()), 16)
+
+    def test_refresh_404_stops_optional_history(self):
+        responses = [[], urllib.error.HTTPError('private', 401, 'private', {}, None)]
+        refresh_error = urllib.error.HTTPError('private', 404, 'private', {}, None)
+        with mock.patch.object(sync, 'BINDINGS', ((253, 216),)), \
+                mock.patch.object(sync, 'access_token', side_effect=['token', refresh_error]), \
+                mock.patch.object(sync, 'admin_key', return_value='key'), \
+                mock.patch.object(sync, 'request', side_effect=responses):
+            with self.assertRaises(sync.RefreshError) as caught:
+                sync.sync()
+        self.assertEqual(caught.exception.code, 404)
 
     def test_other_http_errors_still_raise(self):
         event = {'group_id': 151, 'status': 'completed', 'model': 'gpt-6-astra',
@@ -197,7 +291,7 @@ class SyncTests(unittest.TestCase):
                 with mock.patch.object(sync, 'BINDINGS', bindings), \
                         mock.patch.object(sync, 'access_token', return_value='access-secret'), \
                         mock.patch.object(sync, 'admin_key', return_value='admin-secret'), \
-                        mock.patch.object(sync, 'request', side_effect=[*responses, error]):
+                        mock.patch.object(sync, 'request', side_effect=[[], *responses, error]):
                     with self.assertRaises(urllib.error.HTTPError) as raised:
                         sync.sync()
                 self.assertIs(raised.exception, error)

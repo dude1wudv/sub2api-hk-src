@@ -100,13 +100,37 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 			Source: "mdkj", SourceEventID: uuid.NewString(), GroupID: pair[0], RemoteGroupID: pair[1], ImportedBy: 42,
 			Event: service.ExternalQualityRemoteEvent{Model: "gpt-6.2-sol", Status: "completed", StartedAt: originalTime, FinishedAt: originalTime},
 		}
-		count, err := repo.ImportExternalQuality(ctx, []service.ExternalQualityRecord{record})
+		count, err := repo.ImportExternalQuality(ctx, []service.ExternalQualityRecord{record}, nil)
 		require.NoError(t, err)
 		require.Equal(t, 1, count)
 	}
 	_, err = db.ExecContext(ctx, `UPDATE external_quality_history SET remote_group_id=205 WHERE group_id=252`)
 	require.ErrorContains(t, err, "external_quality_history_binding")
 
+	migration, err := migrations.FS.ReadFile("392_external_quality_signals.sql")
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, strings.Replace(string(migration), "CREATE TABLE IF NOT EXISTS external_quality_signals", "CREATE TEMP TABLE external_quality_signals", 1))
+	require.NoError(t, err)
+	var old int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM external_quality_history WHERE group_id=252 AND remote_group_id=171").Scan(&old))
+	require.Equal(t, 1, old)
+	for _, pair := range [][2]int64{{252, 219}, {253, 216}} {
+		records := []service.ExternalQualityRecord{{Source: "mdkj", SourceEventID: uuid.NewString(), GroupID: pair[0], RemoteGroupID: pair[1], ImportedBy: 42, Event: service.ExternalQualityRemoteEvent{Model: "gpt-6-astra", Status: "completed", StartedAt: originalTime, FinishedAt: originalTime}}}
+		signals := service.ExternalQualitySignals{"gpt-6-astra": {Pics: []service.QualityPicture{{T: 1, Src: "data:image/svg+xml;base64,PHN2Zy8+"}}}, "gpt-6.2-sol": {}}
+		for i, snapshot := range []service.ExternalQualitySignals{nil, signals, nil} {
+			count, err := repo.ImportExternalQuality(ctx, records, snapshot)
+			require.NoError(t, err)
+			require.Equal(t, i == 0, count == 1)
+		}
+		all, err := repo.GetExternalQualitySignals(ctx, pair[0], "")
+		require.NoError(t, err)
+		require.Len(t, all, 2)
+		require.Nil(t, all["gpt-6-astra"].Pics)
+		one, err := repo.GetExternalQualitySignals(ctx, pair[0], "gpt-6-astra")
+		require.NoError(t, err)
+		require.Len(t, one, 1)
+		require.Len(t, one["gpt-6-astra"].Pics, 1)
+	}
 	models := []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"}
 	for _, model := range models {
 		var records []service.ExternalQualityRecord
@@ -119,7 +143,7 @@ func TestExternalQualityGPT62MigrationAndRetention(t *testing.T) {
 				},
 			})
 		}
-		count, err := repo.ImportExternalQuality(ctx, records)
+		count, err := repo.ImportExternalQuality(ctx, records, nil)
 		require.NoError(t, err)
 		require.Equal(t, 11, count)
 	}

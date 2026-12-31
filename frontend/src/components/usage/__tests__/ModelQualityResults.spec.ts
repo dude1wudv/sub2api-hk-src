@@ -59,7 +59,7 @@ describe('ModelQualityResults dialog', () => {
     expect(getExternalQualityArtwork).not.toHaveBeenCalled()
     wrapper.unmount()
   })
-  it('starts each preview at full motion even when the host prefers reduced motion', async () => {
+  it('requires explicit playback when reduced motion is preferred', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(prefers-reduced-motion: reduce)',
       addEventListener: vi.fn(),
@@ -68,6 +68,10 @@ describe('ModelQualityResults dialog', () => {
     getExternalQuality.mockResolvedValue({ ...report, events: [event, { ...event, id: 6 }] })
     getExternalQualityArtwork.mockResolvedValue({ response_text: '<svg><circle r="4" /></svg>' })
     const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(getExternalQualityArtwork).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(button => button.text() === 'Play output')!.trigger('click')
     await flushPromises()
     expect(wrapper.get('iframe').attributes('srcdoc')).toContain('window.matchMedia')
     expect(getExternalQualityArtwork).toHaveBeenCalledTimes(1)
@@ -114,6 +118,20 @@ describe('ModelQualityResults dialog', () => {
     await refreshButton.trigger('click'); await flushPromises()
     expect(getExternalQualityArtwork).toHaveBeenLastCalledWith(237, 62, expect.any(AbortSignal))
     expect(wrapper.get('iframe').exists()).toBe(true)
+    wrapper.unmount()
+  })
+  it('shows only the five models and switches from candy to the selected thumbnail', async () => {
+    getExternalQuality.mockResolvedValue({ ...report, events: [event, { ...event, id: 42 }, { ...event, model_id: 'other' }],
+      signals: { [event.model_id]: { candy: [{ t: 123, state: 'incorrect' }, { t: 122, state: 'correct' }] } } })
+    getExternalQualityArtwork.mockResolvedValue({ response_text: '<div>output</div>' })
+    const wrapper = mount(ModelQualityResults, { props: { groupId: 237, groupName: 'GPT', initialCandy: true, initialId: 42 }, global: { stubs: { BaseDialog: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+    expect(wrapper.findAll('.quality-model-tabs button')).toHaveLength(5)
+    expect(wrapper.text()).toContain('1 / 2 correct · 50%')
+    expect(getExternalQualityArtwork).not.toHaveBeenCalled()
+    await wrapper.get('.quality-switch button').trigger('click')
+    await flushPromises()
+    expect(getExternalQualityArtwork).toHaveBeenCalledWith(237, 42, expect.any(AbortSignal))
     wrapper.unmount()
   })
 })

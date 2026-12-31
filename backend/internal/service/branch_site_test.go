@@ -37,7 +37,7 @@ func TestBranchSiteDisablesExternalCalls(t *testing.T) {
 	ctx := t.Context()
 	require.False(t, ExternalQualityGroupEnabled(72))
 	svc := &ChannelMonitorV2Service{}
-	_, err := svc.ExternalQuality(ctx, 72)
+	_, err := svc.ExternalQuality(ctx, 72, "")
 	require.ErrorIs(t, err, ErrExternalQualityNotFound)
 	_, err = svc.ExternalQualityArtwork(ctx, 72, 1)
 	require.ErrorIs(t, err, ErrExternalQualityNotFound)

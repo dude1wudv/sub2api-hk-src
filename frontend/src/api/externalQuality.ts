@@ -13,7 +13,19 @@ export interface ExternalQualityEvent {
   has_artwork?: boolean
   audit_summary?: { score: number | null; sections?: Array<{ name: string; status?: string; score?: number | null }> }
 }
+export interface QualityPoint {
+  t: number
+  state: string
+  prediction?: string
+  score?: number | null
+}
+export interface QualitySignals {
+  candy: QualityPoint[]
+  fingerprints: QualityPoint[]
+  pics?: { t: number; src: string }[]
+}
 export interface ExternalQualityReport {
+  signals?: Record<string, QualitySignals>
   group_id: number
   model: string
   updated_at: string | null
@@ -21,8 +33,8 @@ export interface ExternalQualityReport {
   status: 'ready' | 'stale' | 'unavailable'
   events: ExternalQualityEvent[]
 }
-export async function getExternalQuality(groupId: number, signal?: AbortSignal) {
-  const { data } = await apiClient.get<ExternalQualityReport>('/channel-monitor-v2/external-quality', { params: { group_id: groupId }, signal })
+export async function getExternalQuality(groupId: number, signal?: AbortSignal, model?: string) {
+  const { data } = await apiClient.get<ExternalQualityReport>('/channel-monitor-v2/external-quality', { params: { group_id: groupId, model }, signal })
   return data
 }
 

@@ -23,13 +23,16 @@ import (
 
 const (
 	productionHistoryMigrationCount = 286
-	candidateMigrationCount         = 396
+	candidateMigrationCount         = 399
 	mcpOAuthMigration               = "249_mcp_oauth.sql"
 	charityResponsesOnlyMigration   = "357_charity_group_responses_only.sql"
 	charityAccountsMigration        = "358_charity_github_accounts.sql"
 )
 
 var phaseTwoMigrations = []string{
+	"392_external_quality_signals.sql",
+	"391_scheduled_probe_options.sql",
+	"254_allow_8k_image_usage.sql",
 	"253_group_image_price_8k.sql",
 	"390_ollama_cloud_channel_monitor_provider.sql",
 	"389_usage_upstream_timing.sql",
