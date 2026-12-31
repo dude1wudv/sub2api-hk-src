@@ -33,6 +33,7 @@ func TestExternalQualityImportMappingAndValidation(t *testing.T) {
 		{"new source on wrong local group", func(i *ExternalQualityImport) {
 			i.RemoteGroupID, i.Payload.Data[0].GroupID = 142, 142
 		}},
+		{"retired Ultra Fast", func(i *ExternalQualityImport) { i.GroupID, i.RemoteGroupID, i.Payload.Data[0].GroupID = 252, 171, 171 }},
 		{"wrong Ultra Fast tier", func(i *ExternalQualityImport) {
 			i.GroupID, i.RemoteGroupID, i.Payload.Data[0].GroupID = 252, 205, 205
 		}},
@@ -54,7 +55,7 @@ func TestExternalQualityImportMappingAndValidation(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-	for _, pair := range [][2]int64{{72, 62}, {237, 142}, {208, 151}, {252, 171}, {238, 205}} {
+	for _, pair := range [][2]int64{{72, 62}, {237, 142}, {208, 151}, {252, 219}, {253, 216}, {238, 205}} {
 		for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"} {
 			input := externalQualityFixture(now)
 			input.GroupID, input.RemoteGroupID = pair[0], pair[1]
@@ -80,8 +81,11 @@ type externalQualityRepoStub struct {
 	events []ExternalQualityEvent
 }
 
-func (r *externalQualityRepoStub) ImportExternalQuality(context.Context, []ExternalQualityRecord) (int, error) {
+func (r *externalQualityRepoStub) ImportExternalQuality(context.Context, []ExternalQualityRecord, ExternalQualitySignals) (int, error) {
 	return 1, nil
+}
+func (r *externalQualityRepoStub) GetExternalQualitySignals(context.Context, int64, string) (ExternalQualitySignals, error) {
+	return ExternalQualitySignals{}, nil
 }
 func (r *externalQualityRepoStub) ListExternalQuality(context.Context, int64) ([]ExternalQualityEvent, error) {
 	return r.events, nil
@@ -95,7 +99,7 @@ func TestExternalQualityReportUsesOriginalTestTimeAndNoVerdict(t *testing.T) {
 	repo := &externalQualityRepoStub{events: []ExternalQualityEvent{{ID: 123, ModelID: "gpt-6-astra", Status: "completed", CreatedAt: now.Add(-4 * time.Hour), FinishedAt: now.Add(-3 * time.Hour), ImportedAt: now, HasArtwork: true}}}
 	svc := NewChannelMonitorV2Service(repo)
 	svc.now = func() time.Time { return now }
-	report, err := svc.ExternalQuality(context.Background(), 72)
+	report, err := svc.ExternalQuality(context.Background(), 72, "")
 	require.NoError(t, err)
 	require.Equal(t, "stale", report.Status)
 	require.Equal(t, now.Add(-3*time.Hour), *report.LastSuccessAt)
@@ -106,17 +110,17 @@ func TestExternalQualityReportUsesOriginalTestTimeAndNoVerdict(t *testing.T) {
 		require.NotContains(t, string(raw), forbidden)
 	}
 	repo.events[0].FinishedAt = now.Add(-time.Hour)
-	report, err = svc.ExternalQuality(context.Background(), 72)
+	report, err = svc.ExternalQuality(context.Background(), 72, "")
 	require.NoError(t, err)
 	require.Equal(t, "ready", report.Status)
 	repo.events = nil
-	report, err = svc.ExternalQuality(context.Background(), 237)
+	report, err = svc.ExternalQuality(context.Background(), 237, "")
 	require.NoError(t, err)
 	require.Equal(t, "unavailable", report.Status)
 	require.NotNil(t, report.Events)
-	report, err = svc.ExternalQuality(context.Background(), 238)
+	report, err = svc.ExternalQuality(context.Background(), 238, "")
 	require.NoError(t, err)
 	require.Equal(t, "unavailable", report.Status)
-	_, err = svc.ExternalQuality(context.Background(), 179)
+	_, err = svc.ExternalQuality(context.Background(), 179, "")
 	require.ErrorIs(t, err, ErrExternalQualityNotFound)
 }

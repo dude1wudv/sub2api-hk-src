@@ -36,6 +36,7 @@ type ExternalQualityEvent struct {
 }
 
 type ExternalQualityReport struct {
+	Signals       ExternalQualitySignals `json:"signals"`
 	GroupID       int64                  `json:"group_id"`
 	Model         string                 `json:"model"`
 	UpdatedAt     *time.Time             `json:"updated_at"`
@@ -57,9 +58,10 @@ type ExternalQualityRemoteEvent struct {
 }
 
 type ExternalQualityImport struct {
-	Source        string `json:"source"`
-	GroupID       int64  `json:"group_id"`
-	RemoteGroupID int64  `json:"remote_group_id"`
+	Signals       ExternalQualitySignals `json:"signals,omitempty"`
+	Source        string                 `json:"source"`
+	GroupID       int64                  `json:"group_id"`
+	RemoteGroupID int64                  `json:"remote_group_id"`
 	Payload       struct {
 		Code *int                         `json:"code"`
 		Data []ExternalQualityRemoteEvent `json:"data"`
@@ -86,12 +88,13 @@ type ExternalQualityImportResult struct {
 // This optional port keeps the passive-monitor mock contract independent of
 // externally imported artifacts. The production repository implements both.
 type ExternalQualityRepository interface {
-	ImportExternalQuality(context.Context, []ExternalQualityRecord) (int, error)
+	ImportExternalQuality(context.Context, []ExternalQualityRecord, ExternalQualitySignals) (int, error)
+	GetExternalQualitySignals(context.Context, int64, string) (ExternalQualitySignals, error)
 	ListExternalQuality(context.Context, int64) ([]ExternalQualityEvent, error)
 	GetExternalQualityArtwork(context.Context, int64, int64) (string, error)
 }
 
-var externalQualityBindings = map[int64]int64{72: 62, 237: 142, 208: 151, 252: 171, 238: 205}
+var externalQualityBindings = map[int64]int64{72: 62, 237: 142, 208: 151, 252: 219, 253: 216, 238: 205}
 
 func ExternalQualityGroupEnabled(groupID int64) bool {
 	_, enabled := externalQualityBindings[groupID]
@@ -117,7 +120,7 @@ func (s *ChannelMonitorV2Service) ImportExternalQuality(ctx context.Context, inp
 	if !ok {
 		return nil, errors.New("external quality persistence unavailable")
 	}
-	count, err := repo.ImportExternalQuality(ctx, records)
+	count, err := repo.ImportExternalQuality(ctx, records, input.Signals)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +135,9 @@ func normalizeExternalQualityImport(input ExternalQualityImport, userID int64, n
 	if input.Payload.Code == nil || *input.Payload.Code != 0 || len(input.Payload.Data) == 0 || len(input.Payload.Data) > 40 {
 		return nil, externalQualityInvalid("Expected a successful history response with 1..40 records")
 	}
+	if err := input.Signals.normalize(now); err != nil {
+		return nil, err
+	}
 	seen := make(map[string]bool, len(input.Payload.Data))
 	records := make([]ExternalQualityRecord, 0, len(input.Payload.Data))
 	for i, event := range input.Payload.Data {
@@ -144,9 +150,7 @@ func normalizeExternalQualityImport(input ExternalQualityImport, userID int64, n
 		if event.GroupID != input.RemoteGroupID || event.Status != "completed" {
 			return nil, externalQualityInvalid(fmt.Sprintf("Record %d has an unexpected group or status", i+1))
 		}
-		switch event.Model {
-		case "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra":
-		default:
+		if !externalQualityModel(event.Model) {
 			return nil, externalQualityInvalid(fmt.Sprintf("Record %d has an unexpected model", i+1))
 		}
 		if len(event.ResponseModel) > 128 || !utf8.ValidString(event.ResponseModel) || strings.ContainsAny(event.ResponseModel, "\x00\r\n") {
@@ -170,9 +174,12 @@ func normalizeExternalQualityImport(input ExternalQualityImport, userID int64, n
 	return records, nil
 }
 
-func (s *ChannelMonitorV2Service) ExternalQuality(ctx context.Context, groupID int64) (*ExternalQualityReport, error) {
+func (s *ChannelMonitorV2Service) ExternalQuality(ctx context.Context, groupID int64, model string) (*ExternalQualityReport, error) {
 	if !ExternalQualityGroupEnabled(groupID) {
 		return nil, ErrExternalQualityNotFound
+	}
+	if model != "" && !externalQualityModel(model) {
+		return nil, externalQualityInvalid("Unsupported model")
 	}
 	report := &ExternalQualityReport{GroupID: groupID, Status: "unavailable", Events: []ExternalQualityEvent{}}
 	if s == nil {
@@ -183,6 +190,10 @@ func (s *ChannelMonitorV2Service) ExternalQuality(ctx context.Context, groupID i
 		return nil, errors.New("external quality persistence unavailable")
 	}
 	events, err := repo.ListExternalQuality(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	report.Signals, err = repo.GetExternalQualitySignals(ctx, groupID, model)
 	if err != nil {
 		return nil, err
 	}

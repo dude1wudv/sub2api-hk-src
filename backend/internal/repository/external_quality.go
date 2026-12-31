@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -17,7 +18,7 @@ const externalQualityPruneSQL = `DELETE FROM external_quality_history WHERE id I
 		PARTITION BY group_id,model_id ORDER BY started_at DESC,id DESC) AS rank
 		FROM external_quality_history) history WHERE rank > 10)`
 
-func (r *channelMonitorV2Repository) ImportExternalQuality(ctx context.Context, records []service.ExternalQualityRecord) (int, error) {
+func (r *channelMonitorV2Repository) ImportExternalQuality(ctx context.Context, records []service.ExternalQualityRecord, signals service.ExternalQualitySignals) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -44,6 +45,20 @@ func (r *channelMonitorV2Repository) ImportExternalQuality(ctx context.Context, 
 		}
 		inserted += int(count)
 	}
+	// Signals are a complete group snapshot, independent of event deduplication.
+	if signals != nil {
+		if len(records) == 0 {
+			return 0, errors.New("missing quality events")
+		}
+		data, err := json.Marshal(signals)
+		if err != nil {
+			return 0, err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO external_quality_signals(group_id,signals) VALUES ($1,$2::jsonb)
+ ON CONFLICT(group_id) DO UPDATE SET signals=excluded.signals`, records[0].GroupID, string(data)); err != nil {
+			return 0, err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, externalQualityPruneSQL); err != nil {
 		return 0, err
 	}
@@ -51,6 +66,30 @@ func (r *channelMonitorV2Repository) ImportExternalQuality(ctx context.Context, 
 		return 0, err
 	}
 	return inserted, nil
+}
+
+func (r *channelMonitorV2Repository) GetExternalQualitySignals(ctx context.Context, groupID int64, model string) (service.ExternalQualitySignals, error) {
+	signals := service.ExternalQualitySignals{}
+	rows, err := r.db.QueryContext(ctx, `SELECT key, CASE WHEN $2::text='' THEN value - 'pics' ELSE value END
+ FROM external_quality_signals CROSS JOIN LATERAL jsonb_each(signals)
+ WHERE group_id=$1 AND ($2::text='' OR key=$2)`, groupID, model)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var data []byte
+		var item service.ExternalQualityModelSignals
+		if err := rows.Scan(&key, &data); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, &item); err != nil {
+			return nil, err
+		}
+		signals[key] = item
+	}
+	return signals, rows.Err()
 }
 
 func (r *channelMonitorV2Repository) PruneExternalQuality(ctx context.Context) error {

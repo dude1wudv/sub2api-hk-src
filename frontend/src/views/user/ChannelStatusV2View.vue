@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-[1440px] space-y-6 pb-10">
+  <div class="mx-auto max-w-[1920px] space-y-6 pb-10">
     <!-- Top Header & Controls Surface -->
     <section class="atelier-surface overflow-hidden">
       <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--atelier-border)] px-5 py-4 sm:px-6">
@@ -247,6 +247,7 @@
         :watched-group-ids="watchedGroupIds"
         :watch-busy-group-ids="watchBusyGroupIds"
         :quality-group-ids="qualityGroupIds"
+        :next-refresh="nextRefresh"
         @toggle-watch="handleToggleGroupWatch"
         @drill="drillProvider"
         @quality="openQuality"
@@ -589,6 +590,8 @@
       :group-id="qualityTarget.id"
       :group-name="qualityTarget.name"
       :initial-model="qualityTarget.model"
+      :initial-id="qualityTarget.eventId"
+      :initial-candy="qualityTarget.candy"
       @close="qualityTarget = null"
     />
   </div>
@@ -724,7 +727,8 @@ const loading = ref(false)
 const tabLoading = ref(false)
 const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
-const qualityTarget = ref<{ id: number; name: string; model?: string } | null>(null)
+const qualityTarget = ref<{ id: number; name: string; model?: string; eventId?: number | string; candy?: boolean } | null>(null)
+const nextRefresh = ref(0)
 const qualityGroups = computed(() => new Map(dimensions.value.groups
   .filter((group) => !isBranchSite && group.external_quality)
   .map((group) => [group.id, { id: group.id, name: group.name }])))
@@ -989,11 +993,13 @@ function scheduleAutoRefresh() {
   const seconds = bootstrapActive.value
     ? 10
     : snapshot.value?.config?.refresh_interval_seconds || 300
+  const interval = Math.max(bootstrapActive.value ? 10 : 60, seconds) * 1000
+  nextRefresh.value = Date.now() + interval
   autoRefreshTimer = window.setInterval(() => {
     if (!loading.value && !refreshing.value) {
       void reload(true)
     }
-  }, Math.max(bootstrapActive.value ? 10 : 60, seconds) * 1000)
+  }, interval)
 }
 function drillModel(row: MonitorModelRow) {
   filter.value.platforms = [row.platform]
@@ -1010,9 +1016,9 @@ function drillProvider(row: MonitorMatrixRow) {
   detailsSection.value?.focus()
   detailsSection.value?.scrollIntoView({ block: 'nearest' })
 }
-function openQuality(row: MonitorMatrixRow) {
+function openQuality(row: MonitorMatrixRow, eventId?: number | string, candy?: boolean) {
   const group = row.group_id == null ? undefined : qualityGroups.value.get(row.group_id)
-  if (group) qualityTarget.value = { ...group, model: row.model }
+  if (group) qualityTarget.value = { ...group, model: row.model, eventId, candy }
 }
 function formatRate(value: number) {
   return formatMonitorThroughput(value)

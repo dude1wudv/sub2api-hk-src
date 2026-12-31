@@ -104,7 +104,7 @@ describe('ProviderMonitorCards', () => {
     expect(wrapper.emitted('toggle-watch')).toEqual([[7]])
     expect(wrapper.emitted('drill')).toBeUndefined()
 
-    const details = wrapper.findAll('button').find((button) => button.text() === '查看明细')
+    const details = wrapper.findAll('button').find((button) => button.text().includes('查看明细'))
     expect(details).toBeDefined()
     await details?.trigger('click')
     expect(wrapper.emitted('drill')).toEqual([[row]])

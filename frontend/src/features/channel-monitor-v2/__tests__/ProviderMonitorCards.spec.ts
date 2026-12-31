@@ -1,8 +1,15 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import ProviderMonitorCards from '../ProviderMonitorCards.vue'
+
+vi.mock('@/api/groups', () => ({
+  userGroupsAPI: {
+    getAvailable: async () => [{ id: 208, rate_multiplier: 0.14 }, { id: 252, rate_multiplier: 0.25 }],
+    getUserGroupRates: async () => ({ 208: 0.12 }),
+  },
+}))
 
 function monitor(platform: string, groupId: number, name: string, model?: string): MonitorMatrixRow {
   return {
@@ -75,11 +82,15 @@ describe('ProviderMonitorCards quality entry', () => {
       },
     })
     expect(wrapper.findAll('h2').map((heading) => heading.text())).toEqual(['OpenAI', 'Anthropic', 'Grok'])
+    await flushPromises()
+    expect(wrapper.text()).toContain('Rate 0.12×')
+    expect(wrapper.text()).toContain('Rate 0.25×')
+    expect(wrapper.text()).not.toMatch(/upstream|上游/i)
     const buttons = wrapper.findAll('button[aria-haspopup="dialog"]')
     expect(buttons).toHaveLength(2)
     await buttons[0].trigger('click')
     await buttons[1].trigger('click')
-    expect(wrapper.emitted('quality')).toEqual([[proMax], [ultra]])
+    expect(wrapper.emitted('quality')).toEqual([[{ ...proMax, model: 'gpt-6.3-astra' }], [ultra]])
     expect(wrapper.emitted('drill')).toBeUndefined()
   })
 })

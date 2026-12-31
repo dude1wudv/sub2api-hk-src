@@ -154,6 +154,15 @@ class ChatReleaseTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             release.migration_allowlist(before, {**before, migration: 'modified'})
 
+    def test_quality_signals_migration_requires_exact_checksum(self):
+        migration = '392_external_quality_signals.sql'
+        source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration
+        before = {'391_scheduled_probe_options.sql': 'previous'}
+        added = {migration: release.migration_checksum(source.read_bytes())}
+        self.assertEqual(release.migration_allowlist(before, {**before, **added}), added)
+        with self.assertRaises(RuntimeError):
+            release.migration_allowlist(before, {**before, migration: 'modified'})
+
     def test_zero_output_evidence_requires_exact_checksum(self):
         migration = '388_usage_zero_output_evidence.sql'
         source = Path(__file__).resolve().parents[2] / 'backend/migrations' / migration

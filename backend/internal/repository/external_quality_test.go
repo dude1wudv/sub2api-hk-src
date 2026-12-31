@@ -31,7 +31,7 @@ func TestExternalQualityImportIsAtomicAndDeduplicates(t *testing.T) {
 				mock.ExpectExec(regexp.QuoteMeta(externalQualityPruneSQL)).WillReturnResult(sqlmock.NewResult(0, 0))
 				mock.ExpectCommit()
 			}
-			count, err := repo.ImportExternalQuality(context.Background(), records)
+			count, err := repo.ImportExternalQuality(context.Background(), records, nil)
 			if fail {
 				require.Error(t, err)
 				require.Zero(t, count)
