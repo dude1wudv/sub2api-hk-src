@@ -1,7 +1,129 @@
-/* Hallmark: shape: app screen | theme: Patrick console | signature: pine navigation and a continuous workspace. */
 /* Separate the working area from navigation without framing each control. */
 @import '@fontsource-variable/inter/wght.css';
 @import '@fontsource/ibm-plex-mono/latin-400.css';
 @import './tokens.css';
 @import './m3-theme.css';
 @import './surfaces.css';
+
+/* Unslop polish pass. Presentation-only rules keep the existing Atelier
+   structure, content and interaction contracts intact while tightening the
+   console rhythm across admin and user workspaces. */
+:root {
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-overlay: 10px;
+}
+
+:is(.user-portal .user-workspace, .admin-portal .admin-workspace) {
+  background-image: none;
+}
+
+:is(.admin-sidebar, .user-sidebar) {
+  background-color: var(--atelier-sidebar);
+  border-color: var(--atelier-border);
+}
+
+:is(.admin-topbar, .user-topbar) {
+  height: var(--shell-topbar-height);
+  background-color: var(--atelier-header-band);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:is(.admin-workspace, .user-workspace) > main {
+  padding-top: 22px;
+}
+
+:is(.admin-workspace, .user-workspace) main > header {
+  margin-bottom: 20px;
+}
+
+:is(.admin-workspace, .user-workspace) :where(.card, .card-glass, .atelier-surface, .table-container) {
+  border-radius: var(--radius-card);
+  box-shadow: var(--atelier-shadow-xs);
+}
+
+:is(.admin-workspace, .user-workspace) :where(.card, .card-glass) {
+  border-color: var(--atelier-border);
+}
+
+:is(.admin-workspace, .user-workspace) :where(.stat-card) {
+  min-height: 112px;
+  padding: 16px;
+  gap: 12px;
+}
+
+:is(.admin-workspace, .user-workspace) :where(.stat-icon) {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+}
+
+:is(.admin-workspace, .user-workspace) :where(.stat-value) {
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+:is(.admin-workspace, .user-workspace) :where(.table th, .table td, .desk-table th, .desk-table td) {
+  padding-block: 10px;
+}
+
+:is(.admin-workspace, .user-workspace) :where(.table th, .desk-table th) {
+  background: var(--atelier-header-band);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+:is(.admin-workspace, .user-workspace) :where(input, select, textarea, button) {
+  accent-color: var(--atelier-accent);
+}
+
+:is(.admin-workspace, .user-workspace) :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  border-radius: var(--radius-control);
+  border-color: var(--atelier-field-border);
+  box-shadow: none;
+}
+
+:is(.admin-workspace, .user-workspace) :where(input:not([type='checkbox']):not([type='radio']), select) {
+  min-height: 34px;
+}
+
+:is(.admin-workspace, .user-workspace) :where([role='dialog']) {
+  border-radius: var(--radius-overlay);
+  border-color: var(--atelier-border-strong);
+}
+
+.admin-portal .admin-workspace main {
+  max-width: 1480px;
+}
+
+.admin-portal .admin-nav-item,
+.user-portal .user-nav-item {
+  border-radius: 6px;
+}
+
+.admin-portal .admin-nav-item[aria-current='page'],
+.user-portal .user-nav-item[aria-current='page'] {
+  box-shadow: inset 2px 0 0 var(--atelier-accent-text);
+}
+
+@media (max-width: 767px) {
+  :is(.admin-workspace, .user-workspace) > main {
+    padding: 16px 12px;
+  }
+
+  :is(.admin-workspace, .user-workspace) main > header {
+    margin-bottom: 16px;
+  }
+
+  :is(.admin-workspace, .user-workspace) :where(.stat-card) {
+    min-height: 96px;
+    padding: 14px;
+  }
+
+  .user-portal .user-mobile-bottom-nav {
+    height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
